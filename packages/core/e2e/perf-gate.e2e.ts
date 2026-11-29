@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { appendFile, writeFile } from 'node:fs/promises';
 import { test, expect } from './fixtures/canvas-page';
 import { formatTable, measure, openBoard, percentile, setView, summarize } from './fixtures/perf';
 import type { FrameSample, PerfAction, PerfBoard, PerfView, ScenarioResult } from './fixtures/perf';
@@ -75,6 +75,13 @@ test.describe('10,000 element performance gate', () => {
         const name: unknown = info && gl?.getParameter(info.UNMASKED_RENDERER_WEBGL);
         return typeof name === 'string' ? name : 'unknown';
       });
+      const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+      if (summaryPath) {
+        await appendFile(
+          summaryPath,
+          `### ${board} board · ${renderer}\n\n${formatTable(results, true)}\n\n`,
+        );
+      }
       const browser = page.context().browser();
       const environment = {
         browser: {
@@ -110,7 +117,7 @@ test.describe('10,000 element performance gate', () => {
               mutationMaxMs: Math.max(...mutations),
               mutationBudgetMs: MUTATION_P95_BUDGET_MS,
             }
-          : {};
+          : undefined;
       const fileName = `performance-gate-${board}.json`;
       const evidencePath = testInfo.outputPath(fileName);
       await writeFile(
@@ -119,11 +126,16 @@ test.describe('10,000 element performance gate', () => {
       );
       await testInfo.attach(fileName, { path: evidencePath, contentType: 'application/json' });
 
-      if (board !== 'grid') return;
-      expect(percentile(frames, 0.95), 'grid/fit/update frame p95').toBeLessThanOrEqual(
-        P95_BUDGET_MS,
-      );
-      expect(percentile(mutations, 0.95), 'grid/fit/update store.update p95').toBeLessThanOrEqual(
+      if (!gate) return;
+      // GPU runs are local and spike-prone; the nightly software-renderer run enforces the budgets.
+      if (process.env.FIELDNOTES_PERF_GPU === '1') {
+        console.log(
+          `grid/fit/update budgets not asserted on a GPU run: frame p95 ${gate.p95Ms.toFixed(1)} ms (limit ${P95_BUDGET_MS} ms), store.update p95 ${gate.mutationP95Ms.toFixed(1)} ms (limit ${MUTATION_P95_BUDGET_MS} ms)`,
+        );
+        return;
+      }
+      expect(gate.p95Ms, 'grid/fit/update frame p95').toBeLessThanOrEqual(P95_BUDGET_MS);
+      expect(gate.mutationP95Ms, 'grid/fit/update store.update p95').toBeLessThanOrEqual(
         MUTATION_P95_BUDGET_MS,
       );
     });

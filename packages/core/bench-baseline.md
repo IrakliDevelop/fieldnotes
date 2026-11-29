@@ -7,12 +7,17 @@
 ## Browser performance gate (10,011 elements)
 
 > Calibrated: 2026-10-26 on Linux x64, Node 22.22.0, Playwright Chromium.
-> Command: `pnpm --filter @fieldnotes/core exec playwright test --config e2e/playwright.config.ts --project=desktop-chrome --retries=0 e2e/perf-gate.e2e.ts`
+> Command: `pnpm --filter @fieldnotes/core e2e:perf`
 
 The nightly `Performance gate` workflow opens `/?bench=10000`, which contains 10,000 strokes, 10
-notes, and one grid. It warms up 15 unrecorded one-world-unit stroke moves, then records
-`getRenderStats().lastFrameMs` for 90 alternating moves. It measures render-loop work only, not
-navigation, board seeding, or requestAnimationFrame scheduling.
+notes, and one grid. It measures three boards: `grid` as seeded, `plain` with the grid removed, and
+`hybrid` with the grid removed and one note sent to back. Each board runs 2 views (`fit` and
+`zoom1`) by 4 actions (`idle`, `pan`, `update`, `drag`). A scenario warms up 6 unrecorded frames,
+then records `getRenderStats().lastFrameMs` and its phase timings for 30 frames. It measures
+render-loop work only, not navigation, board seeding, or requestAnimationFrame scheduling.
+
+`grid/fit/update` keeps the original gate: 15 warm-up and 90 recorded one-world-unit stroke moves.
+It carries the two budgets below.
 
 | Calibration run | p95 frame time |
 | --------------- | -------------- |
@@ -21,12 +26,18 @@ navigation, board seeding, or requestAnimationFrame scheduling.
 | 3               | 1,548.9 ms     |
 
 The enforced p95 budget is **4,695 ms**: `max(25 ms, roundUpTo5(3 × 1,565.0 ms))`.
-The test attaches its 90 samples and environment metadata as `performance-gate.json` on every pass
-or assertion failure. It is intentionally scheduled separately from pull-request CI.
+The same scenario records synchronous `store.update` mutation samples against a separate **2 ms
+p95** budget. This measures only the local update before a render is requested, so frame timing
+and mutation cost remain independently diagnosable.
 
-The same evidence includes synchronous `store.update` mutation samples, their p50, p95, and max,
-and a separate **2 ms p95** mutation budget. This measures only the local update before a render is
-requested, so frame timing and mutation cost remain independently diagnosable.
+Each board test attaches `performance-gate-<board>.json` with its scenario rows and environment
+metadata on every pass or assertion failure; the `grid` file also holds the 90 gated samples. The
+per-board tables go to stdout and, when `GITHUB_STEP_SUMMARY` is set, to the workflow run summary.
+
+`FIELDNOTES_PERF_GPU=1` adds GPU flags for local runs. It reports the two budgets without asserting
+them; the nightly software-renderer run asserts them. The file is skipped unless
+`FIELDNOTES_PERF=1` (the `e2e:perf` script sets it), so pull-request CI skips it. It runs nightly
+and by hand.
 
 The tables below are Node microbenchmarks. They do not replace this browser render-loop gate.
 
