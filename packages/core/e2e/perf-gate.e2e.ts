@@ -1,9 +1,16 @@
 import { appendFile, writeFile } from 'node:fs/promises';
 import { test, expect } from './fixtures/canvas-page';
-import { formatTable, measure, openBoard, percentile, setView, summarize } from './fixtures/perf';
+import {
+  ELEMENT_COUNT,
+  formatTable,
+  measure,
+  openBoard,
+  percentile,
+  setView,
+  summarize,
+} from './fixtures/perf';
 import type { FrameSample, PerfAction, PerfBoard, PerfView, ScenarioResult } from './fixtures/perf';
 
-const ELEMENT_COUNT = 10_011;
 const GATED_WARMUP_COUNT = 15;
 const GATED_SAMPLE_COUNT = 90;
 const WARMUP_COUNT = 6;
@@ -16,6 +23,16 @@ const MUTATION_P95_BUDGET_MS = 2;
 const BOARDS: readonly PerfBoard[] = ['grid', 'plain', 'hybrid'];
 const VIEWS: readonly PerfView[] = ['fit', 'zoom1'];
 const ACTIONS: readonly PerfAction[] = ['idle', 'pan', 'update', 'drag'];
+
+async function withLabel<T>(label: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    });
+  }
+}
 
 test.use({
   launchOptions: {
@@ -38,19 +55,17 @@ test.describe('10,000 element performance gate', () => {
         'The nightly performance gate runs only desktop-chrome.',
       );
 
-      const strokeId = await openBoard(page, board);
+      const strokeId = await withLabel(board, () => openBoard(page, board));
       const results: ScenarioResult[] = [];
       let gated: FrameSample[] = [];
       for (const view of VIEWS) {
         for (const action of ACTIONS) {
           const key = `${board}/${view}/${action}`;
-          // Matches the pre-scenario gate: 15 warm-up, 90 samples, no pause.
           const isGated = key === 'grid/fit/update';
           await page.waitForTimeout(300); // a live element from the previous scenario cools down
-          let samples: FrameSample[];
-          try {
+          const samples = await withLabel(key, async () => {
             await setView(page, view);
-            samples = await measure(
+            return measure(
               page,
               action,
               strokeId,
@@ -58,11 +73,7 @@ test.describe('10,000 element performance gate', () => {
               isGated ? GATED_SAMPLE_COUNT : SAMPLE_COUNT,
               isGated ? 0 : UPDATE_PAUSE_MS,
             );
-          } catch (error) {
-            throw new Error(`${key}: ${error instanceof Error ? error.message : String(error)}`, {
-              cause: error,
-            });
-          }
+          });
           if (isGated) gated = samples;
           results.push(summarize(board, view, action, samples));
         }

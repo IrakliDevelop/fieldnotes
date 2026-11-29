@@ -37,7 +37,8 @@ export interface ScenarioResult {
   samples: number[];
 }
 
-const ELEMENT_COUNT = 10_011;
+/** Elements on the demo's `?bench=10000` board: 10,000 strokes, 10 notes, one grid. */
+export const ELEMENT_COUNT = 10_011;
 
 /** Nearest-rank percentile; 0 for no samples. */
 export function percentile(samples: readonly number[], p: number): number {

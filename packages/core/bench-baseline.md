@@ -12,12 +12,13 @@
 The nightly `Performance gate` workflow opens `/?bench=10000`, which contains 10,000 strokes, 10
 notes, and one grid. It measures three boards: `grid` as seeded, `plain` with the grid removed, and
 `hybrid` with the grid removed and one note sent to back. Each board runs 2 views (`fit` and
-`zoom1`) by 4 actions (`idle`, `pan`, `update`, `drag`). A scenario warms up 6 unrecorded frames,
+`zoom1`) and 4 actions (`idle`, `pan`, `update`, `drag`). A scenario warms up 6 unrecorded frames,
 then records `getRenderStats().lastFrameMs` and its phase timings for 30 frames. It measures
 render-loop work only, not navigation, board seeding, or requestAnimationFrame scheduling.
 
-`grid/fit/update` keeps the original gate: 15 warm-up and 90 recorded one-world-unit stroke moves.
-It carries the two budgets below.
+A non-gated `update` waits 300 ms before each edit, so every edit is a single update and stays off
+the live-element path. `grid/fit/update` keeps the original gate: 15 warm-up and 90 recorded
+one-world-unit stroke moves with no pause. It carries the two budgets below.
 
 | Calibration run | p95 frame time |
 | --------------- | -------------- |
