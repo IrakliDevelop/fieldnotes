@@ -16,9 +16,10 @@ notes, and one grid. It measures three boards: `grid` as seeded, `plain` with th
 then records `getRenderStats().lastFrameMs` and its phase timings for 30 frames. It measures
 render-loop work only, not navigation, board seeding, or requestAnimationFrame scheduling.
 
-A non-gated `update` waits 300 ms before each edit, so every edit is a single update and stays off
-the live-element path. `grid/fit/update` keeps the original gate: 15 warm-up and 90 recorded
-one-world-unit stroke moves with no pause. It carries the two budgets below.
+A non-gated `update` waits 300 ms before each edit, so each edit stays off the live-element path.
+`drag` makes the same edit with no pause; it reaches the live-element path only on a board whose
+frames take under 250 ms. `grid/fit/update` is the gated scenario: 15 warm-up and 90 recorded
+frames, each moving one stroke by one world unit with no pause. It carries the two budgets below.
 
 | Calibration run | p95 frame time |
 | --------------- | -------------- |

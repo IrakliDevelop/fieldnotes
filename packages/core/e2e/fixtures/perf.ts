@@ -76,8 +76,8 @@ export async function openBoard(page: Page, board: PerfBoard): Promise<string> {
       firstType: store.getAll()[0]?.type,
     };
   }, board);
-  expect(shape.grids, `${board} board grid count`).toBe(board === 'grid' ? 1 : 0);
-  if (board === 'hybrid') expect(shape.firstType, 'hybrid board bottom element').toBe('note');
+  expect(shape.grids, 'grid count').toBe(board === 'grid' ? 1 : 0);
+  if (board === 'hybrid') expect(shape.firstType, 'bottom element').toBe('note');
 
   await setView(page, 'zoom1');
   return page.evaluate(() => {
