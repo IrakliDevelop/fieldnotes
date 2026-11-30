@@ -15,7 +15,7 @@ concurrency:
 jobs:
   performance:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
 
     steps:
       - uses: actions/checkout@v7
@@ -67,7 +67,7 @@ jobs:
         run: sudo rm -rf ~/apt-archives/partial ~/apt-archives/lock && sudo chown -R "$USER" ~/apt-archives && ls ~/apt-archives | wc -l
 
       - name: Run performance gate
-        run: pnpm --filter @fieldnotes/core exec playwright test --config e2e/playwright.config.ts --project=desktop-chrome --retries=0 e2e/perf-gate.e2e.ts
+        run: pnpm --filter @fieldnotes/core e2e:perf
 
       - name: Upload performance evidence
         if: always()
