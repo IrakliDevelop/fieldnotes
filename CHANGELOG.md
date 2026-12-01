@@ -11,7 +11,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 **Changed**
 
 - The hex grid strokes each edge once. It used to draw every hexagon as a closed outline, so
-  each shared edge was stroked twice. The grid looks the same.
+  each shared edge was stroked twice.
+- The hex grid is lighter. Each doubled edge was composited twice, so a grid `opacity` of 0.3
+  showed as about 0.51. Lines now draw at the grid's own opacity, as the square grid always
+  did. Raise `opacity` to keep the old look (0.51 for a grid that was at 0.3).
 - Frame time from the performance gate (`pnpm --filter @fieldnotes/core e2e:perf`, 10,000
   strokes and a hex grid, whole board in view, p50) before and after:
   - idle, GPU renderer: 1,260.1 ms to 1.1 ms.
