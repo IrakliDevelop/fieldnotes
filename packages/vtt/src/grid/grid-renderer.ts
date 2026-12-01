@@ -149,7 +149,7 @@ export function renderHexGrid(
 ): void {
   if (cellSize <= 0) return;
 
-  // Precompute 6 vertex offsets once (12 trig calls total, not 12 per hex)
+  // Precompute 5 vertex offsets once (10 trig calls total, not 10 per hex)
   const angleOffset = orientation === 'pointy' ? -Math.PI / 2 : 0;
   const ox0 = cellSize * Math.cos(angleOffset);
   const oy0 = cellSize * Math.sin(angleOffset);
@@ -157,8 +157,6 @@ export function renderHexGrid(
   const oy1 = cellSize * Math.sin(Math.PI / 3 + angleOffset);
   const ox2 = cellSize * Math.cos((2 * Math.PI) / 3 + angleOffset);
   const oy2 = cellSize * Math.sin((2 * Math.PI) / 3 + angleOffset);
-  const ox3 = cellSize * Math.cos(Math.PI + angleOffset);
-  const oy3 = cellSize * Math.sin(Math.PI + angleOffset);
   const ox4 = cellSize * Math.cos((4 * Math.PI) / 3 + angleOffset);
   const oy4 = cellSize * Math.sin((4 * Math.PI) / 3 + angleOffset);
   const ox5 = cellSize * Math.cos((5 * Math.PI) / 3 + angleOffset);
@@ -185,13 +183,11 @@ export function renderHexGrid(
       for (let col = startCol; col <= endCol; col++) {
         const cx = col * hexW + offX;
         const cy = row * rowH;
-        ctx.moveTo(cx + ox0, cy + oy0);
+        // Upper-left, upper-right and right edges; neighbours draw the other three
+        ctx.moveTo(cx + ox5, cy + oy5);
+        ctx.lineTo(cx + ox0, cy + oy0);
         ctx.lineTo(cx + ox1, cy + oy1);
         ctx.lineTo(cx + ox2, cy + oy2);
-        ctx.lineTo(cx + ox3, cy + oy3);
-        ctx.lineTo(cx + ox4, cy + oy4);
-        ctx.lineTo(cx + ox5, cy + oy5);
-        ctx.closePath();
       }
     }
   } else {
@@ -208,13 +204,11 @@ export function renderHexGrid(
       for (let row = startRow; row <= endRow; row++) {
         const cx = col * colW;
         const cy = row * hexH + offY;
-        ctx.moveTo(cx + ox0, cy + oy0);
-        ctx.lineTo(cx + ox1, cy + oy1);
-        ctx.lineTo(cx + ox2, cy + oy2);
-        ctx.lineTo(cx + ox3, cy + oy3);
-        ctx.lineTo(cx + ox4, cy + oy4);
+        // Top, upper-right and lower-right edges; neighbours draw the other three
+        ctx.moveTo(cx + ox4, cy + oy4);
         ctx.lineTo(cx + ox5, cy + oy5);
-        ctx.closePath();
+        ctx.lineTo(cx + ox0, cy + oy0);
+        ctx.lineTo(cx + ox1, cy + oy1);
       }
     }
   }
