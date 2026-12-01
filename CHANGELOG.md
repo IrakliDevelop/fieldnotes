@@ -12,9 +12,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 - The hex grid strokes each edge once. It used to draw every hexagon as a closed outline, so
   each shared edge was stroked twice.
-- The hex grid is lighter. With each shared edge stroked twice, a grid `opacity` of 0.3 showed
-  as about 0.51. Lines now draw at the grid's own opacity, as the square grid always did. To
-  keep the old look, raise `opacity` to 0.51 for a grid that was at 0.3.
+- The hex grid is lighter where its lines are thinner than one device pixel: 1 px lines on a
+  1x screen, or any screen when zoomed out. There each shared edge was blended twice, so a grid
+  `opacity` of 0.3 showed as about 0.51; lines now draw at the grid's own opacity, as the square
+  grid always did. Lines one device pixel or wider look the same as before.
 - Frame time from the performance gate (`pnpm --filter @fieldnotes/core e2e:perf`, 10,000
   strokes and a hex grid, whole board in view, p50) before and after:
   - idle, GPU renderer: 1,260.1 ms to 1.1 ms.
