@@ -6,14 +6,22 @@ import type { VisibleBounds } from './grid-renderer';
 const CELL = 40;
 const SQRT3 = Math.sqrt(3);
 
+interface PathOp {
+  op: 'move' | 'line' | 'close';
+  x: number;
+  y: number;
+}
+
 function recordingContext() {
+  const path: PathOp[] = [];
   return {
+    path,
     save: vi.fn(),
     restore: vi.fn(),
     beginPath: vi.fn(),
-    moveTo: vi.fn(),
-    lineTo: vi.fn(),
-    closePath: vi.fn(),
+    moveTo: vi.fn((x: number, y: number) => path.push({ op: 'move', x, y })),
+    lineTo: vi.fn((x: number, y: number) => path.push({ op: 'line', x, y })),
+    closePath: vi.fn(() => path.push({ op: 'close', x: NaN, y: NaN })),
     stroke: vi.fn(),
     strokeStyle: '',
     lineWidth: 0,
@@ -50,34 +58,11 @@ function edgeKey(ax: number, ay: number, bx: number, by: number): string {
 }
 
 function drawnEdges(ctx: RecordingContext): string[] {
-  interface Call {
-    op: 'move' | 'line' | 'close';
-    x: number;
-    y: number;
-    order: number;
-  }
-  const points = (op: 'move' | 'line', fn: typeof ctx.moveTo): Call[] =>
-    fn.mock.calls.map(([x, y]: number[], i: number) => ({
-      op,
-      x: x ?? NaN,
-      y: y ?? NaN,
-      order: fn.mock.invocationCallOrder[i] ?? 0,
-    }));
-  const closes = ctx.closePath.mock.invocationCallOrder.map((order) => ({
-    op: 'close' as const,
-    x: NaN,
-    y: NaN,
-    order,
-  }));
-  const calls = [...points('move', ctx.moveTo), ...points('line', ctx.lineTo), ...closes].sort(
-    (a, b) => a.order - b.order,
-  );
-
   // closePath counts as an edge back to the subpath start, so the old renderer is measured fairly.
   const keys: string[] = [];
   let start = { x: NaN, y: NaN };
   let current = start;
-  for (const call of calls) {
+  for (const call of ctx.path) {
     if (call.op === 'move') {
       start = { x: call.x, y: call.y };
       current = start;

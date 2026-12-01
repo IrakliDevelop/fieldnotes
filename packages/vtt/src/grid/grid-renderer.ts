@@ -149,7 +149,7 @@ export function renderHexGrid(
 ): void {
   if (cellSize <= 0) return;
 
-  // Precompute 5 vertex offsets once (10 trig calls total, not 10 per hex)
+  // Vertex offsets, computed once rather than per hex
   const angleOffset = orientation === 'pointy' ? -Math.PI / 2 : 0;
   const ox0 = cellSize * Math.cos(angleOffset);
   const oy0 = cellSize * Math.sin(angleOffset);
