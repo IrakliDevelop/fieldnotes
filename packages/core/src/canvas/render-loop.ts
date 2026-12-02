@@ -207,7 +207,7 @@ export class RenderLoop {
   private markLayerCacheDirty(layerId: string): void {
     this.layerCache.markDirty(layerId);
     const runLayers = this.structure?.runLayers;
-    if (!runLayers || runLayers.size === 0) return;
+    if (!runLayers) return;
     for (const [order, layers] of runLayers) {
       if (layers.has(layerId)) this.layerCache.markDirty(runCacheKey(order));
     }
@@ -674,7 +674,10 @@ export class RenderLoop {
     let faded = false;
     if (runLayers) {
       for (const layerId of runLayers) {
-        if ((this.layerOpacities.get(layerId) ?? 1) < 1) faded = true;
+        if ((this.layerOpacities.get(layerId) ?? 1) < 1) {
+          faded = true;
+          break;
+        }
       }
     }
     // Live members would show stale in the bitmap; faded html needs the screen transform.
