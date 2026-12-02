@@ -10,18 +10,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 **Changed**
 
-- Canvas elements above a note, text or HTML element are drawn once into a cached group, which
-  is reused until one of its elements changes. Frame time from the performance gate
+- A group of 200 or more canvas elements above a note, text or HTML element is drawn once
+  into a cache, which is reused until one of its elements changes. At most four groups are
+  cached; smaller groups are drawn every frame as before. Frame time from the performance gate
   (`pnpm --filter @fieldnotes/core e2e:perf`, `hybrid` board: 10,000 strokes above one note,
   whole board in view, p50) before and after:
   - idle, GPU renderer: 94.9 ms to 0.4 ms.
   - pan, GPU renderer: 103.2 ms to 1.5 ms.
   - idle, software renderer: 269.5 ms to 0.4 ms.
   - pan, software renderer: 271.0 ms to 3.3 ms.
-- Dragging an element in such a group still redraws the group every frame.
-- An edit to one of these elements redraws its group into the cache. With the software
-  renderer at zoom 100%, that now costs as much as an edit to an element below a note already
-  does.
+- An edit to one of these elements redraws its whole group into the cache, and a drag
+  redraws the group every frame. Both are slower than before with the software renderer at
+  zoom 100% on the `hybrid` board (wall clock in headless Chrome, until the frame is shown):
+  an edit went from 167 ms to 438 ms and a drag frame from 307 ms to 433 ms, the same cost as
+  editing or dragging an element below a note.
 - During a pan these elements are positioned the same way as elements below a note.
 
 ### VTT 0.20.2 — hex grid draw
