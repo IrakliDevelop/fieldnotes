@@ -1,6 +1,6 @@
 {
   "name": "@fieldnotes/core",
-  "version": "0.111.1",
+  "version": "0.111.2",
   "description": "Vanilla TypeScript infinite canvas engine",
   "type": "module",
   "sideEffects": false,

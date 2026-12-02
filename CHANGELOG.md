@@ -6,6 +6,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 ## [Unreleased]
 
+### Core 0.111.2 — cached hybrid runs
+
+**Changed**
+
+- Canvas elements above a note, text or HTML element are drawn once into a cache and reused
+  until one of them changes. Frame time from the performance gate (`hybrid` board: 10,000
+  strokes above one note, whole board in view, p50) before and after:
+  - idle, GPU renderer: 94.9 ms to 0.4 ms.
+  - pan, GPU renderer: 103.2 ms to 1.5 ms.
+  - idle, software renderer: 269.5 ms to 0.4 ms.
+  - pan, software renderer: 271.0 ms to 3.3 ms.
+- Dragging an element in such a group still redraws the group every frame.
+- An edit to one of these elements redraws the group into the cache. With the software
+  renderer at zoom 1 that now costs as much as an edit to an element below a note already does.
+- During a pan these elements are positioned the same way as elements below a note.
+
 ### VTT 0.20.2 — hex grid draw
 
 **Changed**
