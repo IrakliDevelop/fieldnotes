@@ -51,6 +51,7 @@ import { presentationFeature } from './features/presentation-feature';
 import { defaultFeatures } from './features/default-feature';
 import { paletteFeature } from './features/palette-feature';
 import type { RenderLoop } from './render-loop';
+import { RUN_CACHE_MIN_ELEMENTS } from './frame-structure';
 
 function arrowAnchor(from: { x: number; y: number }, to: { x: number; y: number }, bend: number) {
   const dx = to.x - from.x;
@@ -704,6 +705,39 @@ describe('Viewport', () => {
     viewport.loadState(saved);
     expect(layerCache.canvases.has(layer.id)).toBe(false);
     viewport.destroy();
+  });
+
+  it('keeps a hybrid run bitmap when a layer changes', () => {
+    const recording = installRecordingContexts();
+    const viewport = new Viewport(container);
+    const loop = (viewport as unknown as { renderLoop: RenderLoop }).renderLoop;
+    const layerId = viewport.layerManager.activeLayerId;
+    viewport.store.add(
+      createNote({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, layerId, index: 'a0' }),
+    );
+    for (let i = 0; i < RUN_CACHE_MIN_ELEMENTS; i++) {
+      viewport.store.add(
+        createShape({
+          position: { x: i, y: 20 },
+          size: { w: 5, h: 5 },
+          layerId,
+          index: `a1${String(i).padStart(3, '0')}`,
+        }),
+      );
+    }
+    loop.setCanvasSize(800, 600);
+    viewport.requestRender();
+    loop.flush();
+    const bitmap = layerCacheOf(viewport).getCanvas('\u0000run:2');
+    expect(bitmap).toBeInstanceOf(HTMLCanvasElement);
+
+    viewport.layerManager.createLayer('extra');
+    viewport.requestRender();
+    loop.flush();
+
+    expect(layerCacheOf(viewport).getCanvas('\u0000run:2')).toBe(bitmap);
+    viewport.destroy();
+    recording.restore();
   });
 
   it('destroy releases layer, paint-stack, and image caches, closing bitmaps once', () => {
