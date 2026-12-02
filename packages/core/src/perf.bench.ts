@@ -99,6 +99,7 @@ function createFrameLoop(elementCount: number, { dom = true } = {}): RenderLoop 
     } as unknown as RenderLoopDeps['domNodeManager'],
     layerCache: {
       isDirty: () => false,
+      markDirty: noop,
       markAllDirty: noop,
       getCanvas: () => offCanvas,
     } as unknown as RenderLoopDeps['layerCache'],
