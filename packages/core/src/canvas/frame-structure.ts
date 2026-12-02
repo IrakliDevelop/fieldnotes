@@ -1,5 +1,8 @@
 import type { CanvasElement } from '../elements/types';
 
+export const RUN_CACHE_MIN_ELEMENTS = 200;
+export const RUN_CACHE_MAX_RUNS = 4;
+
 export interface FrameStructure {
   readonly visibleCount: number;
   readonly firstDomIndex: number;
@@ -10,6 +13,8 @@ export interface FrameStructure {
   readonly fullCanvas: readonly number[]; // scene ranks
   readonly dom: readonly { rank: number; order: number }[]; // DOM elements on visible layers
   readonly hiddenDom: readonly number[]; // DOM elements on hidden layers
+  readonly cachedRuns: ReadonlySet<number>; // paint orders of runs to cache
+  readonly runLayers: ReadonlyMap<number, ReadonlySet<string>>; // cached run order -> layer ids
 }
 
 export function buildFrameStructure(
@@ -75,6 +80,25 @@ export function buildFrameStructure(
     group.push(rank);
   });
 
+  // hybridRuns iterates in ascending order and sort is stable, so ties keep the lower order.
+  const cachedRuns = new Set(
+    [...hybridRuns]
+      .filter(([, run]) => run.length >= RUN_CACHE_MIN_ELEMENTS)
+      .sort(([, a], [, b]) => b.length - a.length)
+      .slice(0, RUN_CACHE_MAX_RUNS)
+      .map(([order]) => order),
+  );
+  const runLayers = new Map<number, Set<string>>();
+  for (const [order, run] of hybridRuns) {
+    if (!cachedRuns.has(order)) continue;
+    const layers = new Set<string>();
+    for (const rank of run) {
+      const element = elements[rank];
+      if (element) layers.add(element.layerId);
+    }
+    runLayers.set(order, layers);
+  }
+
   return {
     visibleCount,
     firstDomIndex,
@@ -85,5 +109,7 @@ export function buildFrameStructure(
     fullCanvas,
     dom,
     hiddenDom,
+    cachedRuns,
+    runLayers,
   };
 }
