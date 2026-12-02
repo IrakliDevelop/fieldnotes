@@ -6,6 +6,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 ## [Unreleased]
 
+### Core 0.111.3 — live path for cached runs
+
+**Changed**
+
+- Dragging an element above a note, text or HTML element no longer redraws its whole group
+  every frame. The cached drawing is split around the dragged element, as it already was for
+  elements below a note.
+- A dragged element is now kept out of the cached drawing when a frame takes longer than
+  250 ms. On such slow renderers every drag frame used to redraw the whole layer or group.
+- Frame time from the performance gate (`pnpm --filter @fieldnotes/core e2e:perf`, 10,000
+  strokes, p50) before and after:
+  - drag above a note, whole board in view, GPU renderer: 103.8 ms to 0.9 ms.
+  - drag, software renderer, whole board in view: 286 to 291 ms to 1.0 to 2.7 ms on all three
+    boards.
+  - drag, software renderer, zoom 100%: 302 to 305 ms to 0.7 to 1.1 ms on all three boards.
+- A single edit above a note with the software renderer at zoom 100% costs the same as in
+  0.111.2 (about 440 ms wall clock in headless Chrome); it still redraws the group once.
+
+**Note**
+
+- `layersMs` in `getRenderStats()` has included groups above notes that are drawn directly,
+  not from the cache, since 0.111.2.
+
 ### Core 0.111.2 — cached hybrid runs
 
 **Changed**
