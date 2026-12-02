@@ -114,6 +114,11 @@ export class RenderLoop {
   private readonly warm = new Map<string, number>();
   private readonly live = new Map<string, number>();
   private blendedNeverLive = false;
+  // Time spent in frames that followed an update; the live window does not count it.
+  private renderMs = 0;
+  private renderDepth = 0;
+  private frameStart = 0;
+  private updatedSinceFrame = false;
 
   constructor(deps: RenderLoopDeps) {
     this.canvasEl = deps.canvasEl;
@@ -213,7 +218,13 @@ export class RenderLoop {
     }
   }
 
+  // Frozen during a frame so a read from a hook is never later than a read after the frame.
+  private liveClock(): number {
+    return (this.renderDepth > 0 ? this.frameStart : performance.now()) - this.renderMs;
+  }
+
   noteElementUpdate(previous: CanvasElement, current: CanvasElement): void {
+    this.updatedSinceFrame = true;
     const { id } = current;
     const moved = previous.layerId !== current.layerId || previous.index !== current.index;
     // A routing flip to canvas takes the warm path below, so the check covers both paths.
@@ -239,7 +250,7 @@ export class RenderLoop {
       this.markLayerCacheDirty(current.layerId);
       return;
     }
-    const now = performance.now();
+    const now = this.liveClock();
     if (this.live.has(id)) {
       this.live.set(id, now);
       return;
@@ -723,11 +734,18 @@ export class RenderLoop {
   private render(overlayOnly: boolean): void {
     // A hook can re-enter via flush(); unwind only the saves this call took.
     const depth = this.savedContexts.length;
+    if (this.renderDepth === 0) this.frameStart = performance.now();
+    this.renderDepth++;
     try {
       if (overlayOnly) this.renderOverlayOnly();
       else this.renderFrame();
     } finally {
       this.unwindSavedContexts(depth);
+      this.renderDepth--;
+      if (this.renderDepth === 0) {
+        if (this.updatedSinceFrame) this.renderMs += performance.now() - this.frameStart;
+        this.updatedSinceFrame = false;
+      }
     }
   }
 
@@ -753,15 +771,16 @@ export class RenderLoop {
 
   private renderFrame(): void {
     const t0 = performance.now();
+    const liveNow = this.liveClock();
     // Size guards: iterating even an empty Map allocates an iterator every frame.
     if (this.warm.size > 0) {
       for (const [id, at] of this.warm) {
-        if (t0 - at >= LIVE_IDLE_MS) this.warm.delete(id);
+        if (liveNow - at >= LIVE_IDLE_MS) this.warm.delete(id);
       }
     }
     if (this.live.size > 0) {
       for (const [id, at] of this.live) {
-        if (t0 - at < LIVE_IDLE_MS) continue;
+        if (liveNow - at < LIVE_IDLE_MS) continue;
         this.live.delete(id);
         const element = this.store.getById(id);
         if (element) this.markLayerCacheDirty(element.layerId);

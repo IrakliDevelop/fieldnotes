@@ -2614,6 +2614,139 @@ describe('RenderLoop', () => {
       renderLoop.flush();
       expect(deps.background.render).not.toHaveBeenCalled();
     });
+
+    /** Renders one frame during which the mocked clock advances by `ms`. */
+    function slowFrame(ms: number): boolean {
+      vi.mocked(deps.background.render).mockImplementationOnce(() => {
+        now += ms;
+      });
+      return frame();
+    }
+
+    function withAfterLayer(afterLayer: () => void): void {
+      const hooks = createRenderHooks();
+      hooks.viewport.register({ afterLayer });
+      renderLoop = new RenderLoop({
+        ...deps,
+        store,
+        layerManager: layers,
+        layerCache: cache,
+        hooks,
+      });
+    }
+
+    it('goes live when only a slow frame separates two updates', () => {
+      store.add(shape('A', 1));
+      frame();
+      move('A', 1);
+      slowFrame(300);
+      move('A', 2);
+      vi.mocked(deps.renderer.renderCanvasElement).mockClear();
+
+      frame();
+
+      expect(liveIds()).toEqual(['A']);
+      expect(drawnIds(deps.canvasEl.getContext('2d'))).toEqual(['A']);
+    });
+
+    it('does not go live when 300 ms pass with no frame', () => {
+      store.add(shape('A', 1));
+      frame();
+      move('A', 1);
+      now += 300;
+      move('A', 2);
+
+      expect(liveIds()).toEqual([]);
+    });
+
+    it('does not go live across slow frames that follow no update', () => {
+      store.add(shape('A', 1));
+      frame();
+      move('A', 1);
+      slowFrame(300);
+      slowFrame(300);
+      move('A', 2);
+
+      expect(liveIds()).toEqual([]);
+    });
+
+    it('expires after cool-down frames', () => {
+      store.add(shape('A', 1));
+      store.add(shape('B', 2));
+      frame();
+      move('A', 1);
+      move('A', 2);
+      slowFrame(300);
+      expect(liveIds()).toEqual(['A']);
+      slowFrame(300);
+      vi.mocked(deps.renderer.renderCanvasElement).mockClear();
+
+      expect(frame()).toBe(true);
+
+      expect(liveIds()).toEqual([]);
+      expect(drawnIds(cache.getContext(layerId))).toEqual(['A', 'B']);
+    });
+
+    it('counts a reentrant frame once', () => {
+      let reenter = false;
+      withAfterLayer(() => {
+        if (!reenter) return;
+        reenter = false;
+        renderLoop.requestRender();
+        renderLoop.flush();
+      });
+      store.add(shape('A', 1));
+      store.add(shape('B', 2));
+      frame();
+      const reentrantFrame = (): void => {
+        reenter = true;
+        vi.mocked(deps.background.render)
+          .mockImplementationOnce(() => {
+            now += 200;
+          })
+          .mockImplementationOnce(() => {
+            now += 100;
+          });
+        frame();
+      };
+
+      move('A', 1);
+      reentrantFrame();
+      now += 240;
+      move('A', 2);
+      expect(liveIds()).toEqual(['A']);
+
+      move('B', 1);
+      reentrantFrame();
+      now += 260;
+      move('B', 2);
+      expect(liveIds()).toEqual(['A']);
+    });
+
+    it('clock does not run backwards for an update made during a frame', () => {
+      let updateIn: string | null = null;
+      withAfterLayer(() => {
+        if (updateIn === null) return;
+        move(updateIn, 1);
+        updateIn = null;
+        now += 100;
+      });
+      store.add(shape('A', 1));
+      store.add(shape('B', 2));
+      frame();
+
+      updateIn = 'A';
+      slowFrame(200);
+      move('A', 2);
+      expect(liveIds()).toEqual(['A']);
+
+      // An in-frame read 200 ms ahead would leave B warm 260 ms after the frame.
+      updateIn = 'B';
+      slowFrame(200);
+      now += 260;
+      move('B', 2);
+      expect(liveIds()).toEqual(['A']);
+    });
   });
 
   describe('cached hybrid runs', () => {
