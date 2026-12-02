@@ -40,6 +40,11 @@ function intersection(a: Bounds, b: Bounds): Bounds | null {
   return x < right && y < bottom ? { x, y, w: right - x, h: bottom - y } : null;
 }
 
+// The NUL prefix keeps run bitmaps apart from layer ids in the shared LayerCache.
+function runCacheKey(order: number): string {
+  return `\u0000run:${order}`;
+}
+
 /** The save/restore surface shared by on-screen and offscreen 2d contexts. */
 interface SavableContext {
   save(): void;
@@ -201,6 +206,11 @@ export class RenderLoop {
   // Pixels changed, structure did not.
   private markLayerCacheDirty(layerId: string): void {
     this.layerCache.markDirty(layerId);
+    const runLayers = this.structure?.runLayers;
+    if (!runLayers) return;
+    for (const [order, layers] of runLayers) {
+      if (layers.has(layerId)) this.layerCache.markDirty(runCacheKey(order));
+    }
   }
 
   noteElementUpdate(previous: CanvasElement, current: CanvasElement): void {
@@ -606,6 +616,104 @@ export class RenderLoop {
     this.restoreTracked(hybridCtx);
   }
 
+  /** Draws a hybrid run's elements onto `ctx`, which already carries the world transform. */
+  private drawRunElements(
+    ctx: CanvasRenderingContext2D,
+    ranks: readonly number[],
+    elements: readonly CanvasElement[],
+    cullingRect: Bounds,
+    dpr: number,
+  ): void {
+    const registry = this.store.elementRegistry;
+    for (const rank of ranks) {
+      const element = elements[rank];
+      if (!element) continue;
+      const elBounds = getElementVisualBounds(element, registry);
+      if (elBounds && !boundsIntersect(elBounds, cullingRect)) continue;
+      const layerOpacity = this.layerOpacities.get(element.layerId) ?? 1;
+      // Canvas-routed html gets the painter's ALPHA BOUNDARY that every other surface
+      // honours (cached-layer composite, minimap, image export, svg export): the painter
+      // is handed globalAlpha 1 and layer opacity is applied to the painted RESULT.
+      // Pre-multiplying here — which is the right thing for every other element type,
+      // and stays that way — would let a painter that assigns globalAlpha wipe the
+      // layer's opacity out, so a marker's on-screen opacity would change the moment an
+      // unrelated note pushed the frame onto this hybrid path.
+      //
+      // The COMPOSITING GRANULARITY still differs from those surfaces, and deliberately
+      // so: they composite once per layer, this composites once per element. Two
+      // overlapping elements on a layer at opacity 0.5 therefore reach ~0.75 effective
+      // coverage here versus 0.5 there. That is pre-existing on this path — it held for
+      // every element type before the alpha boundary was fixed — and closing it means
+      // grouping the hybrid run by layer and compositing once, which is a restructuring
+      // this fix deliberately does not attempt.
+      if (element.type === 'html' && layerOpacity < 1) {
+        this.paintHybridHtmlAtLayerOpacity(ctx, element, elBounds, layerOpacity, dpr, cullingRect);
+        continue;
+      }
+      // html only reaches here with layerOpacity >= 1, so this is the pre-multiplied
+      // path for every other element type and a no-op assignment for html.
+      this.saveTracked(ctx);
+      ctx.globalAlpha = layerOpacity;
+      this.renderClipped(ctx, element, cullingRect);
+      this.restoreTracked(ctx);
+    }
+  }
+
+  /** Blits a cached run, rasterising it when dirty; false when it must draw directly this frame. */
+  private drawCachedRun(
+    hybridCtx: CanvasRenderingContext2D,
+    order: number,
+    ranks: readonly number[],
+    runLayers: ReadonlySet<string> | undefined,
+    elements: readonly CanvasElement[],
+    cullingRect: Bounds,
+    dpr: number,
+    timers: FrameTimers,
+  ): boolean {
+    const key = runCacheKey(order);
+    let faded = false;
+    if (runLayers) {
+      for (const layerId of runLayers) {
+        if ((this.layerOpacities.get(layerId) ?? 1) < 1) {
+          faded = true;
+          break;
+        }
+      }
+    }
+    // Live members would show stale in the bitmap; faded html needs the screen transform.
+    if (this.live.size > 0 || faded) {
+      for (const rank of ranks) {
+        const element = elements[rank];
+        if (!element) continue;
+        if (
+          this.live.has(element.id) ||
+          (faded && element.type === 'html' && (this.layerOpacities.get(element.layerId) ?? 1) < 1)
+        ) {
+          this.layerCache.markDirty(key);
+          return false;
+        }
+      }
+    }
+    if (this.layerCache.isDirty(key)) {
+      const cacheCtx = this.layerCache.getContext(key);
+      if (!cacheCtx) return false;
+      const rasterT0 = performance.now();
+      const cacheCanvas = this.layerCache.getCanvas(key);
+      cacheCtx.clearRect(0, 0, cacheCanvas.width, cacheCanvas.height);
+      this.saveTracked(cacheCtx);
+      this.marginViewport.applyRenderTransform(cacheCtx);
+      this.drawRunElements(cacheCtx as CanvasRenderingContext2D, ranks, elements, cullingRect, dpr);
+      this.restoreTracked(cacheCtx);
+      this.layerCache.markClean(key);
+      timers.layersMs += performance.now() - rasterT0;
+    }
+    const compT0 = performance.now();
+    hybridCtx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
+    this.compositeLayerCache(hybridCtx, this.layerCache.getCanvas(key), 1);
+    timers.compositeMs += performance.now() - compT0;
+    return true;
+  }
+
   /**
    * Renders one frame and guarantees every context save the frame took is restored, even
    * when a hook, tool overlay, extension, or painter throws mid-frame. Without this a
@@ -719,12 +827,22 @@ export class RenderLoop {
     const allElements = this.store.getAll();
     let structure = this.structure;
     if (!structure || allElements !== this.structureSource || this.structureDirty) {
+      const previousRuns = structure?.cachedRuns;
       structure = buildFrameStructure(
         allElements,
         (layerId) => this.layerManager.isLayerVisible(layerId),
         (element) => this.renderer.isDomElement(element),
         (element) => this.renderer.isFullCanvasElement(element),
       );
+      // Paint orders shift on a rebuild, so no run bitmap can be trusted for its order.
+      if (previousRuns && previousRuns.size > 0) {
+        const stale = new Set<string>();
+        for (const order of previousRuns) {
+          if (!structure.cachedRuns.has(order)) stale.add(runCacheKey(order));
+        }
+        if (stale.size > 0) this.layerCache.retain((id) => !stale.has(id));
+      }
+      for (const order of structure.cachedRuns) this.layerCache.markDirty(runCacheKey(order));
       this.structure = structure;
       this.structureSource = allElements;
       this.structureDirty = false;
@@ -826,51 +944,30 @@ export class RenderLoop {
     for (const [order, ranks] of structure.hybridRuns) {
       const hybridCtx = this.hybridSurface.getContext(order);
       if (!hybridCtx) continue;
+      if (
+        structure.cachedRuns.has(order) &&
+        this.drawCachedRun(
+          hybridCtx,
+          order,
+          ranks,
+          structure.runLayers.get(order),
+          allElements,
+          cullingRect,
+          dpr,
+          timers,
+        )
+      ) {
+        continue;
+      }
+      const runT0 = performance.now();
       hybridCtx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
       this.saveTracked(hybridCtx);
       hybridCtx.scale(dpr, dpr);
       hybridCtx.translate(this.camera.position.x, this.camera.position.y);
       hybridCtx.scale(this.camera.zoom, this.camera.zoom);
-      for (const rank of ranks) {
-        const element = allElements[rank];
-        if (!element) continue;
-        const elBounds = getElementVisualBounds(element, registry);
-        if (elBounds && !boundsIntersect(elBounds, cullingRect)) continue;
-        const layerOpacity = this.layerOpacities.get(element.layerId) ?? 1;
-        // Canvas-routed html gets the painter's ALPHA BOUNDARY that every other surface
-        // honours (cached-layer composite, minimap, image export, svg export): the painter
-        // is handed globalAlpha 1 and layer opacity is applied to the painted RESULT.
-        // Pre-multiplying here — which is the right thing for every other element type,
-        // and stays that way — would let a painter that assigns globalAlpha wipe the
-        // layer's opacity out, so a marker's on-screen opacity would change the moment an
-        // unrelated note pushed the frame onto this hybrid path.
-        //
-        // The COMPOSITING GRANULARITY still differs from those surfaces, and deliberately
-        // so: they composite once per layer, this composites once per element. Two
-        // overlapping elements on a layer at opacity 0.5 therefore reach ~0.75 effective
-        // coverage here versus 0.5 there. That is pre-existing on this path — it held for
-        // every element type before the alpha boundary was fixed — and closing it means
-        // grouping the hybrid run by layer and compositing once, which is a restructuring
-        // this fix deliberately does not attempt.
-        if (element.type === 'html' && layerOpacity < 1) {
-          this.paintHybridHtmlAtLayerOpacity(
-            hybridCtx,
-            element,
-            elBounds,
-            layerOpacity,
-            dpr,
-            cullingRect,
-          );
-          continue;
-        }
-        // html only reaches here with layerOpacity >= 1, so this is the pre-multiplied
-        // path for every other element type and a no-op assignment for html.
-        this.saveTracked(hybridCtx);
-        hybridCtx.globalAlpha = layerOpacity;
-        this.renderClipped(hybridCtx, element, cullingRect);
-        this.restoreTracked(hybridCtx);
-      }
+      this.drawRunElements(hybridCtx, ranks, allElements, cullingRect, dpr);
       this.restoreTracked(hybridCtx);
+      timers.layersMs += performance.now() - runT0;
     }
 
     // Post-scene surfaces must live above every canvas and DOM paint stratum. The

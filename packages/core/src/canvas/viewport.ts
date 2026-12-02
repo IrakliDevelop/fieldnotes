@@ -712,7 +712,7 @@ export class Viewport {
         setElbowVisibleLayers(this.store, (id) => this.layerManager.isLayerVisible(id));
         this.toolContext.activeLayerId = this.layerManager.activeLayerId;
         // Snapshot loads replace layers without per-layer remove events, so prune on every change.
-        this.layerCache.retain((id) => this.layerManager.getLayer(id) !== undefined);
+        this.layerCache.retain((id) => id.startsWith('\u0000') || !!this.layerManager.getLayer(id));
         this.renderLoop.markAllLayersDirty();
         this.requestRender();
       }),

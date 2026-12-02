@@ -2616,6 +2616,291 @@ describe('RenderLoop', () => {
     });
   });
 
+  describe('cached hybrid runs', () => {
+    // Paint orders: the bottom-layer shape is 1, the note 2, so the run starts at 3.
+    const RUN_ORDER = 3;
+    let store: RealElementStore;
+    let layers: RealLayerManager;
+    let runLayer: string;
+    let cache: RealLayerCache;
+    let now: number;
+    let restoreGetContext: () => void;
+    let strata: Map<number, CanvasRenderingContext2D>;
+
+    beforeEach(() => {
+      Object.defineProperty(deps.canvasEl, 'clientWidth', { value: 800, configurable: true });
+      Object.defineProperty(deps.canvasEl, 'clientHeight', { value: 600, configurable: true });
+      now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext);
+      const previous = getContext.getMockImplementation();
+      const contexts = new WeakMap<object, CanvasRenderingContext2D>();
+      getContext.mockImplementation(function (this: HTMLCanvasElement) {
+        let ctx = contexts.get(this);
+        if (!ctx) {
+          ctx = mockCtx();
+          contexts.set(this, ctx);
+        }
+        return ctx as never;
+      });
+      restoreGetContext = () => getContext.mockImplementation(previous ?? (() => null));
+      strata = new Map();
+      vi.mocked(deps.hybridSurface.getContext).mockImplementation((order: number) => {
+        let ctx = strata.get(order);
+        if (!ctx) {
+          ctx = mockCtx();
+          strata.set(order, ctx);
+        }
+        return ctx;
+      });
+      store = new RealElementStore();
+      layers = new RealLayerManager(store);
+      const bottomLayer = layers.activeLayerId;
+      runLayer = layers.createLayer().id;
+      cache = new RealLayerCache(deps.marginViewport);
+      renderLoop = new RenderLoop({ ...deps, store, layerManager: layers, layerCache: cache });
+      store.on('update', ({ previous: before, current }) =>
+        renderLoop.noteElementUpdate(before, current),
+      );
+      store.add(shape('bottom', 0, bottomLayer));
+    });
+
+    afterEach(() => {
+      vi.mocked(performance.now).mockRestore();
+      vi.unstubAllGlobals();
+      if (vi.isMockFunction(document.createElement))
+        vi.mocked(document.createElement).mockRestore();
+      restoreGetContext();
+    });
+
+    function shape(id: string, z: number, onLayer = runLayer) {
+      return {
+        ...createShape({
+          position: { x: 0, y: 0 },
+          size: { w: 10, h: 10 },
+          layerId: onLayer,
+          index: `a${String(z).padStart(4, '0')}`,
+        }),
+        id,
+      };
+    }
+
+    function note(id: string, z: number) {
+      return {
+        ...createNote({
+          position: { x: 0, y: 0 },
+          size: { w: 10, h: 10 },
+          layerId: runLayer,
+          index: `a${String(z).padStart(4, '0')}`,
+        }),
+        id,
+      };
+    }
+
+    /** A note followed by `count` shapes `r0..`, all on the run layer. */
+    function addRun(count: number, prefix = 'r', from = 0): void {
+      store.add(note(`${prefix}-note`, from));
+      for (let i = 0; i < count; i++) store.add(shape(`${prefix}${i}`, from + i + 1));
+    }
+
+    /** Renders one frame; returns how many run members (`prefix` ids) were drawn. */
+    function frame(prefix = 'r'): number {
+      const render = vi.mocked(deps.renderer.renderCanvasElement);
+      render.mockClear();
+      renderLoop.requestRender();
+      renderLoop.flush();
+      return render.mock.calls.filter(
+        ([, el]) => /^\D+\d+$/.test(el.id) && el.id.startsWith(prefix),
+      ).length;
+    }
+
+    function runBlits(order = RUN_ORDER): unknown[][] {
+      return vi.mocked(strata.get(order)?.drawImage ?? vi.fn()).mock.calls;
+    }
+
+    function createdCanvases(): () => number {
+      const create = vi.spyOn(document, 'createElement');
+      return () => create.mock.calls.filter(([tag]) => tag === 'canvas').length;
+    }
+
+    function camera(): { position: { x: number; y: number }; zoom: number } {
+      return deps.camera as unknown as { position: { x: number; y: number }; zoom: number };
+    }
+
+    function viewportRetain(): void {
+      cache.retain((id) => id.startsWith('\u0000') || layers.getLayer(id) !== undefined);
+      renderLoop.markAllLayersDirty();
+    }
+
+    it('does not re-render a cached run on an unchanged frame', () => {
+      addRun(200);
+      expect(frame()).toBe(200);
+      vi.mocked(strata.get(RUN_ORDER)?.drawImage ?? vi.fn()).mockClear();
+      expect(frame()).toBe(0);
+      expect(runBlits()).toHaveLength(1);
+    });
+
+    it('re-rasters once after an element in the run updates', () => {
+      addRun(200);
+      frame();
+      now += 1000;
+      store.update('r5', { position: { x: 1, y: 0 } });
+      expect(frame()).toBe(200);
+      expect(frame()).toBe(0);
+    });
+
+    it('leaves the run alone when another layer changes', () => {
+      addRun(200);
+      frame();
+      store.update('bottom', { position: { x: 1, y: 0 } });
+      expect(frame()).toBe(0);
+    });
+
+    it('blits at the new offset after a pan inside the margin', () => {
+      vi.stubGlobal('devicePixelRatio', 2);
+      addRun(200);
+      frame();
+      const before = runBlits().at(-1);
+      camera().position = { x: 10, y: 0 };
+      expect(frame()).toBe(0);
+      const after = runBlits().at(-1);
+      expect(Number(after?.[1]) - Number(before?.[1])).toBe(20);
+      expect(after?.[2]).toBe(before?.[2]);
+    });
+
+    it('re-rasters after a pan past the margin', () => {
+      addRun(200);
+      frame();
+      camera().position = { x: 300, y: 0 };
+      expect(frame()).toBe(200);
+      expect(frame()).toBe(0);
+    });
+
+    it('re-rasters after a zoom change', () => {
+      addRun(200);
+      frame();
+      camera().zoom = 2;
+      expect(frame()).toBe(200);
+      expect(frame()).toBe(0);
+    });
+
+    it('draws a run under the threshold directly every frame', () => {
+      addRun(199);
+      expect(frame()).toBe(199);
+      expect(frame()).toBe(199);
+      expect(runBlits()).toEqual([]);
+    });
+
+    it('draws directly while a member is live, then re-rasters once', () => {
+      addRun(200);
+      frame();
+      now += 1000;
+      store.update('r5', { position: { x: 1, y: 0 } });
+      now += 16;
+      store.update('r5', { position: { x: 2, y: 0 } });
+      expect(frame()).toBe(200);
+      now += 16;
+      expect(frame()).toBe(200);
+      now += 250;
+      const clean = vi.spyOn(cache, 'markClean');
+      expect(frame()).toBe(200);
+      expect(clean).toHaveBeenCalledWith(`\u0000run:${RUN_ORDER}`);
+      expect(frame()).toBe(0);
+    });
+
+    it('draws directly when the run holds html on a faded layer', () => {
+      vi.mocked(deps.renderer.isDomElement).mockImplementation((el) => el.type === 'note');
+      addRun(199);
+      store.add({
+        ...createHtmlElement({
+          position: { x: 0, y: 0 },
+          size: { w: 10, h: 10 },
+          layerId: runLayer,
+          index: 'a0999',
+        }),
+        id: 'r999',
+      });
+      layers.setLayerOpacity(runLayer, 0.5);
+      expect(frame()).toBe(200);
+      expect(frame()).toBe(200);
+    });
+
+    it('frees the bitmap of a run that stops qualifying', () => {
+      addRun(200);
+      frame();
+      const retain = vi.spyOn(cache, 'retain');
+      store.remove('r199');
+      frame();
+      const keep = retain.mock.calls[0]?.[0];
+      expect(keep?.(`\u0000run:${RUN_ORDER}`)).toBe(false);
+      expect(keep?.(runLayer)).toBe(true);
+      const canvases = createdCanvases();
+      store.add(shape('r199', 200));
+      expect(frame()).toBe(200);
+      expect(canvases()).toBe(1);
+    });
+
+    it('never blits a bitmap rastered for a different run at the same order', () => {
+      addRun(200, 'a', 0);
+      addRun(200, 'b', 1000);
+      frame('a');
+      store.remove('a-note');
+      for (let i = 0; i < 200; i++) store.remove(`a${i}`);
+      // The b run now starts at the order the a run had.
+      const raster = vi.spyOn(cache, 'markClean');
+      expect(frame('b')).toBe(200);
+      expect(raster).toHaveBeenCalledWith(`\u0000run:${RUN_ORDER}`);
+    });
+
+    it('re-rasters when a layer in the run changes opacity', () => {
+      addRun(200);
+      frame();
+      layers.setLayerOpacity(runLayer, 0.5);
+      viewportRetain();
+      expect(frame()).toBe(200);
+      expect(frame()).toBe(0);
+    });
+
+    it('re-rasters when a layer in the run is hidden and shown', () => {
+      addRun(200);
+      frame();
+      layers.setLayerVisible(runLayer, false);
+      viewportRetain();
+      expect(frame()).toBe(0);
+      layers.setLayerVisible(runLayer, true);
+      viewportRetain();
+      expect(frame()).toBe(200);
+      expect(frame()).toBe(0);
+    });
+
+    it('keeps run bitmaps across a layer change', () => {
+      addRun(200);
+      frame();
+      const canvases = createdCanvases();
+      layers.setLayerOpacity(runLayer, 0.5);
+      viewportRetain();
+      expect(frame()).toBe(200);
+      expect(canvases()).toBe(0);
+    });
+
+    it('counts run raster in layersMs and the blit in compositeMs', () => {
+      addRun(200);
+      vi.mocked(deps.renderer.renderCanvasElement).mockImplementation(() => {
+        now += 1;
+      });
+      frame();
+      vi.mocked(strata.get(RUN_ORDER)?.drawImage ?? vi.fn()).mockImplementation(() => {
+        now += 5;
+      });
+      // The bottom-layer shape adds 1 ms of layer raster; the run adds 200.
+      camera().zoom = 2;
+      frame();
+      expect(renderLoop.getStats()).toMatchObject({ layersMs: 201, compositeMs: 5 });
+      frame();
+      expect(renderLoop.getStats()).toMatchObject({ layersMs: 0, compositeMs: 5 });
+    });
+  });
+
   describe('render stats', () => {
     it('getStats returns a snapshot', () => {
       const stats = renderLoop.getStats();

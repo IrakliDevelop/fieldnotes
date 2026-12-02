@@ -101,3 +101,43 @@ describe('buildFrameStructure', () => {
     expect(s.dom).toEqual([{ rank: 2, order: 3 }]);
   });
 });
+
+describe('cached runs', () => {
+  const shapes = (count: number, layerId = 'a'): CanvasElement[] =>
+    Array.from({ length: count }, () => shape(layerId));
+  const runs = (...lengths: number[]): CanvasElement[] =>
+    lengths.flatMap((length) => [note('a'), ...shapes(length)]);
+
+  it('does not cache a run of 199 elements', () => {
+    expect(build(runs(199)).cachedRuns.size).toBe(0);
+  });
+
+  it('caches a run of 200 elements', () => {
+    const s = build(runs(200));
+    expect(s.cachedRuns).toEqual(new Set([2]));
+    expect(s.runLayers.get(2)).toEqual(new Set(['a']));
+  });
+
+  it('keeps the four longest of five qualifying runs', () => {
+    const s = build(runs(200, 300, 250, 400, 350));
+    expect(s.cachedRuns).toEqual(new Set([203, 504, 755, 1156]));
+    expect([...s.runLayers.keys()].sort((x, y) => x - y)).toEqual([203, 504, 755, 1156]);
+  });
+
+  it('breaks a length tie by lower paint order', () => {
+    const s = build(runs(200, 200, 200, 200, 200));
+    expect(s.cachedRuns).toEqual(new Set([2, 203, 404, 605]));
+  });
+
+  it('lists every layer of a cached run', () => {
+    const run = Array.from({ length: 200 }, (_, i) => shape(i % 2 === 0 ? 'a' : 'b'));
+    const s = build([note('a'), ...run]);
+    expect(s.runLayers.get(2)).toEqual(new Set(['a', 'b']));
+  });
+
+  it('has empty sets when no run exists', () => {
+    const s = build(shapes(300));
+    expect(s.cachedRuns.size).toBe(0);
+    expect(s.runLayers.size).toBe(0);
+  });
+});
