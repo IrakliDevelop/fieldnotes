@@ -2717,6 +2717,7 @@ describe('RenderLoop', () => {
       move('A', 2);
       expect(liveIds()).toEqual(['A']);
 
+      // Counting the inner frame's 100 ms twice would leave this gap at 160 ms and B live.
       move('B', 1);
       reentrantFrame();
       now += 260;
@@ -2932,7 +2933,7 @@ describe('RenderLoop', () => {
       store.update(id, { position: { x: 2, y: 0 } });
     }
 
-    /** Renders one frame; returns the run stratum's clears, blits and direct draws in call order. */
+    /** Renders one frame; returns the run stratum's clears, blits and direct draws in order. */
     function runPaints(): string[] {
       const run = strata.get(RUN_ORDER);
       if (!run) return [];

@@ -116,7 +116,7 @@ export class RenderLoop {
   private readonly warm = new Map<string, number>();
   private readonly live = new Map<string, number>();
   private blendedNeverLive = false;
-  // The last span liveSpan() found, as indexes into its ranks; fields keep the scan allocation-free.
+  // The last span liveSpan() found, as indexes into its ranks; fields keep it allocation-free.
   private spanLo = 0;
   private spanHi = 0;
   // Time spent in frames that followed an update; the live window does not count it.
@@ -355,7 +355,7 @@ export class RenderLoop {
     this.restoreTracked(ctx);
   }
 
-  /** Rasterises `ranks[start..end)` into a cache part when dirty, then composites it at opacity 1; false without a cache context. */
+  /** Rasters `ranks[start..end)` into a dirty part, then blits it; false without a context. */
   private drawLayerPart(
     ctx: CanvasRenderingContext2D,
     key: string,
@@ -391,7 +391,7 @@ export class RenderLoop {
     return true;
   }
 
-  /** Finds the first and last live index in `ranks` into `spanLo`/`spanHi`; 'blended' when the span holds a stroke that must not go live. */
+  /** Sets `spanLo`/`spanHi` to the live span; 'blended' when it holds a never-live stroke. */
   private liveSpan(
     ranks: readonly number[],
     elements: readonly CanvasElement[],
@@ -417,7 +417,7 @@ export class RenderLoop {
     return 'span';
   }
 
-  /** Blits part 'under', draws the live span on `ctx` (world transform applied), blits part 'over'. */
+  /** Blits part 'under', draws the live span on world-space `ctx`, then blits part 'over'. */
   private drawSplit(
     ctx: CanvasRenderingContext2D,
     key: string,
@@ -648,7 +648,7 @@ export class RenderLoop {
     this.restoreTracked(hybridCtx);
   }
 
-  /** Draws the elements at `ranks[start..end)` onto `ctx`, which already carries the world transform. */
+  /** Draws the elements at `ranks[start..end)` onto `ctx`, which carries the world transform. */
   private drawRunElements(
     ctx: CanvasRenderingContext2D,
     ranks: readonly number[],
@@ -693,7 +693,7 @@ export class RenderLoop {
     }
   }
 
-  /** Blits a cached run, split around its live members; false when it must draw directly this frame. */
+  /** Blits a cached run, split around live members; false when it must draw directly. */
   private drawCachedRun(
     hybridCtx: CanvasRenderingContext2D,
     order: number,
