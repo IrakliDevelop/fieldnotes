@@ -17,17 +17,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
   250 ms. On such slow renderers every drag frame used to redraw the whole layer or group.
 - Frame time from the performance gate (`pnpm --filter @fieldnotes/core e2e:perf`, 10,000
   strokes, p50) before and after:
-  - drag above a note, whole board in view, GPU renderer: 103.8 ms to 0.9 ms.
-  - drag, software renderer, whole board in view: 286 to 291 ms to 1.0 to 2.7 ms on all three
-    boards.
-  - drag, software renderer, zoom 100%: 302 to 305 ms to 0.7 to 1.1 ms on all three boards.
+  - drag above a note, `hybrid` board, GPU renderer, whole board in view: 103.8 ms to 0.9 ms.
+  - drag, software renderer, whole board in view: 286 ms to 291 ms before, 1.0 ms to 2.7 ms
+    after, on the `grid`, `plain` and `hybrid` boards.
+  - drag, software renderer, zoom 100%: 302 ms to 305 ms before, 0.7 ms to 1.1 ms after, on the
+    `grid`, `plain` and `hybrid` boards.
 - A single edit above a note with the software renderer at zoom 100% costs the same as in
   0.111.2 (about 440 ms wall clock in headless Chrome); it still redraws the group once.
 
 **Note**
 
-- `layersMs` in `getRenderStats()` has included groups above notes that are drawn directly,
-  not from the cache, since 0.111.2.
+- Since 0.111.2, `layersMs` in `getRenderStats()` also counts groups above a note that are
+  drawn every frame instead of from the cache.
 
 ### Core 0.111.2 — cached hybrid runs
 
