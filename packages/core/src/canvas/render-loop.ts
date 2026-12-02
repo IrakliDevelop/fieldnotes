@@ -997,7 +997,9 @@ export class RenderLoop {
     for (const [order, ranks] of structure.hybridRuns) {
       const hybridCtx = this.hybridSurface.getContext(order);
       if (!hybridCtx) continue;
+      // A hook's nested flush() may have rebuilt the structure; a stale frame must not repopulate the cache.
       if (
+        structure === this.structure &&
         structure.cachedRuns.has(order) &&
         this.drawCachedRun(
           hybridCtx,

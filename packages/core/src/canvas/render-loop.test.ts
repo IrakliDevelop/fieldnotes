@@ -3096,6 +3096,35 @@ describe('RenderLoop', () => {
       expect(canvases()).toBe(1);
     });
 
+    it('leaves no run bitmap outside cachedRuns after a nested rebuild from a hook', () => {
+      const hooks = createRenderHooks();
+      renderLoop = new RenderLoop({
+        ...deps,
+        store,
+        layerManager: layers,
+        layerCache: cache,
+        hooks,
+      });
+      addRun(200);
+      frame();
+      let fired = false;
+      hooks.viewport.register({
+        afterLayer: () => {
+          if (fired) return;
+          fired = true;
+          // One more bottom-layer shape shifts the run from order 3 to 4.
+          store.add(shape('bottom2', 0, store.getById('bottom')?.layerId));
+          renderLoop.requestRender();
+          renderLoop.flush();
+        },
+      });
+      frame();
+      expect(cache.isDirty(RUN_KEY)).toBe(true);
+      const canvases = createdCanvases();
+      cache.getCanvas(RUN_KEY);
+      expect(canvases()).toBe(1);
+    });
+
     it('draws directly when the run holds html on a faded layer', () => {
       vi.mocked(deps.renderer.isDomElement).mockImplementation((el) => el.type === 'note');
       addRun(199);
