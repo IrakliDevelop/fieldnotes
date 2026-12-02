@@ -101,6 +101,7 @@ function createFrameLoop(elementCount: number, { dom = true } = {}): RenderLoop 
       isDirty: () => false,
       markDirty: noop,
       markAllDirty: noop,
+      retain: noop,
       getCanvas: () => offCanvas,
     } as unknown as RenderLoopDeps['layerCache'],
     marginViewport,
