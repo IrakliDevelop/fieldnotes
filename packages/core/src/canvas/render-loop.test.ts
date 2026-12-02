@@ -112,6 +112,7 @@ function createMockDeps() {
     getCanvas: vi.fn().mockReturnValue(offCanvas),
     getContext: vi.fn().mockReturnValue(offCtx),
     resize: vi.fn(),
+    retain: vi.fn(),
     clear: vi.fn(),
   } as unknown as LayerCache;
 
@@ -2924,21 +2925,174 @@ describe('RenderLoop', () => {
       expect(runBlits()).toEqual([]);
     });
 
-    it('draws directly while a member is live, then re-rasters once', () => {
+    /** Two updates 16 ms apart, which puts `id` on the live path. */
+    function drag(id: string): void {
+      store.update(id, { position: { x: 1, y: 0 } });
+      now += 16;
+      store.update(id, { position: { x: 2, y: 0 } });
+    }
+
+    /** Renders one frame; returns the run stratum's clears, blits and direct draws in call order. */
+    function runPaints(): string[] {
+      const run = strata.get(RUN_ORDER);
+      if (!run) return [];
+      vi.mocked(run.clearRect).mockClear();
+      vi.mocked(run.drawImage).mockClear();
+      frame();
+      const render = vi.mocked(deps.renderer.renderCanvasElement).mock;
+      const paints: [number, string][] = [
+        ...vi
+          .mocked(run.clearRect)
+          .mock.invocationCallOrder.map((at): [number, string] => [at, 'clear']),
+        ...vi
+          .mocked(run.drawImage)
+          .mock.invocationCallOrder.map((at): [number, string] => [at, 'blit']),
+      ];
+      render.calls.forEach(([ctx, el], i) => {
+        if (ctx === run) paints.push([render.invocationCallOrder[i] ?? 0, el.id]);
+      });
+      return paints.sort(([a], [b]) => a - b).map(([, label]) => label);
+    }
+
+    const RUN_KEY = `\u0000run:${RUN_ORDER}`;
+
+    it('blits under and over around a live member', () => {
       addRun(200);
       frame();
-      now += 1000;
-      store.update('r5', { position: { x: 1, y: 0 } });
-      now += 16;
-      store.update('r5', { position: { x: 2, y: 0 } });
+      drag('r100');
       expect(frame()).toBe(200);
       now += 16;
+      expect(runPaints()).toEqual(['clear', 'blit', 'r100', 'blit']);
+      expect(deps.renderer.renderCanvasElement).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips the empty part when the live member is first', () => {
+      addRun(200);
+      frame();
+      drag('r0');
+      frame();
+      expect(runPaints()).toEqual(['clear', 'r0', 'blit']);
+    });
+
+    it('skips the empty part when the live member is last', () => {
+      addRun(200);
+      frame();
+      drag('r199');
+      frame();
+      expect(runPaints()).toEqual(['clear', 'blit', 'r199']);
+    });
+
+    it('draws everything between two live members directly, in rank order', () => {
+      addRun(200);
+      frame();
+      drag('r50');
+      drag('r150');
+      frame();
+      const span = Array.from({ length: 101 }, (_, i) => `r${50 + i}`);
+      expect(runPaints()).toEqual(['clear', 'blit', ...span, 'blit']);
+    });
+
+    it('re-rasters both parts when a non-live member changes mid-drag', () => {
+      addRun(200);
+      frame();
+      drag('r100');
+      frame();
+      now += 16;
+      store.update('r10', { position: { x: 5, y: 0 } });
       expect(frame()).toBe(200);
+      expect(frame()).toBe(1);
+    });
+
+    it('re-rasters parts when a second member goes live', () => {
+      addRun(200);
+      frame();
+      drag('r100');
+      frame();
+      now += 16;
+      store.update('r150', { position: { x: 1, y: 0 } });
+      expect(frame()).toBe(200);
+      now += 16;
+      store.update('r150', { position: { x: 2, y: 0 } });
+      expect(frame()).toBe(200);
+      const over = vi
+        .mocked(deps.renderer.renderCanvasElement)
+        .mock.calls.filter(([ctx]) => ctx === cache.getContext(RUN_KEY, 'over'))
+        .map(([, el]) => el.id);
+      expect(over).toEqual(Array.from({ length: 49 }, (_, i) => `r${151 + i}`));
+    });
+
+    it('rasters the base once and frees the parts after expiry', () => {
+      addRun(200);
+      frame();
+      drag('r100');
+      frame();
+      frame();
       now += 250;
-      const clean = vi.spyOn(cache, 'markClean');
       expect(frame()).toBe(200);
-      expect(clean).toHaveBeenCalledWith(`\u0000run:${RUN_ORDER}`);
+      expect(cache.isDirty(RUN_KEY, 'under')).toBe(true);
       expect(frame()).toBe(0);
+      const canvases = createdCanvases();
+      drag('r100');
+      frame();
+      expect(canvases()).toBe(2);
+    });
+
+    it('draws the whole run directly for a blended stroke in the live span', () => {
+      addRun(200);
+      store.add({
+        ...createStroke({
+          position: { x: 0, y: 0 },
+          layerId: runLayer,
+          index: 'a0100V',
+          blendMode: 'multiply',
+          points: [
+            { x: 0, y: 0, pressure: 1 },
+            { x: 10, y: 0, pressure: 1 },
+          ],
+        }),
+        id: 'r900',
+      });
+      frame();
+      vi.mocked(strata.get(RUN_ORDER)?.drawImage ?? vi.fn()).mockClear();
+      drag('r50');
+      drag('r150');
+      renderLoop.setTheme(resolveTheme('dark'));
+      expect(frame()).toBe(201);
+      expect(frame()).toBe(201);
+      expect(runBlits()).toEqual([]);
+    });
+
+    it('still draws directly for html on a faded layer while a member is live', () => {
+      vi.mocked(deps.renderer.isDomElement).mockImplementation((el) => el.type === 'note');
+      const fadedLayer = layers.createLayer().id;
+      addRun(200);
+      store.add({
+        ...createHtmlElement({
+          position: { x: 0, y: 0 },
+          size: { w: 10, h: 10 },
+          layerId: fadedLayer,
+          index: 'a0999',
+        }),
+        id: 'r999',
+      });
+      layers.setLayerOpacity(fadedLayer, 0.5);
+      frame();
+      drag('r100');
+      expect(frame()).toBe(201);
+      expect(frame()).toBe(201);
+    });
+
+    it('frees every run bitmap outside cachedRuns on a rebuild', () => {
+      addRun(200);
+      frame();
+      cache.getCanvas('\u0000run:999');
+      cache.markClean('\u0000run:999');
+      renderLoop.markAllLayersDirty();
+      frame();
+      expect(cache.isDirty('\u0000run:999')).toBe(true);
+      const canvases = createdCanvases();
+      cache.getCanvas('\u0000run:999');
+      expect(canvases()).toBe(1);
     });
 
     it('draws directly when the run holds html on a faded layer', () => {

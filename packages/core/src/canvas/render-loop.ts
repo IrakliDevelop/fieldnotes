@@ -41,8 +41,10 @@ function intersection(a: Bounds, b: Bounds): Bounds | null {
 }
 
 // The NUL prefix keeps run bitmaps apart from layer ids in the shared LayerCache.
+const RUN_KEY_PREFIX = '\u0000run:';
+
 function runCacheKey(order: number): string {
-  return `\u0000run:${order}`;
+  return `${RUN_KEY_PREFIX}${order}`;
 }
 
 /** The save/restore surface shared by on-screen and offscreen 2d contexts. */
@@ -114,6 +116,9 @@ export class RenderLoop {
   private readonly warm = new Map<string, number>();
   private readonly live = new Map<string, number>();
   private blendedNeverLive = false;
+  // The last span liveSpan() found, as indexes into its ranks; fields keep the scan allocation-free.
+  private spanLo = 0;
+  private spanHi = 0;
   // Time spent in frames that followed an update; the live window does not count it.
   private renderMs = 0;
   private renderDepth = 0;
@@ -350,33 +355,84 @@ export class RenderLoop {
     this.restoreTracked(ctx);
   }
 
-  /** Rasterises the elements at `ranks[start..end)` into a cache part when dirty, then composites it at opacity 1. */
+  /** Rasterises `ranks[start..end)` into a cache part when dirty, then composites it at opacity 1; false without a cache context. */
   private drawLayerPart(
     ctx: CanvasRenderingContext2D,
-    layerId: string,
+    key: string,
     part: LayerCachePart,
     ranks: readonly number[],
     elements: readonly CanvasElement[],
     start: number,
     end: number,
     cullingRect: Bounds,
-  ): void {
-    if (start >= end) return;
-    if (this.layerCache.isDirty(layerId, part)) {
-      const offCtx = this.layerCache.getContext(layerId, part);
-      if (!offCtx) return;
-      const offCanvas = this.layerCache.getCanvas(layerId, part);
+    dpr: number,
+  ): boolean {
+    if (start >= end) return true;
+    if (this.layerCache.isDirty(key, part)) {
+      const offCtx = this.layerCache.getContext(key, part);
+      if (!offCtx) return false;
+      const offCanvas = this.layerCache.getCanvas(key, part);
       offCtx.clearRect(0, 0, offCanvas.width, offCanvas.height);
       this.saveTracked(offCtx);
       this.marginViewport.applyRenderTransform(offCtx);
-      for (let i = start; i < end; i++) {
-        const element = elements[ranks[i] ?? -1];
-        if (element) this.renderCulled(offCtx as CanvasRenderingContext2D, element, cullingRect);
-      }
+      this.drawRunElements(
+        offCtx as CanvasRenderingContext2D,
+        ranks,
+        elements,
+        cullingRect,
+        dpr,
+        start,
+        end,
+      );
       this.restoreTracked(offCtx);
-      this.layerCache.markClean(layerId, part);
+      this.layerCache.markClean(key, part);
     }
-    this.compositeLayerCache(ctx, this.layerCache.getCanvas(layerId, part), 1);
+    this.compositeLayerCache(ctx, this.layerCache.getCanvas(key, part), 1);
+    return true;
+  }
+
+  /** Finds the first and last live index in `ranks` into `spanLo`/`spanHi`; 'blended' when the span holds a stroke that must not go live. */
+  private liveSpan(
+    ranks: readonly number[],
+    elements: readonly CanvasElement[],
+  ): 'none' | 'blended' | 'span' {
+    if (this.live.size === 0) return 'none';
+    let lo = -1;
+    let hi = -1;
+    for (let i = 0; i < ranks.length; i++) {
+      const element = elements[ranks[i] ?? -1];
+      if (!element || !this.live.has(element.id)) continue;
+      if (lo < 0) lo = i;
+      hi = i;
+    }
+    if (lo < 0) return 'none';
+    if (this.blendedNeverLive) {
+      for (let i = lo; i <= hi; i++) {
+        const element = elements[ranks[i] ?? -1];
+        if (element?.type === 'stroke' && element.blendMode !== undefined) return 'blended';
+      }
+    }
+    this.spanLo = lo;
+    this.spanHi = hi;
+    return 'span';
+  }
+
+  /** Blits part 'under', draws the live span on `ctx` (world transform applied), blits part 'over'. */
+  private drawSplit(
+    ctx: CanvasRenderingContext2D,
+    key: string,
+    ranks: readonly number[],
+    elements: readonly CanvasElement[],
+    cullingRect: Bounds,
+    dpr: number,
+  ): boolean {
+    const { spanLo: lo, spanHi: hi } = this;
+    const under = this.drawLayerPart(ctx, key, 'under', ranks, elements, 0, lo, cullingRect, dpr);
+    this.drawRunElements(ctx, ranks, elements, cullingRect, dpr, lo, hi + 1);
+    const end = ranks.length;
+    return (
+      this.drawLayerPart(ctx, key, 'over', ranks, elements, hi + 1, end, cullingRect, dpr) && under
+    );
   }
 
   /** Draws one layer's base-pass group: its cache, or a split cache around live elements. */
@@ -386,54 +442,19 @@ export class RenderLoop {
     ranks: readonly number[],
     elements: readonly CanvasElement[],
     cullingRect: Bounds,
+    dpr: number,
     timers: FrameTimers,
   ): void {
     const layerOpacity = this.layerOpacities.get(layerId) ?? 1;
 
     // Opacity is re-checked here because it can drop below 1 while an element is still live.
-    if (this.live.size > 0 && layerOpacity === 1) {
-      let lo = -1;
-      let hi = -1;
-      for (let i = 0; i < ranks.length; i++) {
-        const element = elements[ranks[i] ?? -1];
-        if (!element || !this.live.has(element.id)) continue;
-        if (lo < 0) lo = i;
-        hi = i;
-      }
-      if (lo >= 0) {
-        let includesBlendedStroke = false;
-        if (this.blendedNeverLive) {
-          for (let i = lo; i <= hi; i++) {
-            const element = elements[ranks[i] ?? -1];
-            if (element?.type === 'stroke' && element.blendMode !== undefined) {
-              includesBlendedStroke = true;
-              break;
-            }
-          }
-        }
-        if (includesBlendedStroke) {
-          this.layerCache.markDirty(layerId);
-        } else {
-          const layerT0 = performance.now();
-          this.drawLayerPart(ctx, layerId, 'under', ranks, elements, 0, lo, cullingRect);
-          for (let i = lo; i <= hi; i++) {
-            const element = elements[ranks[i] ?? -1];
-            if (element) this.renderCulled(ctx, element, cullingRect);
-          }
-          this.drawLayerPart(
-            ctx,
-            layerId,
-            'over',
-            ranks,
-            elements,
-            hi + 1,
-            ranks.length,
-            cullingRect,
-          );
-          timers.layersMs += performance.now() - layerT0;
-          return;
-        }
-      }
+    const span = layerOpacity === 1 ? this.liveSpan(ranks, elements) : 'none';
+    if (span === 'blended') this.layerCache.markDirty(layerId);
+    if (span === 'span') {
+      const layerT0 = performance.now();
+      this.drawSplit(ctx, layerId, ranks, elements, cullingRect, dpr);
+      timers.layersMs += performance.now() - layerT0;
+      return;
     }
 
     if (!this.layerCache.isDirty(layerId)) {
@@ -627,17 +648,19 @@ export class RenderLoop {
     this.restoreTracked(hybridCtx);
   }
 
-  /** Draws a hybrid run's elements onto `ctx`, which already carries the world transform. */
+  /** Draws the elements at `ranks[start..end)` onto `ctx`, which already carries the world transform. */
   private drawRunElements(
     ctx: CanvasRenderingContext2D,
     ranks: readonly number[],
     elements: readonly CanvasElement[],
     cullingRect: Bounds,
     dpr: number,
+    start = 0,
+    end = ranks.length,
   ): void {
     const registry = this.store.elementRegistry;
-    for (const rank of ranks) {
-      const element = elements[rank];
+    for (let i = start; i < end; i++) {
+      const element = elements[ranks[i] ?? -1];
       if (!element) continue;
       const elBounds = getElementVisualBounds(element, registry);
       if (elBounds && !boundsIntersect(elBounds, cullingRect)) continue;
@@ -670,7 +693,7 @@ export class RenderLoop {
     }
   }
 
-  /** Blits a cached run, rasterising it when dirty; false when it must draw directly this frame. */
+  /** Blits a cached run, split around its live members; false when it must draw directly this frame. */
   private drawCachedRun(
     hybridCtx: CanvasRenderingContext2D,
     order: number,
@@ -691,19 +714,32 @@ export class RenderLoop {
         }
       }
     }
-    // Live members would show stale in the bitmap; faded html needs the screen transform.
-    if (this.live.size > 0 || faded) {
+    // Faded html needs the screen transform.
+    if (faded) {
       for (const rank of ranks) {
         const element = elements[rank];
-        if (!element) continue;
-        if (
-          this.live.has(element.id) ||
-          (faded && element.type === 'html' && (this.layerOpacities.get(element.layerId) ?? 1) < 1)
-        ) {
+        if (element?.type === 'html' && (this.layerOpacities.get(element.layerId) ?? 1) < 1) {
           this.layerCache.markDirty(key);
           return false;
         }
       }
+    }
+    const span = this.liveSpan(ranks, elements);
+    if (span !== 'none') {
+      let drawn = false;
+      if (span === 'span') {
+        const splitT0 = performance.now();
+        hybridCtx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
+        this.saveTracked(hybridCtx);
+        hybridCtx.scale(dpr, dpr);
+        hybridCtx.translate(this.camera.position.x, this.camera.position.y);
+        hybridCtx.scale(this.camera.zoom, this.camera.zoom);
+        drawn = this.drawSplit(hybridCtx, key, ranks, elements, cullingRect, dpr);
+        this.restoreTracked(hybridCtx);
+        timers.layersMs += performance.now() - splitT0;
+      }
+      if (!drawn) this.layerCache.markDirty(key);
+      return drawn;
     }
     if (this.layerCache.isDirty(key)) {
       const cacheCtx = this.layerCache.getContext(key);
@@ -846,7 +882,6 @@ export class RenderLoop {
     const allElements = this.store.getAll();
     let structure = this.structure;
     if (!structure || allElements !== this.structureSource || this.structureDirty) {
-      const previousRuns = structure?.cachedRuns;
       structure = buildFrameStructure(
         allElements,
         (layerId) => this.layerManager.isLayerVisible(layerId),
@@ -854,14 +889,13 @@ export class RenderLoop {
         (element) => this.renderer.isFullCanvasElement(element),
       );
       // Paint orders shift on a rebuild, so no run bitmap can be trusted for its order.
-      if (previousRuns && previousRuns.size > 0) {
-        const stale = new Set<string>();
-        for (const order of previousRuns) {
-          if (!structure.cachedRuns.has(order)) stale.add(runCacheKey(order));
-        }
-        if (stale.size > 0) this.layerCache.retain((id) => !stale.has(id));
+      const keep = new Set<string>();
+      for (const order of structure.cachedRuns) {
+        const key = runCacheKey(order);
+        keep.add(key);
+        this.layerCache.markDirty(key);
       }
-      for (const order of structure.cachedRuns) this.layerCache.markDirty(runCacheKey(order));
+      this.layerCache.retain((id) => !id.startsWith(RUN_KEY_PREFIX) || keep.has(id));
       this.structure = structure;
       this.structureSource = allElements;
       this.structureDirty = false;
@@ -919,13 +953,13 @@ export class RenderLoop {
     if (orphanGroups > 0) {
       for (const [layerId, ranks] of structure.layerGroups) {
         if (!this.layerOpacities.has(layerId)) {
-          this.drawLayerGroup(ctx, layerId, ranks, allElements, cullingRect, timers);
+          this.drawLayerGroup(ctx, layerId, ranks, allElements, cullingRect, dpr, timers);
         }
       }
     }
     for (const layer of layers) {
       const ranks = structure.layerGroups.get(layer.id);
-      if (ranks) this.drawLayerGroup(ctx, layer.id, ranks, allElements, cullingRect, timers);
+      if (ranks) this.drawLayerGroup(ctx, layer.id, ranks, allElements, cullingRect, dpr, timers);
       if (!this.hooks || !hasAfterLayerHook || !layer.visible) continue;
       this.saveTracked(ctx);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
