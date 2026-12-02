@@ -6,6 +6,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 ## [Unreleased]
 
+### VTT 0.20.2 — hex grid draw
+
+**Changed**
+
+- The hex grid strokes each edge once. It used to draw every hexagon as a closed outline, so
+  each shared edge was stroked twice.
+- The hex grid is lighter where its lines are thinner than one device pixel: 1 px lines on a
+  1x screen, or any screen when zoomed out. There each shared edge was blended twice, so a grid
+  `opacity` of 0.3 showed as about 0.51; lines now draw at the grid's own opacity, as the square
+  grid always did. Lines one device pixel or wider look the same as before.
+- Frame time from the performance gate (`pnpm --filter @fieldnotes/core e2e:perf`, 10,000
+  strokes and a hex grid, whole board in view, p50) before and after:
+  - idle, GPU renderer: 1,260.1 ms to 1.1 ms.
+  - idle, software renderer: 1,255.6 ms to 1.2 ms.
+  - dragging one stroke, software renderer: 1,541.2 ms to 293.1 ms (what is left is drawing
+    the strokes).
+
 ### Core 0.111.1 — frame structure cache
 
 **Changed**
