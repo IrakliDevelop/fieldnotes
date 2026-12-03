@@ -16,28 +16,31 @@ notes, and one grid. It measures three boards: `grid` as seeded, `plain` with th
 then records `getRenderStats().lastFrameMs` and its phase timings for 30 frames. It measures
 render-loop work only, not navigation, board seeding, or requestAnimationFrame scheduling.
 
-A non-gated `update` waits 300 ms before each edit, so each edit stays off the live-element path.
-`drag` makes the same edit with no pause; it reaches the live-element path only on a board whose
-frames take under 250 ms. `grid/fit/update` is the gated scenario: 15 warm-up and 90 recorded
-frames, each moving one stroke by one world unit with no pause. It carries the two budgets below.
+An `update` waits 300 ms before each edit, so each edit stays off the live-element path. `drag`
+makes the same edit with no pause; it reaches the live-element path only on a board whose frames
+take under 250 ms. `grid/fit/update` records more than the others: 15 warm-up and 90 recorded
+frames.
 
-| Calibration run | p95 frame time |
-| --------------- | -------------- |
-| 1               | 1,565.0 ms     |
-| 2               | 1,549.8 ms     |
-| 3               | 1,548.9 ms     |
+Every scenario is asserted against the p95 budget of its action, on every board and view:
 
-The enforced p95 budget is **4,695 ms**: `max(25 ms, roundUpTo5(3 × 1,565.0 ms))`.
-The same scenario records synchronous `store.update` mutation samples against a separate **2 ms
-p95** budget. This measures only the local update before a render is requested, so frame timing
-and mutation cost remain independently diagnosable.
+| Action   | Frame p95 budget | `store.update` p95 budget |
+| -------- | ---------------- | ------------------------- |
+| `idle`   | 15 ms            | none                      |
+| `pan`    | 25 ms            | none                      |
+| `drag`   | 25 ms            | 10 ms                     |
+| `update` | 1,000 ms         | 10 ms                     |
+
+The `store.update` budget measures only the local update before a render is requested, so frame
+timing and mutation cost stay independently diagnosable. A failing board names each scenario over
+budget. CI retries a failing board once; local runs do not retry.
 
 Each board test attaches `performance-gate-<board>.json` with its scenario rows and environment
-metadata on every pass or assertion failure; the `grid` file also holds the 90 gated samples. The
-per-board tables go to stdout and, when `GITHUB_STEP_SUMMARY` is set, to the workflow run summary.
+metadata on every pass or assertion failure; the `grid` file also holds the 90 `grid/fit/update`
+samples. The per-board tables go to stdout and, when `GITHUB_STEP_SUMMARY` is set, to the workflow
+run summary.
 
-`FIELDNOTES_PERF_GPU=1` adds GPU flags for local runs. It reports the two budgets without asserting
-them; the nightly software-renderer run asserts them. The file is skipped unless
+`FIELDNOTES_PERF_GPU=1` adds GPU flags for local runs. It logs the scenarios over budget without
+asserting them; the nightly software-renderer run asserts them. The file is skipped unless
 `FIELDNOTES_PERF=1` (the `e2e:perf` script sets it), so pull-request CI skips it. It runs nightly
 and by hand.
 
