@@ -62,8 +62,8 @@ numbers Built in shipping order. After a manual npm publish, re-run the Pages wo
 (`workflow_dispatch`) so the site shows the new versions. `pnpm bundle:check` limits in
 `scripts/bundle-limits.json` are the gzip sizes on CI's Node plus 1,024 bytes; they are lowered
 after a bundle shrinks and raised only with the owner's say. After a release that changes
-rendering, download the next nightly run's `performance-gate-results` artifact and run
-`pnpm perf:record <dir>`, then commit `website/content/performance.json`.
+rendering, download the `performance-gate-results` artifact of the next nightly run that passes and
+run `pnpm perf:record <dir>`, then commit `website/content/performance.json`.
 
 ## Handoff format
 
