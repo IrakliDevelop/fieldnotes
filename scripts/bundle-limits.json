@@ -1,6 +1,6 @@
 {
   "viewport": {
-    "gzip": 84018,
+    "gzip": 84909,
     "forbidden": [
       "canvas/export-image",
       "canvas/export-svg",
@@ -28,7 +28,7 @@
     ]
   },
   "board": {
-    "gzip": 93085,
+    "gzip": 94020,
     "forbidden": [
       "canvas/export-image",
       "canvas/export-svg",
@@ -43,5 +43,5 @@
       "tools/default-tools"
     ]
   },
-  "full": { "gzip": 119981, "forbidden": [] }
+  "full": { "gzip": 120980, "forbidden": [] }
 }

@@ -59,7 +59,9 @@ Update `CHANGELOG.md` for releases. Raise peer dependency floors when wrappers r
 Do not hand-edit `dist`; builds produce it. Whoever closes a roadmap item updates
 `website/content/roadmap.md` in the same PR, appending the new Built line at the end: the page
 numbers Built in shipping order. After a manual npm publish, re-run the Pages workflow
-(`workflow_dispatch`) so the site shows the new versions.
+(`workflow_dispatch`) so the site shows the new versions. `pnpm bundle:check` limits in
+`scripts/bundle-limits.json` are the gzip sizes on CI's Node plus 1,024 bytes; they are lowered
+after a bundle shrinks and raised only with the owner's say.
 
 ## Handoff format
 

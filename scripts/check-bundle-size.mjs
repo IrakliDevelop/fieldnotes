@@ -48,10 +48,15 @@ for (const [name, { gzip, forbidden }] of Object.entries(limits)) {
 console.log(
   values.json
     ? JSON.stringify(measured)
-    : Object.entries(measured)
+    : `${Object.entries(measured)
         .map(([name, size]) => `${name}: ${size} bytes gzipped`)
-        .join('\n'),
+        .join('\n')} (Node ${process.version})`,
 );
+if (Object.entries(limits).some(([name, { gzip }]) => measured[name] > gzip)) {
+  errors.push(
+    `Limits are measured on CI (Node 22.22 and 24, which agree); this is Node ${process.version}. gzip output differs by a few hundred bytes between Node versions.`,
+  );
+}
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exit(1);
