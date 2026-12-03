@@ -112,6 +112,7 @@ function createMockDeps() {
     getCanvas: vi.fn().mockReturnValue(offCanvas),
     getContext: vi.fn().mockReturnValue(offCtx),
     resize: vi.fn(),
+    retain: vi.fn(),
     clear: vi.fn(),
   } as unknown as LayerCache;
 
@@ -2614,6 +2615,140 @@ describe('RenderLoop', () => {
       renderLoop.flush();
       expect(deps.background.render).not.toHaveBeenCalled();
     });
+
+    /** Renders one frame during which the mocked clock advances by `ms`. */
+    function slowFrame(ms: number): boolean {
+      vi.mocked(deps.background.render).mockImplementationOnce(() => {
+        now += ms;
+      });
+      return frame();
+    }
+
+    function withAfterLayer(afterLayer: () => void): void {
+      const hooks = createRenderHooks();
+      hooks.viewport.register({ afterLayer });
+      renderLoop = new RenderLoop({
+        ...deps,
+        store,
+        layerManager: layers,
+        layerCache: cache,
+        hooks,
+      });
+    }
+
+    it('goes live when only a slow frame separates two updates', () => {
+      store.add(shape('A', 1));
+      frame();
+      move('A', 1);
+      slowFrame(300);
+      move('A', 2);
+      vi.mocked(deps.renderer.renderCanvasElement).mockClear();
+
+      frame();
+
+      expect(liveIds()).toEqual(['A']);
+      expect(drawnIds(deps.canvasEl.getContext('2d'))).toEqual(['A']);
+    });
+
+    it('does not go live when 300 ms pass with no frame', () => {
+      store.add(shape('A', 1));
+      frame();
+      move('A', 1);
+      now += 300;
+      move('A', 2);
+
+      expect(liveIds()).toEqual([]);
+    });
+
+    it('does not go live across slow frames that follow no update', () => {
+      store.add(shape('A', 1));
+      frame();
+      move('A', 1);
+      slowFrame(300);
+      slowFrame(300);
+      move('A', 2);
+
+      expect(liveIds()).toEqual([]);
+    });
+
+    it('expires after cool-down frames', () => {
+      store.add(shape('A', 1));
+      store.add(shape('B', 2));
+      frame();
+      move('A', 1);
+      move('A', 2);
+      slowFrame(300);
+      expect(liveIds()).toEqual(['A']);
+      slowFrame(300);
+      vi.mocked(deps.renderer.renderCanvasElement).mockClear();
+
+      expect(frame()).toBe(true);
+
+      expect(liveIds()).toEqual([]);
+      expect(drawnIds(cache.getContext(layerId))).toEqual(['A', 'B']);
+    });
+
+    it('counts a reentrant frame once', () => {
+      let reenter = false;
+      withAfterLayer(() => {
+        if (!reenter) return;
+        reenter = false;
+        renderLoop.requestRender();
+        renderLoop.flush();
+      });
+      store.add(shape('A', 1));
+      store.add(shape('B', 2));
+      frame();
+      const reentrantFrame = (): void => {
+        reenter = true;
+        vi.mocked(deps.background.render)
+          .mockImplementationOnce(() => {
+            now += 200;
+          })
+          .mockImplementationOnce(() => {
+            now += 100;
+          });
+        frame();
+      };
+
+      move('A', 1);
+      reentrantFrame();
+      now += 240;
+      move('A', 2);
+      expect(liveIds()).toEqual(['A']);
+
+      // Counting the inner frame's 100 ms twice would leave this gap at 160 ms and B live.
+      move('B', 1);
+      reentrantFrame();
+      now += 260;
+      move('B', 2);
+      expect(liveIds()).toEqual(['A']);
+    });
+
+    it('clock does not run backwards for an update made during a frame', () => {
+      let updateIn: string | null = null;
+      withAfterLayer(() => {
+        if (updateIn === null) return;
+        move(updateIn, 1);
+        updateIn = null;
+        now += 100;
+      });
+      store.add(shape('A', 1));
+      store.add(shape('B', 2));
+      frame();
+
+      updateIn = 'A';
+      slowFrame(200);
+      move('A', 2);
+      expect(liveIds()).toEqual(['A']);
+
+      // An in-frame read 200 ms ahead would leave B warm 260 ms after the frame.
+      updateIn = 'B';
+      slowFrame(200);
+      now += 260;
+      move('B', 2);
+      expect(liveIds()).toEqual(['A']);
+    });
   });
 
   describe('cached hybrid runs', () => {
@@ -2791,21 +2926,203 @@ describe('RenderLoop', () => {
       expect(runBlits()).toEqual([]);
     });
 
-    it('draws directly while a member is live, then re-rasters once', () => {
+    /** Two updates 16 ms apart, which puts `id` on the live path. */
+    function drag(id: string): void {
+      store.update(id, { position: { x: 1, y: 0 } });
+      now += 16;
+      store.update(id, { position: { x: 2, y: 0 } });
+    }
+
+    /** Renders one frame; returns the run stratum's clears, blits and direct draws in order. */
+    function runPaints(): string[] {
+      const run = strata.get(RUN_ORDER);
+      if (!run) return [];
+      vi.mocked(run.clearRect).mockClear();
+      vi.mocked(run.drawImage).mockClear();
+      frame();
+      const render = vi.mocked(deps.renderer.renderCanvasElement).mock;
+      const paints: [number, string][] = [
+        ...vi
+          .mocked(run.clearRect)
+          .mock.invocationCallOrder.map((at): [number, string] => [at, 'clear']),
+        ...vi
+          .mocked(run.drawImage)
+          .mock.invocationCallOrder.map((at): [number, string] => [at, 'blit']),
+      ];
+      render.calls.forEach(([ctx, el], i) => {
+        if (ctx === run) paints.push([render.invocationCallOrder[i] ?? 0, el.id]);
+      });
+      return paints.sort(([a], [b]) => a - b).map(([, label]) => label);
+    }
+
+    const RUN_KEY = `\u0000run:${RUN_ORDER}`;
+
+    it('blits under and over around a live member', () => {
       addRun(200);
       frame();
-      now += 1000;
-      store.update('r5', { position: { x: 1, y: 0 } });
-      now += 16;
-      store.update('r5', { position: { x: 2, y: 0 } });
+      drag('r100');
       expect(frame()).toBe(200);
       now += 16;
+      expect(runPaints()).toEqual(['clear', 'blit', 'r100', 'blit']);
+      expect(deps.renderer.renderCanvasElement).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips the empty part when the live member is first', () => {
+      addRun(200);
+      frame();
+      drag('r0');
+      frame();
+      expect(runPaints()).toEqual(['clear', 'r0', 'blit']);
+    });
+
+    it('skips the empty part when the live member is last', () => {
+      addRun(200);
+      frame();
+      drag('r199');
+      frame();
+      expect(runPaints()).toEqual(['clear', 'blit', 'r199']);
+    });
+
+    it('draws everything between two live members directly, in rank order', () => {
+      addRun(200);
+      frame();
+      drag('r50');
+      drag('r150');
+      frame();
+      const span = Array.from({ length: 101 }, (_, i) => `r${50 + i}`);
+      expect(runPaints()).toEqual(['clear', 'blit', ...span, 'blit']);
+    });
+
+    it('re-rasters both parts when a non-live member changes mid-drag', () => {
+      addRun(200);
+      frame();
+      drag('r100');
+      frame();
+      now += 16;
+      store.update('r10', { position: { x: 5, y: 0 } });
       expect(frame()).toBe(200);
+      expect(frame()).toBe(1);
+    });
+
+    it('re-rasters parts when a second member goes live', () => {
+      addRun(200);
+      frame();
+      drag('r100');
+      frame();
+      now += 16;
+      store.update('r150', { position: { x: 1, y: 0 } });
+      expect(frame()).toBe(200);
+      now += 16;
+      store.update('r150', { position: { x: 2, y: 0 } });
+      expect(frame()).toBe(200);
+      const over = vi
+        .mocked(deps.renderer.renderCanvasElement)
+        .mock.calls.filter(([ctx]) => ctx === cache.getContext(RUN_KEY, 'over'))
+        .map(([, el]) => el.id);
+      expect(over).toEqual(Array.from({ length: 49 }, (_, i) => `r${151 + i}`));
+    });
+
+    it('rasters the base once and frees the parts after expiry', () => {
+      addRun(200);
+      frame();
+      drag('r100');
+      frame();
+      frame();
       now += 250;
-      const clean = vi.spyOn(cache, 'markClean');
       expect(frame()).toBe(200);
-      expect(clean).toHaveBeenCalledWith(`\u0000run:${RUN_ORDER}`);
+      expect(cache.isDirty(RUN_KEY, 'under')).toBe(true);
       expect(frame()).toBe(0);
+      const canvases = createdCanvases();
+      drag('r100');
+      frame();
+      expect(canvases()).toBe(2);
+    });
+
+    it('draws the whole run directly for a blended stroke in the live span', () => {
+      addRun(200);
+      store.add({
+        ...createStroke({
+          position: { x: 0, y: 0 },
+          layerId: runLayer,
+          index: 'a0100V',
+          blendMode: 'multiply',
+          points: [
+            { x: 0, y: 0, pressure: 1 },
+            { x: 10, y: 0, pressure: 1 },
+          ],
+        }),
+        id: 'r900',
+      });
+      frame();
+      vi.mocked(strata.get(RUN_ORDER)?.drawImage ?? vi.fn()).mockClear();
+      drag('r50');
+      drag('r150');
+      renderLoop.setTheme(resolveTheme('dark'));
+      expect(frame()).toBe(201);
+      expect(frame()).toBe(201);
+      expect(runBlits()).toEqual([]);
+    });
+
+    it('still draws directly for html on a faded layer while a member is live', () => {
+      vi.mocked(deps.renderer.isDomElement).mockImplementation((el) => el.type === 'note');
+      const fadedLayer = layers.createLayer().id;
+      addRun(200);
+      store.add({
+        ...createHtmlElement({
+          position: { x: 0, y: 0 },
+          size: { w: 10, h: 10 },
+          layerId: fadedLayer,
+          index: 'a0999',
+        }),
+        id: 'r999',
+      });
+      layers.setLayerOpacity(fadedLayer, 0.5);
+      frame();
+      drag('r100');
+      expect(frame()).toBe(201);
+      expect(frame()).toBe(201);
+    });
+
+    it('frees every run bitmap outside cachedRuns on a rebuild', () => {
+      addRun(200);
+      frame();
+      cache.getCanvas('\u0000run:999');
+      cache.markClean('\u0000run:999');
+      renderLoop.markAllLayersDirty();
+      frame();
+      expect(cache.isDirty('\u0000run:999')).toBe(true);
+      const canvases = createdCanvases();
+      cache.getCanvas('\u0000run:999');
+      expect(canvases()).toBe(1);
+    });
+
+    it('leaves no run bitmap outside cachedRuns after a nested rebuild from a hook', () => {
+      const hooks = createRenderHooks();
+      renderLoop = new RenderLoop({
+        ...deps,
+        store,
+        layerManager: layers,
+        layerCache: cache,
+        hooks,
+      });
+      addRun(200);
+      frame();
+      let fired = false;
+      hooks.viewport.register({
+        afterLayer: () => {
+          if (fired) return;
+          fired = true;
+          // One more bottom-layer shape shifts the run from order 3 to 4.
+          store.add(shape('bottom2', 0, store.getById('bottom')?.layerId));
+          renderLoop.requestRender();
+          renderLoop.flush();
+        },
+      });
+      frame();
+      expect(cache.isDirty(RUN_KEY)).toBe(true);
+      const canvases = createdCanvases();
+      cache.getCanvas(RUN_KEY);
+      expect(canvases()).toBe(1);
     });
 
     it('draws directly when the run holds html on a faded layer', () => {
