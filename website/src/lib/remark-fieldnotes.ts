@@ -1,7 +1,9 @@
 import type { Root } from 'mdast';
+import type { Processor } from 'unified';
 import { exampleCode, findExample, mapNodes } from './directives';
 import type { Examples } from './directives';
 import { withBase } from './paths';
+import { recordedPerformance } from './performance';
 
 /** Options for {@link remarkFieldnotes}. */
 export interface RemarkFieldnotesOptions {
@@ -21,8 +23,8 @@ const boardHtml = (example: string) =>
   '<button type="button" class="live-board-reset" hidden>Reset board</button></div></div>' +
   '<figcaption>A live board running the snippet above.</figcaption></figure>';
 
-/** Renders `:::margin`, `::code` and `::board`, restores stray text directives and adds `base` to root-relative URLs. */
-export function remarkFieldnotes({ base, examples }: RemarkFieldnotesOptions) {
+/** Renders `:::margin`, `::code`, `::board` and `::performance`, restores stray text directives and adds `base` to root-relative URLs. */
+export function remarkFieldnotes(this: Processor, { base, examples }: RemarkFieldnotesOptions) {
   return (tree: Root, file: { path?: string; value: unknown }): void => {
     const where = file.path ?? 'Markdown';
     const source = String(file.value);
@@ -56,6 +58,11 @@ export function remarkFieldnotes({ base, examples }: RemarkFieldnotesOptions) {
         node.data = { hName: 'aside', hProperties: { className: ['margin-note'] } };
       }
       return node;
+    });
+    tree.children = tree.children.flatMap((node) => {
+      if (node.type !== 'leafDirective' || node.name !== 'performance') return node;
+      // The page's own parser has GFM tables on; `Processor` types its tree as a bare Node.
+      return (this.parse(recordedPerformance()) as Root).children;
     });
   };
 }

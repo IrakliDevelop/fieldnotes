@@ -92,6 +92,17 @@ const app = <Board />;
     );
   });
 
+  it('turns ::performance into Markdown tables', () => {
+    const lines = toMarkdownTwin(
+      { title: 'T', description: 'D.', body: 'Before.\n\n::performance\n' },
+      OPTS,
+    ).split('\n');
+    expect(lines.filter((line) => line.startsWith('| Whole board in view, idle | '))).toHaveLength(
+      3,
+    );
+    expect(lines.filter((line) => line.startsWith('::'))).toEqual([]);
+  });
+
   it('keeps a text directive in prose as written', () => {
     expect(
       toMarkdownTwin({ title: 'T', description: 'D.', body: 'Meet at word:thing today.' }, OPTS),

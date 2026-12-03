@@ -7,6 +7,7 @@ import type { Examples } from './directives';
 import { orderDocs } from './docs-nav';
 import type { DocEntry } from './docs-nav';
 import { withBase } from './paths';
+import { recordedPerformance } from './performance';
 
 export interface SiteOptions {
   site: string;
@@ -61,6 +62,9 @@ export function toMarkdownTwin(
     }
     if (node.type === 'leafDirective' && node.name === 'board') {
       return { type: 'paragraph', children: [{ type: 'text', value: BOARD_NOTE }] };
+    }
+    if (node.type === 'leafDirective' && node.name === 'performance') {
+      return { type: 'html', value: recordedPerformance() };
     }
     if (node.type === 'containerDirective' && node.name === 'margin') {
       return { type: 'blockquote', children: node.children };

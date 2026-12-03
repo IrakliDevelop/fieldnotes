@@ -134,6 +134,7 @@ test('the docs index shows the facts and the nav groups', async ({ page }) => {
     'Tabletop maps',
     'Writing a plugin',
     'Theming',
+    'Performance',
   ]);
   await expect(
     page.getByRole('region', { name: 'Reference' }).getByRole('link', { name: 'Roadmap' }),

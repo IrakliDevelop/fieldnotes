@@ -58,6 +58,15 @@ describe('remarkFieldnotes', () => {
     );
   });
 
+  it('renders ::performance as a paragraph with the date and one headed table per board', async () => {
+    const html = await render('Before.\n\n::performance\n\nAfter.');
+    expect(html).toMatch(/<p>Before\.<\/p>\s*<p>[^<]*\d{4}-\d\d-\d\d/);
+    expect(html.match(/<h3/g)).toHaveLength(3);
+    expect(html.match(/<table>/g)).toHaveLength(3);
+    expect(html.match(/<td>Whole board in view, idle<\/td>/g)).toHaveLength(3);
+    expect(html).toMatch(/<\/table>\s*<p>After\.<\/p>$/);
+  });
+
   it('prefixes root-relative links and images with the base and leaves other URLs alone', async () => {
     const html = await render(
       '[a](/docs/layers/) [b](https://example.com/x) [c](#install) [d](//cdn.example.com/y) [e][ref] ![f](/img/f.png) ![g](https://example.com/g.png)\n\n[ref]: /changelog/',
