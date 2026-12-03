@@ -37,10 +37,18 @@ test('each scenario over budget gets a line with its time and budget', () => {
     overBudget([
       { key: 'grid/fit/idle', action: 'idle', p95Ms: 15.1, mutationP95Ms: 0 },
       { key: 'grid/fit/pan', action: 'pan', p95Ms: 4.8, mutationP95Ms: 0 },
+      { key: 'plain/fit/pan', action: 'pan', p95Ms: 25.1, mutationP95Ms: 0 },
+      { key: 'plain/fit/drag', action: 'drag', p95Ms: 25.1, mutationP95Ms: 0.9 },
+      { key: 'plain/fit/update', action: 'update', p95Ms: 1_000.1, mutationP95Ms: 0.9 },
+      { key: 'hybrid/zoom1/update', action: 'update', p95Ms: 429, mutationP95Ms: 10.1 },
       { key: 'hybrid/zoom1/drag', action: 'drag', p95Ms: 3.1, mutationP95Ms: 10.1 },
     ]),
   ).toEqual([
     'grid/fit/idle: frame p95 15.1 ms, budget 15 ms',
+    'plain/fit/pan: frame p95 25.1 ms, budget 25 ms',
+    'plain/fit/drag: frame p95 25.1 ms, budget 25 ms',
+    'plain/fit/update: frame p95 1000.1 ms, budget 1000 ms',
+    'hybrid/zoom1/update: store.update p95 10.1 ms, budget 10 ms',
     'hybrid/zoom1/drag: store.update p95 10.1 ms, budget 10 ms',
   ]);
 });

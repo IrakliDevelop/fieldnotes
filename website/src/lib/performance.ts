@@ -5,16 +5,14 @@ const BOARDS = {
   plain: 'Plain board',
   grid: 'Board with a hex grid',
   hybrid: 'Strokes above a note',
-} as const;
-const VIEWS = { fit: 'Whole board in view', zoom1: 'Zoom 100%' } as const;
+};
+const VIEWS = { fit: 'Whole board in view', zoom1: 'Zoom 100%' };
 const ACTIONS = {
   idle: 'idle',
   pan: 'pan',
   update: 'edit one stroke',
   drag: 'drag one stroke',
-} as const;
-
-type Board = keyof typeof BOARDS;
+};
 
 interface Scenario {
   view: keyof typeof VIEWS;
@@ -35,7 +33,7 @@ export interface PerformanceNumbers {
   runner: string;
   renderer: string;
   elementCount: number;
-  boards: Record<Board, Scenario[]>;
+  boards: Record<keyof typeof BOARDS, Scenario[]>;
 }
 
 const fail = (what: string) => new Error(`performance.json: ${what}`);
@@ -103,7 +101,7 @@ export function performanceMarkdown(numbers: PerformanceNumbers): string {
     );
     return `### ${BOARDS[board]}\n\n| Scenario | p50 ms | p95 ms |\n| --- | --- | --- |\n${rows.join('\n')}`;
   });
-  const run = `Measured on ${date} with \`@fieldnotes/core\` ${coreVersion} in ${browser} on ${runner}, with the renderer \`${renderer}\`.`;
+  const run = `Measured on ${date} with \`@fieldnotes/core\` ${coreVersion} in ${browser.replace('chromium', 'Chromium')} on ${runner}, with the renderer \`${renderer}\`.`;
   return [run, ...tables].join('\n\n');
 }
 

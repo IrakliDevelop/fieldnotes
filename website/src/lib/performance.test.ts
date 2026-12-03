@@ -50,7 +50,7 @@ describe('performanceMarkdown', () => {
   const lines = performanceMarkdown(parsePerformance(NUMBERS)).split('\n');
 
   it('opens with the date, core version, browser, runner and renderer', () => {
-    for (const part of ['2026-01-02', '1.2.3', 'chromium 150.0', 'Linux', 'SwiftShader']) {
+    for (const part of ['2026-01-02', '1.2.3', 'Chromium 150.0', 'Linux', 'SwiftShader']) {
       expect(lines[0]).toContain(part);
     }
   });

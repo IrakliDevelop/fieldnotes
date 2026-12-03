@@ -67,6 +67,15 @@ describe('remarkFieldnotes', () => {
     expect(html).toMatch(/<\/table>\s*<p>After\.<\/p>$/);
   });
 
+  it.each([
+    ['a list', '- ::performance'],
+    ['a margin note', ':::margin\n::performance\n:::'],
+  ])('throws naming the Markdown file for ::performance in %s', async (_, markdown) => {
+    await expect(render(markdown)).rejects.toThrow(
+      '/site/content/docs/page.md: ::performance must be at the top level',
+    );
+  });
+
   it('prefixes root-relative links and images with the base and leaves other URLs alone', async () => {
     const html = await render(
       '[a](/docs/layers/) [b](https://example.com/x) [c](#install) [d](//cdn.example.com/y) [e][ref] ![f](/img/f.png) ![g](https://example.com/g.png)\n\n[ref]: /changelog/',

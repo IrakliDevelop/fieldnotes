@@ -6,7 +6,6 @@
 
 ## Browser performance gate (10,011 elements)
 
-> Calibrated: 2026-10-26 on Linux x64, Node 22.22.0, Playwright Chromium.
 > Command: `pnpm --filter @fieldnotes/core e2e:perf`
 
 The nightly `Performance gate` workflow opens `/?bench=10000`, which contains 10,000 strokes, 10

@@ -152,7 +152,7 @@ export async function measure(
       const samples: FrameSample[] = [];
       for (let i = 0; i < warmup + count; i++) {
         const away = i % 2 === 0;
-        if (action === 'update' && pauseMs > 0) {
+        if (action === 'update') {
           await new Promise((resolve) => setTimeout(resolve, pauseMs));
         }
         const before = viewport.getRenderStats().frameCount;

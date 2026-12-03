@@ -54,6 +54,13 @@ export function remarkFieldnotes(this: Processor, { base, examples }: RemarkFiel
         findExample(examples, example, where);
         return { type: 'html', value: boardHtml(String(example)) };
       }
+      if (
+        node.type === 'leafDirective' &&
+        node.name === 'performance' &&
+        !tree.children.includes(node)
+      ) {
+        throw new Error(`${where}: ::performance must be at the top level`);
+      }
       if (node.type === 'containerDirective' && node.name === 'margin') {
         node.data = { hName: 'aside', hProperties: { className: ['margin-note'] } };
       }

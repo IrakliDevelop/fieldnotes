@@ -14,8 +14,8 @@ import {
 } from './fixtures/perf';
 import type { FrameSample, PerfAction, PerfBoard, PerfView, ScenarioResult } from './fixtures/perf';
 
-const GATED_WARMUP_COUNT = 15;
-const GATED_SAMPLE_COUNT = 90;
+const LONG_WARMUP_COUNT = 15;
+const LONG_SAMPLE_COUNT = 90;
 const WARMUP_COUNT = 6;
 const SAMPLE_COUNT = 30;
 // Past LIVE_IDLE_MS (250), so each `update` is a single edit, not the live path.
@@ -58,11 +58,11 @@ test.describe('10,000 element performance gate', () => {
 
       const strokeId = await withLabel(board, () => openBoard(page, board));
       const results: ScenarioResult[] = [];
-      let gated: FrameSample[] = [];
+      let longRun: FrameSample[] = [];
       for (const view of VIEWS) {
         for (const action of ACTIONS) {
           const key = `${board}/${view}/${action}`;
-          const isGated = key === 'grid/fit/update';
+          const isLongRun = key === 'grid/fit/update';
           await page.waitForTimeout(300); // a live element from the previous scenario cools down
           const samples = await withLabel(key, async () => {
             await setView(page, view);
@@ -70,12 +70,12 @@ test.describe('10,000 element performance gate', () => {
               page,
               action,
               strokeId,
-              isGated ? GATED_WARMUP_COUNT : WARMUP_COUNT,
-              isGated ? GATED_SAMPLE_COUNT : SAMPLE_COUNT,
+              isLongRun ? LONG_WARMUP_COUNT : WARMUP_COUNT,
+              isLongRun ? LONG_SAMPLE_COUNT : SAMPLE_COUNT,
               UPDATE_PAUSE_MS,
             );
           });
-          if (isGated) gated = samples;
+          if (isLongRun) longRun = samples;
           results.push(summarize(board, view, action, samples));
         }
       }
@@ -110,12 +110,12 @@ test.describe('10,000 element performance gate', () => {
         commit: process.env.GITHUB_SHA ?? null,
         timestamp: new Date().toISOString(),
       };
-      const frames = gated.map((s) => s.frameMs);
-      const mutations = gated.map((s) => s.mutationMs);
+      const frames = longRun.map((s) => s.frameMs);
+      const mutations = longRun.map((s) => s.mutationMs);
       const gate =
         board === 'grid'
           ? {
-              warmupCount: GATED_WARMUP_COUNT,
+              warmupCount: LONG_WARMUP_COUNT,
               sampleCount: frames.length,
               samples: frames,
               p50Ms: percentile(frames, 0.5),
