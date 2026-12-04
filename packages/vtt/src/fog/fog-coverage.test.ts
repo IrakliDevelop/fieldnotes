@@ -1,7 +1,7 @@
 import { createShape } from '@fieldnotes/core';
 import type { Bounds, ExtensionElementEnvelope, Point } from '@fieldnotes/core';
 import type { SyncElement } from '@fieldnotes/sync';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createGrid, createTemplate } from '../elements/element-factory';
 import { gridElementTypeDefinition } from '../grid/grid-definition';
 import { createMovementRecord, movementRecordTypeDefinition } from '../movement/movement-record';
@@ -214,7 +214,7 @@ describe('isCoveredByFog against the per-cell rule', () => {
     expect([...outcomes].sort()).toEqual([false, true]);
   });
 
-  it('judges a map-sized covered element within the tile budget', () => {
+  it('judges a map-sized covered element without visiting every cell', () => {
     const data = encodeBase64(createTileBytes(false));
     const tiles: FogTileRecord[] = [];
     for (let y = 0; y < 16; y++) {
@@ -231,11 +231,31 @@ describe('isCoveredByFog against the per-cell rule', () => {
       base: 'revealed',
     };
     const fresh: FogSnapshot = { meta: { version: 1, editor: 'gm', definition }, tiles };
-    const start = performance.now();
-    const covered = isCoveredByFog(fresh, bounds);
-    const elapsed = performance.now() - start;
+    // Fog tiles and their tables are typed arrays, so their reads measure the work without a clock.
+    let reads = 0;
+    const counted = (type: Uint8ArrayConstructor | Uint16ArrayConstructor) =>
+      new Proxy(type, {
+        construct: (target, args) =>
+          new Proxy(Reflect.construct(target, args) as object, {
+            get(array, key) {
+              reads++;
+              return Reflect.get(array, key);
+            },
+          }),
+      });
+    vi.stubGlobal('Uint8Array', counted(Uint8Array));
+    vi.stubGlobal('Uint16Array', counted(Uint16Array));
+    let covered: boolean;
+    try {
+      covered = isCoveredByFog(fresh, bounds);
+    } finally {
+      vi.unstubAllGlobals();
+    }
     expect(covered).toBe(true);
-    expect(elapsed).toBeLessThan(50);
+    // Zero reads would mean the tiles are no longer counted.
+    expect(reads).toBeGreaterThan(0);
+    const cells = 2048 * 2048;
+    expect(reads).toBeLessThan(cells / 2);
   });
 });
 
