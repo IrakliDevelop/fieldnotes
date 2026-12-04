@@ -1,0 +1,160 @@
+{
+  "date": "2026-12-03",
+  "coreVersion": "0.111.3",
+  "browser": "chromium 153.0.8010.12",
+  "runner": "Linux",
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "elementCount": 10011,
+  "boards": {
+    "grid": [
+      {
+        "view": "fit",
+        "action": "idle",
+        "p50Ms": 1.5,
+        "p95Ms": 2.2
+      },
+      {
+        "view": "fit",
+        "action": "pan",
+        "p50Ms": 3.5,
+        "p95Ms": 3.7
+      },
+      {
+        "view": "fit",
+        "action": "update",
+        "p50Ms": 378.6,
+        "p95Ms": 387.8
+      },
+      {
+        "view": "fit",
+        "action": "drag",
+        "p50Ms": 2,
+        "p95Ms": 2.1
+      },
+      {
+        "view": "zoom1",
+        "action": "idle",
+        "p50Ms": 0.3,
+        "p95Ms": 0.3
+      },
+      {
+        "view": "zoom1",
+        "action": "pan",
+        "p50Ms": 2.4,
+        "p95Ms": 2.9
+      },
+      {
+        "view": "zoom1",
+        "action": "update",
+        "p50Ms": 373.9,
+        "p95Ms": 380.9
+      },
+      {
+        "view": "zoom1",
+        "action": "drag",
+        "p50Ms": 1.1,
+        "p95Ms": 1.2
+      }
+    ],
+    "plain": [
+      {
+        "view": "fit",
+        "action": "idle",
+        "p50Ms": 0.3,
+        "p95Ms": 0.5
+      },
+      {
+        "view": "fit",
+        "action": "pan",
+        "p50Ms": 2.6,
+        "p95Ms": 2.7
+      },
+      {
+        "view": "fit",
+        "action": "update",
+        "p50Ms": 376.2,
+        "p95Ms": 386.4
+      },
+      {
+        "view": "fit",
+        "action": "drag",
+        "p50Ms": 1,
+        "p95Ms": 1.4
+      },
+      {
+        "view": "zoom1",
+        "action": "idle",
+        "p50Ms": 0.3,
+        "p95Ms": 0.4
+      },
+      {
+        "view": "zoom1",
+        "action": "pan",
+        "p50Ms": 2.5,
+        "p95Ms": 2.7
+      },
+      {
+        "view": "zoom1",
+        "action": "update",
+        "p50Ms": 379.1,
+        "p95Ms": 385.5
+      },
+      {
+        "view": "zoom1",
+        "action": "drag",
+        "p50Ms": 1,
+        "p95Ms": 1.3
+      }
+    ],
+    "hybrid": [
+      {
+        "view": "fit",
+        "action": "idle",
+        "p50Ms": 0.3,
+        "p95Ms": 0.5
+      },
+      {
+        "view": "fit",
+        "action": "pan",
+        "p50Ms": 2.5,
+        "p95Ms": 2.7
+      },
+      {
+        "view": "fit",
+        "action": "update",
+        "p50Ms": 379.7,
+        "p95Ms": 391.3
+      },
+      {
+        "view": "fit",
+        "action": "drag",
+        "p50Ms": 0.9,
+        "p95Ms": 1.1
+      },
+      {
+        "view": "zoom1",
+        "action": "idle",
+        "p50Ms": 0.3,
+        "p95Ms": 0.4
+      },
+      {
+        "view": "zoom1",
+        "action": "pan",
+        "p50Ms": 2.5,
+        "p95Ms": 3.4
+      },
+      {
+        "view": "zoom1",
+        "action": "update",
+        "p50Ms": 375.3,
+        "p95Ms": 388.8
+      },
+      {
+        "view": "zoom1",
+        "action": "drag",
+        "p50Ms": 0.9,
+        "p95Ms": 1.2
+      }
+    ]
+  }
+}

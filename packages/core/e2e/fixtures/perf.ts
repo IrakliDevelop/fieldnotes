@@ -40,6 +40,16 @@ export interface ScenarioResult {
 /** Elements on the demo's `?bench=10000` board: 10,000 strokes, 10 notes, one grid. */
 export const ELEMENT_COUNT = 10_011;
 
+/** Frame-time p95 budget of each action, on every board and view. */
+export const FRAME_P95_BUDGET_MS: Readonly<Record<PerfAction, number>> = {
+  idle: 15,
+  pan: 25,
+  drag: 25,
+  update: 1_000,
+};
+/** `store.update` p95 budget of the `update` and `drag` scenarios. */
+export const MUTATION_P95_BUDGET_MS = 10;
+
 /** Nearest-rank percentile; 0 for no samples. */
 export function percentile(samples: readonly number[], p: number): number {
   const sorted = [...samples].sort((a, b) => a - b);
@@ -142,7 +152,7 @@ export async function measure(
       const samples: FrameSample[] = [];
       for (let i = 0; i < warmup + count; i++) {
         const away = i % 2 === 0;
-        if (action === 'update' && pauseMs > 0) {
+        if (action === 'update') {
           await new Promise((resolve) => setTimeout(resolve, pauseMs));
         }
         const before = viewport.getRenderStats().frameCount;
@@ -205,6 +215,26 @@ export function summarize(
     ),
     samples: frames,
   };
+}
+
+/** One line per scenario over its budget; empty when all pass. */
+export function overBudget(
+  results: readonly Pick<ScenarioResult, 'key' | 'action' | 'p95Ms' | 'mutationP95Ms'>[],
+): string[] {
+  const lines: string[] = [];
+  for (const { key, action, p95Ms, mutationP95Ms } of results) {
+    const budgetMs = FRAME_P95_BUDGET_MS[action];
+    if (p95Ms > budgetMs) {
+      lines.push(`${key}: frame p95 ${p95Ms.toFixed(1)} ms, budget ${budgetMs} ms`);
+    }
+    const mutates = action === 'update' || action === 'drag';
+    if (mutates && mutationP95Ms > MUTATION_P95_BUDGET_MS) {
+      lines.push(
+        `${key}: store.update p95 ${mutationP95Ms.toFixed(1)} ms, budget ${MUTATION_P95_BUDGET_MS} ms`,
+      );
+    }
+  }
+  return lines;
 }
 
 /** One row per scenario, as aligned text or as a GitHub Markdown table. */

@@ -63,7 +63,7 @@ describe('parseRoadmap', () => {
       'Parent and child elements with nested rectangular clipping across canvas, DOM, minimap, PNG and SVG export',
     );
     expect(roadmap.built).toContain(
-      'A scheduled Chromium performance gate that records 90 render-loop samples on 10,011 elements against a checked-in p95 budget',
+      'A nightly Chromium performance gate that measures 24 scenarios on a 10,011-element board against checked-in budgets, with the numbers on the performance page',
     );
     const camera = roadmap.built.indexOf(
       'Camera constraints applied to camera mutations and animations',

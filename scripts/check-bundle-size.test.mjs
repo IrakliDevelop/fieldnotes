@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import process from 'node:process';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -10,7 +11,7 @@ const script = fileURLToPath(new URL('./check-bundle-size.mjs', import.meta.url)
 const dirs = [];
 after(() => Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))));
 
-async function run(limits) {
+async function run(limits, ...args) {
   const dir = await mkdtemp(join(tmpdir(), 'bundle-check-'));
   dirs.push(dir);
   await writeFile(join(dir, 'used-mod.ts'), "export const used = 'x'.repeat(4000);\n");
@@ -22,7 +23,7 @@ async function run(limits) {
   await writeFile(join(dir, 'app.ts'), "import { used } from './barrel';\nconsole.log(used);\n");
   const limitsPath = join(dir, 'limits.json');
   await writeFile(limitsPath, JSON.stringify(limits));
-  return spawnSync('node', [script, '--limits', limitsPath, '--fixtures', dir], {
+  return spawnSync(process.execPath, [script, '--limits', limitsPath, '--fixtures', dir, ...args], {
     encoding: 'utf8',
   });
 }
@@ -31,16 +32,26 @@ test('fails and names the fixture when its gzip size exceeds the limit', async (
   const result = await run({ app: { gzip: 10, forbidden: [] } });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /app/);
+  assert.match(result.stderr, /Limits are measured on CI/);
+  assert.ok(result.stderr.includes(process.version), result.stderr);
 });
 
 test('fails and names the module when a contributing input matches a forbidden entry', async () => {
   const result = await run({ app: { gzip: 100000, forbidden: ['/used-mod'] } });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /app.*used-mod\.ts/);
+  assert.doesNotMatch(result.stderr, /Limits are measured on CI/);
 });
 
 test('passes when within limits and forbidden modules contribute no output bytes', async () => {
   const result = await run({ app: { gzip: 100000, forbidden: ['unused-mod', 'barrel'] } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /app/);
+  assert.ok(result.stdout.endsWith(`(Node ${process.version})\n`), result.stdout);
+});
+
+test('prints only JSON with --json', async () => {
+  const result = await run({ app: { gzip: 100000, forbidden: [] } }, '--json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(Object.keys(JSON.parse(result.stdout)), ['app']);
 });

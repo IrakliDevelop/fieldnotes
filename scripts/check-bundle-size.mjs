@@ -17,6 +17,7 @@ const { values } = parseArgs({
 const limits = JSON.parse(await readFile(values.limits, 'utf8'));
 const measured = {};
 const errors = [];
+let overLimit = false;
 
 for (const [name, { gzip, forbidden }] of Object.entries(limits)) {
   const outfile = join(values.fixtures, `${name}.out.js`);
@@ -35,7 +36,10 @@ for (const [name, { gzip, forbidden }] of Object.entries(limits)) {
   });
   const size = gzipSync(result.outputFiles[0].contents, { level: 9 }).length;
   measured[name] = size;
-  if (size > gzip) errors.push(`Bundle budget: ${name} is ${size} bytes gzipped, limit ${gzip}.`);
+  if (size > gzip) {
+    overLimit = true;
+    errors.push(`Bundle budget: ${name} is ${size} bytes gzipped, limit ${gzip}.`);
+  }
   // metafile.inputs lists every reachable module; only output inputs reflect what survived tree-shaking.
   const output = result.metafile.outputs[relative(root, outfile)];
   for (const [path, { bytesInOutput }] of Object.entries(output.inputs)) {
@@ -48,10 +52,15 @@ for (const [name, { gzip, forbidden }] of Object.entries(limits)) {
 console.log(
   values.json
     ? JSON.stringify(measured)
-    : Object.entries(measured)
+    : `${Object.entries(measured)
         .map(([name, size]) => `${name}: ${size} bytes gzipped`)
-        .join('\n'),
+        .join('\n')} (Node ${process.version})`,
 );
+if (overLimit) {
+  errors.push(
+    `Limits are measured on CI (Node 22.22 and 24, which agree); this is Node ${process.version}. gzip output differs by a few hundred bytes between Node versions.`,
+  );
+}
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exit(1);

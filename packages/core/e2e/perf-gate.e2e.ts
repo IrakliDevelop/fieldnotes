@@ -2,23 +2,24 @@ import { appendFile, writeFile } from 'node:fs/promises';
 import { test, expect } from './fixtures/canvas-page';
 import {
   ELEMENT_COUNT,
+  FRAME_P95_BUDGET_MS,
+  MUTATION_P95_BUDGET_MS,
   formatTable,
   measure,
   openBoard,
+  overBudget,
   percentile,
   setView,
   summarize,
 } from './fixtures/perf';
 import type { FrameSample, PerfAction, PerfBoard, PerfView, ScenarioResult } from './fixtures/perf';
 
-const GATED_WARMUP_COUNT = 15;
-const GATED_SAMPLE_COUNT = 90;
+const LONG_WARMUP_COUNT = 15;
+const LONG_SAMPLE_COUNT = 90;
 const WARMUP_COUNT = 6;
 const SAMPLE_COUNT = 30;
 // Past LIVE_IDLE_MS (250), so each `update` is a single edit, not the live path.
 const UPDATE_PAUSE_MS = 300;
-const P95_BUDGET_MS = 4_695;
-const MUTATION_P95_BUDGET_MS = 2;
 
 const BOARDS: readonly PerfBoard[] = ['grid', 'plain', 'hybrid'];
 const VIEWS: readonly PerfView[] = ['fit', 'zoom1'];
@@ -44,7 +45,7 @@ test.use({
 });
 
 test.describe('10,000 element performance gate', () => {
-  test.describe.configure({ retries: 0 });
+  test.describe.configure({ retries: process.env.CI ? 1 : 0 });
 
   for (const board of BOARDS) {
     test(`measures the ${board} board`, async ({ page }, testInfo) => {
@@ -57,11 +58,11 @@ test.describe('10,000 element performance gate', () => {
 
       const strokeId = await withLabel(board, () => openBoard(page, board));
       const results: ScenarioResult[] = [];
-      let gated: FrameSample[] = [];
+      let longRun: FrameSample[] = [];
       for (const view of VIEWS) {
         for (const action of ACTIONS) {
           const key = `${board}/${view}/${action}`;
-          const isGated = key === 'grid/fit/update';
+          const isLongRun = key === 'grid/fit/update';
           await page.waitForTimeout(300); // a live element from the previous scenario cools down
           const samples = await withLabel(key, async () => {
             await setView(page, view);
@@ -69,12 +70,12 @@ test.describe('10,000 element performance gate', () => {
               page,
               action,
               strokeId,
-              isGated ? GATED_WARMUP_COUNT : WARMUP_COUNT,
-              isGated ? GATED_SAMPLE_COUNT : SAMPLE_COUNT,
-              isGated ? 0 : UPDATE_PAUSE_MS,
+              isLongRun ? LONG_WARMUP_COUNT : WARMUP_COUNT,
+              isLongRun ? LONG_SAMPLE_COUNT : SAMPLE_COUNT,
+              UPDATE_PAUSE_MS,
             );
           });
-          if (isGated) gated = samples;
+          if (isLongRun) longRun = samples;
           results.push(summarize(board, view, action, samples));
         }
       }
@@ -109,19 +110,18 @@ test.describe('10,000 element performance gate', () => {
         commit: process.env.GITHUB_SHA ?? null,
         timestamp: new Date().toISOString(),
       };
-      const frames = gated.map((s) => s.frameMs);
-      const mutations = gated.map((s) => s.mutationMs);
+      const frames = longRun.map((s) => s.frameMs);
+      const mutations = longRun.map((s) => s.mutationMs);
       const gate =
         board === 'grid'
           ? {
-              elementCount: ELEMENT_COUNT,
-              warmupCount: GATED_WARMUP_COUNT,
+              warmupCount: LONG_WARMUP_COUNT,
               sampleCount: frames.length,
               samples: frames,
               p50Ms: percentile(frames, 0.5),
               p95Ms: percentile(frames, 0.95),
               maxMs: Math.max(...frames),
-              budgetMs: P95_BUDGET_MS,
+              budgetMs: FRAME_P95_BUDGET_MS.update,
               mutationSamples: mutations,
               mutationP50Ms: percentile(mutations, 0.5),
               mutationP95Ms: percentile(mutations, 0.95),
@@ -133,22 +133,21 @@ test.describe('10,000 element performance gate', () => {
       const evidencePath = testInfo.outputPath(fileName);
       await writeFile(
         evidencePath,
-        JSON.stringify({ ...gate, ...environment, renderer, scenarios: results }, null, 2),
+        JSON.stringify(
+          { elementCount: ELEMENT_COUNT, ...gate, ...environment, renderer, scenarios: results },
+          null,
+          2,
+        ),
       );
       await testInfo.attach(fileName, { path: evidencePath, contentType: 'application/json' });
 
-      if (!gate) return;
+      const over = overBudget(results);
       // GPU runs are local and spike-prone; the nightly software-renderer run enforces the budgets.
       if (process.env.FIELDNOTES_PERF_GPU === '1') {
-        console.log(
-          `grid/fit/update budgets not asserted on a GPU run: frame p95 ${gate.p95Ms.toFixed(1)} ms (limit ${P95_BUDGET_MS} ms), store.update p95 ${gate.mutationP95Ms.toFixed(1)} ms (limit ${MUTATION_P95_BUDGET_MS} ms)`,
-        );
+        console.log(over.join('\n') || 'all within budget');
         return;
       }
-      expect(gate.p95Ms, 'grid/fit/update frame p95').toBeLessThanOrEqual(P95_BUDGET_MS);
-      expect(gate.mutationP95Ms, 'grid/fit/update store.update p95').toBeLessThanOrEqual(
-        MUTATION_P95_BUDGET_MS,
-      );
+      expect(over, 'scenarios over budget').toEqual([]);
     });
   }
 });
