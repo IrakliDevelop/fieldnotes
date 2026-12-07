@@ -313,7 +313,8 @@ cd examples/live-play && pnpm dev    # Real-time collaboration example
 
 Hybrid rendering: Canvas API for strokes/shapes/arrows, DOM for notes/images/HTML embeds. Shared
 camera and paint-stack systems keep both renderers synchronized and correctly interleaved by layer
-and `index`. See the [docs](https://fieldnotesjs.dev/docs/) for the full architecture.
+and `index`. See [docs/agents/architecture.md](docs/agents/architecture.md) for the package map and
+the core request path.
 
 ## License
 

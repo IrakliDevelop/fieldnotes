@@ -23,7 +23,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const tags = planTags(packages, new Set(git('tag', '--list').split('\n').filter(Boolean)));
   const dryRun = process.argv.includes('--dry-run');
 
-  console.log('Run `git fetch --tags` first if this clone may lack remote tags.');
   if (tags.length === 0) {
     console.log('Every package version already has a tag.');
   } else if (dryRun) {
@@ -31,5 +30,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   } else {
     for (const tag of tags) git('tag', '-a', tag, '-m', tag);
     console.log(`Tagged HEAD. Push the tags with:\ngit push origin ${tags.join(' ')}`);
+  }
+  if (dryRun) {
+    console.log(
+      'Checked local tags only. If the remote has tags this clone lacks, run `git fetch --tags` and run this again.',
+    );
   }
 }

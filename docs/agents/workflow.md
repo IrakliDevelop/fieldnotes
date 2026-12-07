@@ -60,10 +60,10 @@ Do not hand-edit `dist`; builds produce it. Whoever closes a roadmap item update
 `website/content/roadmap.md` in the same PR, appending the new Built line at the end: the page
 numbers Built in shipping order. After a manual npm publish, re-run the Pages workflow
 (`workflow_dispatch`) so the site shows the new versions. Once every bumped package is on npm,
-the owner runs `pnpm release:tag` on the published commit and pushes the tags it prints; the
-script tags whatever the manifests say and does not ask npm. `pnpm bundle:check` limits in
-`scripts/bundle-limits.json` are the gzip sizes on CI's Node plus 1,024 bytes; they are lowered
-after a bundle shrinks and raised only with the owner's say. After a release that changes
+the owner runs `git fetch --tags`, then `pnpm release:tag` on the published commit and pushes the
+tags it prints; the script tags whatever the manifests say and does not ask npm. `pnpm bundle:check`
+limits in `scripts/bundle-limits.json` are the gzip sizes on CI's Node plus 1,024 bytes; they are
+lowered after a bundle shrinks and raised only with the owner's say. After a release that changes
 rendering, download the `performance-gate-results` artifact of the next nightly run that passes and
 run `pnpm perf:record <dir>`, then commit `website/content/performance.json`.
 

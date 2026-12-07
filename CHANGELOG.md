@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 ## Released, 0.92.0 onwards
 
-Entries are added when a pull request merges, newest first. npm lists which versions are published.
+Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
 ### VTT 0.21.0 — placement travel
 
