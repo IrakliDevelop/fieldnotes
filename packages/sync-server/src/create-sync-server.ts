@@ -1,5 +1,5 @@
 import { WebSocketServer, type RawData, type VerifyClientCallbackAsync } from 'ws';
-import type { IncomingMessage, Server } from 'http';
+import { createServer, STATUS_CODES, type IncomingMessage, type Server } from 'http';
 import { SyncHub, type Connection } from './sync-hub';
 import type { HubBackend } from './hub-backend';
 import { MemoryHubBackend } from './memory-hub-backend';
@@ -118,6 +118,8 @@ export interface CreateSyncServerOptions {
   /** Live elements a room may hold; a create past it is refused to its sender. Default `Infinity` (off). */
   maxElementsPerRoom?: number;
   shutdownGraceMs?: number;
+  /** `port` mode only: answers `GET <healthPath>` with `stats()` as JSON, 503 while shutting down. */
+  healthPath?: string;
   /** Receives operational events; a throwing hook never affects the relay. */
   onEvent?: (event: SyncServerEvent) => void;
 }
@@ -238,6 +240,15 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
       'createSyncServer: pass `authenticate`, or `allowAnonymous: true` to let anyone join any room',
     );
   }
+  const { healthPath } = options;
+  if (healthPath !== undefined && !healthPath.startsWith('/')) {
+    throw new TypeError('healthPath must start with /');
+  }
+  if (healthPath !== undefined && options.server) {
+    throw new Error(
+      'createSyncServer: `healthPath` needs `port`; with `server`, answer health from `stats()` in your own handler',
+    );
+  }
   const maxMessageBytes = options.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES;
   const hub = new SyncHub({
     authority: options.authority,
@@ -297,9 +308,33 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
         cb(false, 403);
       }
     : undefined;
-  const wss = options.server
+  // ws closes only a server it created; this one stays open through the drain so health can answer 503.
+  const healthServer =
+    healthPath === undefined
+      ? undefined
+      : createServer((req, res) => {
+          if (new URL(req.url ?? '', 'http://localhost').pathname !== healthPath) {
+            const body = STATUS_CODES[426] ?? '';
+            res.writeHead(426, { 'content-length': body.length, 'content-type': 'text/plain' });
+            res.end(body);
+            return;
+          }
+          if (req.method !== 'GET') {
+            res.writeHead(405, { allow: 'GET' });
+            res.end();
+            return;
+          }
+          const current = stats();
+          res.writeHead(current.shuttingDown ? 503 : 200, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+          });
+          res.end(JSON.stringify(current));
+        }).listen(options.port ?? 0);
+  const server = options.server ?? healthServer;
+  const wss = server
     ? new WebSocketServer({
-        server: options.server,
+        server,
         maxPayload: maxMessageBytes,
         handleProtocols,
         verifyClient,
@@ -657,26 +692,23 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     if (closePromise) return closePromise;
     shuttingDown = true;
     for (const dispose of guardedDisposers) dispose();
-    closePromise = drainWebSocketServer(wss, shutdownGraceMs).then(() => {
+    closePromise = drainWebSocketServer(wss, shutdownGraceMs).then(async () => {
       heartbeat.stop();
       hub.close();
+      if (healthServer) await new Promise((resolve) => healthServer.close(resolve));
     });
     return closePromise;
   };
+  function stats(): SyncServerStats {
+    let connections = 0;
+    let pendingAuth = 0;
+    for (const phase of socketPhases) {
+      const current = phase();
+      if (current === 'pending') pendingAuth++;
+      else if (current === 'admitted') connections++;
+    }
+    return { connections, pendingAuth, rooms: hub.roomCount(), shuttingDown };
+  }
 
-  return {
-    hub,
-    wss,
-    close,
-    stats: () => {
-      let connections = 0;
-      let pendingAuth = 0;
-      for (const phase of socketPhases) {
-        const current = phase();
-        if (current === 'pending') pendingAuth++;
-        else if (current === 'admitted') connections++;
-      }
-      return { connections, pendingAuth, rooms: hub.roomCount(), shuttingDown };
-    },
-  };
+  return { hub, wss, close, stats };
 }
