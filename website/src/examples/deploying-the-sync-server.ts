@@ -47,7 +47,7 @@ export function withEvents(
   return close;
 }
 
-export function ownServer(authenticate: Authenticate): () => Promise<void> {
+export function ownServer(authenticate: Authenticate): void {
   // #region health
   const http = createServer((req, res) => {
     if (req.method !== 'GET' || req.url !== '/healthz') return void res.writeHead(404).end();
@@ -57,9 +57,8 @@ export function ownServer(authenticate: Authenticate): () => Promise<void> {
   });
   const relay = createSyncServer({ server: http, authenticate });
   http.listen(8080);
-  return async () => {
-    await relay.close();
-    http.close();
-  };
+  process.once('SIGTERM', () => {
+    void relay.close().then(() => http.close());
+  });
   // #endregion health
 }
