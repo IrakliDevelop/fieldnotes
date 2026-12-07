@@ -23,7 +23,8 @@ describe('getFacts', () => {
       },
       {
         term: 'Multiplayer',
-        detail: 'Your own WebSocket relay, Redis optional.',
+        detail:
+          'Your own WebSocket relay, Redis optional. Its read rules decide what each person receives.',
         href: '/docs/multiplayer/',
       },
       {

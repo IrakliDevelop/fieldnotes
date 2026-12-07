@@ -10,14 +10,18 @@ test.describe('landing without JavaScript', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      'Put an infinite canvas in your app.',
+      'A shared canvas that sends each person only what they may see.',
     );
     await expect(
       main.getByText(
-        'Freehand pens, shapes, sticky notes, arrows and live HTML elements on one zoomable board.',
+        'Rules on the server decide which elements, layers and cursors each person receives',
         { exact: false },
       ),
     ).toBeVisible();
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      'content',
+      'An infinite canvas for the browser with a sync server you host. The server sends each person only the elements, layers and cursors they may see.',
+    );
     await expect(main.getByRole('button', { name: /npm install @fieldnotes\/core/ })).toBeVisible();
     await expect(main.getByRole('link', { name: 'Try it in the playground' })).toHaveAttribute(
       'href',
@@ -29,12 +33,12 @@ test.describe('landing without JavaScript', () => {
     await expect(facts.locator('dd')).toHaveText([
       'MIT. No licence key, no watermark.',
       'None needed. React, Vue, Svelte and Angular bindings if you want them.',
-      'Your own WebSocket relay, Redis optional.',
+      'Your own WebSocket relay, Redis optional. Its read rules decide what each person receives.',
       'Mouse, touch and pen with pressure.',
     ]);
     await expect(facts.locator('dd a')).toHaveText([
       'None needed. React, Vue, Svelte and Angular bindings if you want them.',
-      'Your own WebSocket relay, Redis optional.',
+      'Your own WebSocket relay, Redis optional. Its read rules decide what each person receives.',
       'Mouse, touch and pen with pressure.',
     ]);
     expect(
@@ -44,14 +48,21 @@ test.describe('landing without JavaScript', () => {
       '/docs/multiplayer/',
       '/docs/tools-and-input/#mouse-touch-and-pen',
     ]);
-    await expect(
-      main.getByRole('link', { name: 'Tell the sync server which elements each player may see' }),
-    ).toHaveAttribute('href', '/docs/multiplayer/#send-each-person-only-what-they-may-see');
+    await expect(main.getByRole('link', { name: 'canRead', exact: true })).toHaveAttribute(
+      'href',
+      '/docs/multiplayer/#send-each-person-only-what-they-may-see',
+    );
+    await expect(main.getByRole('link', { name: 'seesUnderFog', exact: true })).toHaveAttribute(
+      'href',
+      '/docs/tabletop-maps/#share-the-fog',
+    );
+    await expect(main.getByRole('link', { name: 'Open the tabletop scene' })).toHaveCount(1);
 
     await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+      'The sync server checks who may read each element',
+      'It already runs a D&D table',
       'Ten lines to a board that saves',
       'Live HTML on the board',
-      'It already runs a D&D table',
       'How it compares',
       'Not built yet',
       'Why this exists',
