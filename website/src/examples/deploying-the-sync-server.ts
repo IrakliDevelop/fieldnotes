@@ -57,9 +57,9 @@ export function ownServer(authenticate: Authenticate): () => Promise<void> {
   });
   const relay = createSyncServer({ server: http, authenticate });
   http.listen(8080);
-  // #endregion health
   return async () => {
     await relay.close();
     http.close();
   };
+  // #endregion health
 }

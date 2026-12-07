@@ -36,6 +36,8 @@ Entries are added when a pull request merges, newest first. A version is publish
   Type `SyncServerStats`.
 - `HubBackend.countElements?(room)`, required when `maxElementsPerRoom` is finite.
   `MemoryHubBackend` implements it.
+- `SyncHubOptions`, for hosts that construct `SyncHub` directly, gains `onEvent` and
+  `maxElementsPerRoom`.
 
 **Changed**
 

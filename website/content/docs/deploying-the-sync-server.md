@@ -5,14 +5,14 @@ group: Guides
 order: 11
 ---
 
-This page starts from the relay in [Multiplayer](/docs/multiplayer/). The options on it are options of `createSyncServer` and need `@fieldnotes/sync-server` 0.34.0 or newer.
+This page starts from the relay in [Multiplayer](/docs/multiplayer/). Every option on this page is a `createSyncServer` option and needs `@fieldnotes/sync-server` 0.34.0 or newer.
 
 ## Before you expose it
 
-- `authenticate`, returning a stable `userId` and a `role`. `allowAnonymous: true` lets anyone who can reach the port join any room.
-- `allowedOrigins`, listing the origins your app is served from.
-- `resolveAudience`, so the relay decides each element's audience instead of trusting the tag a client sends.
-- `canRead`, `canReadLayer` and `resolvePresenceAudience`, if some people must not see some elements, layers or cursors.
+- [`authenticate`](/docs/multiplayer/#sign-people-in), returning a stable `userId` and a `role`. `allowAnonymous: true` lets anyone who can reach the port join any room.
+- [`allowedOrigins`](/docs/multiplayer/#sign-people-in), listing the origins your app is served from.
+- [`resolveAudience`](/docs/multiplayer/#send-each-person-only-what-they-may-see), so the relay decides each element's audience instead of trusting the tag a client sends.
+- [`canRead`, `canReadLayer` and `resolvePresenceAudience`](/docs/multiplayer/#send-each-person-only-what-they-may-see), if some people must not see some elements, layers or cursors.
 - `allowImageSrc`, limited to your asset hosts.
 - `onEvent`, so refusals and limits reach your logs.
 - A health check, from `healthPath` or from `stats()`.
@@ -43,7 +43,7 @@ The per-address cap, `maxConnectionsPerIp` (64 by default), keys on the socket's
 
 ::code{example="deploying-the-sync-server" region="client-address"}
 
-Set `clientAddress` only behind a proxy you control that overwrites the header. Without one, a client can send any address in it and get past the cap. The relay's port must be reachable only from the proxy, or a client can connect to it directly, set the header itself and get past the per-address cap. Returning `undefined` exempts a connection from the per-address cap.
+Set `clientAddress` only behind a proxy you control that overwrites the header, and make the relay's port reachable only from that proxy. Otherwise a client can set the header itself and get past the per-address cap. Returning `undefined` exempts a connection from the per-address cap.
 
 ## Limits
 
@@ -61,7 +61,7 @@ All of these are per connection unless the table says otherwise. The [sync-serve
 | `maxBufferedBytes`                              | 16 MiB of unsent data                                     | closes with 1013 `slow consumer`                          |
 | `maxElementsPerRoom`                            | off                                                       | the create is refused and the sender's board is corrected |
 
-`maxBufferedBytes` closes a connection whose unsent data is over the limit when the relay next sends to it. It checks the data already waiting, so one frame of any size still goes out. A snapshot of 10,000 elements measured 3,792,596 bytes (about 3.6 MiB) in the [backpressure test](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/sync-server/src/backpressure.e2e.test.ts). The relay ends the socket right after the close frame, so the client usually sees code 1006, and `WebSocketTransport` reconnects. With `framePolicy` (which `authority` needs), the frame budget bounds each connection instead: 64 frames or 4 MiB per connection and 256 frames or 16 MiB per room.
+`maxBufferedBytes` closes a connection whose unsent data is over the limit when the relay next sends to it. It checks the data already waiting, so one frame of any size still goes out. A snapshot of 10,000 elements measured 3,792,596 bytes (about 3.6 MiB) in the [backpressure test](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/sync-server/src/backpressure.e2e.test.ts). The relay ends the socket right after the close frame, so the client usually sees code 1006, and `WebSocketTransport` reconnects. With [`framePolicy`](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/sync-server/README.md#per-frame-policy) (which `authority` needs), the frame budget bounds each connection instead: 64 frames or 4 MiB per connection and 256 frames or 16 MiB per room.
 
 `maxElementsPerRoom` counts live elements, so updates and deletes still pass at the limit. The [sync-server README](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/sync-server/README.md#room-quota) lists what it does not cover.
 
@@ -142,7 +142,7 @@ Call `close()` when the process receives `SIGTERM`. It stops accepting sockets, 
 
 ## The example server and its Dockerfile
 
-[`examples/sync-server`](https://github.com/IrakliDevelop/fieldnotes/tree/master/examples/sync-server) is a relay configured by environment variables: allowed origins, a shared token, the port, the health path, a Redis URL and the room quota. It writes each event to stdout as one JSON line and closes on `SIGTERM`. Its Dockerfile builds the packages from the repository, runs as the `node` user and reports health to Docker through `HEALTH_PATH`.
+[`examples/sync-server`](https://github.com/IrakliDevelop/fieldnotes/tree/master/examples/sync-server) is a relay configured by environment variables: allowed origins, a shared token, the port, the health path, a Redis URL, the room quota and the client address header. It writes each event to stdout as one JSON line and closes on `SIGTERM`. Its Dockerfile builds the packages from the repository, runs as the `node` user and reports health to Docker through `HEALTH_PATH`.
 
 Its authentication is a stand-in: every client presents the same token, and anyone holding it can join any room. Replace `authenticate` with a check of your own sessions before real users connect.
 

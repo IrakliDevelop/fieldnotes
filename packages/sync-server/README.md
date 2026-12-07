@@ -386,8 +386,8 @@ choose. An `error` event's message can quote a backend or plugin error, which ma
 data.
 
 Shutdown (`1001`), `framePolicy` closes (`4403`, and `1013` except a full frame budget) and
-authority-room closes have no event of their own; an admitted socket still gets
-`connection-close`.
+authority-room closes have no event of their own, except the `4401` token-expiry `rejected` event;
+an admitted socket still gets `connection-close`.
 
 `createSyncServer` also returns `stats()`, of type `SyncServerStats`:
 
@@ -464,8 +464,8 @@ proxy, `clientAddress`, a table of close codes, health checks and running severa
 
 `maxBufferedBytes` (default 16 MiB) bounds the data waiting to go out to one connection. Before each
 send, a connection whose backlog is already over the limit gets the `backpressure` event, closes
-with `1013` (`slow consumer`) and is terminated, so a reader that stopped reading does not hold the
-data. The check looks at the backlog only, so one frame of any size still goes out; a snapshot of
+with `1013` (`slow consumer`) and is terminated, so the relay stops buffering data for a client
+that stopped reading. The check looks at the backlog only, so one frame of any size still goes out; a snapshot of
 10,000 elements measured 3,792,596 bytes (about 3.6 MiB). `Infinity` disables the check. The value
 must be a positive safe integer or `Infinity`.
 

@@ -78,7 +78,7 @@ describe('parseRoadmap', () => {
     expect(camera).toBeLessThan(frames);
     expect(frames).toBeLessThan(shortcuts);
     expect(roadmap.built.at(-1)).toBe(
-      'A sync server that closes connections that stop reading, caps the elements in a room, and reports events and health, with a deployment guide and a Dockerfile',
+      'Sync server limits for connections that stop reading and for elements per room, plus events, a health check, a deployment guide and a Dockerfile',
     );
     expect(roadmap.built.at(-2)).toBe(
       'A render loop that skips the pass over every element when nothing was added, removed or reordered, and hides off-screen sticky notes, text and HTML elements once instead of every frame',
