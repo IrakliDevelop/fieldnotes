@@ -9,6 +9,7 @@ const required = [
   'docs/agents/architecture.md',
   'docs/agents/workflow.md',
   'docs/agents/review.md',
+  'docs/agents/delegation.md',
   '.agents/skills/fieldnotes-development/SKILL.md',
   '.agents/skills/THIRD_PARTY.md',
 ];
@@ -72,6 +73,7 @@ const requiredSkills = [
   'fieldnotes-pointer-input',
   'fieldnotes-sync-security',
   'fieldnotes-browser-check',
+  'fieldnotes-copy',
 ];
 for (const skill of requiredSkills) {
   if (!skillNames.includes(skill)) errors.push(`Missing required skill: ${skill}`);
