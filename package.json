@@ -9,6 +9,7 @@
     "size:check": "node scripts/check-size-ratchet.mjs",
     "bundle:check": "node scripts/check-bundle-size.mjs",
     "perf:record": "node scripts/record-performance.mjs",
+    "release:tag": "node scripts/tag-release.mjs",
     "build": "pnpm -r --workspace-concurrency=1 build",
     "test": "pnpm -r test",
     "bench": "pnpm --filter @fieldnotes/core bench",
