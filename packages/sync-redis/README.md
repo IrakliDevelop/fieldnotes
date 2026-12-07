@@ -27,10 +27,18 @@ import { createSyncServer } from '@fieldnotes/sync-server';
 import { RedisHubBackend } from '@fieldnotes/sync-redis';
 
 const client = createClient({ url: process.env.REDIS_URL });
+client.on('error', (err) => console.error('redis', err.message));
 await client.connect();
 // authenticate: your own hook, see the @fieldnotes/sync-server README
 createSyncServer({ port: 8080, authenticate, backend: new RedisHubBackend(client) });
 ```
+
+node-redis throws a client `'error'` that has no listener, which ends the relay process the first
+time Redis restarts or the connection drops. Give every client a listener; the client reconnects
+on its own.
+
+`RedisHubBackend` implements `countElements`, a Lua script that runs `HLEN` on the room's element
+hash (constant time), so `maxElementsPerRoom` from `@fieldnotes/sync-server` works with it.
 
 ## ioredis (shim)
 
@@ -145,12 +153,15 @@ import { createSyncServer } from '@fieldnotes/sync-server';
 import { RedisHubBackend, RedisHubFanout } from '@fieldnotes/sync-redis';
 
 const hash = createClient({ url: process.env.REDIS_URL });
-await hash.connect(); // HASH backend (persistence)
-
 const publisher = createClient({ url: process.env.REDIS_URL });
+const subscriber = publisher.duplicate(); // DEDICATED subscriber — a subscriber connection cannot also publish
+// Without a listener, a client error ends the process.
+for (const client of [hash, publisher, subscriber]) {
+  client.on('error', (err) => console.error('redis', err.message));
+}
+await hash.connect(); // HASH backend (persistence)
 await publisher.connect();
-const subscriber = publisher.duplicate();
-await subscriber.connect(); // DEDICATED subscriber — a subscriber connection cannot also publish
+await subscriber.connect();
 
 createSyncServer({
   port: 8080,
