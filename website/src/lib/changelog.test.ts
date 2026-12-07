@@ -144,6 +144,23 @@ describe('parseChangelog', () => {
     ]);
   });
 
+  it('reads releases under "Released, 0.92.0 onwards" and keeps its paragraph out of every body', () => {
+    const releases = parseChangelog(
+      '## Released, 0.92.0 onwards\n\nEntries are added on merge.\n\n### Website — new site\n\nNotes.\n\n### Core 0.97.0 — selection colour (A2)\n\nBody.\n',
+    );
+
+    expect(releases).toEqual([
+      {
+        package: 'Core',
+        npmName: '@fieldnotes/core',
+        version: '0.97.0',
+        title: 'selection colour',
+        tickets: ['A2'],
+        bodyMarkdown: 'Body.',
+      },
+    ]);
+  });
+
   it('skips release-shaped H3s under an undated H2', () => {
     expect(parseChangelog('## Examples\n\n### Core 1.0.0 — not a release\n\nText.\n')).toEqual([]);
   });
