@@ -14,7 +14,10 @@ const [oldestBuilt] = ROADMAP.built;
 const newestBuilt = ROADMAP.built.at(-1);
 if (!oldestBuilt || !newestBuilt) throw new Error('roadmap.md has no Built item');
 
-const NOT_BUILT = ['Vector PDF with selectable text'];
+const NOT_BUILT = [
+  'Vector PDF with selectable text',
+  'Animated effects for tabletop tokens, starting with a teleport effect',
+];
 
 const BUILT = [
   'Command palette on Ctrl or ⌘+K to search and run actions',
