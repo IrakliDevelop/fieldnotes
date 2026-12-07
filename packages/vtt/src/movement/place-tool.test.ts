@@ -497,6 +497,39 @@ describe('MovementTracker placement', () => {
     expect(edges.every(([p, q]) => within(p) && within(q))).toBe(true);
     const x = 20 + 6.5 * 40;
     expect(hasEdge(edges, { x, y: 0 }, { x, y: 40 })).toBe(true);
+    // The diamond |i| + |j| <= 6 has 8 * 6 + 4 boundary edges.
+    expect(edges).toHaveLength(52);
+  });
+
+  it('turning smart guides on mid-placement re-outlines around grid intersections', () => {
+    const { vp, tracker, token } = setup();
+    tracker.startPlacement(token(0, 0), TELEPORT);
+    const render = () => {
+      const { ctx, calls } = recordingCtx();
+      vp.toolManager.activeTool?.renderOverlay?.(ctx);
+      return edgesOf(calls).flatMap(([p, q]) => [p.x, q.x]);
+    };
+    // Cell centres sit at 20 + 40k, so cell sides lie on multiples of 40.
+    expect(render().every((x) => x % 40 === 0)).toBe(true);
+
+    vp.setSmartGuides(true);
+
+    // Smart guides snap centres to intersections (multiples of 40), so sides move to 20 + 40k.
+    const xs = render();
+    expect(xs.length).toBeGreaterThan(0);
+    expect(xs.every((x) => (((x - 20) % 40) + 40) % 40 === 0)).toBe(true);
+  });
+
+  it('beyond 30 cells the range falls back to a circle', () => {
+    const { vp, tracker, token } = setup('hex');
+    tracker.startPlacement(token(-20, -20), { ...TELEPORT, maxFeet: 31 * 5 });
+    const { ctx, calls } = recordingCtx();
+
+    vp.toolManager.activeTool?.renderOverlay?.(ctx);
+
+    expect(calls.filter((call) => call[0] === 'arc')).toEqual([
+      ['arc', 0, 0, 31 * Math.sqrt(3) * 40, 0, Math.PI * 2],
+    ]);
   });
 
   it('gridless range is a circle of 6 fallback cells', () => {

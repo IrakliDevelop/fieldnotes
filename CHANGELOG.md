@@ -15,7 +15,8 @@ Entries are added when a pull request merges, newest first. A version is publish
 - A placement with `maxFeet` outlines the cells the token can be placed in instead of drawing a
   circle, so the drawn range matches the range that is enforced on every grid and diagonal rule.
   On hex grids the old circle was also √3 times too small: a 30 ft limit at 5 ft per cell showed
-  about 17 ft. Without an active grid, and beyond 60 cells, the range is still a circle.
+  about 17 ft. Without an active grid, and beyond 30 cells (150 ft at 5 ft per cell), the range is
+  still a circle.
 
 ### Sync server 0.34.0 — backpressure, room quota, events and health
 

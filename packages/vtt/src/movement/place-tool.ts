@@ -77,6 +77,7 @@ export class PlaceTool implements Tool {
     if (reach) {
       ctx.strokeStyle = RING_COLOR;
       ctx.lineWidth = 2 * worldUnitsPerCssPx(ctx);
+      ctx.lineCap = 'round'; // Butt caps notch the corners where separate edges meet.
       ctx.beginPath();
       if (reach.kind === 'circle') {
         ctx.arc(view.center.x, view.center.y, reach.radius, 0, Math.PI * 2);

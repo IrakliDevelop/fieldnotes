@@ -34,8 +34,8 @@ const FALLBACK_CELL_SIZE = 24;
 /** A touch or pen pointer held this long within `DWELL_SLOP_PX` screen px drops a waypoint. */
 const DWELL_MS = 500;
 const DWELL_SLOP_PX = 6;
-/** Beyond this the outline is not worth its per-placement cost. */
-const MAX_OUTLINE_STEPS = 60;
+/** Beyond this the outline is not worth its per-placement cost (~60 ms at 60 cells). */
+const MAX_OUTLINE_STEPS = 30;
 
 /** What the tracker needs from its viewport; `Viewport` satisfies it structurally. */
 export interface MovementTrackerHost {
@@ -576,6 +576,7 @@ export class MovementTracker {
       diagonalRule,
       size?.w,
       size?.h,
+      Boolean(ctx.smartGuides),
     ].join('|');
     if (this.reachCache?.key === key) return this.reachCache.reach;
     const reach = this.computeReach(start, maxFeet, el, ctx, grid);
