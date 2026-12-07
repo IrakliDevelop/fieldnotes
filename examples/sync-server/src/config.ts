@@ -6,6 +6,8 @@ export interface Config {
   redisUrl: string | undefined;
   healthPath: string;
   maxElementsPerRoom: number | undefined;
+  /** Lower-case header a trusted proxy sets to the client address; unset uses the socket address. */
+  clientAddressHeader: string | undefined;
 }
 
 function positiveInteger(name: string, value: string): number {
@@ -37,6 +39,8 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error(`HEALTH_PATH must start with "/", got "${healthPath}"`);
 
   const maxElements = env.MAX_ELEMENTS_PER_ROOM;
+  // Node lower-cases incoming header names.
+  const clientAddressHeader = env.CLIENT_ADDRESS_HEADER?.trim().toLowerCase();
   return {
     port,
     allowedOrigins,
@@ -45,5 +49,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     healthPath,
     maxElementsPerRoom:
       maxElements === undefined ? undefined : positiveInteger('MAX_ELEMENTS_PER_ROOM', maxElements),
+    clientAddressHeader: clientAddressHeader || undefined,
   };
 }

@@ -57,34 +57,18 @@ async function connectRedis(url: string) {
   return { hash, publisher, subscriber };
 }
 
-const redis = config.redisUrl === undefined ? undefined : await connectRedis(config.redisUrl);
-
-const server = createSyncServer({
-  port: config.port,
-  allowedOrigins: config.allowedOrigins,
-  healthPath: config.healthPath,
-  maxElementsPerRoom: config.maxElementsPerRoom,
-  authenticate,
-  onEvent: logEvent,
-  ...(redis && {
-    backend: new RedisHubBackend(redis.hash),
-    fanout: new RedisHubFanout(redis.publisher, redis.subscriber),
-  }),
-});
-
-writeLine({
-  type: 'listening',
-  port: config.port,
-  healthPath: config.healthPath,
-  backend: redis ? 'redis' : 'memory',
-});
-
 let closing = false;
+const open: {
+  server?: ReturnType<typeof createSyncServer>;
+  redis?: Awaited<ReturnType<typeof connectRedis>>;
+} = {};
+// Installed before Redis connects: as PID 1 in a container, Node ignores SIGTERM without a handler.
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   try {
-    await server.close();
+    await open.server?.close();
+    const { redis } = open;
     if (redis)
       await Promise.all([redis.hash.close(), redis.publisher.close(), redis.subscriber.close()]);
   } catch (error) {
@@ -95,3 +79,36 @@ async function shutdown(): Promise<void> {
 }
 process.on('SIGTERM', () => void shutdown());
 process.on('SIGINT', () => void shutdown());
+
+// Behind a proxy every socket has the proxy's address, which would share one per-address cap.
+const clientAddress: CreateSyncServerOptions['clientAddress'] = (req) => {
+  const header = config.clientAddressHeader;
+  const raw = header === undefined ? undefined : req.headers[header];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return value?.split(',')[0]?.trim() || req.socket.remoteAddress;
+};
+
+const redis = config.redisUrl === undefined ? undefined : await connectRedis(config.redisUrl);
+open.redis = redis;
+
+const server = createSyncServer({
+  port: config.port,
+  allowedOrigins: config.allowedOrigins,
+  healthPath: config.healthPath,
+  maxElementsPerRoom: config.maxElementsPerRoom,
+  clientAddress,
+  authenticate,
+  onEvent: logEvent,
+  ...(redis && {
+    backend: new RedisHubBackend(redis.hash),
+    fanout: new RedisHubFanout(redis.publisher, redis.subscriber),
+  }),
+});
+open.server = server;
+
+writeLine({
+  type: 'listening',
+  port: config.port,
+  healthPath: config.healthPath,
+  backend: redis ? 'redis' : 'memory',
+});

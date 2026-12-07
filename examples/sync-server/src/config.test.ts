@@ -13,6 +13,7 @@ describe('readConfig', () => {
       redisUrl: undefined,
       healthPath: '/healthz',
       maxElementsPerRoom: undefined,
+      clientAddressHeader: undefined,
     });
   });
 
@@ -24,18 +25,24 @@ describe('readConfig', () => {
         REDIS_URL: 'redis://redis:6379',
         HEALTH_PATH: '/up',
         MAX_ELEMENTS_PER_ROOM: '5000',
+        CLIENT_ADDRESS_HEADER: ' X-Real-IP ',
       }),
     ).toMatchObject({
       port: 9000,
       redisUrl: 'redis://redis:6379',
       healthPath: '/up',
       maxElementsPerRoom: 5000,
+      clientAddressHeader: 'x-real-ip',
     });
   });
 
   it('splits and trims origins and drops empty entries', () => {
     const config = readConfig({ ...base, ALLOWED_ORIGINS: ' https://a.test , ,https://b.test,' });
     expect(config.allowedOrigins).toEqual(['https://a.test', 'https://b.test']);
+  });
+
+  it('treats an empty CLIENT_ADDRESS_HEADER as unset', () => {
+    expect(readConfig({ ...base, CLIENT_ADDRESS_HEADER: ' ' }).clientAddressHeader).toBeUndefined();
   });
 
   it.each([
