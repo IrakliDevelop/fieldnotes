@@ -34,6 +34,7 @@ import {
   DEFAULT_OPS_PER_SECOND,
   DEFAULT_PRESENCE_THROTTLE_MS,
   MessageRateLimiter,
+  requirePositiveIntegerOrInfinity,
 } from './resource-limits';
 import { DEFAULT_SHUTDOWN_GRACE_MS, drainWebSocketServer } from './shutdown';
 import { isValidRoomName } from './room-name';
@@ -115,7 +116,10 @@ export interface CreateSyncServerOptions {
    * default 16 MiB, `Infinity` disables. Applies to rooms without a frame policy.
    */
   maxBufferedBytes?: number;
-  /** Live elements a room may hold; a create past it is refused to its sender. Default `Infinity` (off). */
+  /**
+   * Live elements a room may hold; a create past it is refused to its sender. Default `Infinity`
+   * (off). Approximate across server instances: two can both accept the last create.
+   */
   maxElementsPerRoom?: number;
   shutdownGraceMs?: number;
   /** `port` mode only: answers `GET <healthPath>` with `stats()` as JSON, 503 while shutting down. */
@@ -153,13 +157,6 @@ function rawDataByteLength(data: RawData): number {
 function requirePositiveFinite(name: string, value: number): number {
   if (!Number.isFinite(value) || value <= 0) {
     throw new RangeError(`${name} must be a positive finite number`);
-  }
-  return value;
-}
-
-function requirePositiveIntegerOrInfinity(name: string, value: number): number {
-  if (value !== Infinity && (!Number.isSafeInteger(value) || value <= 0)) {
-    throw new RangeError(`${name} must be a positive safe integer or Infinity`);
   }
   return value;
 }

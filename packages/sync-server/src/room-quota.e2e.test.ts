@@ -101,6 +101,22 @@ describe('maxElementsPerRoom (end-to-end)', () => {
     expect(quotas()).toHaveLength(1);
   });
 
+  it('refuses re-creating a tombstoned id when the room is full', async () => {
+    const { backend, port, quotas } = startServer(2);
+    const sender = await join(port);
+    const other = await join(port);
+    sender.send(create('e1'));
+    sender.send(create('e2'));
+    sender.send(v2Remove('e1'));
+    sender.send(create('e3'));
+    await vi.waitFor(() => expect(other.sawUpsert('e3')).toBe(true));
+
+    sender.send(create('e1', 3));
+    await vi.waitFor(() => expect(quotas()).toHaveLength(1));
+    expect(await storedIds(backend)).toEqual(['e2', 'e3']);
+    expect(other.sawUpsert('e1', 3)).toBe(false);
+  });
+
   it('stores exactly one of two same-tick creates racing for the last slot', async () => {
     const { backend, port, quotas } = startServer(3);
     const a = await join(port);

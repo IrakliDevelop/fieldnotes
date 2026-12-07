@@ -10,15 +10,13 @@ import type { RedisHashClient } from './redis-hash-client';
 import type { BackendSyncPlugin } from './sync-plugin';
 import { encodeRoomKey } from './room-key';
 import {
+  ELEMENT_COUNT_SCRIPT,
   ELEMENT_MIGRATE_SCRIPT,
   ELEMENT_SNAPSHOT_SCRIPT,
   ELEMENT_WRITE_SCRIPT,
   TOMBSTONE_EXPIRE_SCRIPT,
 } from './element-scripts';
 import { createScriptRunner, type ScriptRunner } from './script-runner';
-
-/** Live element count: KEYS[1] is the room element hash; tombstones live in a separate hash. */
-export const ELEMENT_COUNT_SCRIPT = `return redis.call('HLEN', KEYS[1])`;
 
 export interface RedisHubBackendOptions {
   keyPrefix?: string;

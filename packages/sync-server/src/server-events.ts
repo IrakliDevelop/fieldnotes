@@ -41,11 +41,8 @@ export type SyncServerEvent =
 
 type Unstamped<E> = E extends unknown ? Omit<E, 'at'> : never;
 
-/** A server event before the emitter stamps `at`. */
-export type SyncServerEventInput = Unstamped<SyncServerEvent>;
-
-/** Sends one event to the host hook. */
-export type EmitServerEvent = (event: SyncServerEventInput) => void;
+/** Sends one event, before `at` is stamped, to the host hook. */
+export type EmitServerEvent = (event: Unstamped<SyncServerEvent>) => void;
 
 /** Builds an emitter that stamps `at` and isolates the relay from a throwing hook. */
 export function createEmitter(

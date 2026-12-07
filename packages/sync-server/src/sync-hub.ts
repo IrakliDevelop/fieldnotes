@@ -60,6 +60,7 @@ import {
   DEFAULT_PRESENCE_THROTTLE_MS,
   MessageRateLimiter,
   hasJsonDepthAtMost,
+  requirePositiveIntegerOrInfinity,
 } from './resource-limits';
 
 export interface Connection {
@@ -108,7 +109,10 @@ export interface SyncHubOptions {
   opBurst?: number;
   /** Opt-in: drops hub, backend and plugin per-room memory after a room has had no local connection for this long. */
   roomIdleTimeoutMs?: number;
-  /** Live elements a room may hold; a create past it is refused. Default `Infinity` (off). */
+  /**
+   * Live elements a room may hold; a create past it is refused. Default `Infinity` (off).
+   * Approximate across server instances: two can both accept the last create.
+   */
   maxElementsPerRoom?: number;
   /** Receives operational events; see `SyncServerEvent`. */
   onEvent?: (event: SyncServerEvent) => void;
@@ -402,13 +406,10 @@ export class SyncHub {
     ) {
       throw new RangeError('roomIdleTimeoutMs must be a positive number up to 2147483647');
     }
-    const maxElementsPerRoom = options.maxElementsPerRoom ?? Infinity;
-    if (
-      maxElementsPerRoom !== Infinity &&
-      (!Number.isSafeInteger(maxElementsPerRoom) || maxElementsPerRoom <= 0)
-    ) {
-      throw new RangeError('maxElementsPerRoom must be a positive safe integer or Infinity');
-    }
+    const maxElementsPerRoom = requirePositiveIntegerOrInfinity(
+      'maxElementsPerRoom',
+      options.maxElementsPerRoom ?? Infinity,
+    );
     if (maxElementsPerRoom !== Infinity) {
       const count = this.backend.countElements?.bind(this.backend);
       if (!count) {

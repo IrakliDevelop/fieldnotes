@@ -44,7 +44,12 @@ export function readBearerToken(req: IncomingMessage): string | undefined {
 
 /** The request target as a URL, or `null` when it does not parse (`//`, `//[/`). */
 export function parseRequestUrl(req: IncomingMessage): URL | null {
-  return URL.parse(req.url ?? '', 'http://localhost');
+  // Not `URL.parse`: it needs Node 22.1 and no package sets an engines floor.
+  try {
+    return new URL(req.url ?? '', 'http://localhost');
+  } catch {
+    return null;
+  }
 }
 
 function headerValue(value: string | string[] | undefined): string | undefined {

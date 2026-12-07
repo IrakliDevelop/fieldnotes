@@ -26,6 +26,13 @@ export const DEFAULT_MAX_PRESENCE_LANES = 16;
 
 export { hasJsonDepthAtMost } from '@fieldnotes/sync';
 
+export function requirePositiveIntegerOrInfinity(name: string, value: number): number {
+  if (value !== Infinity && (!Number.isSafeInteger(value) || value <= 0)) {
+    throw new RangeError(`${name} must be a positive safe integer or Infinity`);
+  }
+  return value;
+}
+
 export class MessageRateLimiter {
   private tokens: number;
   private updatedAt: number;

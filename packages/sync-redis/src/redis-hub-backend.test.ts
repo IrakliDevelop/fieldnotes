@@ -13,8 +13,7 @@ import { RedisHubBackend, type BackendPluginContext, type RedisHashClient } from
 import type { FogMetaRecord, FogTileRecord, LayerRecord, SyncElement } from '@fieldnotes/sync';
 import type { StoredTombstone } from '@fieldnotes/sync-server';
 import { emulateElementScript } from './test-support/element-scripts-fake';
-import { ELEMENT_MIGRATE_SCRIPT } from './element-scripts';
-import { ELEMENT_COUNT_SCRIPT } from './redis-hub-backend';
+import { ELEMENT_COUNT_SCRIPT, ELEMENT_MIGRATE_SCRIPT } from './element-scripts';
 
 interface MetaTileReplacement {
   field: string;
