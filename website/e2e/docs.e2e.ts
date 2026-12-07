@@ -135,6 +135,7 @@ test('the docs index shows the facts and the nav groups', async ({ page }) => {
     'Writing a plugin',
     'Theming',
     'Performance',
+    'Deploying the sync server',
   ]);
   await expect(
     page.getByRole('region', { name: 'Reference' }).getByRole('link', { name: 'Roadmap' }),

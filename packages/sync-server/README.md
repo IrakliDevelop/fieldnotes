@@ -353,11 +353,71 @@ const server = createSyncServer({ port: 8080, authenticate, shutdownGraceMs: 500
 await server.close();
 ```
 
+## Events, stats and health
+
+`onEvent` receives operational events. Each has a `type` and a timestamp `at`:
+
+- `connection-open` and `connection-close` (`connectionId`, `room`, `userId`, `role`; the close
+  adds `code`, `reason` and `durationMs`)
+- `rejected` (`stage`: `origin`, `room`, `cap`, `auth`, `capabilities` or `expired`, with the close
+  code or HTTP status, and `room` once the room name is valid)
+- `limit` (`kind`: `message-rate`, `byte-rate`, `op-rate`, `message-size` or `auth-queue`)
+- `backpressure` (`bufferedBytes`) and `quota` (`count`), described under
+  [Resource limits](#resource-limits)
+- `room-open` and `room-idle-evicted` (`room`)
+- `error` (`where` and the raw `error`)
+
+```ts
+createSyncServer({
+  port: 8080,
+  authenticate,
+  onEvent: (event) => logger.info(event),
+});
+```
+
+The hook runs synchronously. A throwing hook does not affect the relay. The server and the hub
+each log their first throw with `console.error` and ignore later ones, so a throwing hook writes
+up to two lines. Without `onEvent`, `error` events go to
+`console.error` and the rest are dropped. The type is `SyncServerEvent`.
+
+Events carry no element or presence data, tokens or client addresses; `userId`, `role` and room
+names do appear. The `reason` of `connection-close` is the close frame's text, which the client can
+choose. An `error` event's message can quote a backend or plugin error, which may include element
+data.
+
+Shutdown (`1001`), `framePolicy` closes (`4403`, and `1013` except a full frame budget) and
+authority-room closes have no event of their own, except the `4401` token-expiry `rejected` event;
+an admitted socket still gets `connection-close`.
+
+`createSyncServer` also returns `stats()`, of type `SyncServerStats`:
+
+```ts
+const { stats } = createSyncServer({ port: 8080, authenticate });
+stats(); // { connections: 3, pendingAuth: 0, rooms: 1, shuttingDown: false }
+```
+
+`connections` counts admitted sockets, `pendingAuth` sockets waiting for `authenticate`, and `rooms`
+the rooms with a connection on this instance, leaving out authority rooms.
+
+With `port`, `healthPath` makes the server answer `GET` on that path with the JSON of `stats()`:
+200, or 503 once `close()` has been called, with `cache-control: no-store`. Another method on the
+path gets 405, another path 426, and a request target that does not parse as a URL 400. WebSocket
+upgrades work on every path. `healthPath` must start with `/` (otherwise a `TypeError`), and
+`createSyncServer` throws when it is combined with `server`; with your own server, answer health
+from `stats()` in your own request handler. The health response needs no authentication, so anyone
+who reaches it reads the counts.
+
+```ts
+createSyncServer({ port: 8080, authenticate, healthPath: '/healthz' });
+// GET /healthz -> {"connections":0,"pendingAuth":0,"rooms":0,"shuttingDown":false}
+```
+
 ## Resource limits
 
 The reference server bounds work and memory per connection by default. Oversized WebSocket messages
 close with code `1009`; message-rate, byte-rate, element-op and pending-auth queue violations close
-with code `4408`; a socket over the per-address or per-room connection cap closes with `4429`.
+with code `4408`; a socket over the per-address or per-room connection cap closes with `4429`; a
+connection that falls more than `maxBufferedBytes` behind closes with `1013`.
 Messages with excessive JSON nesting, and presence payloads over `maxPresenceBytes`, are dropped.
 Presence sends immediately, then coalesces rapid updates so the latest state is forwarded at most
 once per throttle interval.
@@ -380,6 +440,7 @@ createSyncServer({
   maxPresenceBytes: 4 * 1024,
   maxConnectionsPerIp: 64,
   maxConnectionsPerRoom: 256,
+  maxBufferedBytes: 16 * 1024 * 1024,
   clientAddress: (req) => req.socket.remoteAddress,
 });
 ```
@@ -395,6 +456,43 @@ sockets; behind a trusted proxy supply `clientAddress` to read the forwarded add
 `undefined` to exempt a connection from the per-address cap. Rate and burst values must be positive
 finite numbers; connection caps must be positive safe integers, or `Infinity` to disable a cap.
 Invalid values throw during `createSyncServer` construction.
+
+The [deployment guide](https://fieldnotesjs.dev/docs/deploying-the-sync-server/) covers the reverse
+proxy, `clientAddress`, a table of close codes, health checks and running several instances.
+
+### Slow readers
+
+`maxBufferedBytes` (default 16 MiB) bounds the data waiting to go out to one connection. Before each
+send, a connection whose backlog is already over the limit gets the `backpressure` event, closes
+with `1013` (`slow consumer`) and is terminated, so the relay stops buffering data for a client
+that stopped reading. The check looks at the backlog only, so one frame of any size still goes out; a snapshot of
+10,000 elements measured 3,792,596 bytes (about 3.6 MiB). `Infinity` disables the check. The value
+must be a positive safe integer or `Infinity`.
+
+The check applies to servers without `framePolicy`. With `framePolicy` (which `authority`
+requires), the frame budget bounds each connection instead: 64 frames or 4 MiB per connection and
+256 frames or 16 MiB per room, as [Per-frame policy](#per-frame-policy) describes.
+
+### Room quota
+
+`maxElementsPerRoom` (off by default) caps the live elements in a room. Only creates count: an
+upsert of an id the room does not hold, or holds as a tombstone. Past the limit the create is
+refused like an `authorize` denial: it is not stored or relayed, the sender gets a correction that
+removes it from their board, and the server emits a `quota` event. Updates and deletes still pass.
+The value must be a positive safe integer or `Infinity`.
+
+```ts
+createSyncServer({ port: 8080, authenticate, maxElementsPerRoom: 5000 });
+```
+
+A finite quota needs a backend with `countElements(room)`. `MemoryHubBackend` and
+`RedisHubBackend` have it; with a custom backend that lacks it, `SyncHub` and `createSyncServer`
+throw. Across several instances the quota is approximate: each instance counts and then writes, so
+two instances can both accept the last create.
+
+Not covered: plugin `broadcast` and extension ops, and authority rooms. A finite quota also lets a
+writer who reaches it infer how many elements the room holds, including ones `canRead` hides from
+them.
 
 ### Per-frame policy
 
@@ -831,6 +929,13 @@ extension that owns that exact legacy kind. This does not activate a legacy VTT 
 - `allowImageSrc`, limited to your asset hosts (or `data:` only). The built-in scheme check alone does
   not stop an image from exposing viewers' IP addresses to a host a player runs.
 - Every relay instance on 0.33.0 before you turn on a plugin with `elementReadGate`, such as fog with `seesUnderFog`.
+- `maxBufferedBytes` above the size of your largest room's snapshot, if that is over the 16 MiB default.
+- `onEvent`, so refusals, limits and errors reach your logs.
+- A health check: `healthPath` with `port`, or `stats()` in your own handler with `server`.
+- `maxElementsPerRoom`, if a room must not grow without bound.
+
+The [deployment guide](https://fieldnotesjs.dev/docs/deploying-the-sync-server/) walks through these
+and the reverse proxy in front of the relay.
 
 ## Domain plugins
 

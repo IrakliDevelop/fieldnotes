@@ -204,6 +204,34 @@ importers:
         specifier: ^8.3.4
         version: 8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1)
 
+  examples/sync-server:
+    dependencies:
+      '@fieldnotes/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@fieldnotes/sync-redis':
+        specifier: workspace:*
+        version: link:../../packages/sync-redis
+      '@fieldnotes/sync-server':
+        specifier: workspace:*
+        version: link:../../packages/sync-server
+      redis:
+        specifier: ^5.12.1
+        version: 5.12.1
+    devDependencies:
+      '@types/node':
+        specifier: ^26.0.1
+        version: 26.0.1
+      tsx:
+        specifier: ^4.19.0
+        version: 4.23.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@types/node@26.0.1)(@vitest/coverage-v8@5.0.5)(jsdom@29.1.1)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1))
+
   examples/vue:
     dependencies:
       '@fieldnotes/core':
@@ -233,7 +261,7 @@ importers:
     devDependencies:
       '@analogjs/vite-plugin-angular':
         specifier: ^2.9.1
-        version: 2.9.1(@angular/build@22.2.3(3295d24be4479fa8ab27c2fba49220a6))(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.0)(yaml@2.9.1))
+        version: 2.9.1(@angular/build@22.2.3(3295d24be4479fa8ab27c2fba49220a6))(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1))
       '@angular/build':
         specifier: 22.2.3
         version: 22.2.3(3295d24be4479fa8ab27c2fba49220a6)
@@ -278,7 +306,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^5.0.5
-        version: 5.0.5(@types/node@26.0.1)(@vitest/coverage-v8@5.0.5)(jsdom@29.1.1)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.0)(yaml@2.9.1))
+        version: 5.0.5(@types/node@26.0.1)(@vitest/coverage-v8@5.0.5)(jsdom@29.1.1)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1))
       zone.js:
         specifier: ^0.16.3
         version: 0.16.3
@@ -6215,7 +6243,7 @@ snapshots:
       '@jridgewell/gen-mapping': 0.3.13
       '@jridgewell/trace-mapping': 0.3.31
 
-  '@analogjs/vite-plugin-angular@2.9.1(@angular/build@22.2.3(3295d24be4479fa8ab27c2fba49220a6))(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.0)(yaml@2.9.1))':
+  '@analogjs/vite-plugin-angular@2.9.1(@angular/build@22.2.3(3295d24be4479fa8ab27c2fba49220a6))(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1))':
     dependencies:
       magic-string: 0.30.21
       obug: 2.2.1
@@ -6223,7 +6251,7 @@ snapshots:
       tinyglobby: 0.2.17
     optionalDependencies:
       '@angular/build': 22.2.3(3295d24be4479fa8ab27c2fba49220a6)
-      vite: 8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.0)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@emnapi/core'
       - '@emnapi/runtime'
@@ -8212,7 +8240,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 5.0.5(@types/node@26.0.1)(@vitest/coverage-v8@5.0.5)(jsdom@29.1.1)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.27.4)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1))
+      vitest: 5.0.5(@types/node@26.0.1)(@vitest/coverage-v8@5.0.5)(jsdom@29.1.1)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1))
 
   '@vitest/istanbul-lib-coverage@1.0.2': {}
 
@@ -8237,6 +8265,7 @@ snapshots:
       magic-string: 1.4.3
     optionalDependencies:
       vite: 8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.0)(yaml@2.9.1)
+    optional: true
 
   '@vitest/mocker@5.0.5(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1))':
     dependencies:
@@ -11660,6 +11689,7 @@ snapshots:
       jsdom: 29.1.1
     transitivePeerDependencies:
       - msw
+    optional: true
 
   vitest@5.0.5(@types/node@26.0.1)(@vitest/coverage-v8@5.0.5)(jsdom@29.1.1)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1)):
     dependencies:

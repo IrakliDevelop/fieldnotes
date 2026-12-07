@@ -49,6 +49,12 @@ export class MemoryHubBackend implements HubBackend {
     return { elements, tombstones };
   }
 
+  async countElements(room: string): Promise<number> {
+    let count = 0;
+    for (const record of this.room(room).values()) if (record.kind === 'element') count++;
+    return count;
+  }
+
   async getRecord(room: string, id: string): Promise<HubRecord | undefined> {
     return this.room(room).get(id);
   }

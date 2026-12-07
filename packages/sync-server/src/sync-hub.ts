@@ -49,6 +49,7 @@ import {
 } from './authority-connection';
 import { resolveAuthorityDefinition } from './authority-admission';
 import type { AuthorityOptions } from './authority-types';
+import { createEmitter, type EmitServerEvent, type SyncServerEvent } from './server-events';
 import {
   DEFAULT_MAX_JSON_DEPTH,
   DEFAULT_MAX_MESSAGE_BYTES,
@@ -59,6 +60,7 @@ import {
   DEFAULT_PRESENCE_THROTTLE_MS,
   MessageRateLimiter,
   hasJsonDepthAtMost,
+  requirePositiveIntegerOrInfinity,
 } from './resource-limits';
 
 export interface Connection {
@@ -107,6 +109,13 @@ export interface SyncHubOptions {
   opBurst?: number;
   /** Opt-in: drops hub, backend and plugin per-room memory after a room has had no local connection for this long. */
   roomIdleTimeoutMs?: number;
+  /**
+   * Live elements a room may hold; a create past it is refused. Default `Infinity` (off).
+   * Approximate across server instances: two can both accept the last create.
+   */
+  maxElementsPerRoom?: number;
+  /** Receives operational events; see `SyncServerEvent`. */
+  onEvent?: (event: SyncServerEvent) => void;
 }
 
 /** Trusted server-side lifecycle for an admitted frame. Direct callers schedule timeout/abort. */
@@ -336,10 +345,13 @@ export class SyncHub {
   private readonly authorityOptions?: AuthorityOptions;
   private readonly authorityPeers = new Set<string>();
   private readonly roomIdleTimeoutMs?: number;
+  private readonly quota?: { max: number; count: (room: string) => Promise<number> };
   private readonly idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private closed = false;
+  private readonly emit: EmitServerEvent;
 
   constructor(options: SyncHubOptions = {}) {
+    this.emit = createEmitter(options.onEvent);
     this.backend = options.backend ?? new MemoryHubBackend();
     this.pluginRegistry = new ServerPluginRegistry(options.plugins ?? []);
     this.gates = new RoomElementGates(this.pluginRegistry.plugins);
@@ -393,6 +405,19 @@ export class SyncHub {
         roomIdleTimeoutMs > 2_147_483_647)
     ) {
       throw new RangeError('roomIdleTimeoutMs must be a positive number up to 2147483647');
+    }
+    const maxElementsPerRoom = requirePositiveIntegerOrInfinity(
+      'maxElementsPerRoom',
+      options.maxElementsPerRoom ?? Infinity,
+    );
+    if (maxElementsPerRoom !== Infinity) {
+      const count = this.backend.countElements?.bind(this.backend);
+      if (!count) {
+        throw new Error(
+          'SyncHub: a finite `maxElementsPerRoom` requires a backend with `countElements`',
+        );
+      }
+      this.quota = { max: maxElementsPerRoom, count };
     }
     if (options.canRead && !options.resolvePresenceAudience) {
       throw new Error(
@@ -476,6 +501,7 @@ export class SyncHub {
     if (!set) {
       set = new Set();
       this.rooms.set(conn.room, set);
+      this.emit({ type: 'room-open', room: conn.room });
       if (this.gates.active) this.loadGates(conn.room);
     }
     set.add(conn.id);
@@ -621,6 +647,7 @@ export class SyncHub {
       }
       const opCost = env.op.kind === 'batch' ? env.op.ops.length : Number(isFanoutOp(env.op));
       if (opCost > 0 && !this.opLimiters.get(connId)?.take(Date.now(), opCost)) {
+        this.emit({ type: 'limit', kind: 'op-rate', connectionId: conn.id, room: conn.room });
         conn.close?.(4408);
         this.removeCurrentConnection(conn);
         return;
@@ -662,6 +689,7 @@ export class SyncHub {
       }
       this.removeCurrentConnection(conn);
     }
+    this.emit({ type: 'rejected', stage: 'capabilities', code: 4406, room: conn.room });
     conn.close?.(4406);
   }
 
@@ -836,6 +864,14 @@ export class SyncHub {
       ) {
         await this.sendCorrection(conn, from, candidate, record);
         return;
+      }
+      if (this.quota && candidate.kind === 'upsert' && !current) {
+        const count = await this.quota.count(conn.room);
+        if (count >= this.quota.max) {
+          this.emit({ type: 'quota', connectionId: conn.id, room: conn.room, count });
+          await this.sendCorrection(conn, from, candidate, record);
+          return;
+        }
       }
       if (candidate.kind === 'upsert' && this.authorize) {
         const ownerId = current?.ownerId ?? tombstone?.ownerId ?? userId;
@@ -1939,6 +1975,7 @@ export class SyncHub {
         .enqueue(async () => {
           // A connection may have joined while the eviction waited behind queued work.
           if (this.rooms.has(room)) return;
+          this.emit({ type: 'room-idle-evicted', room });
           this.memoryLayers.delete(room);
           this.gates.drop(room);
           for (const plugin of this.pluginRegistry.plugins) {

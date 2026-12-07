@@ -38,8 +38,18 @@ export function readBearerToken(req: IncomingMessage): string | undefined {
     const match = /^Bearer\s+(\S+)$/i.exec(authorization.trim());
     if (match?.[1]) return match[1];
   }
-  const query = new URL(req.url ?? '', 'http://localhost').searchParams.get('token');
+  const query = parseRequestUrl(req)?.searchParams.get('token');
   return query || undefined;
+}
+
+/** The request target as a URL, or `null` when it does not parse (`//`, `//[/`). */
+export function parseRequestUrl(req: IncomingMessage): URL | null {
+  // Not `URL.parse`: it needs Node 22.1 and no package sets an engines floor.
+  try {
+    return new URL(req.url ?? '', 'http://localhost');
+  } catch {
+    return null;
+  }
 }
 
 function headerValue(value: string | string[] | undefined): string | undefined {

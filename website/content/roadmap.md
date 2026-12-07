@@ -42,6 +42,7 @@
 - PDF export with one page per frame or one for the board, keeping element links, and SVG export with selectable text and embedded fonts
 - Light, dark and system board themes with colour tokens, element colours adapted on the dark board, and exports that follow them
 - A render loop that skips the pass over every element when nothing was added, removed or reordered, and hides off-screen sticky notes, text and HTML elements once instead of every frame
+- Sync server limits for connections that stop reading and for elements per room, plus events, a health check, a deployment guide and a Dockerfile
 
 ## Next
 

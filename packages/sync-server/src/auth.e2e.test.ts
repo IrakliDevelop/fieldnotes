@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { WebSocket as WsClient } from 'ws';
-import type { AddressInfo } from 'net';
+import { Socket, type AddressInfo } from 'net';
+import { IncomingMessage } from 'http';
 import {
   SyncClient,
   WebSocketTransport,
@@ -9,7 +10,7 @@ import {
 } from '@fieldnotes/sync';
 import { ElementStore, createShape } from '@fieldnotes/core';
 import { createSyncServer, type CreateSyncServerOptions } from './create-sync-server';
-import type { Authenticate } from './authenticate';
+import { readBearerToken, type Authenticate } from './authenticate';
 import type { AuthContext } from './auth-context';
 
 type Server = ReturnType<typeof createSyncServer>;
@@ -527,5 +528,18 @@ describe('sync-server authentication (end-to-end)', () => {
     await waitFor(() => closeCode !== 0);
     expect(closeCode).toBe(4408);
     expect(server.hub.roomCount()).toBe(0);
+  });
+});
+
+describe('readBearerToken', () => {
+  it.each([
+    ['//', undefined],
+    ['//[/', undefined],
+    ['/?room=R&token=abc', 'abc'],
+  ])('reads the query token of target %s without throwing', (url, expected) => {
+    const req = new IncomingMessage(new Socket());
+    req.url = url;
+
+    expect(readBearerToken(req)).toBe(expected);
   });
 });

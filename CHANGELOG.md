@@ -8,6 +8,56 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### Sync server 0.34.0 — backpressure, room quota, events and health
+
+**Security**
+
+- A WebSocket upgrade whose request target could not be parsed as a URL (for example `//`) threw
+  inside the connection handler and stopped the process, with no authentication needed. Affected:
+  every release from 0.1.0 through 0.33.1. `readBearerToken` threw on the same input from 0.19.0,
+  so a host calling it could crash the same way. Such an upgrade now closes with `4400`,
+  `readBearerToken` returns `undefined`, and a plain HTTP request with such a target to a
+  `healthPath` server gets HTTP 400.
+
+**Added**
+
+- `maxBufferedBytes` (default 16 MiB, `Infinity` disables): a connection whose unsent data is
+  over the limit at the next send closes with `1013` (`slow consumer`) and is terminated. Servers
+  with `framePolicy` keep the frame budget instead.
+- `maxElementsPerRoom` (default `Infinity`, off): a create past the room's live element count is
+  refused to its sender like an `authorize` denial. Approximate across instances.
+- `healthPath` (default off, `port` mode only): `GET` on the path answers the JSON of `stats()`,
+  503 while shutting down. It must start with `/`; combined with `server` it throws.
+- `onEvent` (default off; without it `error` events go to `console.error`): receives
+  `SyncServerEvent`s of type `connection-open`, `connection-close`, `rejected`, `limit`,
+  `backpressure`, `quota`, `room-open`, `room-idle-evicted` and `error`. Events carry no element
+  or presence data, tokens or client addresses.
+- `createSyncServer` returns `stats()`: `connections`, `pendingAuth`, `rooms` and `shuttingDown`.
+  Type `SyncServerStats`.
+- `HubBackend.countElements?(room)`, required when `maxElementsPerRoom` is finite.
+  `MemoryHubBackend` implements it.
+- `SyncHubOptions`, for hosts that construct `SyncHub` directly, gains `onEvent` and
+  `maxElementsPerRoom`.
+
+**Changed**
+
+- Connections that fall more than `maxBufferedBytes` (16 MiB by default) behind are now closed
+  with `1013`. Message rate and byte rate limits are unchanged.
+- Handler errors from `SyncHub.handleMessage` reach `onEvent` as `error` events instead of always
+  going to `console.error`.
+
+### Sync Redis 0.16.0 — element count
+
+**Added**
+
+- `RedisHubBackend.countElements(room)`: `HLEN` on the room's element hash, run as a Lua script,
+  so `maxElementsPerRoom` works with Redis.
+
+**Changed**
+
+- The README's node-redis samples attach an `'error'` listener to every client. Without one, a
+  Redis restart ends the relay process.
+
 ### VTT 0.21.0 — placement travel
 
 **Added**

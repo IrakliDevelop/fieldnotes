@@ -248,6 +248,36 @@ describe('outbound send callback lifecycle', () => {
     await active.settled;
     hub.close();
   });
+  it('emits backpressure before closing 1013 when admission fails, and not on a successful admit', () => {
+    const ws = {
+      readyState: WebSocket.OPEN,
+      bufferedAmount: 4096,
+      send: vi.fn(),
+    } as unknown as WebSocket;
+    const hub = new SyncHub();
+    const close = vi.fn();
+    const emit = vi.fn();
+    const transport = new FrameTransport(
+      ws,
+      hub,
+      { connectionId: 'A', room: 'R' },
+      {},
+      new FrameBudget(1, 1024, 1, 1024),
+      close,
+      emit,
+    );
+    transport.send('one');
+    expect(emit).not.toHaveBeenCalled();
+    expect(() => transport.send('two')).toThrow('frame admission failed');
+    expect(emit.mock.calls).toEqual([
+      [{ type: 'backpressure', connectionId: 'A', room: 'R', bufferedBytes: 4096 }],
+    ]);
+    expect(close.mock.calls).toEqual([[1013]]);
+    expect(emit.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0] ?? 0);
+    transport.dispose();
+    hub.close();
+  });
+
   it('waits for the native callback after admission and authorization', async () => {
     const callbacks: ((error?: Error) => void)[] = [];
     const ws = {

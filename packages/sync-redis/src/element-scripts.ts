@@ -95,6 +95,9 @@ export const ELEMENT_SNAPSHOT_SCRIPT = `
 return {redis.call('HGETALL', KEYS[1]), redis.call('HGETALL', KEYS[2])}
 `;
 
+/** Live element count: KEYS[1] is the room element hash; tombstones live in a separate hash. */
+export const ELEMENT_COUNT_SCRIPT = `return redis.call('HLEN', KEYS[1])`;
+
 /** Deletes expired tombstones from KEYS[1]; ARGV holds id and read value pairs, deleted only if unchanged. */
 export const TOMBSTONE_EXPIRE_SCRIPT = `
 for i = 1, #ARGV, 2 do

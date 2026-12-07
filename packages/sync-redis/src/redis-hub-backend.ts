@@ -10,6 +10,7 @@ import type { RedisHashClient } from './redis-hash-client';
 import type { BackendSyncPlugin } from './sync-plugin';
 import { encodeRoomKey } from './room-key';
 import {
+  ELEMENT_COUNT_SCRIPT,
   ELEMENT_MIGRATE_SCRIPT,
   ELEMENT_SNAPSHOT_SCRIPT,
   ELEMENT_WRITE_SCRIPT,
@@ -162,6 +163,15 @@ export class RedisHubBackend implements HubBackend {
     if (result[0] === 0) return { ok: false, current: conflictRecord(result[1], result[2]) };
     await this.touch(room);
     return { ok: true };
+  }
+
+  async countElements(room: string): Promise<number> {
+    const count = await this.runScript(ELEMENT_COUNT_SCRIPT, {
+      keys: [this.key(room)],
+      arguments: [],
+    });
+    if (typeof count !== 'number') throw new Error('Redis returned an invalid element count');
+    return count;
   }
 
   async evictRoom(room: string): Promise<void> {

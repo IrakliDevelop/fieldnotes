@@ -1,0 +1,28 @@
+{
+  "name": "fieldnotes-sync-server-example",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "test:coverage": "vitest run",
+    "start": "node dist/server.js",
+    "dev": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "@fieldnotes/core": "workspace:*",
+    "@fieldnotes/sync-redis": "workspace:*",
+    "@fieldnotes/sync-server": "workspace:*",
+    "redis": "^5.12.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.1",
+    "tsx": "^4.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.5"
+  }
+}
