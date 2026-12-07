@@ -18,6 +18,7 @@ const FORBIDDEN = [
   'MARKER-SECRET-2',
   'MARKER-SECRET-3',
   'MARKER-SECRET-4',
+  'MARKER-SECRET-5',
   '127.0.0.1',
   '::1',
   '::ffff:',
@@ -131,6 +132,7 @@ describe('sync-server events (end-to-end)', () => {
       opsPerSecond: 10,
       opBurst: 10,
       roomIdleTimeoutMs: 50,
+      maxElementsPerRoom: 2,
     });
     const ofType = <T extends SyncServerEvent['type']>(type: T) =>
       events.filter((event): event is Extract<SyncServerEvent, { type: T }> => event.type === type);
@@ -172,6 +174,8 @@ describe('sync-server events (end-to-end)', () => {
     dm.socket.send(upsertFrame('public-1', 'hello'));
     await waitFor(() => player.frames.some((frame) => frame.includes('public-1')));
     expect(player.frames.join('')).not.toContain('MARKER-SECRET-1');
+    dm.socket.send(upsertFrame('over-quota', 'MARKER-SECRET-5'));
+    await waitFor(() => ofType('quota').length === 1);
 
     expect((await open(port, 'room=R', 'short').closed).code).toBe(4401);
 
@@ -224,6 +228,13 @@ describe('sync-server events (end-to-end)', () => {
       'byte-rate',
       'op-rate',
     ]);
+    expect(ofType('quota')[0]).toStrictEqual({
+      type: 'quota',
+      connectionId: ofType('connection-open')[0]?.connectionId,
+      room: 'R',
+      count: 2,
+      at: any,
+    });
     expect(ofType('room-open').map((event) => event.room)).toEqual(['R']);
     expect(ofType('room-idle-evicted').map((event) => event.room)).toEqual(['R']);
     expect(ofType('error')).toEqual([]);

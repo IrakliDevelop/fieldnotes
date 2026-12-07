@@ -436,6 +436,34 @@ describe.skipIf(!redisUrl)('RedisHubBackend elements against a real Redis', () =
     });
   });
 
+  it('countElements counts live elements only, through removes and clears', async () => {
+    const hub = backend();
+    expect(await hub.countElements('unknown')).toBe(0);
+    for (const id of ['a', 'b', 'c']) {
+      await hub.applyElement('R', { kind: 'upsert', element: realShape(id, 1) }, null);
+    }
+    const tomb = (id: string, version: number) => ({
+      id,
+      version,
+      editor: 'gm',
+      removedAt: Date.now(),
+    });
+    await hub.applyElement('R', { kind: 'remove', tombstone: tomb('t', 1) }, null);
+    expect(await hub.countElements('R')).toBe(3);
+    await hub.applyElement('R', { kind: 'remove', tombstone: tomb('a', 2) }, { version: 1 });
+    expect(await hub.countElements('R')).toBe(2);
+    const clear = {
+      kind: 'clear' as const,
+      tombstones: [tomb('b', 2), tomb('c', 2)],
+      expected: new Map([
+        ['b', { version: 1 }],
+        ['c', { version: 1 }],
+      ]),
+    };
+    expect(await hub.applyElement('R', clear, null)).toEqual({ ok: true });
+    expect(await hub.countElements('R')).toBe(0);
+  });
+
   it('migrates a pre-F1 room in HGETALL order, idempotently across two instances', async () => {
     const roomKey = `${keyPrefix}R`;
     for (const id of ['north', 'west', 'east']) {

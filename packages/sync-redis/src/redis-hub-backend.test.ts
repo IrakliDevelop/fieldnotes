@@ -14,6 +14,7 @@ import type { FogMetaRecord, FogTileRecord, LayerRecord, SyncElement } from '@fi
 import type { StoredTombstone } from '@fieldnotes/sync-server';
 import { emulateElementScript } from './test-support/element-scripts-fake';
 import { ELEMENT_MIGRATE_SCRIPT } from './element-scripts';
+import { ELEMENT_COUNT_SCRIPT } from './redis-hub-backend';
 
 interface MetaTileReplacement {
   field: string;
@@ -60,6 +61,7 @@ class FakeRedis implements RedisHashClient {
   async eval(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown> {
     const elementResult = emulateElementScript(this.store, script, options);
     if (elementResult !== undefined) return elementResult;
+    if (script === ELEMENT_COUNT_SCRIPT) return this.store.get(options.keys[0] ?? '')?.size ?? 0;
     const [metaKey, tilesKey] = options.keys;
     if (!metaKey || !tilesKey) throw new Error('missing keys');
     this.beforeEval?.(tilesKey);
@@ -707,6 +709,28 @@ describe('RedisHubBackend element contract', () => {
     const { elements, tombstones } = await backend.snapshot('R');
 
     expect([...elements, ...tombstones].map((record) => record.id)).toEqual(['t']);
+  });
+
+  it('countElements counts live elements only, through removes and clears', async () => {
+    const backend = new RedisHubBackend(new FakeRedis());
+    expect(await backend.countElements('unknown')).toBe(0);
+    for (const id of ['a', 'b', 'c']) {
+      await backend.applyElement('R', { kind: 'upsert', element: shape(id, 1) }, null);
+    }
+    await backend.applyElement('R', { kind: 'remove', tombstone: tomb('t', 1) }, null);
+    expect(await backend.countElements('R')).toBe(3);
+    await backend.applyElement('R', { kind: 'remove', tombstone: tomb('a', 2) }, { version: 1 });
+    expect(await backend.countElements('R')).toBe(2);
+    const clear = {
+      kind: 'clear' as const,
+      tombstones: [tomb('b', 2), tomb('c', 2)],
+      expected: new Map([
+        ['b', { version: 1 }],
+        ['c', { version: 1 }],
+      ]),
+    };
+    expect(await backend.applyElement('R', clear, null)).toEqual({ ok: true });
+    expect(await backend.countElements('R')).toBe(0);
   });
 
   it('keeps a tombstone within the default seven-day retention', async () => {

@@ -115,6 +115,8 @@ export interface CreateSyncServerOptions {
    * default 16 MiB, `Infinity` disables. Applies to rooms without a frame policy.
    */
   maxBufferedBytes?: number;
+  /** Live elements a room may hold; a create past it is refused to its sender. Default `Infinity` (off). */
+  maxElementsPerRoom?: number;
   shutdownGraceMs?: number;
   /** Receives operational events; a throwing hook never affects the relay. */
   onEvent?: (event: SyncServerEvent) => void;
@@ -219,6 +221,10 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     'maxBufferedBytes',
     options.maxBufferedBytes ?? DEFAULT_MAX_BUFFERED_BYTES,
   );
+  const maxElementsPerRoom = requirePositiveIntegerOrInfinity(
+    'maxElementsPerRoom',
+    options.maxElementsPerRoom ?? Infinity,
+  );
   if (options.authorize && !options.authenticate) {
     // Ownership authorization needs a stable userId; the anonymous default is
     // the per-socket connId, which changes on every reconnect.
@@ -257,6 +263,7 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     opsPerSecond,
     opBurst,
     roomIdleTimeoutMs: options.roomIdleTimeoutMs,
+    maxElementsPerRoom,
     onEvent: options.onEvent,
   });
   const emit = createEmitter(options.onEvent);

@@ -244,6 +244,28 @@ describe('MemoryHubBackend', () => {
     expect(await backend.layerRecords('R2')).toEqual([layer]);
   });
 
+  it('countElements counts live elements only, through removes and clears', async () => {
+    const backend = new MemoryHubBackend({ now: () => 0 });
+    expect(await backend.countElements('unknown')).toBe(0);
+    await backend.applyElement('R', { kind: 'upsert', element: shape('a', 1) }, null);
+    await backend.applyElement('R', { kind: 'upsert', element: shape('b', 1) }, null);
+    await backend.applyElement('R', { kind: 'upsert', element: shape('c', 1) }, null);
+    await backend.applyElement('R', { kind: 'remove', tombstone: tomb('t', 1) }, null);
+    expect(await backend.countElements('R')).toBe(3);
+    await backend.applyElement('R', { kind: 'remove', tombstone: tomb('a', 2) }, { version: 1 });
+    expect(await backend.countElements('R')).toBe(2);
+    const clear = {
+      kind: 'clear' as const,
+      tombstones: [tomb('b', 2), tomb('c', 2)],
+      expected: new Map([
+        ['b', { version: 1 }],
+        ['c', { version: 1 }],
+      ]),
+    };
+    expect(await backend.applyElement('R', clear, null)).toEqual({ ok: true });
+    expect(await backend.countElements('R')).toBe(0);
+  });
+
   it.each([0, Number.NaN, -1, Infinity])('rejects tombstoneRetentionMs %s', (value) => {
     expect(() => new MemoryHubBackend({ tombstoneRetentionMs: value })).toThrow(
       new RangeError('tombstoneRetentionMs must be a positive finite number'),

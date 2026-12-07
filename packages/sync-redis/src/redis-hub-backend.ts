@@ -17,6 +17,9 @@ import {
 } from './element-scripts';
 import { createScriptRunner, type ScriptRunner } from './script-runner';
 
+/** Live element count: KEYS[1] is the room element hash; tombstones live in a separate hash. */
+export const ELEMENT_COUNT_SCRIPT = `return redis.call('HLEN', KEYS[1])`;
+
 export interface RedisHubBackendOptions {
   keyPrefix?: string;
   plugins?: readonly BackendSyncPlugin[];
@@ -162,6 +165,15 @@ export class RedisHubBackend implements HubBackend {
     if (result[0] === 0) return { ok: false, current: conflictRecord(result[1], result[2]) };
     await this.touch(room);
     return { ok: true };
+  }
+
+  async countElements(room: string): Promise<number> {
+    const count = await this.runScript(ELEMENT_COUNT_SCRIPT, {
+      keys: [this.key(room)],
+      arguments: [],
+    });
+    if (typeof count !== 'number') throw new Error('Redis returned an invalid element count');
+    return count;
   }
 
   async evictRoom(room: string): Promise<void> {
