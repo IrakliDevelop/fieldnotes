@@ -140,6 +140,11 @@ function gridMetric(ctx: ToolContext, diagonalRule: DiagonalRule): GridMetric {
   };
 }
 
+// Distance between neighbouring cell centres; hex cellSize is the circumradius.
+function cellStep(grid: GridMetric): number {
+  return grid.gridType === 'hex' ? Math.sqrt(3) * grid.gridSize : grid.gridSize;
+}
+
 /** Measures select drags of host-tracked elements into synced `vtt:movement` records. */
 export class MovementTracker {
   private readonly options: Required<MovementTrackerOptions>;
@@ -478,10 +483,10 @@ export class MovementTracker {
     const el = placement && this.host.store.getById(placement.elementId);
     if (!placement || !el) return null;
     const { maxFeet } = placement.kind;
-    const { gridSize } = gridMetric(ctx, this.options.diagonalRule);
+    const grid = gridMetric(ctx, this.options.diagonalRule);
     return {
       center: centerOf(el, el.position),
-      radius: maxFeet === undefined ? null : (maxFeet / this.options.feetPerCell) * gridSize,
+      radius: maxFeet === undefined ? null : (maxFeet / this.options.feetPerCell) * cellStep(grid),
       hint: placement.hint,
     };
   }

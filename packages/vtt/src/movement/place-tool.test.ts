@@ -434,4 +434,55 @@ describe('MovementTracker placement', () => {
     expect(calls).toContainEqual(['lineWidth', 2]);
     expect(calls).toContainEqual(['fillText', 'Click where to appear', 105, expect.any(Number)]);
   });
+
+  it('hex range ring reaches the centre 6 cells along a row, not 6 circumradii', () => {
+    const { vp, tracker, token } = setup('hex');
+    tracker.startPlacement(token(-20, -20), TELEPORT);
+    const { ctx, calls } = recordingCtx();
+
+    vp.toolManager.activeTool?.renderOverlay?.(ctx);
+
+    const arc = calls.find((call) => call[0] === 'arc');
+    expect(arc?.[3]).toBeCloseTo(6 * Math.sqrt(3) * 40);
+  });
+
+  it('a kind without maxFeet draws no range ring', () => {
+    const { vp, tracker, token } = setup('hex');
+    tracker.startPlacement(token(-20, -20), { id: 'blink', counts: false });
+    const { ctx, calls } = recordingCtx();
+
+    vp.toolManager.activeTool?.renderOverlay?.(ctx);
+
+    expect(calls.some((call) => call[0] === 'arc')).toBe(false);
+  });
+
+  it('hex placement accepts the hex 6 steps along a row, inside the ring', () => {
+    const { vp, tracker, token, click, position, ends } = setup('hex');
+    // Centre (0, 0) is a hex centre; neighbours along the row are 40√3 apart.
+    const a = token(-20, -20);
+    tracker.startPlacement(a, TELEPORT);
+    const { ctx, calls } = recordingCtx();
+    vp.toolManager.activeTool?.renderOverlay?.(ctx);
+    const radius = calls.find((call) => call[0] === 'arc')?.[3];
+    const x = 6 * Math.sqrt(3) * 40;
+
+    expect(x).toBeLessThanOrEqual(Number(radius) + 1e-6);
+    click(x, 0);
+
+    expect(position(a)?.x).toBeCloseTo(x - 20);
+    expect(position(a)?.y).toBeCloseTo(-20);
+    expect(ends[0]?.placed).toBe(true);
+  });
+
+  it('hex placement refuses the hex 7 steps along a row', () => {
+    const { tracker, token, click, position, toolName, ends } = setup('hex');
+    const a = token(-20, -20);
+    tracker.startPlacement(a, TELEPORT);
+
+    click(7 * Math.sqrt(3) * 40, 0);
+
+    expect(position(a)).toEqual({ x: -20, y: -20 });
+    expect(toolName()).toBe('vtt-place');
+    expect(ends).toEqual([]);
+  });
 });
