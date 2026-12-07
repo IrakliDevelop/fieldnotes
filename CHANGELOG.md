@@ -50,6 +50,9 @@ Entries are added when a pull request merges, newest first. A version is publish
 
 - `RedisHubBackend.countElements(room)`: `HLEN` on the room's element hash, run as a Lua script,
   so `maxElementsPerRoom` works with Redis.
+
+**Changed**
+
 - The README's node-redis samples attach an `'error'` listener to every client. Without one, a
   Redis restart ends the relay process.
 

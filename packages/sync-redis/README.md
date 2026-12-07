@@ -33,9 +33,9 @@ await client.connect();
 createSyncServer({ port: 8080, authenticate, backend: new RedisHubBackend(client) });
 ```
 
-node-redis throws a client `'error'` that has no listener, which ends the relay process the first
-time Redis restarts or the connection drops. Give every client a listener; the client reconnects
-on its own.
+A node-redis client emits `'error'` when Redis restarts or the connection drops. If the client has
+no `'error'` listener, Node throws it as an unhandled `'error'` event, which stops the relay
+process. Give every client a listener; the client reconnects on its own.
 
 `RedisHubBackend` implements `countElements`, a Lua script that runs `HLEN` on the room's element
 hash (constant time), so `maxElementsPerRoom` from `@fieldnotes/sync-server` works with it.

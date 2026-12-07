@@ -43,7 +43,7 @@ The per-address cap, `maxConnectionsPerIp` (64 by default), keys on the socket's
 
 ::code{example="deploying-the-sync-server" region="client-address"}
 
-Set `clientAddress` only behind a proxy you control that overwrites the header. Without one, a client can send any address in it and get past the cap. Returning `undefined` exempts a connection from the per-address cap.
+Set `clientAddress` only behind a proxy you control that overwrites the header. Without one, a client can send any address in it and get past the cap. The relay's port must be reachable only from the proxy, or a client can connect to it directly, set the header itself and get past the per-address cap. Returning `undefined` exempts a connection from the per-address cap.
 
 ## Limits
 
@@ -75,7 +75,7 @@ All of these are per connection unless the table says otherwise. The [sync-serve
 | 1013 | `resync required`                     | With `framePolicy`: the policy threw or returned something other than a boolean, a frame missed its 5-second deadline, or the frame budget was full. Also used by authority rooms |
 | 4400 | `room required` or `invalid room`     | No `room`, a `room` that is not 1 to 64 letters, digits, `_` or `-`, or a request target that does not parse as a URL                                                             |
 | 4401 | `unauthorized`                        | `authenticate` returned `null` or threw, or the token's `expiresAt` passed                                                                                                        |
-| 4403 | `forbidden`                           | The `framePolicy` hook returned `false`                                                                                                                                           |
+| 4403 | `forbidden`                           | The `framePolicy` hook returned `false`, or in an authority room the driver's `readEvidence` answered `forbidden` for a change being replayed to the socket                       |
 | 4406 | `upgrade required`                    | The client sent another frame before its capabilities, sent old or changed capabilities, or sent none within 5 seconds                                                            |
 | 4408 | `rate limit exceeded`                 | Message, byte or element op rate                                                                                                                                                  |
 | 4408 | `authentication queue limit exceeded` | Too much sent while `authenticate` ran                                                                                                                                            |
@@ -106,13 +106,14 @@ This hook counts every event and logs it, with only the message of an error:
 - Events carry no element or presence data, tokens or client addresses. `userId`, `role` and room names do appear.
 - `reason` on `connection-close` is the close frame's text, which the client can choose. Treat it as untrusted.
 - `error` carries the raw error. The message of a backend or plugin error can contain element data. The hook above logs only the message; drop it too if your backend's errors quote stored data.
-- The hook runs synchronously on the relay's path. A throw does not reach the relay: the first one is logged with `console.error` and later ones are ignored. Without `onEvent`, the relay logs `error` events with `console.error` and drops the rest.
-- A socket refused with 4406, or whose token expires after it joined, was admitted first, so its events are `connection-open`, then `rejected`, then `connection-close`. With `framePolicy`, the 4406 `rejected` event can come after `connection-close`.
+- The hook runs synchronously on the relay's path. A throw does not reach the relay. The server and the hub each log their first throw with `console.error` and ignore later ones, so a throwing hook writes up to two lines. Without `onEvent`, the relay logs `error` events with `console.error` and drops the rest.
+- A socket whose token expires after it joined, or one refused with 4406 outside an authority room, was admitted first, so its events are `connection-open`, then `rejected`, then `connection-close`. With `framePolicy`, the 4406 `rejected` event can come after `connection-close`.
 
 Some closes have no event of their own. An admitted socket still gets `connection-close` with the code:
 
 - 1001 at shutdown
 - 4403 from `framePolicy`
+- 4406 and 4403 in an authority room
 - 1013 from `framePolicy` or an authority room, except a full frame budget, which emits `backpressure`
 - A socket the heartbeat drops, which closes with 1006
 

@@ -375,8 +375,9 @@ createSyncServer({
 });
 ```
 
-The hook runs synchronously. A throwing hook does not affect the relay; its first throw is logged
-with `console.error` and later ones are ignored. Without `onEvent`, `error` events go to
+The hook runs synchronously. A throwing hook does not affect the relay. The server and the hub
+each log their first throw with `console.error` and ignore later ones, so a throwing hook writes
+up to two lines. Without `onEvent`, `error` events go to
 `console.error` and the rest are dropped. The type is `SyncServerEvent`.
 
 Events carry no element or presence data, tokens or client addresses; `userId`, `role` and room
