@@ -8,12 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
-### VTT 0.21.1 — hex placement ring
+### VTT 0.21.1 — placement range outline
 
 **Fixed**
 
-- On hex grids the placement range ring was drawn √3 times too small, so a 30 ft limit at 5 ft
-  per cell showed a ring of about 17 ft. The enforced range was already correct.
+- A placement with `maxFeet` outlines the cells the token can be placed in instead of drawing a
+  circle, so the drawn range matches the range that is enforced on every grid and diagonal rule.
+  On hex grids the old circle was also √3 times too small: a 30 ft limit at 5 ft per cell showed
+  about 17 ft. Without an active grid, and beyond 60 cells, the range is still a circle.
 
 ### Sync server 0.34.0 — backpressure, room quota, events and health
 

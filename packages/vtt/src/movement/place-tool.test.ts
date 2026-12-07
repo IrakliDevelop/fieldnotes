@@ -1,10 +1,10 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { ElementRegistry, SelectTool, Viewport, createArrow, createShape } from '@fieldnotes/core';
-import type { PointerState } from '@fieldnotes/core';
+import type { Point, PointerState } from '@fieldnotes/core';
 import { registerVttElementTypes } from '../register';
 import { GridController } from '../grid/grid-controller';
 import { MovementTracker } from './movement-tracker';
-import type { MovementPlacementResult } from './movement-tracker';
+import type { MovementPlacementResult, MovementTrackerOptions } from './movement-tracker';
 import type { MovementKind } from './movement-types';
 
 const TELEPORT: MovementKind = {
@@ -37,7 +37,26 @@ function recordingCtx(): { ctx: CanvasRenderingContext2D; calls: [string, ...unk
   return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
 }
 
-function setup(gridType: 'square' | 'hex' = 'square') {
+/** Each `moveTo` followed by a `lineTo` is one outline edge. */
+function edgesOf(calls: readonly [string, ...unknown[]][]): [Point, Point][] {
+  const edges: [Point, Point][] = [];
+  calls.forEach((call, i) => {
+    const prev = calls[i - 1];
+    if (call[0] !== 'lineTo' || prev?.[0] !== 'moveTo') return;
+    edges.push([
+      { x: Number(prev[1]), y: Number(prev[2]) },
+      { x: Number(call[1]), y: Number(call[2]) },
+    ]);
+  });
+  return edges;
+}
+
+function hasEdge(edges: readonly [Point, Point][], a: Point, b: Point): boolean {
+  const near = (p: Point, q: Point) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
+  return edges.some(([p, q]) => (near(p, a) && near(q, b)) || (near(p, b) && near(q, a)));
+}
+
+function setup(gridType: 'square' | 'hex' = 'square', options?: MovementTrackerOptions) {
   const registry = new ElementRegistry();
   registerVttElementTypes(registry);
   const vp = new Viewport(document.createElement('div'), {
@@ -56,7 +75,7 @@ function setup(gridType: 'square' | 'hex' = 'square') {
   }).add({ gridType, cellSize: 40 });
   vp.setSnapToGrid(true);
   vp.setTool('select');
-  const tracker = new MovementTracker(vp);
+  const tracker = new MovementTracker(vp, options);
   cleanups.push(() => {
     tracker.dispose();
     vp.destroy();
@@ -418,7 +437,7 @@ describe('MovementTracker placement', () => {
     expect(vp.toolManager.activeTool?.name).toBe('select');
   });
 
-  it('draws a 2 CSS px range ring around the element and the hint near the pointer', () => {
+  it('draws a 2 CSS px range outline and the hint near the pointer', () => {
     const { vp, tracker, token } = setup();
     const a = token(0, 0);
     tracker.startPlacement(a, TELEPORT);
@@ -430,23 +449,71 @@ describe('MovementTracker placement', () => {
 
     vp.toolManager.activeTool?.renderOverlay?.(ctx);
 
-    expect(calls).toContainEqual(['arc', 20, 20, 240, 0, Math.PI * 2]);
+    expect(calls.some((call) => call[0] === 'lineTo')).toBe(true);
+    expect(calls.some((call) => call[0] === 'arc')).toBe(false);
     expect(calls).toContainEqual(['lineWidth', 2]);
     expect(calls).toContainEqual(['fillText', 'Click where to appear', 105, expect.any(Number)]);
   });
 
-  it('hex range ring reaches the centre 6 cells along a row, not 6 circumradii', () => {
+  it('hex range outlines the radius-6 hex region instead of a circle', () => {
     const { vp, tracker, token } = setup('hex');
     tracker.startPlacement(token(-20, -20), TELEPORT);
     const { ctx, calls } = recordingCtx();
 
     vp.toolManager.activeTool?.renderOverlay?.(ctx);
 
-    const arc = calls.find((call) => call[0] === 'arc');
-    expect(arc?.[3]).toBeCloseTo(6 * Math.sqrt(3) * 40);
+    const edges = edgesOf(calls);
+    const right = 6.5 * Math.sqrt(3) * 40;
+    expect(calls.some((call) => call[0] === 'arc')).toBe(false);
+    expect(edges).toHaveLength(78);
+    expect(hasEdge(edges, { x: right, y: -20 }, { x: right, y: 20 })).toBe(true);
+    expect(edges.every(([p, q]) => p.x <= right + 1e-6 && q.x <= right + 1e-6)).toBe(true);
   });
 
-  it('a kind without maxFeet draws no range ring', () => {
+  it('square chebyshev range outlines the 13 by 13 cell square', () => {
+    const { vp, tracker, token } = setup();
+    tracker.startPlacement(token(0, 0), TELEPORT);
+    const { ctx, calls } = recordingCtx();
+
+    vp.toolManager.activeTool?.renderOverlay?.(ctx);
+
+    const edges = edgesOf(calls);
+    const half = 6.5 * 40;
+    const onBoundary = (p: Point) =>
+      Math.abs(Math.abs(p.x - 20) - half) < 1e-6 || Math.abs(Math.abs(p.y - 20) - half) < 1e-6;
+    expect(edges).toHaveLength(52);
+    expect(edges.every(([p, q]) => onBoundary(p) && onBoundary(q))).toBe(true);
+  });
+
+  it('square manhattan range outlines a diamond of cells', () => {
+    const { vp, tracker, token } = setup('square', { diagonalRule: 'manhattan' });
+    tracker.startPlacement(token(0, 0), TELEPORT);
+    const { ctx, calls } = recordingCtx();
+
+    vp.toolManager.activeTool?.renderOverlay?.(ctx);
+
+    const edges = edgesOf(calls);
+    const within = (p: Point) => Math.abs(p.x - 20) + Math.abs(p.y - 20) <= 7 * 40 + 1e-6;
+    expect(edges.every(([p, q]) => within(p) && within(q))).toBe(true);
+    const x = 20 + 6.5 * 40;
+    expect(hasEdge(edges, { x, y: 0 }, { x, y: 40 })).toBe(true);
+  });
+
+  it('gridless range is a circle of 6 fallback cells', () => {
+    const { vp, tracker, token } = setup();
+    vp.setSnapToGrid(false);
+    tracker.startPlacement(token(0, 0), TELEPORT);
+    const { ctx, calls } = recordingCtx();
+
+    vp.toolManager.activeTool?.renderOverlay?.(ctx);
+
+    // 6 cells of the 24-unit gridless fallback cell.
+    expect(calls.filter((call) => call[0] === 'arc')).toEqual([
+      ['arc', 20, 20, 144, 0, Math.PI * 2],
+    ]);
+  });
+
+  it('a kind without maxFeet draws no range', () => {
     const { vp, tracker, token } = setup('hex');
     tracker.startPlacement(token(-20, -20), { id: 'blink', counts: false });
     const { ctx, calls } = recordingCtx();
@@ -454,19 +521,20 @@ describe('MovementTracker placement', () => {
     vp.toolManager.activeTool?.renderOverlay?.(ctx);
 
     expect(calls.some((call) => call[0] === 'arc')).toBe(false);
+    expect(calls.some((call) => call[0] === 'lineTo')).toBe(false);
   });
 
-  it('hex placement accepts the hex 6 steps along a row, inside the ring', () => {
+  it('hex placement accepts the hex 6 steps along a row, inside the outline', () => {
     const { vp, tracker, token, click, position, ends } = setup('hex');
     // Centre (0, 0) is a hex centre; neighbours along the row are 40√3 apart.
     const a = token(-20, -20);
     tracker.startPlacement(a, TELEPORT);
     const { ctx, calls } = recordingCtx();
     vp.toolManager.activeTool?.renderOverlay?.(ctx);
-    const radius = calls.find((call) => call[0] === 'arc')?.[3];
+    const maxX = Math.max(...edgesOf(calls).flatMap(([p, q]) => [p.x, q.x]));
     const x = 6 * Math.sqrt(3) * 40;
 
-    expect(x).toBeLessThanOrEqual(Number(radius) + 1e-6);
+    expect(x).toBeLessThan(maxX);
     click(x, 0);
 
     expect(position(a)?.x).toBeCloseTo(x - 20);
@@ -474,15 +542,43 @@ describe('MovementTracker placement', () => {
     expect(ends[0]?.placed).toBe(true);
   });
 
-  it('hex placement refuses the hex 7 steps along a row', () => {
-    const { tracker, token, click, position, toolName, ends } = setup('hex');
+  it('hex placement refuses the hex 7 steps along a row, beyond the outline', () => {
+    const { vp, tracker, token, click, position, toolName, ends } = setup('hex');
     const a = token(-20, -20);
     tracker.startPlacement(a, TELEPORT);
+    const { ctx, calls } = recordingCtx();
+    vp.toolManager.activeTool?.renderOverlay?.(ctx);
+    const x = 7 * Math.sqrt(3) * 40;
 
-    click(7 * Math.sqrt(3) * 40, 0);
+    expect(edgesOf(calls).every(([p, q]) => x > p.x && x > q.x)).toBe(true);
+    click(x, 0);
 
     expect(position(a)).toEqual({ x: -20, y: -20 });
     expect(toolName()).toBe('vtt-place');
     expect(ends).toEqual([]);
+  });
+
+  // Axial (q, r) around (0, 0): axes and between-axes, alternating 6 and 7 steps.
+  it.each([
+    [6, 0],
+    [0, 7],
+    [-6, 6],
+    [-7, 0],
+    [0, -6],
+    [7, -7],
+    [3, 3],
+    [-3, 7],
+    [-6, 3],
+    [-4, -3],
+    [3, -6],
+    [7, -4],
+  ])('hex placement at axial (%i, %i) is accepted iff within 6 steps', (q, r) => {
+    const { tracker, token, click, ends } = setup('hex');
+    tracker.startPlacement(token(-20, -20), TELEPORT);
+
+    click(Math.sqrt(3) * 40 * (q + r / 2), 1.5 * 40 * r);
+
+    const inside = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= 6;
+    expect(ends.length === 1 && ends[0]?.placed === true).toBe(inside);
   });
 });
