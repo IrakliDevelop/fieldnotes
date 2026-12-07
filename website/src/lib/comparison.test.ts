@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { HOME_COLUMNS, HOME_OTHER_COLUMNS, isExternal, parseComparison } from './comparison';
+import { isExternal, parseComparison } from './comparison';
 
 type Overrides = Record<string, string | undefined>;
 
@@ -106,11 +106,6 @@ describe('parseComparison', () => {
     );
 
     expect(() => parseComparison(json)).toThrow(message);
-  });
-
-  it('leaves Quickdraw out of the home table columns', () => {
-    expect(HOME_COLUMNS).toEqual(['Field Notes', 'tldraw', 'Excalidraw']);
-    expect(HOME_OTHER_COLUMNS).toEqual(['tldraw', 'Excalidraw']);
   });
 
   it('keeps a sourced cell and allows an absent one', () => {

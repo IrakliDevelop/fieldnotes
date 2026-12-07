@@ -222,8 +222,12 @@ test('the headline fits its box and clears the text around it', async ({ page })
     const wrapper = h1.closest<HTMLElement>('[data-element-id]');
     return wrapper ? wrapper.clientHeight - h1.scrollHeight : null;
   });
-  if (project === 'phone') expect(room).toBeNull();
-  else expect(room).toBeGreaterThanOrEqual(0);
+  if (project === 'phone') {
+    expect(room).toBeNull();
+    await expect(page.locator('.headline')).toHaveCSS('overflow', 'visible');
+  } else {
+    expect(room).toBeGreaterThanOrEqual(0);
+  }
 
   const headline = page.locator(
     project === 'phone'
