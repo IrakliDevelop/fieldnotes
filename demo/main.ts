@@ -62,6 +62,7 @@ import type {
 } from '@fieldnotes/vtt';
 import { createSampleBoard } from './sample-board';
 import { parseBenchCount } from './bench';
+import { connectMistyStep } from './animations/effects';
 
 // Register VTT element types (grid, template) before creating the viewport
 registerVttElementTypes();
@@ -1307,6 +1308,16 @@ const MISTY_STEP: MovementKind = {
   label: 'Misty Step',
   counts: false,
   maxFeet: 30,
+};
+const mistyStepEffects = connectMistyStep({
+  viewport,
+  movement,
+  fog: fogPlugin.manager,
+  kindId: MISTY_STEP.id,
+});
+(window as unknown as Record<string, unknown>).__fieldnotes_effects = {
+  active: () => mistyStepEffects.active(),
+  setEnabled: (on: boolean) => mistyStepEffects.setEnabled(on),
 };
 const movementTrackBtn = document.getElementById('movement-track') as HTMLButtonElement | null;
 const movementResetBtn = document.getElementById('movement-reset') as HTMLButtonElement | null;

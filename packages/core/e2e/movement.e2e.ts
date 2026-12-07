@@ -315,3 +315,259 @@ test.describe('movement tracking', () => {
     await page.mouse.up();
   });
 });
+
+async function effectsActive(page: Page): Promise<number> {
+  return page.evaluate(() =>
+    (
+      (window as unknown as Record<string, unknown>).__fieldnotes_effects as {
+        active: () => number;
+      }
+    ).active(),
+  );
+}
+
+/** Largest `active()` seen over `ms` of animation frames. */
+async function peakActive(page: Page, ms: number): Promise<number> {
+  return page.evaluate(async (duration) => {
+    const effects = (window as unknown as Record<string, unknown>).__fieldnotes_effects as {
+      active: () => number;
+    };
+    const end = performance.now() + duration;
+    let peak = effects.active();
+    while (performance.now() < end) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      peak = Math.max(peak, effects.active());
+    }
+    return peak;
+  }, ms);
+}
+
+async function armMistyStep(page: Page): Promise<void> {
+  await page.click('#movement-misty-step');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (
+            (window as unknown as Record<string, unknown>).__fieldnotes_viewport as {
+              toolManager: { activeTool: { name: string } | null };
+            }
+          ).toolManager.activeTool?.name,
+      ),
+    )
+    .toBe('vtt-place');
+}
+
+/** Arms Misty Step and clicks two cells right of the token; returns the start position. */
+async function castMistyStep(canvasPage: CanvasPage): Promise<{ id: string; start: Point }> {
+  const page = canvasPage.page;
+  const { id, box } = await setupTrackedToken(canvasPage);
+  const start = await tokenPosition(page, id);
+  const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
+  await armMistyStep(page);
+  await page.mouse.click(target.x, target.y);
+  return { id, start };
+}
+
+test.describe('Misty Step effect', () => {
+  test('a mouse cast moves the token at once, plays for about 480 ms, then stops painting', async ({
+    canvasPage,
+  }) => {
+    const page = canvasPage.page;
+    const { id, start } = await castMistyStep(canvasPage);
+
+    expect(await effectsActive(page)).toBe(1);
+    await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
+    expect(await feet(page, id)).toBe(0);
+    await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
+
+    const painted = await page.evaluate(async () => {
+      const vp = (window as unknown as Record<string, unknown>).__fieldnotes_viewport as {
+        getRenderStats: () => { frameCount: number };
+      };
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      await frame();
+      await frame();
+      const before = vp.getRenderStats().frameCount;
+      const end = performance.now() + 200;
+      for (let i = 0; i < 6 || performance.now() < end; i++) await frame();
+      return vp.getRenderStats().frameCount - before;
+    });
+    expect(painted).toBe(0);
+  });
+
+  test('undo cancels the effect in one step and redo does not replay it', async ({
+    canvasPage,
+  }) => {
+    const page = canvasPage.page;
+    const { id, start } = await castMistyStep(canvasPage);
+    await page.keyboard.press('ControlOrMeta+z');
+
+    await expect.poll(() => tokenPosition(page, id)).toEqual(start);
+    expect(await effectsActive(page)).toBe(0);
+
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect.poll(() => tokenPosition(page, id)).toEqual({ x: start.x + 2 * CELL, y: start.y });
+    expect(await peakActive(page, 300)).toBe(0);
+  });
+
+  test('a touch tap casts and plays the effect', async ({ canvasPage }) => {
+    const page = canvasPage.page;
+    const { id, box } = await setupTrackedToken(canvasPage);
+    const start = await tokenPosition(page, id);
+    const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
+    await armMistyStep(page);
+
+    await singleFingerDraw(page, [target]);
+
+    await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
+    expect(await peakActive(page, 100)).toBe(1);
+    await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
+  });
+
+  test('a pen tap casts and plays the effect', async ({ canvasPage }) => {
+    const page = canvasPage.page;
+    const { id, box } = await setupTrackedToken(canvasPage);
+    const start = await tokenPosition(page, id);
+    const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
+    await armMistyStep(page);
+
+    await page.evaluate(() => {
+      const types: string[] = [];
+      (window as unknown as Record<string, unknown>).__pointer_types = types;
+      window.addEventListener('pointerdown', (e) => types.push(e.pointerType), { capture: true });
+    });
+    const client = await page.context().newCDPSession(page);
+    const pen = { x: target.x, y: target.y, button: 'left', pointerType: 'pen' } as const;
+    await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...pen, button: 'none' });
+    await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...pen, clickCount: 1 });
+    await client.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      ...pen,
+      clickCount: 1,
+    });
+
+    expect(
+      await page.evaluate(() => (window as unknown as Record<string, unknown>).__pointer_types),
+    ).toEqual(['pen']);
+    await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
+    expect(await peakActive(page, 100)).toBe(1);
+    await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
+  });
+
+  test('zooming and panning during playback keeps the token placed and the effect finishing', async ({
+    canvasPage,
+  }) => {
+    const page = canvasPage.page;
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    const { id, start } = await castMistyStep(canvasPage);
+    expect(await effectsActive(page)).toBe(1);
+
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -200);
+    await page.keyboard.up('Control');
+    const box = await canvasPage.wrapper().boundingBox();
+    if (!box) throw new Error('Wrapper not found');
+    await page.mouse.move(box.x + 100, box.y + 100);
+    await page.mouse.down({ button: 'middle' });
+    await page.mouse.move(box.x + 160, box.y + 140, { steps: 5 });
+    await page.mouse.up({ button: 'middle' });
+
+    await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
+    expect(await tokenPosition(page, id)).toEqual({ x: start.x + 2 * CELL, y: start.y });
+    expect(errors).toEqual([]);
+  });
+
+  test('a player fog view moves the token without the effect', async ({ canvasPage }) => {
+    const page = canvasPage.page;
+    const { id, box } = await setupTrackedToken(canvasPage);
+    const start = await tokenPosition(page, id);
+    await page.evaluate((p) => {
+      const fog = (window as unknown as Record<string, unknown>).__fieldnotes_fog_manager as {
+        initialize(options: {
+          bounds: { x: number; y: number; w: number; h: number };
+          base: 'covered';
+          cellSize: number;
+        }): void;
+        setViewMode(mode: 'player'): void;
+      };
+      fog.initialize({
+        bounds: { x: p.x - 256, y: p.y - 256, w: 512, h: 512 },
+        base: 'covered',
+        cellSize: 32,
+      });
+      fog.setViewMode('player');
+    }, start);
+    const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
+    await armMistyStep(page);
+    await page.mouse.click(target.x, target.y);
+
+    await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
+    expect(await peakActive(page, 300)).toBe(0);
+  });
+
+  test('reduced motion moves the token without the effect', async ({ canvasPage }) => {
+    const page = canvasPage.page;
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { id, start } = await castMistyStep(canvasPage);
+
+    await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
+    expect(await peakActive(page, 300)).toBe(0);
+  });
+
+  test('switching effects off moves the token without the effect', async ({ canvasPage }) => {
+    const page = canvasPage.page;
+    await page.evaluate(() =>
+      (
+        (window as unknown as Record<string, unknown>).__fieldnotes_effects as {
+          setEnabled: (on: boolean) => void;
+        }
+      ).setEnabled(false),
+    );
+    const { id, start } = await castMistyStep(canvasPage);
+
+    await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
+    expect(await peakActive(page, 300)).toBe(0);
+  });
+
+  test('Escape and an out-of-range click leave the token and play nothing', async ({
+    canvasPage,
+  }) => {
+    const page = canvasPage.page;
+    const { id, box } = await setupTrackedToken(canvasPage);
+    const start = await tokenPosition(page, id);
+    const near = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
+    const far = await tokenScreenCentre(page, box, id, { x: 0, y: 8 });
+
+    await armMistyStep(page);
+    // Clicking the toolbar button took focus; Escape reaches the board only while it has focus.
+    await canvasPage.wrapper().focus();
+    await page.keyboard.press('Escape');
+    await page.mouse.click(near.x, near.y);
+    expect(await peakActive(page, 100)).toBe(0);
+    expect(await tokenPosition(page, id)).toEqual(start);
+
+    const centre = await tokenScreenCentre(page, box, id);
+    await page.mouse.click(centre.x, centre.y);
+    await armMistyStep(page);
+    await page.mouse.click(far.x, far.y);
+    expect(await peakActive(page, 100)).toBe(0);
+    expect(await tokenPosition(page, id)).toEqual(start);
+    await page.keyboard.press('Escape');
+  });
+
+  test('a cast on a hex grid plays the effect and lands the token', async ({ canvasPage }) => {
+    const page = canvasPage.page;
+    const { id, box } = await setupTrackedToken(canvasPage);
+    await page.selectOption('#grid-type', 'hex');
+    const start = await tokenPosition(page, id);
+    const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
+    await armMistyStep(page);
+    await page.mouse.click(target.x, target.y);
+
+    await expect.poll(async () => (await tokenPosition(page, id)).x).not.toBe(start.x);
+    expect(await peakActive(page, 100)).toBe(1);
+    await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
+  });
+});
