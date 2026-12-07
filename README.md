@@ -1,20 +1,16 @@
 # Field Notes
 
-A lightweight, framework-agnostic infinite canvas SDK for the web — with first-class support for embedding interactive HTML elements.
+An infinite canvas SDK for the browser with a sync server you host. The server sends each person only the elements, layers and cursors they may see.
 
 **[Site](https://fieldnotesjs.dev/)** · [Playground](https://fieldnotesjs.dev/playground/) · [Tabletop](https://fieldnotesjs.dev/playground/?scene=tabletop) · [Embeds](https://fieldnotesjs.dev/playground/?scene=embeds) · [Dev playground](https://fieldnotesjs.dev/dev/) · [Bench](https://fieldnotesjs.dev/dev/?bench=2000) · [API reference](https://fieldnotesjs.dev/api/)
 
-## Why Field Notes?
+## What it does
 
-**tldraw — the leading canvas SDK — now requires a commercial license.** Field Notes is MIT-licensed, framework-agnostic, and treats embedded HTML elements as first-class citizens alongside freehand drawing, shapes, and annotations. It's the open canvas SDK you can actually ship on.
+You write the read rules for the `@fieldnotes/sync-server` relay: `canRead` for elements, `canReadLayer` for layers and their names, and `resolvePresenceAudience` for cursors. The relay checks them before it sends anything, so a game master's hidden room never reaches a player's browser, and a viewer who loses access to an element receives a remove. Without `canRead`, everyone receives everything, and fog of war hides on screen only unless you pass `seesUnderFog`, which withholds elements fully under fog but still sends the fog, the map image and partly covered elements. See [Send each person only what they may see](https://fieldnotesjs.dev/docs/multiplayer/#send-each-person-only-what-they-may-see) and [Share the fog](https://fieldnotesjs.dev/docs/tabletop-maps/#share-the-fog).
 
-How it compares to the alternatives:
+[HTML elements](https://fieldnotesjs.dev/docs/html-elements/) sit on the board beside strokes, shapes and sticky notes, and stay clickable as the board pans and zooms. `@fieldnotes/core` has no framework dependencies; the React, Vue, Svelte and Angular bindings are optional packages over it.
 
-- **tldraw** — excellent features, but the SDK is now commercially licensed
-- **Excalidraw** — great drawing tool, but can't embed arbitrary HTML components
-- **React Flow** — excellent for node graphs, but not a general-purpose canvas
-
-The `@fieldnotes/core` engine has zero framework dependencies and drops into any stack; the React, Vue, Svelte and Angular bindings are thin optional layers; and real-time collaboration ships as separate, opt-in packages you own end-to-end.
+Every package is under the MIT licence, with no licence key and no watermark. [How it compares](https://fieldnotesjs.dev/compare/) sets Field Notes beside tldraw, Excalidraw and Quickdraw, with a source and a date for each claim.
 
 ## Packages
 

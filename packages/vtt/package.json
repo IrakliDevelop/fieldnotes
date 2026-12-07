@@ -78,7 +78,8 @@
     "tabletop",
     "fog-of-war",
     "measurement",
-    "fieldnotes"
+    "fieldnotes",
+    "virtual-tabletop"
   ],
   "peerDependencies": {
     "@fieldnotes/core": ">=0.110.0 <1.0.0",

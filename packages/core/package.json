@@ -51,7 +51,8 @@
     "drawing",
     "html-embedding",
     "typescript",
-    "sdk"
+    "sdk",
+    "whiteboard"
   ],
   "devDependencies": {
     "@playwright/test": "^1.63.0",
