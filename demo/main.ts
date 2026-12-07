@@ -1317,6 +1317,8 @@ const mistyStepEffects = connectMistyStep({
 });
 (window as unknown as Record<string, unknown>).__fieldnotes_effects = {
   active: () => mistyStepEffects.active(),
+  peakActive: () => mistyStepEffects.peakActive(),
+  resetPeak: () => mistyStepEffects.resetPeak(),
   setEnabled: (on: boolean) => mistyStepEffects.setEnabled(on),
   play: (count: number, durationMs: number) => mistyStepEffects.stress(count, durationMs),
 };

@@ -7,6 +7,9 @@ import type { ClipRunner } from './runner';
 /** Handle on the demo's Misty Step effect. */
 export interface MistyStepEffects {
   active(): number;
+  /** Largest `active()` reached by a cast since the last `resetPeak`. */
+  peakActive(): number;
+  resetPeak(): void;
   setEnabled(on: boolean): void;
   /** Measurement only: loops `count` uncapped clips over the visible rect; returns a cancel. */
   stress(count: number, durationMs: number): () => void;
@@ -25,12 +28,13 @@ export function connectMistyStep(deps: {
     typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   let switchOn = true;
   // Any player fog view skips the effect, so no concealed position can show.
-  const fogAllows = () => fog.getState() === null || fog.getViewMode() !== 'player';
+  const fogAllows = () => fog.getViewMode() !== 'player' || fog.getState() === null;
   const runner = createClipRunner(viewport, {
     now: () => performance.now(),
     enabled: () => switchOn && !(media?.matches ?? false) && fogAllows(),
   });
   const playing = new Map<string, { to: Point; cancel: () => void }>();
+  let peak = 0;
 
   const cancel = (id: string) => {
     playing.get(id)?.cancel();
@@ -53,6 +57,7 @@ export function connectMistyStep(deps: {
       if (runner.active() === 0) playing.clear();
       const stop = runner.play(mistyStepClip(from, to, size.w / 2), result.elementId);
       playing.set(result.elementId, { to, cancel: stop });
+      peak = Math.max(peak, runner.active());
     }),
     viewport.store.on('update', ({ current }) => {
       const entry = playing.get(current.id);
@@ -77,6 +82,10 @@ export function connectMistyStep(deps: {
   let disposed = false;
   return {
     active: () => runner.active(),
+    peakActive: () => peak,
+    resetPeak() {
+      peak = 0;
+    },
     setEnabled(on) {
       switchOn = on;
       clear();

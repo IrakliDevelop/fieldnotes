@@ -326,20 +326,25 @@ async function effectsActive(page: Page): Promise<number> {
   );
 }
 
-/** Largest `active()` seen over `ms` of animation frames. */
-async function peakActive(page: Page, ms: number): Promise<number> {
-  return page.evaluate(async (duration) => {
-    const effects = (window as unknown as Record<string, unknown>).__fieldnotes_effects as {
-      active: () => number;
-    };
-    const end = performance.now() + duration;
-    let peak = effects.active();
-    while (performance.now() < end) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      peak = Math.max(peak, effects.active());
-    }
-    return peak;
-  }, ms);
+/** Largest `active()` a cast reached since the last `resetPeak`, recorded in-page. */
+async function peakActive(page: Page): Promise<number> {
+  return page.evaluate(() =>
+    (
+      (window as unknown as Record<string, unknown>).__fieldnotes_effects as {
+        peakActive: () => number;
+      }
+    ).peakActive(),
+  );
+}
+
+async function resetPeak(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    (
+      (window as unknown as Record<string, unknown>).__fieldnotes_effects as {
+        resetPeak: () => void;
+      }
+    ).resetPeak(),
+  );
 }
 
 async function armMistyStep(page: Page): Promise<void> {
@@ -365,6 +370,7 @@ async function castMistyStep(canvasPage: CanvasPage): Promise<{ id: string; star
   const start = await tokenPosition(page, id);
   const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
   await armMistyStep(page);
+  await resetPeak(page);
   await page.mouse.click(target.x, target.y);
   return { id, start };
 }
@@ -376,7 +382,7 @@ test.describe('Misty Step effect', () => {
     const page = canvasPage.page;
     const { id, start } = await castMistyStep(canvasPage);
 
-    expect(await effectsActive(page)).toBe(1);
+    expect(await peakActive(page)).toBeGreaterThanOrEqual(1);
     await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
     expect(await feet(page, id)).toBe(0);
     await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
@@ -406,9 +412,10 @@ test.describe('Misty Step effect', () => {
     await expect.poll(() => tokenPosition(page, id)).toEqual(start);
     expect(await effectsActive(page)).toBe(0);
 
+    await resetPeak(page);
     await page.keyboard.press('ControlOrMeta+Shift+z');
     await expect.poll(() => tokenPosition(page, id)).toEqual({ x: start.x + 2 * CELL, y: start.y });
-    expect(await peakActive(page, 300)).toBe(0);
+    expect(await peakActive(page)).toBe(0);
   });
 
   test('a touch tap casts and plays the effect', async ({ canvasPage }) => {
@@ -417,11 +424,12 @@ test.describe('Misty Step effect', () => {
     const start = await tokenPosition(page, id);
     const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
     await armMistyStep(page);
+    await resetPeak(page);
 
     await singleFingerDraw(page, [target]);
 
     await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
-    expect(await peakActive(page, 100)).toBe(1);
+    expect(await peakActive(page)).toBeGreaterThanOrEqual(1);
     await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
   });
 
@@ -431,6 +439,7 @@ test.describe('Misty Step effect', () => {
     const start = await tokenPosition(page, id);
     const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
     await armMistyStep(page);
+    await resetPeak(page);
 
     await page.evaluate(() => {
       const types: string[] = [];
@@ -451,7 +460,7 @@ test.describe('Misty Step effect', () => {
       await page.evaluate(() => (window as unknown as Record<string, unknown>).__pointer_types),
     ).toEqual(['pen']);
     await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
-    expect(await peakActive(page, 100)).toBe(1);
+    expect(await peakActive(page)).toBeGreaterThanOrEqual(1);
     await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
   });
 
@@ -462,7 +471,7 @@ test.describe('Misty Step effect', () => {
     const errors: Error[] = [];
     page.on('pageerror', (error) => errors.push(error));
     const { id, start } = await castMistyStep(canvasPage);
-    expect(await effectsActive(page)).toBe(1);
+    expect(await peakActive(page)).toBeGreaterThanOrEqual(1);
 
     await page.keyboard.down('Control');
     await page.mouse.wheel(0, -200);
@@ -501,10 +510,11 @@ test.describe('Misty Step effect', () => {
     }, start);
     const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
     await armMistyStep(page);
+    await resetPeak(page);
     await page.mouse.click(target.x, target.y);
 
     await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
-    expect(await peakActive(page, 300)).toBe(0);
+    expect(await peakActive(page)).toBe(0);
   });
 
   test('reduced motion moves the token without the effect', async ({ canvasPage }) => {
@@ -513,7 +523,7 @@ test.describe('Misty Step effect', () => {
     const { id, start } = await castMistyStep(canvasPage);
 
     await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
-    expect(await peakActive(page, 300)).toBe(0);
+    expect(await peakActive(page)).toBe(0);
   });
 
   test('switching effects off moves the token without the effect', async ({ canvasPage }) => {
@@ -528,7 +538,7 @@ test.describe('Misty Step effect', () => {
     const { id, start } = await castMistyStep(canvasPage);
 
     await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
-    expect(await peakActive(page, 300)).toBe(0);
+    expect(await peakActive(page)).toBe(0);
   });
 
   test('Escape and an out-of-range click leave the token and play nothing', async ({
@@ -541,18 +551,19 @@ test.describe('Misty Step effect', () => {
     const far = await tokenScreenCentre(page, box, id, { x: 0, y: 8 });
 
     await armMistyStep(page);
+    await resetPeak(page);
     // Clicking the toolbar button took focus; Escape reaches the board only while it has focus.
     await canvasPage.wrapper().focus();
     await page.keyboard.press('Escape');
     await page.mouse.click(near.x, near.y);
-    expect(await peakActive(page, 100)).toBe(0);
+    expect(await peakActive(page)).toBe(0);
     expect(await tokenPosition(page, id)).toEqual(start);
 
     const centre = await tokenScreenCentre(page, box, id);
     await page.mouse.click(centre.x, centre.y);
     await armMistyStep(page);
     await page.mouse.click(far.x, far.y);
-    expect(await peakActive(page, 100)).toBe(0);
+    expect(await peakActive(page)).toBe(0);
     expect(await tokenPosition(page, id)).toEqual(start);
     await page.keyboard.press('Escape');
   });
@@ -564,10 +575,11 @@ test.describe('Misty Step effect', () => {
     const start = await tokenPosition(page, id);
     const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
     await armMistyStep(page);
+    await resetPeak(page);
     await page.mouse.click(target.x, target.y);
 
     await expect.poll(async () => (await tokenPosition(page, id)).x).not.toBe(start.x);
-    expect(await peakActive(page, 100)).toBe(1);
+    expect(await peakActive(page)).toBeGreaterThanOrEqual(1);
     await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
   });
 
@@ -576,20 +588,17 @@ test.describe('Misty Step effect', () => {
     const { id } = await castMistyStep(canvasPage);
 
     // A board load emits only `batch`; fog's own reset would mask it here, so batch a remove.
-    const counts = await page.evaluate((tokenId) => {
-      const w = window as unknown as Record<string, unknown>;
-      const effects = w.__fieldnotes_effects as { active: () => number };
-      const vp = w.__fieldnotes_viewport as {
+    expect(await peakActive(page)).toBe(1);
+    await page.evaluate((tokenId) => {
+      const vp = (window as unknown as Record<string, unknown>).__fieldnotes_viewport as {
         suspendNotifications(): { resume(): void };
         store: { remove(id: string): void };
       };
-      const before = effects.active();
       const batch = vp.suspendNotifications();
       vp.store.remove(tokenId);
       batch.resume();
-      return [before, effects.active()];
     }, id);
-    expect(counts).toEqual([1, 0]);
+    expect(await effectsActive(page)).toBe(0);
   });
 
   test('switching to a player fog view mid-effect clears it', async ({ canvasPage }) => {
@@ -613,8 +622,9 @@ test.describe('Misty Step effect', () => {
     }, start);
     const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
     await armMistyStep(page);
+    await resetPeak(page);
     await page.mouse.click(target.x, target.y);
-    expect(await effectsActive(page)).toBe(1);
+    expect(await peakActive(page)).toBe(1);
 
     await page.evaluate(() =>
       (

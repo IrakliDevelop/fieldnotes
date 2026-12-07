@@ -37,7 +37,7 @@ function recordingCtx(): { ctx: CanvasRenderingContext2D; calls: [string, ...unk
   return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
 }
 
-function setup() {
+function setup(gridType: 'square' | 'hex' = 'square') {
   const registry = new ElementRegistry();
   registerVttElementTypes(registry);
   const vp = new Viewport(document.createElement('div'), {
@@ -53,7 +53,7 @@ function setup() {
     defaultGridSize: 40,
     elementRegistry: registry,
     constraintService: vp.constraintProxy,
-  }).add({ gridType: 'square', cellSize: 40 });
+  }).add({ gridType, cellSize: 40 });
   vp.setSnapToGrid(true);
   vp.setTool('select');
   const tracker = new MovementTracker(vp);
@@ -175,6 +175,17 @@ describe('MovementTracker placement', () => {
     click(105, 25);
 
     expect(ends[0]?.travel).toEqual({ from: { x: 20, y: 20 }, to: { x: 100, y: 20 } });
+  });
+
+  it('travel ends at the hex-constrained centre on a hex grid', () => {
+    const { tracker, token, click, ends } = setup('hex');
+    const a = token(0, 0);
+    tracker.startPlacement(a, MISTY_STEP);
+
+    click(75, 5);
+
+    // A pointy hex of radius 40 is 40√3 wide, so the next centre along row 0 is (40√3, 0).
+    expect(ends[0]?.travel?.to).toEqual({ x: 40 * Math.sqrt(3), y: 0 });
   });
 
   it('travel starts from where the token is at acceptance, not at startPlacement', () => {
