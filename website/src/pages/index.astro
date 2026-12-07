@@ -54,10 +54,11 @@ const url = canonicalUrl(Astro.url.pathname, import.meta.env.SITE);
             everything.
           </p>
           <p>
-            By default, fog hides the map on screen only. Pass <a
+            By default, fog hides what is under it on screen only. Pass <a
               href={link('/docs/tabletop-maps/#share-the-fog')}><code>seesUnderFog</code></a
-            > to the fog server plugin and the relay stops sending a player the elements fully under
-            fog. It still sends the fog itself, the map image and elements only partly under fog.
+            > to <code>createFogServerPlugin</code> and the relay stops sending a player the
+            elements fully under fog. It still sends the fog itself, the map image and elements only
+            partly under fog.
           </p>
         </div>
         <CodeSample source={multiplayer} region="server-rules" lang="ts" />

@@ -33,12 +33,12 @@ test.describe('landing without JavaScript', () => {
     await expect(facts.locator('dd')).toHaveText([
       'MIT. No licence key, no watermark.',
       'None needed. React, Vue, Svelte and Angular bindings if you want them.',
-      'Your own WebSocket relay, Redis optional. Its read rules decide what each person receives.',
+      'Your own WebSocket relay. Read rules you give it decide what each person receives.',
       'Mouse, touch and pen with pressure.',
     ]);
     await expect(facts.locator('dd a')).toHaveText([
       'None needed. React, Vue, Svelte and Angular bindings if you want them.',
-      'Your own WebSocket relay, Redis optional. Its read rules decide what each person receives.',
+      'Your own WebSocket relay. Read rules you give it decide what each person receives.',
       'Mouse, touch and pen with pressure.',
     ]);
     expect(

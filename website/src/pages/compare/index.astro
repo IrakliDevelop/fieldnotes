@@ -6,7 +6,7 @@ import { link } from '../../utils/base';
 
 <Base
   title="Field Notes compared with tldraw, Excalidraw and Quickdraw"
-  description="Licence, framework, bundle size, sync, export, layers and frames in Field Notes, tldraw, Excalidraw and Quickdraw, each claim with a source and the date it was checked."
+  description="Licence, framework, bundle size, sync, per-viewer read filtering, export, layers and frames in Field Notes, tldraw, Excalidraw and Quickdraw, each claim with a source and the date it was checked."
 >
   <main class="compare">
     <div class="wrap head">
@@ -77,7 +77,14 @@ import { link } from '../../utils/base';
       <section aria-labelledby="fits">
         <h2 id="fits">When Field Notes fits</h2>
         <p>
-          The app isn't a React app, or it wants the board without an editor interface on top: <a
+          The board needs people to see different things: the <a href={link('/docs/multiplayer/')}
+            >sync server</a
+          > is a WebSocket relay you run yourself, and <a
+            href={link('/docs/multiplayer/#send-each-person-only-what-they-may-see')}
+            >read rules you add to it</a
+          > decide which elements, layers and cursors each person receives; the rest never reaches
+          their browser. The app isn't a React app, or it wants the board without an editor
+          interface on top: <a
             href={link('/docs/getting-started/')}><code>@fieldnotes/core</code></a
           > is vanilla TypeScript with no runtime dependencies. The licence is MIT, with no key and no
           watermark. The board holds <a href={link('/docs/html-elements/')}>live HTML elements</a>, <a
@@ -86,12 +93,7 @@ import { link } from '../../utils/base';
             href={link('/docs/tools-and-input/#frames')}>frames</a
           >, <a href={link('/docs/export/')}>exports to PDF</a>, and has a <a
             href={link('/docs/tabletop-maps/')}>tabletop package</a
-          > with grids and fog of war. The <a href={link('/docs/multiplayer/')}>sync server</a> is a
-          WebSocket relay you run yourself. <a
-            href={link('/docs/multiplayer/#send-each-person-only-what-they-may-see')}
-            >Read rules you add to the relay</a
-          > decide which elements, layers and cursors each person receives, and the rest never reaches
-          their browser.
+          > with grids and fog of war.
         </p>
       </section>
 

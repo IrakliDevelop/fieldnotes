@@ -5,7 +5,7 @@
     "href": "/docs/using-react/"
   },
   "multiplayer": {
-    "detail": "Your own WebSocket relay, Redis optional. Its read rules decide what each person receives.",
+    "detail": "Your own WebSocket relay. Read rules you give it decide what each person receives.",
     "href": "/docs/multiplayer/"
   },
   "input": {
