@@ -1318,6 +1318,7 @@ const mistyStepEffects = connectMistyStep({
 (window as unknown as Record<string, unknown>).__fieldnotes_effects = {
   active: () => mistyStepEffects.active(),
   setEnabled: (on: boolean) => mistyStepEffects.setEnabled(on),
+  play: (count: number, durationMs: number) => mistyStepEffects.stress(count, durationMs),
 };
 const movementTrackBtn = document.getElementById('movement-track') as HTMLButtonElement | null;
 const movementResetBtn = document.getElementById('movement-reset') as HTMLButtonElement | null;

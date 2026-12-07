@@ -1,12 +1,15 @@
 import type { Point, Viewport } from '@fieldnotes/core';
 import type { FogManager, MovementTracker } from '@fieldnotes/vtt';
-import { mistyStepClip } from './misty-step';
+import { MISTY_STEP_MS, mistyStepClip } from './misty-step';
 import { createClipRunner } from './runner';
+import type { ClipRunner } from './runner';
 
 /** Handle on the demo's Misty Step effect. */
 export interface MistyStepEffects {
   active(): number;
   setEnabled(on: boolean): void;
+  /** Measurement only: loops `count` uncapped clips over the visible rect; returns a cancel. */
+  stress(count: number, durationMs: number): () => void;
   dispose(): void;
 }
 
@@ -68,6 +71,7 @@ export function connectMistyStep(deps: {
     disposers.push(() => media.removeEventListener('change', clear));
   }
 
+  let stressRunner: ClipRunner | undefined;
   let disposed = false;
   return {
     active: () => runner.active(),
@@ -75,11 +79,41 @@ export function connectMistyStep(deps: {
       switchOn = on;
       clear();
     },
+    stress(count, durationMs) {
+      stressRunner ??= createClipRunner(viewport, {
+        now: () => performance.now(),
+        enabled: () => true,
+        maxClips: Number.POSITIVE_INFINITY,
+      });
+      const rect = viewport.getVisibleRect();
+      const cols = Math.ceil(Math.sqrt(count));
+      const rows = Math.ceil(count / cols);
+      const cancels: (() => void)[] = [];
+      for (let i = 0; i < count; i++) {
+        const at = {
+          x: rect.x + (rect.w * ((i % cols) + 0.5)) / cols,
+          y: rect.y + (rect.h * (Math.floor(i / cols) + 0.5)) / rows,
+        };
+        const clip = mistyStepClip(at, at, 20);
+        // Looping the elapsed time keeps the rings mid-animation for the whole run.
+        cancels.push(
+          stressRunner.play({
+            duration: durationMs,
+            bounds: clip.bounds,
+            draw: (ctx, elapsed) => clip.draw(ctx, elapsed % MISTY_STEP_MS),
+          }),
+        );
+      }
+      return () => {
+        for (const cancel of cancels) cancel();
+      };
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
       for (const dispose of disposers) dispose();
       runner.dispose();
+      stressRunner?.dispose();
       playing.clear();
     },
   };
