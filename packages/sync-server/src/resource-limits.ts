@@ -19,6 +19,8 @@ export const DEFAULT_BYTE_BURST = 8 * 1024 * 1024;
 export const DEFAULT_MAX_CONNECTIONS_PER_IP = 64;
 /** Concurrent sockets per room, pending-auth sockets included. */
 export const DEFAULT_MAX_CONNECTIONS_PER_ROOM = 256;
+/** Outbound backlog a plain connection may hold before the server drops it as a slow consumer. */
+export const DEFAULT_MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
 /** Per-connection presence throttle lanes, INCLUDING the reserved fallback lane. */
 export const DEFAULT_MAX_PRESENCE_LANES = 16;
 

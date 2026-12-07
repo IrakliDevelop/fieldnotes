@@ -4,6 +4,7 @@ import type { FramePolicy, FrameAuthorizationContext } from './frame-policy';
 import { FRAME_TIMEOUT_MS, type FrameBudget } from './bounded-frame-queue';
 import { SerialRoomQueue } from './serial-room-queue';
 import type { SyncHub } from './sync-hub';
+import type { EmitServerEvent } from './server-events';
 
 interface AdmittedIdentity {
   readonly connectionId: string;
@@ -55,6 +56,7 @@ export class FrameTransport {
     private readonly policy: FramePolicy,
     private readonly budget: FrameBudget,
     private readonly close: (code: 4401 | 4403 | 1013) => void,
+    private readonly emit: EmitServerEvent = () => undefined,
   ) {}
 
   private current(job: Job): boolean {
@@ -73,6 +75,13 @@ export class FrameTransport {
   private admit(message: string): Job | null {
     const release = this.budget.reserve(this.identity.connectionId, this.identity.room, message);
     if (!release) {
+      const { connectionId, room } = this.identity;
+      this.emit({
+        type: 'backpressure',
+        connectionId,
+        room,
+        bufferedBytes: this.ws.bufferedAmount,
+      });
       this.close(1013);
       return null;
     }

@@ -21,6 +21,7 @@ import { BEARER_SUBPROTOCOL_PREFIX, SYNC_WS_SUBPROTOCOL } from '@fieldnotes/sync
 import {
   DEFAULT_BYTES_PER_SECOND,
   DEFAULT_BYTE_BURST,
+  DEFAULT_MAX_BUFFERED_BYTES,
   DEFAULT_MAX_CONNECTIONS_PER_IP,
   DEFAULT_MAX_CONNECTIONS_PER_ROOM,
   DEFAULT_MAX_JSON_DEPTH,
@@ -109,6 +110,11 @@ export interface CreateSyncServerOptions {
    * Returning `undefined` or `''` exempts the connection from the per-IP cap.
    */
   clientAddress?: (req: IncomingMessage) => string | undefined;
+  /**
+   * Outbound backlog in bytes past which a connection is closed (1013) before its next send;
+   * default 16 MiB, `Infinity` disables. Applies to rooms without a frame policy.
+   */
+  maxBufferedBytes?: number;
   shutdownGraceMs?: number;
   /** Receives operational events; a throwing hook never affects the relay. */
   onEvent?: (event: SyncServerEvent) => void;
@@ -208,6 +214,10 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
   const maxConnectionsPerRoom = requirePositiveIntegerOrInfinity(
     'maxConnectionsPerRoom',
     options.maxConnectionsPerRoom ?? DEFAULT_MAX_CONNECTIONS_PER_ROOM,
+  );
+  const maxBufferedBytes = requirePositiveIntegerOrInfinity(
+    'maxBufferedBytes',
+    options.maxBufferedBytes ?? DEFAULT_MAX_BUFFERED_BYTES,
   );
   if (options.authorize && !options.authenticate) {
     // Ownership authorization needs a stable userId; the anonymous default is
@@ -392,10 +402,8 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
       emit({ type: 'rejected', stage: 'expired', code: 4401, room });
       ws.close(4401, 'unauthorized');
     };
-    const rejectGuarded = (code: 4401 | 4403 | 4406 | 4408 | 1013) => {
-      if (closed || state === 'rejected') return;
+    const disposeGuarded = () => {
       lifetime.abort();
-      if (code !== 4401 && expiresAt !== undefined && Date.now() >= expiresAt) code = 4401;
       state = 'rejected';
       queue.length = 0;
       queuedBytes = 0;
@@ -406,6 +414,12 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
         hub.removeConnection(connId);
         admitted = false;
       }
+    };
+    const rejectGuarded = (code: 4401 | 4403 | 4406 | 4408 | 1013) => {
+      if (closed || state === 'rejected') return;
+      if (code !== 4401 && expiresAt !== undefined && Date.now() >= expiresAt) code = 4401;
+      disposeGuarded();
+      if (code === 4401) emit({ type: 'rejected', stage: 'expired', code: 4401, room });
       ws.close(
         code,
         code === 4401
@@ -418,19 +432,6 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
                 ? 'rate limit exceeded'
                 : 'resync required',
       );
-    };
-    const disposeGuarded = () => {
-      lifetime.abort();
-      frameTransport?.dispose();
-      if (expiryTimer) clearTimeout(expiryTimer);
-      expiryTimer = undefined;
-      state = 'rejected';
-      queue.length = 0;
-      queuedBytes = 0;
-      if (admitted) {
-        hub.removeConnection(connId);
-        admitted = false;
-      }
     };
     const isExpired = () => {
       if (expiresAt === undefined || Date.now() < expiresAt) return false;
@@ -463,6 +464,21 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
       }
       if (frameTransport) {
         frameTransport.send(m);
+        return;
+      }
+      if (ws.bufferedAmount > maxBufferedBytes) {
+        emit({
+          type: 'backpressure',
+          connectionId: connId,
+          room,
+          bufferedBytes: ws.bufferedAmount,
+        });
+        disposeGuarded();
+        releaseIp();
+        releaseRoom();
+        ws.close(1013, 'slow consumer');
+        // A paused reader never reads the close frame; ws would hold its buffer for 30 s.
+        ws.terminate();
         return;
       }
       try {
@@ -575,6 +591,7 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
             framePolicy,
             frameBudget,
             rejectGuarded,
+            emit,
           );
           guardedDisposers.add(disposeGuarded);
         }

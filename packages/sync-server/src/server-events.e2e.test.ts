@@ -268,6 +268,51 @@ describe('sync-server events (end-to-end)', () => {
     expectNoLeaks(events);
   });
 
+  it('emits an expired rejection when a guarded frame outlives the token', async () => {
+    const events: SyncServerEvent[] = [];
+    const realNow = Date.now.bind(Date);
+    let skew = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + skew);
+    const { port } = startServer({
+      onEvent: (event) => events.push(event),
+      authenticate: () => ({ userId: 'u', expiresAt: realNow() + 60_000 }),
+      framePolicy: {
+        authorize: ({ message }) => {
+          if (message.includes('jump-clock')) skew = 120_000;
+          return true;
+        },
+      },
+    });
+    const client = await join(port, 'player-guarded');
+
+    client.socket.send(upsertFrame('jump-clock', 'x'));
+
+    expect((await client.closed).code).toBe(4401);
+    expect(events.filter((event) => event.type === 'rejected')).toStrictEqual([
+      {
+        type: 'rejected',
+        stage: 'expired',
+        code: 4401,
+        room: 'R',
+        at: expect.any(Number) as number,
+      },
+    ]);
+  });
+
+  it('emits a cap rejection with the room when the room is full', async () => {
+    const events: SyncServerEvent[] = [];
+    const { port } = startServer({
+      onEvent: (event) => events.push(event),
+      maxConnectionsPerRoom: 1,
+    });
+    await join(port, 'player-first');
+
+    expect((await open(port, 'room=R', 'player-second').closed).code).toBe(4429);
+    expect(events.filter((event) => event.type === 'rejected')).toStrictEqual([
+      { type: 'rejected', stage: 'cap', code: 4429, room: 'R', at: expect.any(Number) as number },
+    ]);
+  });
+
   it('keeps relaying when the onEvent hook throws', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { port } = startServer({
