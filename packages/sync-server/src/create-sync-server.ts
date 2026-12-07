@@ -4,7 +4,7 @@ import { SyncHub, type Connection } from './sync-hub';
 import type { HubBackend } from './hub-backend';
 import { MemoryHubBackend } from './memory-hub-backend';
 import type { HubFanout } from './hub-fanout';
-import { readBearerToken, type Authenticate } from './authenticate';
+import { parseRequestUrl, readBearerToken, type Authenticate } from './authenticate';
 import type {
   AllowImageSrc,
   Authorize,
@@ -313,7 +313,13 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     healthPath === undefined
       ? undefined
       : createServer((req, res) => {
-          if (new URL(req.url ?? '', 'http://localhost').pathname !== healthPath) {
+          const url = parseRequestUrl(req);
+          if (!url) {
+            res.writeHead(400);
+            res.end();
+            return;
+          }
+          if (url.pathname !== healthPath) {
             const body = STATUS_CODES[426] ?? '';
             res.writeHead(426, { 'content-length': body.length, 'content-type': 'text/plain' });
             res.end(body);
@@ -373,8 +379,7 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     // Protocol/parser failures (including maxPayload) close the peer. Consuming the socket-level
     // error keeps hostile input from becoming an uncaught process error.
     ws.on('error', () => undefined);
-    const url = new URL(req.url ?? '', 'http://localhost');
-    const room = url.searchParams.get('room');
+    const room = parseRequestUrl(req)?.searchParams.get('room');
     if (!room) {
       emit({ type: 'rejected', stage: 'room', code: 4400 });
       ws.close(4400, 'room required');
@@ -695,7 +700,11 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     closePromise = drainWebSocketServer(wss, shutdownGraceMs).then(async () => {
       heartbeat.stop();
       hub.close();
-      if (healthServer) await new Promise((resolve) => healthServer.close(resolve));
+      if (!healthServer) return;
+      const closed = new Promise((resolve) => healthServer.close(resolve));
+      // The drain is over; an in-flight or half-sent request must not hold close() open.
+      healthServer.closeAllConnections();
+      await closed;
     });
     return closePromise;
   };
