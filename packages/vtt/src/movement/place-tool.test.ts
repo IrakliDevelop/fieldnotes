@@ -4,6 +4,7 @@ import type { PointerState } from '@fieldnotes/core';
 import { registerVttElementTypes } from '../register';
 import { GridController } from '../grid/grid-controller';
 import { MovementTracker } from './movement-tracker';
+import type { MovementPlacementResult } from './movement-tracker';
 import type { MovementKind } from './movement-types';
 
 const MISTY_STEP: MovementKind = {
@@ -107,7 +108,7 @@ function setup() {
   const record = (id: string) => vp.store.getById(`vtt-movement:${id}`);
   const position = (id: string) => vp.store.getById(id)?.position;
   const track = (id: string) => tracker.track(id, { epoch: 'e1', bands: [], visibility: 'all' });
-  const ends: { elementId: string; kind: MovementKind; placed: boolean }[] = [];
+  const ends: MovementPlacementResult[] = [];
   tracker.onPlacementEnd((result) => ends.push(result));
 
   return {
@@ -156,7 +157,51 @@ describe('MovementTracker placement', () => {
       },
     });
     expect(toolName()).toBe('select');
-    expect(ends).toEqual([{ elementId: a, kind: MISTY_STEP, placed: true }]);
+    expect(ends).toEqual([
+      {
+        elementId: a,
+        kind: MISTY_STEP,
+        placed: true,
+        travel: { from: { x: 140, y: 20 }, to: { x: 300, y: 100 } },
+      },
+    ]);
+  });
+
+  it('untracked placement reports travel from the original center to the snapped center', () => {
+    const { tracker, token, click, ends } = setup();
+    const a = token(0, 0);
+    tracker.startPlacement(a, MISTY_STEP);
+
+    click(105, 25);
+
+    expect(ends[0]?.travel).toEqual({ from: { x: 20, y: 20 }, to: { x: 100, y: 20 } });
+  });
+
+  it('travel starts from where the token is at acceptance, not at startPlacement', () => {
+    const { vp, tracker, token, click, ends } = setup();
+    const a = token(0, 0);
+    tracker.startPlacement(a, MISTY_STEP);
+    vp.store.update(a, { position: { x: 40, y: 0 } });
+
+    click(105, 25);
+
+    expect(ends[0]?.travel?.from).toEqual({ x: 60, y: 20 });
+  });
+
+  it('travel points are copies that do not alias the store', () => {
+    const { tracker, token, click, record, position, track, ends } = setup();
+    const a = token(0, 0);
+    track(a);
+    tracker.startPlacement(a, MISTY_STEP);
+    click(105, 25);
+    const travel = ends[0]?.travel;
+    if (!travel) throw new Error('no travel');
+
+    Object.assign(travel.from, { x: 999 });
+    Object.assign(travel.to, { x: 999 });
+
+    expect(position(a)).toEqual({ x: 80, y: 0 });
+    expect(record(a)).toMatchObject({ data: { trail: [[{ x: 100, y: 20 }]] } });
   });
 
   it('out-of-range click does nothing and the tool stays active', () => {
