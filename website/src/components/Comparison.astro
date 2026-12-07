@@ -1,6 +1,12 @@
 ---
 import json from '../../content/comparison.json';
-import { isExternal, OTHER_COLUMNS, parseComparison } from '../lib/comparison';
+import {
+  HOME_COLUMNS,
+  HOME_OTHER_COLUMNS,
+  isExternal,
+  OTHER_COLUMNS,
+  parseComparison,
+} from '../lib/comparison';
 import type { SourcedCell } from '../lib/comparison';
 import { link } from '../utils/base';
 
@@ -9,14 +15,17 @@ interface Props {
 }
 
 const { rows: set } = Astro.props;
-const { columns, rows } = parseComparison(json);
+const parsed = parseComparison(json);
+const columns = set === 'home' ? HOME_COLUMNS : parsed.columns;
+const otherColumns: readonly (typeof OTHER_COLUMNS)[number][] =
+  set === 'home' ? HOME_OTHER_COLUMNS : OTHER_COLUMNS;
 
-// Footnotes are numbered over the rendered rows only, in row order, left to right.
+// Footnotes are numbered over the rendered cells only, in row order, left to right.
 const notes: SourcedCell[] = [];
-const table = rows.filter((row) => set === 'all' || row.home).map(({ label, cells }) => ({
+const table = parsed.rows.filter((row) => set === 'all' || row.home).map(({ label, cells }) => ({
   label,
   ours: cells['Field Notes'],
-  others: OTHER_COLUMNS.map((column) => {
+  others: otherColumns.map((column) => {
     const cell = cells[column];
     if (cell === undefined) return undefined;
     notes.push(cell);
@@ -28,7 +37,7 @@ const table = rows.filter((row) => set === 'all' || row.home).map(({ label, cell
 <section class="wrap" aria-labelledby={set === 'home' ? 'compares' : 'compare-title'}>
   {set === 'home' && <h2 id="compares">How it compares</h2>}
   <div class="scroll" tabindex="0" aria-label="Comparison table">
-    <table>
+    <table class={set}>
       <thead>
         <tr>
           <td></td>
@@ -88,6 +97,10 @@ const table = rows.filter((row) => set === 'all' || row.home).map(({ label, cell
     min-width: 760px;
     border-collapse: collapse;
     font-size: 15px;
+  }
+
+  table.all {
+    min-width: 960px;
   }
 
   th,

@@ -29,7 +29,7 @@ const OPTIONAL = [
   [
     'Comparison',
     '/compare/',
-    'Field Notes beside tldraw and Excalidraw, with a source and a date for each claim.',
+    'Field Notes beside tldraw, Excalidraw and Quickdraw, with a source and a date for each claim.',
   ],
   ['Changelog', '/changelog/', 'Every release with its date.'],
   ['Roadmap', '/roadmap/', 'What is built, what is next and what is not built yet.'],

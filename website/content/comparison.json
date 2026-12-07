@@ -1,6 +1,6 @@
 {
-  "checkedOn": "2026-11-25",
-  "columns": ["Field Notes", "tldraw", "Excalidraw"],
+  "checkedOn": "2026-12-07",
+  "columns": ["Field Notes", "tldraw", "Excalidraw", "Quickdraw"],
   "rows": [
     {
       "id": "licence",
@@ -20,6 +20,11 @@
           "text": "The Excalidraw repository is under the MIT licence.",
           "source": "https://github.com/excalidraw/excalidraw/blob/master/LICENSE",
           "checkedOn": "2026-11-25"
+        },
+        "Quickdraw": {
+          "text": "The Quickdraw repository is under the MIT licence. A small \"Made with Quickdraw\" badge sits in the board's corner by default, and watermark: false turns it off with no licence key.",
+          "source": "https://github.com/quickdrawjs/quickdraw/blob/main/README.md",
+          "checkedOn": "2026-12-07"
         }
       }
     },
@@ -41,6 +46,11 @@
           "text": "@excalidraw/excalidraw is a React component, installed together with react and react-dom.",
           "source": "https://plus.excalidraw.com/docs/sdk/excalidraw/installation",
           "checkedOn": "2026-11-25"
+        },
+        "Quickdraw": {
+          "text": "@quickdrawjs/core is a framework-free engine with a toolbar. @quickdrawjs/react and @quickdrawjs/react-native are separate packages.",
+          "source": "https://github.com/quickdrawjs/quickdraw/blob/main/README.md",
+          "checkedOn": "2026-12-07"
         }
       }
     },
@@ -62,6 +72,22 @@
           "text": "The @excalidraw/excalidraw package has no collaboration built in. Each host app implements its own.",
           "source": "https://plus.excalidraw.com/docs/sdk/excalidraw/faq",
           "checkedOn": "2026-11-25"
+        },
+        "Quickdraw": {
+          "text": "Every change emits a JSON-safe diff that the app sends over a transport of its choice. There is no first-party multiplayer server.",
+          "source": "https://github.com/quickdrawjs/quickdraw/blob/main/README.md",
+          "checkedOn": "2026-12-07"
+        }
+      }
+    },
+    {
+      "id": "read-filtering",
+      "label": "Sends each person only what they may see",
+      "home": true,
+      "cells": {
+        "Field Notes": {
+          "text": "With canRead, canReadLayer and resolvePresenceAudience on the relay, the elements, layers and cursors a person may not read never reach their browser.",
+          "href": "/docs/multiplayer/#send-each-person-only-what-they-may-see"
         }
       }
     },
@@ -103,18 +129,23 @@
       "home": false,
       "cells": {
         "Field Notes": {
-          "text": "@fieldnotes/core 0.109.0 is 122.1 kB, with no runtime dependencies.",
+          "text": "@fieldnotes/core 0.111.3 is 130.7 kB, with no runtime dependencies.",
           "href": "https://bundlephobia.com/package/@fieldnotes/core"
         },
         "tldraw": {
-          "text": "tldraw 5.6.2 is 555.1 kB.",
+          "text": "tldraw 5.7.0 is 570.6 kB.",
           "source": "https://bundlephobia.com/package/tldraw",
-          "checkedOn": "2026-11-25"
+          "checkedOn": "2026-12-07"
         },
         "Excalidraw": {
           "text": "@excalidraw/excalidraw 0.18.1 is 352.7 kB for the main chunk, and more code loads in separate chunks.",
           "source": "https://bundlephobia.com/package/@excalidraw/excalidraw",
-          "checkedOn": "2026-11-25"
+          "checkedOn": "2026-12-07"
+        },
+        "Quickdraw": {
+          "text": "@quickdrawjs/core 0.3.0 is 27.9 kB, with no runtime dependencies.",
+          "source": "https://bundlephobia.com/package/@quickdrawjs/core",
+          "checkedOn": "2026-12-07"
         }
       }
     },
@@ -131,6 +162,11 @@
           "text": "The editor listens to Pointer Events, so mouse, touch and pen input use the same handlers.",
           "source": "https://tldraw.dev/sdk-features/input-handling",
           "checkedOn": "2026-11-25"
+        },
+        "Quickdraw": {
+          "text": "Pen width follows stylus pressure, or velocity for a mouse. Once a stylus is seen, fingers move the camera and the pen draws.",
+          "source": "https://github.com/quickdrawjs/quickdraw/blob/main/README.md",
+          "checkedOn": "2026-12-07"
         }
       }
     },
@@ -152,6 +188,11 @@
           "text": "The Excalidraw component renders its main menu with default options unless the app supplies its own.",
           "source": "https://plus.excalidraw.com/docs/sdk/excalidraw/api/children-components/main-menu",
           "checkedOn": "2026-11-25"
+        },
+        "Quickdraw": {
+          "text": "A floating toolbar is included. hideUi hides it, and the app builds its own controls on the same public API.",
+          "source": "https://tryquickdraw.com/docs/headless/",
+          "checkedOn": "2026-12-07"
         }
       }
     },
@@ -173,6 +214,11 @@
           "text": "Rich text editing is an open feature request.",
           "source": "https://github.com/excalidraw/excalidraw/issues/6678",
           "checkedOn": "2026-11-25"
+        },
+        "Quickdraw": {
+          "text": "Rich text is listed among what Quickdraw doesn't have yet.",
+          "source": "https://github.com/quickdrawjs/quickdraw/blob/main/README.md",
+          "checkedOn": "2026-12-07"
         }
       }
     },
@@ -194,6 +240,11 @@
           "text": "The export utilities produce a canvas, an image blob, an SVG or clipboard data.",
           "source": "https://plus.excalidraw.com/docs/sdk/excalidraw/api/utils/export",
           "checkedOn": "2026-11-25"
+        },
+        "Quickdraw": {
+          "text": "PNG, of the whole board or the selection, on the paper background or transparent.",
+          "source": "https://tryquickdraw.com/docs/export-images/",
+          "checkedOn": "2026-12-07"
         }
       }
     },
@@ -215,6 +266,11 @@
           "text": "Frames were introduced in pull request 6123.",
           "source": "https://github.com/excalidraw/excalidraw/blob/master/packages/excalidraw/CHANGELOG.md",
           "checkedOn": "2026-11-25"
+        },
+        "Quickdraw": {
+          "text": "Frames are listed among what Quickdraw doesn't have yet.",
+          "source": "https://github.com/quickdrawjs/quickdraw/blob/main/README.md",
+          "checkedOn": "2026-12-07"
         }
       }
     },
@@ -236,6 +292,11 @@
           "text": "Layers are an open feature request.",
           "source": "https://github.com/excalidraw/excalidraw/issues/7725",
           "checkedOn": "2026-11-25"
+        },
+        "Quickdraw": {
+          "text": "Layers are listed among what Quickdraw doesn't have yet.",
+          "source": "https://github.com/quickdrawjs/quickdraw/blob/main/README.md",
+          "checkedOn": "2026-12-07"
         }
       }
     },
@@ -278,6 +339,11 @@
           "text": "The repository was created in January 2020 and has 136.3k GitHub stars.",
           "source": "https://api.github.com/repos/excalidraw/excalidraw",
           "checkedOn": "2026-11-25"
+        },
+        "Quickdraw": {
+          "text": "The repository was created in July 2026 and has 652 GitHub stars.",
+          "source": "https://api.github.com/repos/quickdrawjs/quickdraw",
+          "checkedOn": "2026-12-07"
         }
       }
     }

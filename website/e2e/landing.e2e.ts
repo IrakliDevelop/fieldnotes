@@ -72,7 +72,13 @@ test.describe('landing without JavaScript', () => {
     await expect(
       compares.getByRole('link', { name: 'MIT. No licence key, no watermark.' }),
     ).toHaveAttribute('href', 'https://github.com/IrakliDevelop/fieldnotes/blob/master/LICENSE');
-    await expect(compares.getByRole('rowheader')).toHaveCount(5);
+    await expect(compares.getByRole('columnheader')).toHaveText([
+      'Field Notes',
+      'tldraw',
+      'Excalidraw',
+    ]);
+    await expect(compares.getByRole('rowheader')).toHaveCount(6);
+    await expect(compares.getByText('Quickdraw')).toHaveCount(0);
     await expect(compares.getByRole('link', { name: 'Read the full comparison' })).toHaveAttribute(
       'href',
       '/compare/',

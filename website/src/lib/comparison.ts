@@ -1,6 +1,10 @@
-const COLUMNS = ['Field Notes', 'tldraw', 'Excalidraw'] as const;
+const COLUMNS = ['Field Notes', 'tldraw', 'Excalidraw', 'Quickdraw'] as const;
 /** The other projects' columns, in table order. */
-export const OTHER_COLUMNS = ['tldraw', 'Excalidraw'] as const;
+export const OTHER_COLUMNS = ['tldraw', 'Excalidraw', 'Quickdraw'] as const;
+/** Columns the home table shows. */
+export const HOME_COLUMNS = ['Field Notes', 'tldraw', 'Excalidraw'] as const;
+/** The other projects' columns on the home table. */
+export const HOME_OTHER_COLUMNS = ['tldraw', 'Excalidraw'] as const;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const GLYPHS = /[✓✔✕✗✘]/;
 const REPOSITORY = 'https://github.com/IrakliDevelop/fieldnotes';
@@ -22,6 +26,7 @@ export interface ComparisonRow {
     'Field Notes': { text: string; href: string };
     tldraw?: SourcedCell;
     Excalidraw?: SourcedCell;
+    Quickdraw?: SourcedCell;
   };
 }
 
