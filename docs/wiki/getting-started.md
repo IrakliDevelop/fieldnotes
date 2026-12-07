@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Node.js** >= 18 (project uses v26.7.0 in development)
+- **Node.js** 22.22.3 or later 22.x, 24.15 or later 24.x, or 26 and later (`engines` in the root `package.json`)
 - **pnpm** 10.28.2 (specified in `packageManager` field)
 - **Git** for version control
 

@@ -19,6 +19,14 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }] },
   },
   {
+    files: ['packages/*/src/**/*.{ts,tsx}'],
+    rules: { 'no-console': ['error', { allow: ['warn', 'error'] }] },
+  },
+  {
+    files: ['packages/*/src/**/*.test.{ts,tsx}'],
+    rules: { 'no-console': 'off' },
+  },
+  {
     ignores: ['**/dist/**', '**/node_modules/**', '**/*.js', '**/*.mjs'],
   },
 );

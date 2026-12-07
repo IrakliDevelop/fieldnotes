@@ -18,6 +18,8 @@ const RELEASE_H3 =
 const DATED_H2 = /^## \[(.+)\] — (\d{4}-\d{2}-\d{2})$/;
 const ENTRY = /^(?:(@fieldnotes\/[a-z-]+|react) )?(\d+\.\d+\.\d+)$/;
 const TICKET = /^[A-Z]+-?\d+$/;
+// Older changelogs head this section `## [Unreleased]`.
+const RELEASED_H2 = '## Released, 0.92.0 onwards';
 
 const DISPLAY_NAMES = new Map<PublicPackage, string>([
   ['@fieldnotes/core', 'Core'],
@@ -90,7 +92,7 @@ export function parseChangelog(markdown: string): Release[] {
     if (line.startsWith('## ')) {
       const dated = DATED_H2.exec(line);
       const [, list, day] = dated ?? [];
-      inSection = dated !== null || line === '## [Unreleased]';
+      inSection = dated !== null || line === RELEASED_H2 || line === '## [Unreleased]';
       date = day;
       const preamble: string[] = [];
       entries = list?.split(', ').map((entry) => entryDraft(entry, day, preamble)) ?? [];

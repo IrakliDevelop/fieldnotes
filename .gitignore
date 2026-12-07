@@ -7,7 +7,7 @@ coverage/
 .DS_Store
 *.local
 .worktrees/
-# Track instruction docs in .claude/ (project.md, workflow.md); ignore only local settings.
+# Track agent definitions and skills in .claude/; ignore only local settings.
 .claude/settings.json
 .claude/settings.local.json
 docs/superpowers/
