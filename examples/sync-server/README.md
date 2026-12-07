@@ -31,7 +31,10 @@ Generate a token that is safe in a `Sec-WebSocket-Protocol` header, for example
 
 ## Run with Docker
 
-Build from the repository root, since the image compiles the workspace packages:
+Build from the repository root, since the image compiles the workspace packages. The build needs
+BuildKit (the default since Docker 23 with buildx; on older engines set `DOCKER_BUILDKIT=1`): the
+legacy builder ignores `Dockerfile.dockerignore` and sends the whole repository as the build
+context.
 
 ```bash
 docker build -f examples/sync-server/Dockerfile -t fieldnotes-sync-server .

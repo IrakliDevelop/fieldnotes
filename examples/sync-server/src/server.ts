@@ -15,14 +15,17 @@ function writeLine(record: object): void {
   process.stdout.write(`${JSON.stringify(record)}\n`);
 }
 
+// Name and message only: a raw error object can carry connection details.
+function errorFields(error: unknown): { errorName?: string; errorMessage: string } {
+  return error instanceof Error
+    ? { errorName: error.name, errorMessage: error.message }
+    : { errorMessage: String(error) };
+}
+
 function logEvent(event: SyncServerEvent): void {
   if (event.type !== 'error') return writeLine(event);
   const { error, ...rest } = event;
-  writeLine(
-    error instanceof Error
-      ? { ...rest, errorName: error.name, errorMessage: error.message }
-      : { ...rest, errorMessage: String(error) },
-  );
+  writeLine({ ...rest, ...errorFields(error) });
 }
 
 // A stand-in: one shared secret for every client. A real host verifies its own sessions here.
@@ -40,6 +43,16 @@ async function connectRedis(url: string) {
   const publisher = createClient({ url });
   // Redis forbids other commands on a subscribed connection, so the subscriber is dedicated.
   const subscriber = publisher.duplicate();
+  // node-redis throws on an unhandled 'error' (e.g. a Redis restart), which would exit the relay.
+  for (const [name, client] of [
+    ['hash', hash],
+    ['publisher', publisher],
+    ['subscriber', subscriber],
+  ] as const) {
+    client.on('error', (error: unknown) =>
+      writeLine({ type: 'redis-error', client: name, at: Date.now(), ...errorFields(error) }),
+    );
+  }
   await Promise.all([hash.connect(), publisher.connect(), subscriber.connect()]);
   return { hash, publisher, subscriber };
 }
@@ -70,9 +83,14 @@ let closing = false;
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
-  await server.close();
-  if (redis)
-    await Promise.all([redis.hash.close(), redis.publisher.close(), redis.subscriber.close()]);
+  try {
+    await server.close();
+    if (redis)
+      await Promise.all([redis.hash.close(), redis.publisher.close(), redis.subscriber.close()]);
+  } catch (error) {
+    writeLine({ type: 'error', where: 'shutdown', at: Date.now(), ...errorFields(error) });
+    process.exit(1);
+  }
   process.exit(0);
 }
 process.on('SIGTERM', () => void shutdown());
