@@ -155,7 +155,7 @@ describe('llmsTxt', () => {
   it('lists the docs twins in nav order, then the optional links', () => {
     expect(llmsTxt(PAGES, OPTS)).toBe(`# Field Notes
 
-> Field Notes is an infinite-canvas SDK for the browser: freehand pens, shapes, sticky notes, arrows and live HTML elements on one zoomable board. \`@fieldnotes/core\` is vanilla TypeScript; React, Vue, Svelte and Angular bindings, a WebSocket sync client and server, Redis persistence and tabletop elements are separate packages.
+> Field Notes is an infinite-canvas SDK for the browser with a sync server you host; the server sends each person only the elements, layers and cursors they may see. \`@fieldnotes/core\` is vanilla TypeScript, with freehand pens, shapes, sticky notes, arrows and live HTML elements on one zoomable board; React, Vue, Svelte and Angular bindings, a WebSocket sync client and server, Redis persistence and tabletop elements are separate packages.
 
 ## Docs
 
@@ -165,7 +165,7 @@ describe('llmsTxt', () => {
 ## Optional
 
 - [API reference](https://fieldnotesjs.dev/fieldnotes/api/): TypeDoc pages for every package except \`@fieldnotes/svelte\`.
-- [Comparison](https://fieldnotesjs.dev/fieldnotes/compare/): Field Notes beside tldraw and Excalidraw, with a source and a date for each claim.
+- [Comparison](https://fieldnotesjs.dev/fieldnotes/compare/): Field Notes beside tldraw, Excalidraw and Quickdraw, with a source and a date for each claim.
 - [Changelog](https://fieldnotesjs.dev/fieldnotes/changelog/): Every release with its date.
 - [Roadmap](https://fieldnotesjs.dev/fieldnotes/roadmap/): What is built, what is next and what is not built yet.
 `);

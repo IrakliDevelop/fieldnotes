@@ -1,6 +1,6 @@
 # @fieldnotes/core
 
-A lightweight, framework-agnostic infinite canvas SDK for the web — with first-class support for embedding interactive HTML elements.
+The framework-free canvas engine of Field Notes: drawing tools, shapes, notes, layers and live HTML elements on an infinite board.
 
 ## Features
 

@@ -46,7 +46,9 @@
     "realtime",
     "sync",
     "collaboration",
-    "fieldnotes"
+    "fieldnotes",
+    "multiplayer",
+    "self-hosted"
   ],
   "peerDependencies": {
     "@fieldnotes/core": ">=0.108.0 <1.0.0"

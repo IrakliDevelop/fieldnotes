@@ -5,15 +5,15 @@ import { link } from '../../utils/base';
 ---
 
 <Base
-  title="Field Notes compared with tldraw and Excalidraw"
-  description="Licence, framework, bundle size, sync, export, layers and frames in Field Notes, tldraw and Excalidraw, each claim with a source and the date it was checked."
+  title="Field Notes compared with tldraw, Excalidraw and Quickdraw"
+  description="Licence, framework, bundle size, sync, per-viewer read filtering, export, layers and frames in Field Notes, tldraw, Excalidraw and Quickdraw, each claim with a source and the date it was checked."
 >
   <main class="compare">
     <div class="wrap head">
-      <h1 id="compare-title">Field Notes compared with tldraw and Excalidraw</h1>
+      <h1 id="compare-title">Field Notes compared with tldraw, Excalidraw and Quickdraw</h1>
       <p class="intro">
-        Each claim about tldraw or Excalidraw has a numbered source and the date it was checked. A
-        blank cell means no first-party source was found for it.
+        Each claim about tldraw, Excalidraw or Quickdraw has a numbered source and the date it was
+        checked. A blank cell means no first-party source was found for it.
       </p>
     </div>
 
@@ -46,14 +46,45 @@ import { link } from '../../utils/base';
           >. For a React app that wants that whiteboard as it is, one component does it. Its
           repository is the <a href="https://api.github.com/repos/excalidraw/excalidraw"
             >oldest and most starred</a
-          > of the three.
+          > of the four.
+        </p>
+      </section>
+
+      <section aria-labelledby="quickdraw">
+        <h2 id="quickdraw">When Quickdraw is the better choice</h2>
+        <p>
+          Quickdraw is under the <a
+            href="https://github.com/quickdrawjs/quickdraw/blob/main/LICENSE">MIT licence</a
+          >, and <code>@quickdrawjs/core</code> is <a
+            href="https://bundlephobia.com/package/@quickdrawjs/core">27.9 kB</a
+          > minified and gzipped, against <a href="https://bundlephobia.com/package/@fieldnotes/core"
+            >130.7 kB</a
+          > for <code>@fieldnotes/core</code>. It includes a <a
+            href="https://tryquickdraw.com/docs/headless/">floating toolbar</a
+          > the app can hide, and a <a href="https://tryquickdraw.com/docs/react-native/"
+            >React Native package</a
+          > that runs the board in a WebView. An app that wants that toolbar on day one, or a board in
+          a React Native app, gets there sooner with Quickdraw. It has <a
+            href="https://github.com/quickdrawjs/quickdraw/blob/main/README.md"
+            >no first-party multiplayer server</a
+          >: each change is a <a href="https://tryquickdraw.com/docs/sync/">JSON diff</a> the app sends
+          over its own transport. Its repository was <a
+            href="https://api.github.com/repos/quickdrawjs/quickdraw">created in July 2026</a
+          >.
         </p>
       </section>
 
       <section aria-labelledby="fits">
         <h2 id="fits">When Field Notes fits</h2>
         <p>
-          The app isn't a React app, or it wants the board without an editor interface on top: <a
+          The board needs people to see different things: the <a href={link('/docs/multiplayer/')}
+            >sync server</a
+          > is a WebSocket relay you run yourself, and <a
+            href={link('/docs/multiplayer/#send-each-person-only-what-they-may-see')}
+            >read rules you add to it</a
+          > decide which elements, layers and cursors each person receives; the rest never reaches
+          their browser. The app isn't a React app, or it wants the board without an editor
+          interface on top: <a
             href={link('/docs/getting-started/')}><code>@fieldnotes/core</code></a
           > is vanilla TypeScript with no runtime dependencies. The licence is MIT, with no key and no
           watermark. The board holds <a href={link('/docs/html-elements/')}>live HTML elements</a>, <a
@@ -62,8 +93,7 @@ import { link } from '../../utils/base';
             href={link('/docs/tools-and-input/#frames')}>frames</a
           >, <a href={link('/docs/export/')}>exports to PDF</a>, and has a <a
             href={link('/docs/tabletop-maps/')}>tabletop package</a
-          > with grids and fog of war. The <a href={link('/docs/multiplayer/')}>sync server</a> is a
-          WebSocket relay you run yourself.
+          > with grids and fog of war.
         </p>
       </section>
 

@@ -10,7 +10,7 @@ const doc = (
   row: Record<string, unknown> = {},
 ) => ({
   checkedOn: '2026-10-20',
-  columns: ['Field Notes', 'tldraw', 'Excalidraw'],
+  columns: ['Field Notes', 'tldraw', 'Excalidraw', 'Quickdraw'],
   rows: [
     {
       id: 'licence',
@@ -42,6 +42,7 @@ describe('parseComparison', () => {
       ['licence', 'https://github.com/IrakliDevelop/fieldnotes/blob/master/LICENSE'],
       ['framework', '/docs/getting-started/'],
       ['sync', '/docs/multiplayer/'],
+      ['read-filtering', '/docs/multiplayer/#send-each-person-only-what-they-may-see'],
       ['html', '/docs/html-elements/'],
       ['tabletop', '/docs/tabletop-maps/'],
       ['bundle', 'https://bundlephobia.com/package/@fieldnotes/core'],
@@ -58,9 +59,53 @@ describe('parseComparison', () => {
       'licence',
       'framework',
       'sync',
+      'read-filtering',
       'html',
       'tabletop',
     ]);
+    expect(comparison.columns).toEqual(['Field Notes', 'tldraw', 'Excalidraw', 'Quickdraw']);
+  });
+
+  it('throws on columns in the wrong order', () => {
+    const json = { ...doc(), columns: ['Field Notes', 'tldraw', 'Quickdraw', 'Excalidraw'] };
+
+    expect(() => parseComparison(json)).toThrow(
+      'columns must be Field Notes, tldraw, Excalidraw, Quickdraw',
+    );
+  });
+
+  it('keeps a sourced Quickdraw cell', () => {
+    const quickdraw = {
+      text: 'MIT.',
+      source: 'https://github.com/quickdrawjs/quickdraw',
+      checkedOn: '2026-12-07',
+    };
+    const json = doc(
+      {},
+      {},
+      { cells: { 'Field Notes': { text: 'MIT.', href: '/docs/' }, Quickdraw: quickdraw } },
+    );
+
+    expect(parseComparison(json).rows[0]?.cells.Quickdraw).toEqual(quickdraw);
+  });
+
+  it.each([
+    [{ source: undefined }, 'licence/Quickdraw: source must be an https URL'],
+    [{ checkedOn: '7 December 2026' }, 'licence/Quickdraw: checkedOn must be YYYY-MM-DD'],
+  ])('throws on a Quickdraw cell with %o', (override, message) => {
+    const quickdraw = {
+      text: 'MIT.',
+      source: 'https://github.com/quickdrawjs/quickdraw',
+      checkedOn: '2026-12-07',
+      ...override,
+    };
+    const json = doc(
+      {},
+      {},
+      { cells: { 'Field Notes': { text: 'MIT.', href: '/docs/' }, Quickdraw: quickdraw } },
+    );
+
+    expect(() => parseComparison(json)).toThrow(message);
   });
 
   it('keeps a sourced cell and allows an absent one', () => {

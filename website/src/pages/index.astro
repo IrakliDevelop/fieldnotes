@@ -7,11 +7,12 @@ import Comparison from '../components/Comparison.astro';
 import NotBuilt from '../components/NotBuilt.astro';
 import gettingStarted from '../examples/getting-started.ts?raw';
 import htmlElements from '../examples/html-elements.ts?raw';
+import multiplayer from '../examples/multiplayer.ts?raw';
 import { link } from '../utils/base';
 import { canonicalUrl, softwareJsonLd } from '../lib/seo';
 
 const description =
-  'Freehand pens, shapes, sticky notes, arrows and live HTML elements on one zoomable board.';
+  'An infinite canvas for the browser with a sync server you host. The server sends each person only the elements, layers and cursors they may see.';
 const url = canonicalUrl(Astro.url.pathname, import.meta.env.SITE);
 ---
 
@@ -36,6 +37,74 @@ const url = canonicalUrl(Astro.url.pathname, import.meta.env.SITE);
     <div class="wrap facts-row">
       <Facts />
     </div>
+
+    <section class="wrap" aria-labelledby="receives">
+      <div class="two">
+        <div class="text">
+          <h2 id="receives">The sync server checks who may read each element</h2>
+          <p>
+            The relay calls <a
+              href={link('/docs/multiplayer/#send-each-person-only-what-they-may-see')}
+              ><code>canRead</code></a
+            > before it sends an element, for live changes and when a person joins. <code
+              >canReadLayer</code
+            > does the same for layers and their names, and <code>resolvePresenceAudience</code> for
+            cursors. When an element's audience changes, the relay removes it from the browsers that
+            lose it and adds it to those that gain it. Without <code>canRead</code>, everyone receives
+            everything.
+          </p>
+          <p>
+            By default, fog hides what is under it on screen only. Pass <a
+              href={link('/docs/tabletop-maps/#share-the-fog')}><code>seesUnderFog</code></a
+            > to <code>createFogServerPlugin</code> and the relay stops sending a player the
+            elements fully under fog. It still sends the fog itself, the map image and elements only
+            partly under fog.
+          </p>
+        </div>
+        <CodeSample source={multiplayer} region="server-rules" lang="ts" />
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="tabletop">
+      <div class="two centred">
+        <svg class="hex-map" aria-hidden="true" viewBox="0 0 420 300">
+          <defs>
+            <pattern
+              id="dnd-hatch"
+              width="8"
+              height="8"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <line x1="0" y1="0" x2="0" y2="8" stroke="#2A2D31" stroke-width="1.2"></line>
+            </pattern>
+            <pattern id="dnd-hex" width="51.96" height="90" patternUnits="userSpaceOnUse">
+              <path
+                d="M25.98 0L51.96 15v30L25.98 60 0 45V15zM25.98 60v30"
+                fill="none"
+                stroke="#9AA09A"
+                stroke-width="1"></path>
+            </pattern>
+          </defs>
+          <rect x="0" y="0" width="420" height="300" fill="url(#dnd-hex)"></rect>
+          <path
+            d="M230 0h190v300H170c30-40 10-90 40-130 24-34 4-110 20-170z"
+            fill="url(#dnd-hatch)"
+            opacity="0.55"></path>
+          <circle cx="110" cy="170" r="11" fill="#2F55A4"></circle>
+          <circle cx="150" cy="128" r="11" fill="#2A2D31"></circle>
+        </svg>
+        <div class="text">
+          <h2 id="tabletop">It already runs a D&amp;D table</h2>
+          <p>
+            <a href={link('/docs/tabletop-maps/')}>The tabletop package</a> adds hex and square grids,
+            area templates, measuring, and fog the game master paints by hand. The sync server rules
+            above decide what each player receives.
+          </p>
+          <a class="standalone" href={link('/playground/?scene=tabletop')}>Open the tabletop scene</a>
+        </div>
+      </div>
+    </section>
 
     <section class="wrap" aria-labelledby="ten-lines">
       <div class="two">
@@ -80,49 +149,6 @@ const url = canonicalUrl(Astro.url.pathname, import.meta.env.SITE);
           </p>
         </div>
         <CodeSample source={htmlElements} region="live-card" lang="ts" />
-      </div>
-    </section>
-
-    <section class="wrap" aria-labelledby="tabletop">
-      <div class="two centred">
-        <svg class="hex-map" aria-hidden="true" viewBox="0 0 420 300">
-          <defs>
-            <pattern
-              id="dnd-hatch"
-              width="8"
-              height="8"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(45)"
-            >
-              <line x1="0" y1="0" x2="0" y2="8" stroke="#2A2D31" stroke-width="1.2"></line>
-            </pattern>
-            <pattern id="dnd-hex" width="51.96" height="90" patternUnits="userSpaceOnUse">
-              <path
-                d="M25.98 0L51.96 15v30L25.98 60 0 45V15zM25.98 60v30"
-                fill="none"
-                stroke="#9AA09A"
-                stroke-width="1"></path>
-            </pattern>
-          </defs>
-          <rect x="0" y="0" width="420" height="300" fill="url(#dnd-hex)"></rect>
-          <path
-            d="M230 0h190v300H170c30-40 10-90 40-130 24-34 4-110 20-170z"
-            fill="url(#dnd-hatch)"
-            opacity="0.55"></path>
-          <circle cx="110" cy="170" r="11" fill="#2F55A4"></circle>
-          <circle cx="150" cy="128" r="11" fill="#2A2D31"></circle>
-        </svg>
-        <div class="text">
-          <h2 id="tabletop">It already runs a D&amp;D table</h2>
-          <p>
-            <a href={link('/docs/tabletop-maps/')}>The tabletop package</a> adds hex and square grids,
-            area templates, measuring, and fog the game master paints by hand. <a
-              href={link('/docs/multiplayer/#send-each-person-only-what-they-may-see')}
-              >Tell the sync server which elements each player may see</a
-            >, and it never sends them the rest.
-          </p>
-          <a class="standalone" href={link('/playground/?scene=tabletop')}>Open the tabletop scene</a>
-        </div>
       </div>
     </section>
 

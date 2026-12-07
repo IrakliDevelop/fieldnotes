@@ -105,7 +105,10 @@ describe('parseRoadmap', () => {
     expect(roadmap.next).toEqual([
       "I'm working on selection and input polish: lasso selection, flipping, `setSelection`, wheel zoom and pan, and following the display's pixel density.",
     ]);
-    expect(roadmap.notBuilt).toEqual(['Vector PDF with selectable text']);
+    expect(roadmap.notBuilt).toEqual([
+      'Vector PDF with selectable text',
+      'Animated effects for tabletop tokens, starting with a teleport effect',
+    ]);
     for (const section of [roadmap.built, roadmap.next, roadmap.notBuilt]) {
       expect(section).not.toContain(
         "I'm making starter templates on StackBlitz and CodeSandbox for a vanilla board and a React board.",

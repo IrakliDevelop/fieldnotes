@@ -7,7 +7,7 @@ declare global {
   }
 }
 
-const HEADLINE = 'Put an infinite canvas in your app.';
+const HEADLINE = 'A shared canvas that sends each person only what they may see.';
 
 function elementCount(page: Page): Promise<number> {
   return page.evaluate(() => window.__hero.viewport.store.getAll().length);
@@ -212,4 +212,33 @@ test('a hero mounted wide keeps the wide layout when the window narrows', async 
   expect((await box(page.locator('[data-hero-board]'))).y).toBeCloseTo(flow.y, 0);
   await expect(page.locator('[data-element-id] h1')).toHaveCount(1);
   await expect(page.locator('[data-element-id] [data-hero-node="annotation"]')).toBeVisible();
+});
+
+test('the headline fits its box and clears the text around it', async ({ page }) => {
+  await openHero(page);
+  const project = test.info().project.name;
+  // Core's element box clips with overflow hidden; on phones the headline is static and unclipped.
+  const room = await page.locator('h1').evaluate((h1) => {
+    const wrapper = h1.closest<HTMLElement>('[data-element-id]');
+    return wrapper ? wrapper.clientHeight - h1.scrollHeight : null;
+  });
+  if (project === 'phone') {
+    expect(room).toBeNull();
+    await expect(page.locator('.headline')).toHaveCSS('overflow', 'visible');
+  } else {
+    expect(room).toBeGreaterThanOrEqual(0);
+  }
+
+  const headline = page.locator(
+    project === 'phone'
+      ? '[data-hero-node="headline"]'
+      : '[data-element-id]:has(> [data-hero-node="headline"])',
+  );
+  const annotation = page.locator('[data-hero-node="annotation"]');
+  const intro = await box(page.locator('[data-hero-node="intro"]'));
+  expect(overlaps(await box(headline), intro)).toBe(false);
+  if (project === 'phone') await expect(annotation).toBeHidden();
+  if (project === 'desktop-chrome') {
+    expect(overlaps(await box(headline), await box(annotation))).toBe(false);
+  }
 });

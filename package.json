@@ -1,7 +1,7 @@
 {
   "name": "fieldnotes",
   "private": true,
-  "description": "A lightweight, framework-agnostic infinite canvas SDK for the web",
+  "description": "Infinite canvas SDK with a self-hosted sync server that sends each person only what they may see",
   "license": "MIT",
   "scripts": {
     "agent:check": "node scripts/check-agent-docs.mjs && node --test 'scripts/**/*.test.mjs'",

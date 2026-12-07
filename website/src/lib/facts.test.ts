@@ -23,7 +23,8 @@ describe('getFacts', () => {
       },
       {
         term: 'Multiplayer',
-        detail: 'Your own WebSocket relay, Redis optional.',
+        detail:
+          'Your own WebSocket relay. Read rules you give it decide what each person receives.',
         href: '/docs/multiplayer/',
       },
       {
@@ -44,6 +45,9 @@ describe('getFacts', () => {
       version: '9.9.9',
       source: 'npm',
     });
-    expect(facts.docs.notBuilt).toEqual(['Vector PDF with selectable text']);
+    expect(facts.docs.notBuilt).toEqual([
+      'Vector PDF with selectable text',
+      'Animated effects for tabletop tokens, starting with a teleport effect',
+    ]);
   });
 });

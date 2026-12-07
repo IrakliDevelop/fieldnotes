@@ -3,19 +3,26 @@ import { expectNoAxeViolations } from './helpers';
 
 test('the comparison page lists every row with its sources', async ({ page }) => {
   await page.goto('/compare/');
-  await expect(page).toHaveTitle('Field Notes compared with tldraw and Excalidraw');
+  await expect(page).toHaveTitle('Field Notes compared with tldraw, Excalidraw and Quickdraw');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Field Notes compared with tldraw and Excalidraw',
+    'Field Notes compared with tldraw, Excalidraw and Quickdraw',
   );
   await expect(page.getByRole('heading', { level: 2 })).toHaveText([
     'When tldraw is the better choice',
     'When Excalidraw is the better choice',
+    'When Quickdraw is the better choice',
     'When Field Notes fits',
   ]);
   const table = page.getByRole('region', {
-    name: 'Field Notes compared with tldraw and Excalidraw',
+    name: 'Field Notes compared with tldraw, Excalidraw and Quickdraw',
   });
-  await expect(table.getByRole('rowheader')).toHaveCount(14);
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Field Notes',
+    'tldraw',
+    'Excalidraw',
+    'Quickdraw',
+  ]);
+  await expect(table.getByRole('rowheader')).toHaveCount(15);
   const refs = await table
     .locator('sup a')
     .evaluateAll((links) => links.map((a) => a.getAttribute('href')));
@@ -30,7 +37,9 @@ test('the comparison page lists every row with its sources', async ({ page }) =>
 test('the footer links to the comparison page', async ({ page }) => {
   await page.goto('/docs/');
   await expect(
-    page.getByRole('contentinfo').getByRole('link', { name: 'Compare with tldraw and Excalidraw' }),
+    page
+      .getByRole('contentinfo')
+      .getByRole('link', { name: 'Compare with tldraw, Excalidraw and Quickdraw' }),
   ).toHaveAttribute('href', '/compare/');
 });
 
