@@ -185,10 +185,10 @@ describe('connectMistyStep', () => {
     expect(t.effects.active()).toBe(0);
   });
 
-  it('clears on a fog change mid-effect', () => {
+  it.each(['change', 'view'])('clears on a fog %s mid-effect', (event) => {
     const t = setup();
     t.place();
-    t.fog('change');
+    t.fog(event);
     expect(t.effects.active()).toBe(0);
   });
 

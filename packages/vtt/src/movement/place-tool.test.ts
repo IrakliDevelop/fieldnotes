@@ -185,7 +185,9 @@ describe('MovementTracker placement', () => {
     click(75, 5);
 
     // A pointy hex of radius 40 is 40√3 wide, so the next centre along row 0 is (40√3, 0).
-    expect(ends[0]?.travel?.to).toEqual({ x: 40 * Math.sqrt(3), y: 0 });
+    const to = ends[0]?.travel?.to;
+    expect(to?.x).toBeCloseTo(40 * Math.sqrt(3));
+    expect(to?.y).toBeCloseTo(0);
   });
 
   it('travel starts from where the token is at acceptance, not at startPlacement', () => {

@@ -382,7 +382,7 @@ test.describe('Misty Step effect', () => {
     const page = canvasPage.page;
     const { id, start } = await castMistyStep(canvasPage);
 
-    expect(await peakActive(page)).toBeGreaterThanOrEqual(1);
+    expect(await peakActive(page)).toBe(1);
     await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
     expect(await feet(page, id)).toBe(0);
     await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
@@ -429,7 +429,7 @@ test.describe('Misty Step effect', () => {
     await singleFingerDraw(page, [target]);
 
     await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
-    expect(await peakActive(page)).toBeGreaterThanOrEqual(1);
+    expect(await peakActive(page)).toBe(1);
     await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
   });
 
@@ -460,7 +460,7 @@ test.describe('Misty Step effect', () => {
       await page.evaluate(() => (window as unknown as Record<string, unknown>).__pointer_types),
     ).toEqual(['pen']);
     await expect.poll(async () => (await tokenPosition(page, id)).x).toBe(start.x + 2 * CELL);
-    expect(await peakActive(page)).toBeGreaterThanOrEqual(1);
+    expect(await peakActive(page)).toBe(1);
     await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
   });
 
@@ -471,7 +471,7 @@ test.describe('Misty Step effect', () => {
     const errors: Error[] = [];
     page.on('pageerror', (error) => errors.push(error));
     const { id, start } = await castMistyStep(canvasPage);
-    expect(await peakActive(page)).toBeGreaterThanOrEqual(1);
+    expect(await peakActive(page)).toBe(1);
 
     await page.keyboard.down('Control');
     await page.mouse.wheel(0, -200);
@@ -579,26 +579,38 @@ test.describe('Misty Step effect', () => {
     await page.mouse.click(target.x, target.y);
 
     await expect.poll(async () => (await tokenPosition(page, id)).x).not.toBe(start.x);
-    expect(await peakActive(page)).toBeGreaterThanOrEqual(1);
+    expect(await peakActive(page)).toBe(1);
     await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
   });
 
   test('a store batch clears a playing effect', async ({ canvasPage }) => {
     const page = canvasPage.page;
-    const { id } = await castMistyStep(canvasPage);
+    const { id, box } = await setupTrackedToken(canvasPage);
+    const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
+    await armMistyStep(page);
 
     // A board load emits only `batch`; fog's own reset would mask it here, so batch a remove.
-    expect(await peakActive(page)).toBe(1);
-    await page.evaluate((tokenId) => {
-      const vp = (window as unknown as Record<string, unknown>).__fieldnotes_viewport as {
+    // Batching in the frame the effect starts keeps the check inside its 480 ms window.
+    const counts = page.evaluate(async (tokenId) => {
+      const w = window as unknown as Record<string, unknown>;
+      const effects = w.__fieldnotes_effects as { active: () => number };
+      const vp = w.__fieldnotes_viewport as {
         suspendNotifications(): { resume(): void };
         store: { remove(id: string): void };
       };
+      const end = performance.now() + 3000;
+      while (effects.active() === 0) {
+        if (performance.now() > end) throw new Error('effect never started');
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      const before = effects.active();
       const batch = vp.suspendNotifications();
       vp.store.remove(tokenId);
       batch.resume();
+      return [before, effects.active()];
     }, id);
-    expect(await effectsActive(page)).toBe(0);
+    await page.mouse.click(target.x, target.y);
+    expect(await counts).toEqual([1, 0]);
   });
 
   test('switching to a player fog view mid-effect clears it', async ({ canvasPage }) => {
@@ -622,18 +634,23 @@ test.describe('Misty Step effect', () => {
     }, start);
     const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
     await armMistyStep(page);
-    await resetPeak(page);
-    await page.mouse.click(target.x, target.y);
-    expect(await peakActive(page)).toBe(1);
 
-    await page.evaluate(() =>
-      (
-        (window as unknown as Record<string, unknown>).__fieldnotes_fog_manager as {
-          setViewMode(mode: 'player'): void;
-        }
-      ).setViewMode('player'),
-    );
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-    expect(await effectsActive(page)).toBe(0);
+    const counts = page.evaluate(async () => {
+      const w = window as unknown as Record<string, unknown>;
+      const effects = w.__fieldnotes_effects as { active: () => number };
+      const fog = w.__fieldnotes_fog_manager as { setViewMode(mode: 'player'): void };
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const end = performance.now() + 3000;
+      while (effects.active() === 0) {
+        if (performance.now() > end) throw new Error('effect never started');
+        await frame();
+      }
+      const before = effects.active();
+      fog.setViewMode('player');
+      await frame();
+      return [before, effects.active()];
+    });
+    await page.mouse.click(target.x, target.y);
+    expect(await counts).toEqual([1, 0]);
   });
 });
