@@ -1,8 +1,8 @@
 import type { Point } from '@fieldnotes/core';
 import type { Clip } from './runner';
 
-/** Total length of the Misty Step effect in milliseconds. */
-export const MISTY_STEP_MS = 480;
+/** Total length of the teleport effect in milliseconds. */
+export const TELEPORT_MS = 480;
 
 /** One ring's radius in world units and its opacity. */
 export interface RingState {
@@ -30,13 +30,13 @@ function ring(
 }
 
 /** Both rings at `elapsed` for half-width `r`; null while a ring is hidden. */
-export function mistyStepRings(
+export function teleportRings(
   elapsed: number,
   r: number,
 ): { origin: RingState | null; destination: RingState | null } {
   return {
     origin: ring(elapsed, 0, 320, 0.64, 1.64, r),
-    destination: ring(elapsed, 60, MISTY_STEP_MS, 1.65, 0.99, r),
+    destination: ring(elapsed, 60, TELEPORT_MS, 1.65, 0.99, r),
   };
 }
 
@@ -76,13 +76,13 @@ function paintRing(
 }
 
 /** A clip that expands violet mist at `from` and gathers a mint ring at `to`. */
-export function mistyStepClip(from: Point, to: Point, r: number): Clip {
+export function teleportClip(from: Point, to: Point, r: number): Clip {
   // 1.9 radii covers the largest ring (1.65r) plus its sparks.
   const pad = r * 1.9;
   const x = Math.min(from.x, to.x) - pad;
   const y = Math.min(from.y, to.y) - pad;
   return {
-    duration: MISTY_STEP_MS,
+    duration: TELEPORT_MS,
     bounds: {
       x,
       y,
@@ -90,7 +90,7 @@ export function mistyStepClip(from: Point, to: Point, r: number): Clip {
       h: Math.max(from.y, to.y) + pad - y,
     },
     draw(ctx, elapsed) {
-      const { origin, destination } = mistyStepRings(elapsed, r);
+      const { origin, destination } = teleportRings(elapsed, r);
       const spin = elapsed * 0.002;
       if (origin) paintRing(ctx, from, origin, ORIGIN_COLOR, spin, r);
       if (destination) paintRing(ctx, to, destination, DESTINATION_COLOR, -spin, r);

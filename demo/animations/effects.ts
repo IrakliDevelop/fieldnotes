@@ -1,11 +1,11 @@
 import type { Point, Viewport } from '@fieldnotes/core';
 import type { FogManager, MovementTracker } from '@fieldnotes/vtt';
-import { MISTY_STEP_MS, mistyStepClip } from './misty-step';
+import { TELEPORT_MS, teleportClip } from './teleport';
 import { createClipRunner } from './runner';
 import type { ClipRunner } from './runner';
 
-/** Handle on the demo's Misty Step effect. */
-export interface MistyStepEffects {
+/** Handle on the demo's teleport effect. */
+export interface TeleportEffects {
   active(): number;
   /** Largest `active()` reached by a cast since the last `resetPeak`. */
   peakActive(): number;
@@ -16,13 +16,13 @@ export interface MistyStepEffects {
   dispose(): void;
 }
 
-/** Plays the Misty Step clip after each successful placement of `kindId`. */
-export function connectMistyStep(deps: {
+/** Plays the teleport clip after each successful placement of `kindId`. */
+export function connectTeleportEffect(deps: {
   viewport: Viewport;
   movement: MovementTracker;
   fog: FogManager;
   kindId: string;
-}): MistyStepEffects {
+}): TeleportEffects {
   const { viewport, movement, fog, kindId } = deps;
   const media =
     typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -55,7 +55,7 @@ export function connectMistyStep(deps: {
       const size = token && 'size' in token ? token.size : undefined;
       if (!size) return;
       if (runner.active() === 0) playing.clear();
-      const stop = runner.play(mistyStepClip(from, to, size.w / 2), result.elementId);
+      const stop = runner.play(teleportClip(from, to, size.w / 2), result.elementId);
       playing.set(result.elementId, { to, cancel: stop });
       peak = Math.max(peak, runner.active());
     }),
@@ -105,13 +105,13 @@ export function connectMistyStep(deps: {
           x: rect.x + (rect.w * ((i % cols) + 0.5)) / cols,
           y: rect.y + (rect.h * (Math.floor(i / cols) + 0.5)) / rows,
         };
-        const clip = mistyStepClip(at, at, 20);
+        const clip = teleportClip(at, at, 20);
         // Looping the elapsed time keeps the rings mid-animation for the whole run.
         cancels.push(
           stressRunner.play({
             duration: durationMs,
             bounds: clip.bounds,
-            draw: (ctx, elapsed) => clip.draw(ctx, elapsed % MISTY_STEP_MS),
+            draw: (ctx, elapsed) => clip.draw(ctx, elapsed % TELEPORT_MS),
           }),
         );
       }

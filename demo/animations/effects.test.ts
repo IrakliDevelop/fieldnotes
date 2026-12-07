@@ -1,7 +1,7 @@
 import type { Viewport } from '@fieldnotes/core';
 import type { FogManager, MovementPlacementResult, MovementTracker } from '@fieldnotes/vtt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connectMistyStep } from './effects';
+import { connectTeleportEffect } from './effects';
 
 type Listener = (payload: unknown) => void;
 
@@ -81,17 +81,17 @@ function setup() {
     globalAlpha: 1,
   } as unknown as CanvasRenderingContext2D;
 
-  const effects = connectMistyStep({
+  const effects = connectTeleportEffect({
     viewport: viewport as unknown as Viewport,
     movement: movement as unknown as MovementTracker,
     fog: fog as unknown as FogManager,
-    kindId: 'misty-step',
+    kindId: 'teleport',
   });
 
   elements.set('t1', { id: 't1', position: { x: 90, y: -10 }, size: { w: 20, h: 20 } });
   const valid: MovementPlacementResult = {
     elementId: 't1',
-    kind: { id: 'misty-step' } as MovementPlacementResult['kind'],
+    kind: { id: 'teleport' } as MovementPlacementResult['kind'],
     placed: true,
     travel: { from: { x: 0, y: 0 }, to: { x: 100, y: 0 } },
   };
@@ -119,7 +119,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('connectMistyStep', () => {
+describe('connectTeleportEffect', () => {
   it('plays a valid cast', () => {
     const t = setup();
     t.place();

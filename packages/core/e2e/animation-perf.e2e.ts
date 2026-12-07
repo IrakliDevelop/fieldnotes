@@ -51,7 +51,7 @@ const median = (values: readonly number[]) => percentile(values, 0.5);
 
 test.describe.configure({ retries: 0 });
 
-test('records the Misty Step overlay cost', async ({ browser }, testInfo) => {
+test('records the teleport overlay cost', async ({ browser }, testInfo) => {
   test.skip(
     process.env.FIELDNOTES_ANIMATION_PERF !== '1',
     'Set FIELDNOTES_ANIMATION_PERF=1 to run.',
