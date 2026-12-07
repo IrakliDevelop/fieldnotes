@@ -19,7 +19,7 @@ then open only the handbook pages relevant to the task.
 
 - Work is tiered by model: a thinking tier plans, reviews verdicts, and decides; a coding
   tier edits source and tests from written task briefs; a review tier gates each task from
-  a diff. See `docs/agents/delegation.md`. The session model does not edit `packages/*/src`.
+  a diff. See `docs/agents/delegation.md`. By convention, which the thinking tier keeps, the session model does not edit `packages/*/src`.
 - `@fieldnotes/core` stays framework-free. React belongs in `@fieldnotes/react`.
 - Preserve mouse, touch, and stylus behavior. Input uses Pointer Events; one pointer operates the
   tool, two pointers navigate, and pressure, cancellation, and pointer capture matter.
@@ -36,6 +36,7 @@ then open only the handbook pages relevant to the task.
   generated suffixes; see `docs/agents/workflow.md` §Branches.
 - Do not touch unrelated or untracked files. Never commit root `SPEC_*`, `PLAN_*`, audit, roadmap,
   `dump.txt`, or scratch artifacts unless the user explicitly changes that policy.
+  `PLAN_VTT_EXTRACTION.md` and `MIGRATION_VTT_EXTRACTION.md` are tracked history that the ADRs cite.
 
 ## Fast command loop
 

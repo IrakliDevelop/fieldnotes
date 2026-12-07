@@ -26,8 +26,7 @@ need to know _what_ to do and _how_ to verify it.
 1. Executable code, package manifests, and tests describe current behavior.
 2. `AGENTS.md` and this handbook describe durable engineering policy.
 3. Package READMEs describe supported public APIs and usage.
-4. `PROJECT.md` provides broad context; verify details against code.
-5. Root dated specs, plans, audits, and roadmaps are working context, not durable instructions.
+4. Root dated specs, plans, audits, and roadmaps are working context, not durable instructions.
 
 When documentation disagrees with code, verify with tests or history, fix durable documentation when
 in scope, and call out the discrepancy. Update this handbook when an invariant, command, package

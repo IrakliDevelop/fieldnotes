@@ -1,5 +1,7 @@
 # Field Notes Agent Wiki
 
+The [site docs](https://fieldnotesjs.dev/docs/) are the maintained reference; these pages may lag behind them.
+
 This is the comprehensive knowledge base for AI agents working on the Field Notes codebase. It covers architecture, conventions, patterns, and workflows in an agent-agnostic way.
 
 ## Quick Start
