@@ -5,6 +5,7 @@ export type { HubBackend, HubRecord, StoredTombstone, ElementWrite } from './hub
 export { createSyncServer } from './create-sync-server';
 export { ROOM_NAME_PATTERN, isValidRoomName } from './room-name';
 export type { CreateSyncServerOptions } from './create-sync-server';
+export type { SyncServerEvent, SyncServerStats } from './server-events';
 export type { FramePolicy, AuthorizeFrame, FrameAuthorizationContext } from './frame-policy';
 export { InMemoryHubFanout } from './hub-fanout';
 export type { HubFanout } from './hub-fanout';

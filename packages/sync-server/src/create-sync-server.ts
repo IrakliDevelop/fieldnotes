@@ -50,6 +50,7 @@ import {
 import { FrameTransport } from './frame-transport';
 import { registerAuthorityConnection } from './authority-connection';
 import type { AuthorityOptions } from './authority-types';
+import { createEmitter, type SyncServerEvent, type SyncServerStats } from './server-events';
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -109,6 +110,8 @@ export interface CreateSyncServerOptions {
    */
   clientAddress?: (req: IncomingMessage) => string | undefined;
   shutdownGraceMs?: number;
+  /** Receives operational events; a throwing hook never affects the relay. */
+  onEvent?: (event: SyncServerEvent) => void;
 }
 
 class ConcurrencyCounter {
@@ -155,6 +158,7 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
   hub: SyncHub;
   wss: WebSocketServer;
   close: () => Promise<void>;
+  stats: () => SyncServerStats;
 } {
   if (options.authority) {
     if (!options.framePolicy || !options.authenticate)
@@ -243,7 +247,9 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     opsPerSecond,
     opBurst,
     roomIdleTimeoutMs: options.roomIdleTimeoutMs,
+    onEvent: options.onEvent,
   });
+  const emit = createEmitter(options.onEvent);
   // A browser fails the handshake unless one offered subprotocol is selected, so select the
   // sync subprotocol when offered, otherwise the first non-bearer one (ws's default choice).
   // The bearer entry carries the token and is never echoed back.
@@ -268,8 +274,10 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
         } catch {
           // a throw would escape ws; refuse instead
         }
-        if (ok) cb(true);
-        else cb(false, 403);
+        if (ok) return cb(true);
+        // The room is an unvalidated query string here, so the event omits it.
+        emit({ type: 'rejected', stage: 'origin', code: 403 });
+        cb(false, 403);
       }
     : undefined;
   const wss = options.server
@@ -302,6 +310,7 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
       )
     : undefined;
   const guardedDisposers = new Set<() => void>();
+  const socketPhases = new Set<() => 'pending' | 'admitted' | 'other'>();
   const clientAddress = options.clientAddress ?? ((req) => req.socket.remoteAddress);
   wss.on('connection', (ws, req) => {
     if (shuttingDown) {
@@ -315,10 +324,12 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     const url = new URL(req.url ?? '', 'http://localhost');
     const room = url.searchParams.get('room');
     if (!room) {
+      emit({ type: 'rejected', stage: 'room', code: 4400 });
       ws.close(4400, 'room required');
       return;
     }
     if (!isValidRoomName(room)) {
+      emit({ type: 'rejected', stage: 'room', code: 4400 });
       ws.close(4400, 'invalid room');
       return;
     }
@@ -326,16 +337,23 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     const address = clientAddress(req);
     const releaseIp = address ? perIp.acquire(address) : () => undefined;
     if (!releaseIp) {
+      emit({ type: 'rejected', stage: 'cap', code: 4429, room });
       ws.close(4429, 'too many connections');
       return;
     }
     const releaseRoom = perRoom.acquire(room);
     if (!releaseRoom) {
       releaseIp();
+      emit({ type: 'rejected', stage: 'cap', code: 4429, room });
       ws.close(4429, 'too many connections');
       return;
     }
     const connId = `c${++counter}-${Math.random().toString(36).slice(2, 8)}`;
+    ws.on('error', (err) => {
+      if ('code' in err && err.code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH') {
+        emit({ type: 'limit', kind: 'message-size', connectionId: connId, room });
+      }
+    });
 
     let state: 'pending' | 'ready' | 'rejected' = 'pending';
     let closed = false;
@@ -343,6 +361,12 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     let expiresAt: number | undefined;
     let expiryTimer: ReturnType<typeof setTimeout> | undefined;
     let frameTransport: FrameTransport | undefined;
+    let opened: { at: number; userId: string; role: string | undefined } | undefined;
+    const phase = (): 'pending' | 'admitted' | 'other' => {
+      if (state === 'pending') return 'pending';
+      return admitted ? 'admitted' : 'other';
+    };
+    socketPhases.add(phase);
     const lifetime = new AbortController();
     const queue: string[] = [];
     let queuedBytes = 0;
@@ -365,6 +389,7 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
         hub.removeConnection(connId);
         admitted = false;
       }
+      emit({ type: 'rejected', stage: 'expired', code: 4401, room });
       ws.close(4401, 'unauthorized');
     };
     const rejectGuarded = (code: 4401 | 4403 | 4406 | 4408 | 1013) => {
@@ -427,7 +452,9 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
         frameTransport.receive(message);
         return;
       }
-      void hub.handleMessage(connId, message).catch((err) => console.error('[sync-server]', err));
+      void hub
+        .handleMessage(connId, message)
+        .catch((err: unknown) => emit({ type: 'error', where: 'handleMessage', error: err }));
     };
     const send = (m: string) => {
       if (closed || state !== 'ready' || isExpired()) {
@@ -461,9 +488,13 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
         return;
       }
       const now = Date.now();
-      if (!limiter.take(now) || !byteLimiter.take(now, messageBytes)) {
+      let rateKind: 'message-rate' | 'byte-rate' | undefined;
+      if (!limiter.take(now)) rateKind = 'message-rate';
+      else if (!byteLimiter.take(now, messageBytes)) rateKind = 'byte-rate';
+      if (rateKind) {
         state = 'rejected';
         if (frameTransport) disposeGuarded();
+        emit({ type: 'limit', kind: rateKind, connectionId: connId, room });
         ws.close(4408, 'rate limit exceeded');
         return;
       }
@@ -474,6 +505,7 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
           queuedBytes + messageBytes > maxPendingAuthBytes
         ) {
           state = 'rejected';
+          emit({ type: 'limit', kind: 'auth-queue', connectionId: connId, room });
           ws.close(4408, 'authentication queue limit exceeded');
           return;
         }
@@ -483,8 +515,21 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
       }
       dispatch(msg);
     });
-    ws.on('close', () => {
+    ws.on('close', (code, reason) => {
       closed = true;
+      socketPhases.delete(phase);
+      if (opened) {
+        emit({
+          type: 'connection-close',
+          connectionId: connId,
+          room,
+          userId: opened.userId,
+          ...(opened.role === undefined ? {} : { role: opened.role }),
+          code,
+          reason: String(reason),
+          durationMs: Date.now() - opened.at,
+        });
+      }
       lifetime.abort();
       frameTransport?.dispose();
       guardedDisposers.delete(disposeGuarded);
@@ -506,6 +551,7 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
         if (closed || state === 'rejected' || shuttingDown) return;
         if (!result) {
           state = 'rejected';
+          emit({ type: 'rejected', stage: 'auth', code: 4401, room });
           ws.close(4401, 'unauthorized');
           return;
         }
@@ -560,6 +606,14 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
         hub.addConnection(connection);
         admitted = true;
         state = 'ready';
+        opened = { at: Date.now(), userId, role };
+        emit({
+          type: 'connection-open',
+          connectionId: connId,
+          room,
+          userId,
+          ...(role === undefined ? {} : { role }),
+        });
         scheduleExpiry();
         for (const m of queue) {
           dispatch(m);
@@ -570,6 +624,7 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
       .catch(() => {
         if (!closed && !shuttingDown) {
           state = 'rejected';
+          emit({ type: 'rejected', stage: 'auth', code: 4401, room });
           ws.close(4401, 'unauthorized');
         }
       });
@@ -589,5 +644,15 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     hub,
     wss,
     close,
+    stats: () => {
+      let connections = 0;
+      let pendingAuth = 0;
+      for (const phase of socketPhases) {
+        const current = phase();
+        if (current === 'pending') pendingAuth++;
+        else if (current === 'admitted') connections++;
+      }
+      return { connections, pendingAuth, rooms: hub.roomCount(), shuttingDown };
+    },
   };
 }
