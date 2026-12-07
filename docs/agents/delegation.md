@@ -1,9 +1,8 @@
 # Tiered delegation
 
 Work on Field Notes is split by model tier. The tier that plans and judges is not the tier
-that edits code. This page is tool-neutral; harness-specific mechanics live in the
-subsections at the end. Keeping the session model out of `packages/*/src` is a convention the
-thinking tier keeps.
+that edits code; the thinking tier keeps this as a convention. This page is tool-neutral;
+harness-specific mechanics live in the subsections at the end.
 
 ## Tiers
 

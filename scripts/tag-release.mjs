@@ -15,14 +15,17 @@ export function planTags(packages, existing) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
-  const packages = readdirSync(join(root, 'packages')).map((dir) =>
-    JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8')),
-  );
+  const packages = readdirSync(join(root, 'packages'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) =>
+      JSON.parse(readFileSync(join(root, 'packages', entry.name, 'package.json'), 'utf8')),
+    );
   const tags = planTags(packages, new Set(git('tag', '--list').split('\n').filter(Boolean)));
   const dryRun = process.argv.includes('--dry-run');
 
+  console.log('Run `git fetch --tags` first if this clone may lack remote tags.');
   if (tags.length === 0) {
-    console.log('Every published version already has a tag.');
+    console.log('Every package version already has a tag.');
   } else if (dryRun) {
     console.log(`Would tag HEAD with:\n${tags.join('\n')}`);
   } else {

@@ -52,5 +52,5 @@ test('fails and names docs/agents/delegation.md when it is missing', async () =>
 test('fails and names fieldnotes-copy when the copy skill is missing', async () => {
   const result = await run('.agents/skills/fieldnotes-copy');
   assert.equal(result.status, 1);
-  assert.ok(result.output.includes('fieldnotes-copy'), result.output);
+  assert.ok(result.output.includes('Missing required skill: fieldnotes-copy'), result.output);
 });
