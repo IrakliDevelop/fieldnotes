@@ -570,4 +570,60 @@ test.describe('Misty Step effect', () => {
     expect(await peakActive(page, 100)).toBe(1);
     await expect.poll(() => effectsActive(page), { timeout: 2000 }).toBe(0);
   });
+
+  test('a store batch clears a playing effect', async ({ canvasPage }) => {
+    const page = canvasPage.page;
+    const { id } = await castMistyStep(canvasPage);
+
+    // A board load emits only `batch`; fog's own reset would mask it here, so batch a remove.
+    const counts = await page.evaluate((tokenId) => {
+      const w = window as unknown as Record<string, unknown>;
+      const effects = w.__fieldnotes_effects as { active: () => number };
+      const vp = w.__fieldnotes_viewport as {
+        suspendNotifications(): { resume(): void };
+        store: { remove(id: string): void };
+      };
+      const before = effects.active();
+      const batch = vp.suspendNotifications();
+      vp.store.remove(tokenId);
+      batch.resume();
+      return [before, effects.active()];
+    }, id);
+    expect(counts).toEqual([1, 0]);
+  });
+
+  test('switching to a player fog view mid-effect clears it', async ({ canvasPage }) => {
+    const page = canvasPage.page;
+    const { id, box } = await setupTrackedToken(canvasPage);
+    const start = await tokenPosition(page, id);
+    // Fog exists but its view is off, so the cast plays; initialize alone would clear on 'change'.
+    await page.evaluate((p) => {
+      const fog = (window as unknown as Record<string, unknown>).__fieldnotes_fog_manager as {
+        initialize(options: {
+          bounds: { x: number; y: number; w: number; h: number };
+          base: 'covered';
+          cellSize: number;
+        }): void;
+      };
+      fog.initialize({
+        bounds: { x: p.x - 256, y: p.y - 256, w: 512, h: 512 },
+        base: 'covered',
+        cellSize: 32,
+      });
+    }, start);
+    const target = await tokenScreenCentre(page, box, id, { x: 2, y: 0 });
+    await armMistyStep(page);
+    await page.mouse.click(target.x, target.y);
+    expect(await effectsActive(page)).toBe(1);
+
+    await page.evaluate(() =>
+      (
+        (window as unknown as Record<string, unknown>).__fieldnotes_fog_manager as {
+          setViewMode(mode: 'player'): void;
+        }
+      ).setViewMode('player'),
+    );
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    expect(await effectsActive(page)).toBe(0);
+  });
 });

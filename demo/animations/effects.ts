@@ -50,6 +50,7 @@ export function connectMistyStep(deps: {
       const token = viewport.store.getById(result.elementId);
       const size = token && 'size' in token ? token.size : undefined;
       if (!size) return;
+      if (runner.active() === 0) playing.clear();
       const stop = runner.play(mistyStepClip(from, to, size.w / 2), result.elementId);
       playing.set(result.elementId, { to, cancel: stop });
     }),
@@ -63,6 +64,7 @@ export function connectMistyStep(deps: {
     }),
     viewport.store.on('remove', (element) => cancel(element.id)),
     viewport.store.on('clear', clear),
+    viewport.store.on('batch', clear),
     fog.on('change', clear),
     fog.on('view', clear),
   ];

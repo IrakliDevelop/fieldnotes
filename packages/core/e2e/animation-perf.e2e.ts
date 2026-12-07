@@ -49,6 +49,8 @@ const range = (values: readonly number[]) =>
   `${Math.min(...values).toFixed(2)}–${Math.max(...values).toFixed(2)}`;
 const median = (values: readonly number[]) => percentile(values, 0.5);
 
+test.describe.configure({ retries: 0 });
+
 test('records the Misty Step overlay cost', async ({ browser }, testInfo) => {
   test.skip(
     process.env.FIELDNOTES_ANIMATION_PERF !== '1',

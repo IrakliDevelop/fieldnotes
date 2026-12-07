@@ -1,4 +1,3 @@
-/** Axis-aligned rectangle in world coordinates. */
 export interface WorldRect {
   readonly x: number;
   readonly y: number;
@@ -15,14 +14,12 @@ export interface Clip {
   draw(ctx: CanvasRenderingContext2D, elapsed: number): void;
 }
 
-/** The viewport surface the runner draws through. */
 export interface OverlayHost {
   registerOverlay(draw: (ctx: CanvasRenderingContext2D) => void): () => void;
   requestOverlayRender(): void;
   getVisibleRect?(): WorldRect;
 }
 
-/** Clock, motion switch, and capacity for a runner. */
 export interface ClipRunnerOptions {
   now(): number;
   enabled(): boolean;
@@ -50,7 +47,7 @@ function intersects(a: WorldRect, b: WorldRect): boolean {
 
 /** Creates a runner that shares one world-space overlay across all its clips. */
 export function createClipRunner(host: OverlayHost, options: ClipRunnerOptions): ClipRunner {
-  const maxClips = options.maxClips ?? 8;
+  const maxClips = Math.max(1, options.maxClips ?? 8);
   let entries: Entry[] = [];
   let unregister: (() => void) | undefined;
   let disposed = false;

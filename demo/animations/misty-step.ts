@@ -29,7 +29,7 @@ function ring(
   return { radius: r * (from + (to - from) * eased), alpha: 1 - p * p };
 }
 
-/** Origin and destination ring at `elapsed` for a token of half-width `r`; null when that ring is not showing. */
+/** Both rings at `elapsed` for half-width `r`; null while a ring is hidden. */
 export function mistyStepRings(
   elapsed: number,
   r: number,
