@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket as WsClient } from 'ws';
 import type { AddressInfo } from 'net';
-import { createCurrentCapabilities, type SyncOp } from '@fieldnotes/sync';
+import { createCurrentCapabilities, type BatchOp, type SyncOp } from '@fieldnotes/sync';
 import { createSyncServer } from './create-sync-server';
 import { MemoryHubBackend } from './memory-hub-backend';
 import { SyncHub } from './sync-hub';
@@ -57,7 +57,7 @@ async function join(port: number) {
   return { ops, send, sawUpsert, sawRemove };
 }
 
-const create = (id: string, version = 1): SyncOp => ({
+const create = (id: string, version = 1): BatchOp => ({
   kind: 'upsert',
   element: { ...v2Shape({ position: { x: 0, y: 0 }, size: { w: 1, h: 1 } }), id, version },
 });
@@ -113,6 +113,8 @@ describe('maxElementsPerRoom (end-to-end)', () => {
 
     sender.send(create('e1', 3));
     await vi.waitFor(() => expect(quotas()).toHaveLength(1));
+    sender.send(create('e2', 2));
+    await vi.waitFor(() => expect(other.sawUpsert('e2', 2)).toBe(true));
     expect(await storedIds(backend)).toEqual(['e2', 'e3']);
     expect(other.sawUpsert('e1', 3)).toBe(false);
   });

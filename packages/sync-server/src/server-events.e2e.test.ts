@@ -32,7 +32,7 @@ async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
   }
 }
 
-/** Asserts no collected event carries a forbidden value; later tasks pass their own markers. */
+/** Asserts no collected event carries a forbidden value. */
 function expectNoLeaks(
   events: readonly SyncServerEvent[],
   forbidden: readonly string[] = FORBIDDEN,

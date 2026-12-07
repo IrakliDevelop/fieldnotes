@@ -66,8 +66,9 @@ describe('sync-server backpressure (end-to-end)', () => {
 
   it('closes a reader that stops reading once its backlog exceeds maxBufferedBytes', async () => {
     const events: SyncServerEvent[] = [];
+    const ceiling = 256 * 1024;
     const { server, port } = startServer({
-      maxBufferedBytes: 256 * 1024,
+      maxBufferedBytes: ceiling,
       onEvent: (event) => events.push(event),
       messagesPerSecond: 10_000,
       messageBurst: 10_000,
@@ -93,6 +94,10 @@ describe('sync-server backpressure (end-to-end)', () => {
     expect(sent).toBeLessThan(FLOOD_BOUND);
     expect(backpressure()).toHaveLength(1);
     expect(backpressure()[0]).toMatchObject({ connectionId: aId, room: 'R' });
+    const frameBytes = Buffer.byteLength(c.frames.find((frame) => frame.includes('flood-0')) ?? '');
+    const buffered = backpressure()[0]?.bufferedBytes ?? 0;
+    expect(buffered).toBeGreaterThan(ceiling);
+    expect(buffered).toBeLessThanOrEqual(ceiling + frameBytes);
     expect(server.stats().connections).toBe(2);
     b.socket.send(upsertFrame('after', 'still relayed'));
     await waitFor(() => c.frames.some((frame) => frame.includes('"after"')));
