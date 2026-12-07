@@ -206,29 +206,30 @@ describe('parseChangelog on the current CHANGELOG.md', () => {
     const frames = release('@fieldnotes/core', '0.102.0');
     const prior = release('@fieldnotes/core', '0.101.0');
 
-    expect(current[0]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.3' });
-    expect(current[1]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.2' });
-    expect(current[2]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.20.2' });
-    expect(current[3]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.1' });
-    expect(current.slice(9, 11)).toMatchObject([
+    expect(current[0]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.21.0' });
+    expect(current[1]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.3' });
+    expect(current[2]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.2' });
+    expect(current[3]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.20.2' });
+    expect(current[4]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.1' });
+    expect(current.slice(10, 12)).toMatchObject([
       { npmName: '@fieldnotes/sync-server', version: '0.33.1' },
       { npmName: '@fieldnotes/vtt', version: '0.20.1' },
     ]);
-    expect(current.slice(11, 13)).toMatchObject([
+    expect(current.slice(12, 14)).toMatchObject([
       { npmName: '@fieldnotes/sync-server', version: '0.33.0' },
       { npmName: '@fieldnotes/vtt', version: '0.20.0' },
     ]);
-    expect(current.slice(13, 15)).toMatchObject([
+    expect(current.slice(14, 16)).toMatchObject([
       { npmName: '@fieldnotes/sync-server', version: '0.32.0' },
       { npmName: '@fieldnotes/vtt', version: '0.19.0' },
     ]);
-    expect(current.slice(15, 17)).toMatchObject([
+    expect(current.slice(16, 18)).toMatchObject([
       { npmName: '@fieldnotes/sync', version: '0.31.0' },
       { npmName: '@fieldnotes/sync-server', version: '0.31.0' },
     ]);
-    expect(current[17]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.110.2' });
-    expect(current[18]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.110.1' });
-    expect(current.slice(19, 25)).toMatchObject([
+    expect(current[18]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.110.2' });
+    expect(current[19]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.110.1' });
+    expect(current.slice(20, 26)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.110.0' },
       { npmName: '@fieldnotes/react', version: '0.17.0' },
       { npmName: '@fieldnotes/vue', version: '0.2.0' },
@@ -236,21 +237,21 @@ describe('parseChangelog on the current CHANGELOG.md', () => {
       { npmName: '@fieldnotes/angular', version: '0.2.0' },
       { npmName: '@fieldnotes/vtt', version: '0.18.0' },
     ]);
-    expect(current.slice(25, 30)).toMatchObject([
+    expect(current.slice(26, 31)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.109.0' },
       { npmName: '@fieldnotes/react', version: '0.16.0' },
       { npmName: '@fieldnotes/core', version: '0.108.0' },
       { npmName: '@fieldnotes/sync', version: '0.30.4' },
       { npmName: '@fieldnotes/sync-server', version: '0.30.4' },
     ]);
-    expect(current[30]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.17.2' });
-    expect(current.slice(31, 34)).toMatchObject([
+    expect(current[31]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.17.2' });
+    expect(current.slice(32, 35)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.107.0' },
       { npmName: '@fieldnotes/sync', version: '0.30.3' },
       { npmName: '@fieldnotes/sync-server', version: '0.30.3' },
     ]);
-    expect(current[34]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.106.1' });
-    expect(current.slice(35, 38)).toMatchObject([
+    expect(current[35]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.106.1' });
+    expect(current.slice(36, 39)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.106.0' },
       { npmName: '@fieldnotes/sync', version: '0.30.2' },
       { npmName: '@fieldnotes/sync-server', version: '0.30.2' },

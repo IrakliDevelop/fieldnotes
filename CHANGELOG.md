@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 ## [Unreleased]
 
+### VTT 0.21.0 — placement travel
+
+**Added**
+
+- A placement that succeeds reports `travel` to `onPlacementEnd`: copies of the token's world
+  center before the move (`from`) and after it (`to`), so a host can draw an effect between them.
+  `to` is snapped only when grid snapping is active. Cancelled placements report the same
+  `{ elementId, kind, placed: false }` as before.
+
 ### Core 0.111.3 — live path for cached runs
 
 **Changed**

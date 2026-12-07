@@ -62,6 +62,7 @@ import type {
 } from '@fieldnotes/vtt';
 import { createSampleBoard } from './sample-board';
 import { parseBenchCount } from './bench';
+import { connectTeleportEffect } from './animations/effects';
 
 // Register VTT element types (grid, template) before creating the viewport
 registerVttElementTypes();
@@ -1302,15 +1303,28 @@ const MOVEMENT_TRACKING: MovementTrackOptions = {
   ],
   visibility: 'all',
 };
-const MISTY_STEP: MovementKind = {
+const TELEPORT: MovementKind = {
   id: 'teleport',
-  label: 'Misty Step',
+  label: 'Teleport',
   counts: false,
   maxFeet: 30,
 };
+const teleportEffects = connectTeleportEffect({
+  viewport,
+  movement,
+  fog: fogPlugin.manager,
+  kindId: TELEPORT.id,
+});
+(window as unknown as Record<string, unknown>).__fieldnotes_effects = {
+  active: () => teleportEffects.active(),
+  peakActive: () => teleportEffects.peakActive(),
+  resetPeak: () => teleportEffects.resetPeak(),
+  setEnabled: (on: boolean) => teleportEffects.setEnabled(on),
+  play: (count: number, durationMs: number) => teleportEffects.stress(count, durationMs),
+};
 const movementTrackBtn = document.getElementById('movement-track') as HTMLButtonElement | null;
 const movementResetBtn = document.getElementById('movement-reset') as HTMLButtonElement | null;
-const mistyStepBtn = document.getElementById('movement-misty-step') as HTMLButtonElement | null;
+const teleportBtn = document.getElementById('movement-teleport') as HTMLButtonElement | null;
 
 function selectedToken(): string | null {
   const ids = viewport.getSelectedIds();
@@ -1326,7 +1340,7 @@ function updateMovementButtons(): void {
     movementTrackBtn.setAttribute('aria-pressed', String(tracked));
   }
   if (movementResetBtn) movementResetBtn.disabled = !tracked;
-  if (mistyStepBtn) mistyStepBtn.disabled = id === null;
+  if (teleportBtn) teleportBtn.disabled = id === null;
 }
 
 viewport.onSelectionChange(updateMovementButtons);
@@ -1343,9 +1357,9 @@ movementResetBtn?.addEventListener('click', () => {
   const id = selectedToken();
   if (id !== null) movement.reset(id);
 });
-mistyStepBtn?.addEventListener('click', () => {
+teleportBtn?.addEventListener('click', () => {
   const id = selectedToken();
-  if (id !== null) movement.startPlacement(id, MISTY_STEP);
+  if (id !== null) movement.startPlacement(id, TELEPORT);
 });
 
 // Shared presence: a peer's awareness frames would feed this roster; exposed for e2e.

@@ -4,11 +4,12 @@ import type { PointerState } from '@fieldnotes/core';
 import { registerVttElementTypes } from '../register';
 import { GridController } from '../grid/grid-controller';
 import { MovementTracker } from './movement-tracker';
+import type { MovementPlacementResult } from './movement-tracker';
 import type { MovementKind } from './movement-types';
 
-const MISTY_STEP: MovementKind = {
-  id: 'misty-step',
-  label: 'Misty Step',
+const TELEPORT: MovementKind = {
+  id: 'teleport',
+  label: 'Teleport',
   counts: false,
   maxFeet: 30,
 };
@@ -36,7 +37,7 @@ function recordingCtx(): { ctx: CanvasRenderingContext2D; calls: [string, ...unk
   return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
 }
 
-function setup() {
+function setup(gridType: 'square' | 'hex' = 'square') {
   const registry = new ElementRegistry();
   registerVttElementTypes(registry);
   const vp = new Viewport(document.createElement('div'), {
@@ -52,7 +53,7 @@ function setup() {
     defaultGridSize: 40,
     elementRegistry: registry,
     constraintService: vp.constraintProxy,
-  }).add({ gridType: 'square', cellSize: 40 });
+  }).add({ gridType, cellSize: 40 });
   vp.setSnapToGrid(true);
   vp.setTool('select');
   const tracker = new MovementTracker(vp);
@@ -107,7 +108,7 @@ function setup() {
   const record = (id: string) => vp.store.getById(`vtt-movement:${id}`);
   const position = (id: string) => vp.store.getById(id)?.position;
   const track = (id: string) => tracker.track(id, { epoch: 'e1', bands: [], visibility: 'all' });
-  const ends: { elementId: string; kind: MovementKind; placed: boolean }[] = [];
+  const ends: MovementPlacementResult[] = [];
   tracker.onPlacementEnd((result) => ends.push(result));
 
   return {
@@ -136,7 +137,7 @@ describe('MovementTracker placement', () => {
       [145, 25],
     ]);
 
-    expect(tracker.startPlacement(a, MISTY_STEP)).toBe(true);
+    expect(tracker.startPlacement(a, TELEPORT)).toBe(true);
     expect(toolName()).toBe('vtt-place');
     click(285, 105);
 
@@ -156,14 +157,71 @@ describe('MovementTracker placement', () => {
       },
     });
     expect(toolName()).toBe('select');
-    expect(ends).toEqual([{ elementId: a, kind: MISTY_STEP, placed: true }]);
+    expect(ends).toEqual([
+      {
+        elementId: a,
+        kind: TELEPORT,
+        placed: true,
+        travel: { from: { x: 140, y: 20 }, to: { x: 300, y: 100 } },
+      },
+    ]);
+  });
+
+  it('untracked placement reports travel from the original center to the snapped center', () => {
+    const { tracker, token, click, ends } = setup();
+    const a = token(0, 0);
+    tracker.startPlacement(a, TELEPORT);
+
+    click(105, 25);
+
+    expect(ends[0]?.travel).toEqual({ from: { x: 20, y: 20 }, to: { x: 100, y: 20 } });
+  });
+
+  it('travel ends at the hex-constrained centre on a hex grid', () => {
+    const { tracker, token, click, ends } = setup('hex');
+    const a = token(0, 0);
+    tracker.startPlacement(a, TELEPORT);
+
+    click(75, 5);
+
+    // A pointy hex of radius 40 is 40√3 wide, so the next centre along row 0 is (40√3, 0).
+    const to = ends[0]?.travel?.to;
+    expect(to?.x).toBeCloseTo(40 * Math.sqrt(3));
+    expect(to?.y).toBeCloseTo(0);
+  });
+
+  it('travel starts from where the token is at acceptance, not at startPlacement', () => {
+    const { vp, tracker, token, click, ends } = setup();
+    const a = token(0, 0);
+    tracker.startPlacement(a, TELEPORT);
+    vp.store.update(a, { position: { x: 40, y: 0 } });
+
+    click(105, 25);
+
+    expect(ends[0]?.travel?.from).toEqual({ x: 60, y: 20 });
+  });
+
+  it('travel points are copies that do not alias the store', () => {
+    const { tracker, token, click, record, position, track, ends } = setup();
+    const a = token(0, 0);
+    track(a);
+    tracker.startPlacement(a, TELEPORT);
+    click(105, 25);
+    const travel = ends[0]?.travel;
+    if (!travel) throw new Error('no travel');
+
+    Object.assign(travel.from, { x: 999 });
+    Object.assign(travel.to, { x: 999 });
+
+    expect(position(a)).toEqual({ x: 80, y: 0 });
+    expect(record(a)).toMatchObject({ data: { trail: [[{ x: 100, y: 20 }]] } });
   });
 
   it('out-of-range click does nothing and the tool stays active', () => {
     const { vp, tracker, token, click, toolName, position, track, ends } = setup();
     const a = token(0, 0);
     track(a);
-    tracker.startPlacement(a, MISTY_STEP);
+    tracker.startPlacement(a, TELEPORT);
     const before = vp.store.getAll();
 
     click(305, 25);
@@ -201,32 +259,32 @@ describe('MovementTracker placement', () => {
     track(a);
     select.setSelection([a]);
     const before = vp.store.getAll();
-    tracker.startPlacement(a, MISTY_STEP);
+    tracker.startPlacement(a, TELEPORT);
 
     expect(key('Escape')).toBe(true);
 
     expect(toolName()).toBe('select');
     expect(select.selectedIds).toEqual([a]);
     expect(vp.store.getAll()).toEqual(before);
-    expect(ends).toEqual([{ elementId: a, kind: MISTY_STEP, placed: false }]);
+    expect(ends).toEqual([{ elementId: a, kind: TELEPORT, placed: false }]);
   });
 
   it('cancelPlacement ends the placement like Escape', () => {
     const { tracker, token, toolName, ends } = setup();
     const a = token(0, 0);
-    tracker.startPlacement(a, MISTY_STEP);
+    tracker.startPlacement(a, TELEPORT);
 
     tracker.cancelPlacement();
 
     expect(toolName()).toBe('select');
-    expect(ends).toEqual([{ elementId: a, kind: MISTY_STEP, placed: false }]);
+    expect(ends).toEqual([{ elementId: a, kind: TELEPORT, placed: false }]);
   });
 
   it('a placement restores the selection that was active before it', () => {
     const { tracker, select, token, click } = setup();
     const a = token(0, 0);
     select.setSelection([a]);
-    tracker.startPlacement(a, MISTY_STEP);
+    tracker.startPlacement(a, TELEPORT);
 
     click(105, 25);
 
@@ -254,7 +312,7 @@ describe('MovementTracker placement', () => {
   it('untracked element placement moves it without creating a record', () => {
     const { tracker, token, click, record, position } = setup();
     const a = token(0, 0);
-    tracker.startPlacement(a, MISTY_STEP);
+    tracker.startPlacement(a, TELEPORT);
 
     click(105, 25);
 
@@ -266,7 +324,7 @@ describe('MovementTracker placement', () => {
     const { tracker, token, click, position, track } = setup();
     const a = token(0, 0);
     track(a);
-    tracker.startPlacement(a, MISTY_STEP);
+    tracker.startPlacement(a, TELEPORT);
 
     click(105, 25, 'touch');
 
@@ -277,8 +335,8 @@ describe('MovementTracker placement', () => {
   it('refuses a missing or locked element', () => {
     const { tracker, token, toolName } = setup();
 
-    expect(tracker.startPlacement('missing', MISTY_STEP)).toBe(false);
-    expect(tracker.startPlacement(token(0, 0, true), MISTY_STEP)).toBe(false);
+    expect(tracker.startPlacement('missing', TELEPORT)).toBe(false);
+    expect(tracker.startPlacement(token(0, 0, true), TELEPORT)).toBe(false);
     expect(toolName()).toBe('select');
   });
 
@@ -291,7 +349,7 @@ describe('MovementTracker placement', () => {
     });
     vp.store.add(arrow);
 
-    expect(tracker.startPlacement(arrow.id, MISTY_STEP)).toBe(false);
+    expect(tracker.startPlacement(arrow.id, TELEPORT)).toBe(false);
     expect(toolName()).toBe('select');
   });
 
@@ -299,7 +357,7 @@ describe('MovementTracker placement', () => {
     const { vp, tracker, token, click, position } = setup();
     const a = token(0, 0);
     vp.setSmartGuides(true);
-    tracker.startPlacement(a, MISTY_STEP);
+    tracker.startPlacement(a, TELEPORT);
 
     click(105, 25);
 
@@ -320,7 +378,7 @@ describe('MovementTracker placement', () => {
       data: {},
       size: { w: 40, h: 40 },
     });
-    expect(tracker.startPlacement('box', MISTY_STEP)).toBe(true);
+    expect(tracker.startPlacement('box', TELEPORT)).toBe(true);
 
     click(105, 25);
 
@@ -343,7 +401,7 @@ describe('MovementTracker placement', () => {
     vp.store.add(shape);
     expect(vp.toolManager.activeTool).toBeNull();
 
-    tracker.startPlacement(shape.id, MISTY_STEP);
+    tracker.startPlacement(shape.id, TELEPORT);
     if (end === 'placed') {
       const up: PointerState = {
         x: 105,
@@ -363,7 +421,7 @@ describe('MovementTracker placement', () => {
   it('draws a 2 CSS px range ring around the element and the hint near the pointer', () => {
     const { vp, tracker, token } = setup();
     const a = token(0, 0);
-    tracker.startPlacement(a, MISTY_STEP);
+    tracker.startPlacement(a, TELEPORT);
     vp.toolManager.activeTool?.onHover?.(
       { x: 105, y: 65, pressure: 0, pointerType: 'mouse', shiftKey: false },
       vp.toolContext,

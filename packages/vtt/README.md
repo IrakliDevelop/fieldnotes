@@ -194,6 +194,7 @@ movement.track(tokenId, {
 movement.untrack(tokenId);
 movement.reset(tokenId);
 movement.startPlacement(tokenId, { id: 'teleport', counts: false, maxFeet: 30 });
+// On success, onPlacementEnd reports travel.from and travel.to world centers.
 
 // Live drags for peers. Send nothing when toMovementPresence returns null (DM-only movement).
 const overlay = new RemoteMovementOverlay(viewport);

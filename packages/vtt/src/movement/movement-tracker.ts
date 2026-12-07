@@ -79,6 +79,8 @@ export interface MovementPlacementResult {
   readonly elementId: string;
   readonly kind: MovementKind;
   readonly placed: boolean;
+  /** World centers before and after the move; present only when `placed` is true. */
+  readonly travel?: { readonly from: Point; readonly to: Point };
 }
 
 interface Placement {
@@ -514,10 +516,14 @@ export class MovementTracker {
     this.host.store.update(el.id, { position });
     const tracking = this.tracked.get(el.id);
     if (tracking) this.recordMove(el, tracking, [start, end], grid, counts);
-    this.endPlacement(true, true);
+    this.endPlacement(true, true, { from: { x: start.x, y: start.y }, to: { x: end.x, y: end.y } });
   }
 
-  private endPlacement(placed: boolean, restoreTool: boolean): void {
+  private endPlacement(
+    placed: boolean,
+    restoreTool: boolean,
+    travel?: MovementPlacementResult['travel'],
+  ): void {
     const placement = this.placement;
     if (!placement) return;
     this.placement = null;
@@ -529,7 +535,7 @@ export class MovementTracker {
       if (active instanceof SelectTool) active.setSelection(placement.selection);
     }
     const { elementId, kind } = placement;
-    notifyAll(this.placementListeners, { elementId, kind, placed });
+    notifyAll(this.placementListeners, { elementId, kind, placed, ...(travel && { travel }) });
   }
 
   /** Writes a move along `path` into the target's record; an uncounted move keeps the totals. */
