@@ -17,7 +17,8 @@ core tools. `@fieldnotes/ui` has glyphs for `measure`, `template` and `fog`; the
 shows its label. The measure and path tools map `getStyle`/`setStyle` to their `color` option, and
 the template tool maps `color`, `strokeWidth` and `opacity` to its `strokeColor`, `strokeWidth` and
 `opacity` options, so the format panel edits them. The template tool's `setStyle` ignores
-`fillColor`, because the canvas ignores a fill of `'none'`; set the template fill with `setOptions`.
+`fillColor`, because the format panel's fill "None" would not clear a template fill; set the
+template fill with `setOptions`.
 
 ## Install
 

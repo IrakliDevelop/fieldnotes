@@ -325,8 +325,23 @@ The class names are stable, so CSS written against them keeps working across rel
 `fieldnotes-ui`, `fieldnotes-ui-island`, `fieldnotes-ui-button`, `fieldnotes-ui-button-label`,
 `fieldnotes-ui-key` (the shortcut hint), `fieldnotes-ui-separator`, `fieldnotes-ui-toolbar`,
 `fieldnotes-ui-toolbar-strip`, `fieldnotes-ui-flyout`, `fieldnotes-ui-zoom-bar`,
-`fieldnotes-ui-zoom-step`, `fieldnotes-ui-theme-switch` and `fieldnotes-ui-editor`. Every selector
-in the stylesheet carries the `fieldnotes-ui` prefix; there are no element selectors and no resets.
+`fieldnotes-ui-zoom-step`, `fieldnotes-ui-theme-switch` and `fieldnotes-ui-editor`.
+
+- Panels: `fieldnotes-ui-panel` (both panels), `fieldnotes-ui-format-panel`,
+  `fieldnotes-ui-layers-panel`.
+- Fields in the format panel: `fieldnotes-ui-field`, `fieldnotes-ui-field-label`,
+  `fieldnotes-ui-field-body`, `fieldnotes-ui-mixed` (the "Mixed" marker), `fieldnotes-ui-slider`,
+  `fieldnotes-ui-number`, `fieldnotes-ui-choices`.
+- Colour picker: `fieldnotes-ui-color-picker`, `fieldnotes-ui-swatch`, `fieldnotes-ui-swatch-chip`,
+  `fieldnotes-ui-swatch-none`, `fieldnotes-ui-hex`, `fieldnotes-ui-color-input`.
+- Layers panel: `fieldnotes-ui-layers-header`, `fieldnotes-ui-layers-list`,
+  `fieldnotes-ui-layer-row`, `fieldnotes-ui-layer-grip`, `fieldnotes-ui-layer-name`,
+  `fieldnotes-ui-layer-name-input`.
+- `mountEditor`'s top right corner: `fieldnotes-ui-corner`, `fieldnotes-ui-panel-toggles`,
+  `fieldnotes-ui-toggle-format`, `fieldnotes-ui-toggle-layers`.
+
+Every selector in the stylesheet carries the `fieldnotes-ui` prefix; there are no element selectors
+and no resets.
 
 ## Styles without injection
 
