@@ -35,6 +35,10 @@ export function countOpenListeners(): () => number {
   wrap(Camera.prototype, 'onChange');
   wrap(ElementStore.prototype, 'onChange');
   wrap(Viewport.prototype, 'onSelectionChange');
+  wrap(Viewport.prototype, 'onThemeChange');
+  wrap(Viewport.prototype, 'onThemeSpecChange');
+  wrap(Viewport.prototype, 'onDestroy');
+  wrap(Viewport.prototype, 'addKeyboardScope');
   wrap(HistoryStack.prototype, 'onChange');
   wrap(LayerManager.prototype, 'on');
   wrap(ToolManager.prototype, 'onChange');

@@ -1,9 +1,8 @@
 import { createRoom } from '../room';
 import type { Room, SceneId } from '../scene';
-import { icon } from './icons';
-import type { IconName } from './icons';
+import { icon } from '../icons';
 
-function popoverButton(label: string, name: IconName, run: () => void): HTMLButtonElement {
+function popoverButton(label: string, name: string, run: () => void): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'menu-item';

@@ -137,7 +137,7 @@ test('tabletop roles', async ({ page }) => {
   await gotoBlank(page, 'tabletop');
   const guest = await collaborate(page);
   const fogButton = (p: Page): ReturnType<Page['locator']> =>
-    p.locator('[data-chrome="tools"]').getByRole('button', { name: 'Fog', exact: true });
+    p.locator('[data-chrome="tools"]').getByRole('button', { name: 'Fog tool', exact: true });
   const viewMode = (p: Page): Promise<string | undefined> =>
     p.evaluate(() => window.__playground.fog?.getViewMode());
 

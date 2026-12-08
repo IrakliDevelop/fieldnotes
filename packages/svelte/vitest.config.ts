@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@fieldnotes/core': path.resolve(import.meta.dirname, '../core/src/index.ts'),
+      '@fieldnotes/ui': path.resolve(import.meta.dirname, '../ui/src/index.ts'),
     },
   },
   test: {

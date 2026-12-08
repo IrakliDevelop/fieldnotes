@@ -82,19 +82,6 @@ body {
   outline-offset: 2px;
 }
 
-.key-badge {
-  position: absolute;
-  right: 3px;
-  bottom: 1px;
-  font-size: 9px;
-  color: var(--ink-2);
-}
-
-.flyout {
-  position: fixed;
-  z-index: 20;
-}
-
 .menu-popover {
   position: absolute;
   top: calc(100% + 8px);
@@ -203,11 +190,6 @@ body {
   font-weight: 600;
 }
 
-.icon-button[aria-checked='true'] {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
 .icon-button:disabled {
   color: var(--ink-2);
   opacity: 0.5;
@@ -260,16 +242,17 @@ body {
   left: 0;
   right: 0;
   bottom: calc(12px + env(safe-area-inset-bottom));
-  width: max-content;
-  max-width: calc(100vw - 24px);
-  margin: 0 auto;
-  overflow-x: auto;
-}
-
-.tool-strip {
   display: flex;
   align-items: center;
   gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  margin: 0 auto;
+}
+
+/* Lets the package's strip shrink and scroll inside the zone. */
+[data-chrome='tools'] > .fieldnotes-ui-toolbar {
+  min-width: 0;
 }
 
 [data-chrome='top-right'] {
@@ -289,7 +272,7 @@ body {
   left: calc(var(--gap) + 50px + var(--gap));
 }
 
-[data-chrome='zoom'] .wide-only {
+[data-chrome='zoom'] .fieldnotes-ui-zoom-step {
   display: none;
 }
 
@@ -312,9 +295,16 @@ body {
   right: var(--gap);
   bottom: 76px;
   max-height: 45vh;
+  display: flex;
   flex-direction: column;
-  align-items: stretch;
-  overflow-y: auto;
+}
+
+/* The panel fills its zone and scrolls inside it. */
+[data-chrome='style'] > .fieldnotes-ui-panel,
+[data-chrome='layers'] > .fieldnotes-ui-panel {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: 0;
 }
 
 /* Narrow: the two bottom sheets are mutually exclusive; an open layers sheet wins. */
@@ -348,101 +338,11 @@ body {
   }
 }
 
-.style-control {
+.pg-switch {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-}
-
-.style-switch {
   min-height: 40px;
-}
-
-.style-label {
-  flex: 1 0 100%;
-  padding: 0 4px;
-  color: var(--ink-2);
-  font-size: 12px;
-}
-
-.swatch {
-  width: 20px;
-  height: 20px;
-  border: 1px solid var(--island-border);
-  border-radius: 50%;
-}
-
-.swatch-none {
-  background: linear-gradient(135deg, transparent 45%, var(--ink-2) 45% 55%, transparent 55%);
-}
-
-.style-control input[type='color'] {
-  width: 40px;
-  height: 40px;
-  padding: 4px;
-  border: 0;
-  background: transparent;
-}
-
-.style-control input[type='range'],
-.layer-row input[type='range'] {
-  flex: 1;
-  min-width: 60px;
-  min-height: 40px;
-}
-
-.layers-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-left: 8px;
-  font-weight: 600;
-}
-
-.layers-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.layer-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.layer-row[aria-current='true'] {
-  background: var(--accent);
-}
-
-.layer-name,
-.layer-name-input {
-  flex: 1 0 100%;
-  padding: 4px;
-  font: inherit;
-}
-
-.layer-name {
-  min-height: 40px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.layer-name:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
 }
 
 [data-fieldnotes-minimap] {
@@ -494,7 +394,7 @@ body {
     left: var(--gap);
   }
 
-  [data-chrome='zoom'] .wide-only {
+  [data-chrome='zoom'] .fieldnotes-ui-zoom-step {
     display: inline-flex;
   }
 

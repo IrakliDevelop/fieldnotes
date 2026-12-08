@@ -126,7 +126,7 @@ test('View as player', async ({ page }) => {
   await openSample(page);
   await page
     .locator('[data-chrome="tools"]')
-    .getByRole('button', { name: 'Fog', exact: true })
+    .getByRole('button', { name: 'Fog tool', exact: true })
     .click();
   const toggle = (await openStyle(page)).getByRole('switch', { name: 'View as player' });
   await toggle.click();
@@ -218,7 +218,7 @@ test('fog reveal survives reload', async ({ page }, testInfo) => {
 test('picking a flyout item returns focus to the canvas', async ({ page }) => {
   await gotoBlank(page, 'tabletop');
   const tools = page.locator('[data-chrome="tools"]');
-  await tools.getByRole('button', { name: 'Template', exact: true }).click();
+  await tools.getByRole('button', { name: 'Template tool', exact: true }).click();
   await tools.getByRole('menuitemradio', { name: 'Cone' }).click();
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.matches('#stage [tabindex]') ?? false))

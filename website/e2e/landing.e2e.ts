@@ -93,6 +93,7 @@ test.describe('landing without JavaScript', () => {
     const packages = page.getByRole('contentinfo').getByRole('row');
     await expect(packages.getByRole('link')).toHaveText([
       '@fieldnotes/core',
+      '@fieldnotes/ui',
       '@fieldnotes/react',
       '@fieldnotes/vue',
       '@fieldnotes/svelte',
@@ -102,7 +103,7 @@ test.describe('landing without JavaScript', () => {
       '@fieldnotes/sync-redis',
       '@fieldnotes/vtt',
     ]);
-    await expect(packages.locator('td:last-child')).toHaveText(Array(9).fill(/^\d+\.\d+\.\d+/));
+    await expect(packages.locator('td:last-child')).toHaveText(Array(10).fill(/^\d+\.\d+\.\d+/));
 
     // Below 820px the headline is not on the board, so nothing claims it can be dragged.
     const frame = page.locator('[data-hero-frame]');

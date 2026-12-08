@@ -6,6 +6,12 @@ import type { PieceOptions } from './types';
 
 // Core binds these to select.cycle and the nudges; inside a piece they belong to the browser.
 const ISOLATED_KEYS = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+// Inputs that keep focus after a pointer change would swallow core's shortcuts.
+const POINTER_INPUT_TYPES = new Set(['range', 'checkbox', 'radio', 'color']);
+
+// tagName, not instanceof: an element from another frame has its own classes.
+const isInput = (target: EventTarget | null): target is HTMLInputElement =>
+  target !== null && 'tagName' in target && target.tagName === 'INPUT';
 
 export interface PieceBase {
   readonly element: HTMLDivElement;
@@ -13,6 +19,8 @@ export interface PieceBase {
   /** Runs on destroy, in reverse order. */
   onCleanup(dispose: () => void): void;
   setStrings(overrides: Partial<UiStrings> | undefined): void;
+  /** Focuses the board wrapper, so Space pans and Enter edits. */
+  focusBoard(): void;
   destroy(): void;
 }
 
@@ -22,7 +30,8 @@ export function createPieceBase(
   className: string,
   options: PieceOptions = {},
 ): PieceBase {
-  const element = requireDocument().createElement('div');
+  const doc = options.document ?? requireDocument();
+  const element = doc.createElement('div');
   element.classList.add('fieldnotes-ui', ...className.split(/\s+/).filter(Boolean));
   const cleanups: (() => void)[] = [];
   let strings: UiStrings = { ...DEFAULT_UI_STRINGS, ...options.strings };
@@ -35,6 +44,29 @@ export function createPieceBase(
   const isolateKeys = (event: KeyboardEvent) => {
     if (ISOLATED_KEYS.has(event.key)) event.stopPropagation();
   };
+  const focusBoard = () => viewport.domLayer.parentElement?.focus({ preventScroll: true });
+  // Only a pointer click (detail > 0) that left focus on its button; a handler that moved focus wins.
+  const onClick = (event: MouseEvent) => {
+    const focused = doc.activeElement;
+    if (event.detail === 0 || focused?.tagName !== 'BUTTON' || !element.contains(focused)) return;
+    if (event.composedPath().includes(focused)) focusBoard();
+  };
+  // The pointerdown's path, so a press on a label's text still counts for its input.
+  let pointerPath: readonly EventTarget[] = [];
+  const onPointerDown = (event: PointerEvent) => {
+    pointerPath = event.composedPath();
+  };
+  const forgetPointer = () => {
+    pointerPath = [];
+  };
+  const onChange = (event: Event) => {
+    const input = event.target;
+    const path = pointerPath;
+    pointerPath = [];
+    if (!isInput(input) || !POINTER_INPUT_TYPES.has(input.type)) return;
+    const labels = [...(input.labels ?? [])];
+    if (path.includes(input) || labels.some((label) => path.includes(label))) focusBoard();
+  };
   const destroy = () => {
     if (destroyed) return;
     destroyed = true;
@@ -44,10 +76,20 @@ export function createPieceBase(
 
   applyTheme(viewport.getTheme());
   cleanups.push(viewport.onThemeChange(applyTheme));
-  if (options.injectStyles !== false) injectStyles(options.styleRoot);
+  if (options.injectStyles !== false) injectStyles(options.styleRoot ?? doc);
   cleanups.push(viewport.addKeyboardScope(element));
   element.addEventListener('keydown', isolateKeys);
   cleanups.push(() => element.removeEventListener('keydown', isolateKeys));
+  element.addEventListener('click', onClick);
+  element.addEventListener('pointerdown', onPointerDown);
+  element.addEventListener('change', onChange);
+  element.addEventListener('keydown', forgetPointer);
+  cleanups.push(() => {
+    element.removeEventListener('click', onClick);
+    element.removeEventListener('pointerdown', onPointerDown);
+    element.removeEventListener('change', onChange);
+    element.removeEventListener('keydown', forgetPointer);
+  });
   cleanups.push(viewport.onDestroy(destroy));
 
   return {
@@ -62,6 +104,7 @@ export function createPieceBase(
     setStrings: (overrides) => {
       strings = { ...DEFAULT_UI_STRINGS, ...overrides };
     },
+    focusBoard,
     destroy,
   };
 }

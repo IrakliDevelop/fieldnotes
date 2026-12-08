@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 /** The packages the site documents, in display order. */
 export const PUBLIC_PACKAGES = [
   '@fieldnotes/core',
+  '@fieldnotes/ui',
   '@fieldnotes/react',
   '@fieldnotes/vue',
   '@fieldnotes/svelte',

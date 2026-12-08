@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import type { Viewport } from '@fieldnotes/core';
 
-/** Counts open subscriptions on the viewport and window or document listeners added after the call. */
+/** Counts open subscriptions on the viewport, its store, layers and tools, and window or document listeners added after the call. */
 export function trackSubscriptions(viewport: Viewport): { open(): number; listeners(): number } {
   let open = 0;
   const counted =
@@ -16,7 +16,7 @@ export function trackSubscriptions(viewport: Viewport): { open(): number; listen
         dispose();
       };
     };
-  const { actions, toolManager, history, camera, shortcuts } = viewport;
+  const { actions, toolManager, history, camera, shortcuts, store, layerManager } = viewport;
   // Wrap each original before its spy replaces it.
   const themeChange = counted(viewport.onThemeChange.bind(viewport));
   const themeSpecChange = counted(viewport.onThemeSpecChange.bind(viewport));
@@ -29,6 +29,9 @@ export function trackSubscriptions(viewport: Viewport): { open(): number; listen
   const historyChange = counted(history.onChange.bind(history));
   const cameraChange = counted(camera.onChange.bind(camera));
   const shortcutsChange = counted(shortcuts.onChange.bind(shortcuts));
+  const selectionChange = counted(viewport.onSelectionChange.bind(viewport));
+  const storeOn = counted(store.on.bind(store));
+  const layerOn = counted(layerManager.on.bind(layerManager));
   vi.spyOn(viewport, 'onThemeChange').mockImplementation(themeChange);
   vi.spyOn(viewport, 'onThemeSpecChange').mockImplementation(themeSpecChange);
   vi.spyOn(viewport, 'onDestroy').mockImplementation(destroy);
@@ -40,6 +43,15 @@ export function trackSubscriptions(viewport: Viewport): { open(): number; listen
   vi.spyOn(history, 'onChange').mockImplementation(historyChange);
   vi.spyOn(camera, 'onChange').mockImplementation(cameraChange);
   vi.spyOn(shortcuts, 'onChange').mockImplementation(shortcutsChange);
+  vi.spyOn(viewport, 'onSelectionChange').mockImplementation(selectionChange);
+  vi.spyOn(store, 'on').mockImplementation(storeOn);
+  vi.spyOn(layerManager, 'on').mockImplementation(layerOn);
+  for (const name of toolManager.toolNames) {
+    const tool = toolManager.getTool(name);
+    if (tool?.onOptionsChange) {
+      tool.onOptionsChange = counted(tool.onOptionsChange.bind(tool));
+    }
+  }
   const adds = [vi.spyOn(window, 'addEventListener'), vi.spyOn(document, 'addEventListener')];
   const removes = [
     vi.spyOn(window, 'removeEventListener'),

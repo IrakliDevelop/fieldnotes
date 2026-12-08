@@ -43,6 +43,7 @@
 - Light, dark and system board themes with colour tokens, element colours adapted on the dark board, and exports that follow them
 - A render loop that skips the pass over every element when nothing was added, removed or reordered, and hides off-screen sticky notes, text and HTML elements once instead of every frame
 - Sync server limits for connections that stop reading and for elements per room, plus events, a health check, a deployment guide and a Dockerfile
+- A ready-made editor interface in @fieldnotes/ui: toolbar, zoom bar, theme switch, format panel and layers panel, with components for React, Vue, Svelte and Angular
 
 ## Next
 

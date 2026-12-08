@@ -28,7 +28,7 @@ const widgets = (page: Page, htmlType: string): Promise<{ id: string; data: unkn
 
 async function insert(page: Page, label: string, htmlType: string): Promise<string> {
   const tools = page.locator('[data-chrome="tools"]');
-  await tools.getByRole('button', { name: 'Insert', exact: true }).click();
+  await tools.getByRole('button', { name: 'Insert tool', exact: true }).click();
   await tools.getByRole('menuitemradio', { name: label }).click();
   await page.mouse.click(400, 500);
   await expect.poll(async () => (await widgets(page, htmlType)).length).toBe(1);
@@ -306,7 +306,7 @@ test('palette swatch copies the colour', async ({ page, context }, testInfo) => 
 
 async function pickWidget(page: Page, label: string): Promise<void> {
   const tools = page.locator('[data-chrome="tools"]');
-  await tools.getByRole('button', { name: 'Insert', exact: true }).click();
+  await tools.getByRole('button', { name: 'Insert tool', exact: true }).click();
   await tools.getByRole('menuitemradio', { name: label }).click();
   await expect.poll(() => activeTool(page)).toBe('insert');
 }

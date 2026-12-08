@@ -1,9 +1,10 @@
 import { HandTool, NoteTool, PencilTool, SelectTool, TextTool, Viewport } from '@fieldnotes/core';
 import { buildEmbedsSample } from '../samples/embeds';
-import type { Scene, ToolSpec } from '../scene';
+import type { ToolbarItem } from '@fieldnotes/ui';
+import type { Scene } from '../scene';
 import { InsertTool } from '../tools/insert-tool';
 import { registerWidgets, WIDGETS } from '../widgets';
-import { CONTROLS, NAVIGATION_TOOLS, VIEWPORT_OPTIONS } from './whiteboard';
+import { NAVIGATION_KEYS, NAVIGATION_TOOLS, VIEWPORT_OPTIONS } from './whiteboard';
 
 /** Interactive HTML widgets placed from the Insert flyout. */
 export const embeds: Scene = {
@@ -26,29 +27,27 @@ export const embeds: Scene = {
       viewport.toolManager.register(insertTool);
       unregister = registerWidgets(viewport, shell.toast);
 
-      const tools: readonly ToolSpec[] = [
+      const toolbar: readonly ToolbarItem[] = [
         ...NAVIGATION_TOOLS,
         {
-          name: 'insert',
-          label: 'Insert',
-          icon: 'insert',
-          key: '3',
-          flyout: WIDGETS.map((def) => ({
+          tool: 'insert',
+          variants: WIDGETS.map((def) => ({
             id: def.htmlType,
             label: def.label,
             icon: def.icon,
-            select: () => insertTool.setWidget(def),
+            options: { widget: def.htmlType },
           })),
         },
-        { name: 'note', label: 'Note', icon: 'note', key: '4' },
-        { name: 'text', label: 'Text', icon: 'text', key: '5' },
-        { name: 'pencil', label: 'Pencil', icon: 'pencil', key: '6' },
+        { tool: 'note' },
+        { tool: 'text' },
+        { tool: 'pencil' },
       ];
 
       return {
         viewport,
-        tools,
-        styles: { controlsFor: (toolName) => CONTROLS[toolName] ?? [] },
+        toolbar,
+        keys: { ...NAVIGATION_KEYS, insert: '3', note: '4', text: '5', pencil: '6' },
+        format: {},
         loadSample: () => buildEmbedsSample(viewport),
         dispose,
       };

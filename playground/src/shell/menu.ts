@@ -1,12 +1,11 @@
 import { VERSION } from '@fieldnotes/core';
-import { icon } from './icons';
-import type { IconName } from './icons';
+import { icon } from '../icons';
 
 /** A command in the ☰ menu. */
 export interface MenuItem {
   readonly id: string;
   readonly label: string;
-  readonly icon: IconName;
+  readonly icon: string;
   run(): void;
   hidden?: () => boolean;
 }

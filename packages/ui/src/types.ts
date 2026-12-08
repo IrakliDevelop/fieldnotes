@@ -17,4 +17,6 @@ export interface PieceOptions {
   injectStyles?: boolean;
   /** Inject into this shadow root instead of the document. */
   styleRoot?: ShadowRoot;
+  /** Build the piece in this document (a container in another frame). Default: the global document. */
+  document?: Document;
 }

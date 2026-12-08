@@ -1,6 +1,6 @@
 {
   "name": "@fieldnotes/ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Ready-made editor interface for Field Notes boards",
   "type": "module",
   "sideEffects": [

@@ -522,3 +522,26 @@ describe('MeasureTool', () => {
     });
   });
 });
+
+describe('MeasureTool style', () => {
+  it('round-trips color and ignores strokeWidth', () => {
+    const tool = new MeasureTool({ color: '#111111' });
+    expect(tool.label).toBe('Measure tool');
+    expect(tool.icon).toBe('measure');
+    expect(tool.getStyle()).toEqual({ color: '#111111' });
+    const changes = vi.fn();
+    tool.onOptionsChange(changes);
+    tool.setStyle({ color: '#e03131', strokeWidth: 6 });
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(tool.getStyle()).toEqual({ color: '#e03131' });
+    expect(tool.getOptions()).toEqual({ feetPerCell: 5, color: '#e03131' });
+  });
+
+  it('does not notify for a style patch with no supported key', () => {
+    const tool = new MeasureTool();
+    const changes = vi.fn();
+    tool.onOptionsChange(changes);
+    tool.setStyle({ strokeWidth: 6 });
+    expect(changes).not.toHaveBeenCalled();
+  });
+});

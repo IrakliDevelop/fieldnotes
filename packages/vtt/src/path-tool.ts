@@ -1,4 +1,5 @@
 import type {
+  ElementStyle,
   Point,
   Tool,
   ToolContext,
@@ -99,6 +100,8 @@ function samePoint(a: Point, b: Point): boolean {
  */
 export class PathTool implements Tool {
   readonly name = 'path';
+  readonly label = 'Path tool';
+  readonly icon = 'path';
   private feetPerCell: number;
   private color: string;
   private diagonalRule: DiagonalRule;
@@ -160,6 +163,14 @@ export class PathTool implements Tool {
     }
     if (options.resolveStart !== undefined) this.resolveStart = options.resolveStart;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return { color: this.color };
+  }
+
+  setStyle(patch: Partial<ElementStyle>): void {
+    if (patch.color !== undefined) this.setOptions({ color: patch.color });
   }
 
   onOptionsChange(listener: () => void): () => void {

@@ -12,4 +12,11 @@ describe('@fieldnotes/ui without a document', () => {
     const { injectStyles } = await import('./index');
     expect(() => injectStyles()).toThrow('@fieldnotes/ui needs a document; call it in the browser');
   });
+
+  it('createColorPicker throws the document error', async () => {
+    const { createColorPicker } = await import('./index');
+    expect(() => createColorPicker({ label: 'Stroke', onChange: () => undefined })).toThrow(
+      '@fieldnotes/ui needs a document; call it in the browser',
+    );
+  });
 });

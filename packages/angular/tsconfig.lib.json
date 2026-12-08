@@ -2,13 +2,14 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./out-tsc/lib",
-    "declarationMap": false
+    "declarationMap": false,
+    "paths": { "@fieldnotes/angular": ["./src/index.ts"] }
   },
   "angularCompilerOptions": {
     "compilationMode": "partial",
     "strictTemplates": true,
     "strictInjectionParameters": true
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "src/test-utils/**", "src/test-setup/**"]
+  "include": ["src/**/*.ts", "ui/src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "ui/src/**/*.test.ts", "src/test-utils/**", "src/test-setup/**"]
 }

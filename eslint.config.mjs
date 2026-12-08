@@ -15,15 +15,15 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/angular/src/**/*.ts'],
+    files: ['packages/angular/src/**/*.ts', 'packages/angular/ui/src/**/*.ts'],
     rules: { '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }] },
   },
   {
-    files: ['packages/*/src/**/*.{ts,tsx}'],
+    files: ['packages/*/src/**/*.{ts,tsx}', 'packages/angular/ui/src/**/*.ts'],
     rules: { 'no-console': ['error', { allow: ['warn', 'error'] }] },
   },
   {
-    files: ['packages/*/src/**/*.test.{ts,tsx}'],
+    files: ['packages/*/src/**/*.test.{ts,tsx}', 'packages/angular/ui/src/**/*.test.ts'],
     rules: { 'no-console': 'off' },
   },
   {

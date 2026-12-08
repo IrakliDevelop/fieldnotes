@@ -198,3 +198,13 @@ describe('FogTool', () => {
     }
   });
 });
+
+describe('FogTool presentation', () => {
+  it('has a label and icon and no style mapping', () => {
+    const tool = new FogTool(makeManager());
+    expect(tool.label).toBe('Fog tool');
+    expect(tool.icon).toBe('fog');
+    expect('getStyle' in tool).toBe(false);
+    expect('setStyle' in tool).toBe(false);
+  });
+});

@@ -228,6 +228,53 @@ yours: style the `<fn-minimap>` host with `class` or `style`. While collapsed no
 zero listeners, zero rendering. Works inside `<fn-canvas>` or under a host-provided
 `FIELDNOTES_VIEWPORT`.
 
+## Editor interface
+
+`@fieldnotes/angular/ui` wraps the [`@fieldnotes/ui`](../ui/README.md) pieces as standalone
+components.
+
+```bash
+npm install @fieldnotes/ui
+```
+
+`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.112.0`.
+Place the components inside `<fn-canvas>`:
+
+```ts
+import { Component } from '@angular/core';
+import { FieldNotesCanvas } from '@fieldnotes/angular';
+import { Editor } from '@fieldnotes/angular/ui';
+import type { EditorOptions } from '@fieldnotes/ui';
+import { createDefaultTools } from '@fieldnotes/core';
+
+const EDITOR: EditorOptions = { themeSwitch: false, formatPanel: { keys: ['color', 'fillColor'] } };
+
+@Component({
+  selector: 'app-board',
+  imports: [FieldNotesCanvas, Editor],
+  template: `<fn-canvas [tools]="tools" style="width: 100vw; height: 100vh">
+    <fn-editor [options]="editor" />
+  </fn-canvas>`,
+})
+export class Board {
+  protected readonly tools = createDefaultTools();
+  protected readonly editor = EDITOR;
+}
+```
+
+- `<fn-editor>` (`Editor`) runs `mountEditor`: the toolbar, zoom bar, theme switch and both panels
+  over the board, laid out by the canvas container's width. It mounts on its parent element, so
+  place it directly inside `<fn-canvas>`.
+- `<fn-toolbar>` (`Toolbar`), `<fn-zoom-bar>` (`ZoomBar`), `<fn-theme-switch>` (`ThemeSwitch`),
+  `<fn-format-panel>` (`FormatPanel`) and `<fn-layers-panel>` (`LayersPanel`) each mount one piece
+  into their host element, which you position with `class` or `style`.
+- `<fn-color-picker>` (`ColorPicker`) mounts a colour picker. It needs no viewport, so it also works
+  outside `<fn-canvas>`, and its `options` input is required.
+
+Each component takes the piece's `options` input. Hoist them to a constant or a field that is set
+once, because a new object re-renders the piece. A single piece placed this way sits in your own
+stacking order: give its host element a z-index that keeps it above the board's HTML elements.
+
 ## Helpers
 
 Each helper is named after its `@fieldnotes/react` hook with `inject` for `use`, and must be

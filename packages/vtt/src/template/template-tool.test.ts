@@ -296,3 +296,35 @@ describe('TemplateTool', () => {
     expect(updated.data['radius']).toBeGreaterThan(40);
   });
 });
+
+describe('TemplateTool style', () => {
+  it('maps style keys to template options and ignores fill', () => {
+    const tool = new TemplateTool({
+      strokeColor: '#111111',
+      strokeWidth: 3,
+      opacity: 0.5,
+      fillColor: '#abcdef',
+    });
+    expect(tool.label).toBe('Template tool');
+    expect(tool.icon).toBe('template');
+    expect(tool.getStyle()).toEqual({ color: '#111111', strokeWidth: 3, opacity: 0.5 });
+    const changes = vi.fn();
+    tool.onOptionsChange(changes);
+    tool.setStyle({ color: '#e03131', strokeWidth: 6, fillColor: 'none', fontSize: 20 });
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(tool.getOptions()).toMatchObject({
+      strokeColor: '#e03131',
+      strokeWidth: 6,
+      opacity: 0.5,
+      fillColor: '#abcdef',
+    });
+  });
+
+  it('does not notify for a style patch with no supported key', () => {
+    const tool = new TemplateTool();
+    const changes = vi.fn();
+    tool.onOptionsChange(changes);
+    tool.setStyle({ fillColor: 'none', fontSize: 20 });
+    expect(changes).not.toHaveBeenCalled();
+  });
+});

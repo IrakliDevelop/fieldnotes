@@ -163,7 +163,7 @@ test('widget renders and edits flow back', async ({ page }, testInfo) => {
   await gotoBlank(page, 'embeds');
   const guest = await collaborate(page);
   const tools = page.locator('[data-chrome="tools"]');
-  await tools.getByRole('button', { name: 'Insert', exact: true }).click();
+  await tools.getByRole('button', { name: 'Insert tool', exact: true }).click();
   await tools.getByRole('menuitemradio', { name: 'Counter' }).click();
   await page.mouse.click(400, 500);
   await expect.poll(() => count(page)).toBe(1);
@@ -250,7 +250,7 @@ test('a guest URL wins over a host flag copied into the tab', async ({ page }) =
   await page.waitForFunction(() => window.__playground !== undefined);
   expect(await page.evaluate(() => window.__playground.fog?.getViewMode())).toBe('player');
   await expect(
-    page.locator('[data-chrome="tools"]').getByRole('button', { name: 'Fog', exact: true }),
+    page.locator('[data-chrome="tools"]').getByRole('button', { name: 'Fog tool', exact: true }),
   ).toHaveCount(0);
   expect(
     await page.evaluate(() => sessionStorage.getItem('fieldnotes-playground:host:dup1')),

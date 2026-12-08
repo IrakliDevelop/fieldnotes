@@ -130,16 +130,16 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await gotoBlank(page);
     await page.evaluate(() => {
-      const pill = document.querySelector('[data-chrome="tools"]');
-      const first = pill?.querySelector('button:not([data-style-toggle])');
-      if (!pill || !first) throw new Error('No tool pill');
-      for (let i = 0; i < 8; i++) pill.append(first.cloneNode(true));
+      const strip = document.querySelector('.fieldnotes-ui-toolbar-strip');
+      const first = strip?.querySelector('button');
+      if (!strip || !first) throw new Error('No tool strip');
+      for (let i = 0; i < 8; i++) strip.append(first.cloneNode(true));
     });
     await expectNoOverlap(page);
     expect(
       await page
-        .locator('[data-chrome="tools"]')
-        .evaluate((pill) => pill.scrollWidth > pill.clientWidth),
+        .locator('.fieldnotes-ui-toolbar-strip')
+        .evaluate((strip) => strip.scrollWidth > strip.clientWidth),
     ).toBe(true);
   });
 }
@@ -272,6 +272,27 @@ test('undo right after a layer action', async ({ page }) => {
   await expect.poll(() => layerNames(page)).toEqual(['Layer 1', 'Layer 2']);
   await page.keyboard.press('Control+z');
   await expect.poll(() => layerNames(page)).toEqual(['Layer 1']);
+});
+
+test('a style sheet left open at narrow width does not swallow Escape once wide', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'ipad', 'the wide layout needs a fine pointer');
+  await page.setViewportSize({ width: 700, height: 800 });
+  await gotoBlank(page);
+  await page.keyboard.press('3');
+  const style = await openStyle(page);
+  await expect(page.locator('[data-style-toggle]')).toHaveAttribute('aria-expanded', 'true');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('[data-style-toggle]')).toBeHidden();
+  await page.evaluate(() =>
+    window.addEventListener('keydown', (event) => {
+      document.body.dataset['heard'] = event.key;
+    }),
+  );
+  await style.getByRole('button').first().focus();
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => document.body.dataset['heard'])).toBe('Escape');
 });
 
 test.describe('phone', () => {

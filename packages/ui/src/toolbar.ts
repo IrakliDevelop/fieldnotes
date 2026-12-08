@@ -98,13 +98,14 @@ export function createToolbar(
     const entries = variants.map((variant) => {
       const entry = createButton(doc, { label: variant.label, icon: variant.icon });
       entry.setAttribute('role', 'menuitemradio');
-      entry.addEventListener('click', () => {
+      entry.addEventListener('click', (event) => {
         const pick = () => tool.setOptions?.(variant.options);
         // The button click already ran the gate for an active tool; picking is not an activation.
         if (viewport.toolManager.activeTool === tool) pick();
         else activate(item, pick);
         closeFlyout();
-        button.focus();
+        if (event.detail === 0) button.focus();
+        else base.focusBoard();
       });
       return { variant, entry };
     });
@@ -126,9 +127,13 @@ export function createToolbar(
       event.stopPropagation();
     });
     menu.style.left = `${button.offsetLeft - strip.scrollLeft}px`;
-    const parent = root.offsetParent;
-    const lower = parent !== null && 2 * root.offsetTop + root.offsetHeight > parent.clientHeight;
-    menu.style[lower ? 'bottom' : 'top'] = 'calc(100% + 8px)';
+    // Open toward the larger visible part of the board, wherever the host wraps the toolbar.
+    const r = root.getBoundingClientRect();
+    const a = (viewport.domLayer.parentElement ?? root).getBoundingClientRect();
+    const win = doc.defaultView ?? window;
+    const top = Math.max(a.top, 0);
+    const bottom = Math.min(a.bottom, win.innerHeight);
+    menu.dataset.side = r.top + r.bottom > top + bottom ? 'up' : 'down';
     root.append(menu);
     const sync = () => {
       for (const { variant, entry } of entries) {

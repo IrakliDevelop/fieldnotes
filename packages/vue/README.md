@@ -174,6 +174,47 @@ the built-in "Expand minimap" label on the collapsed button. While collapsed no 
 zero listeners, zero rendering. Works inside `<FieldNotesCanvas>` or under a host-provided
 `ViewportKey`.
 
+## Editor interface
+
+`@fieldnotes/vue/ui` wraps the [`@fieldnotes/ui`](../ui/README.md) pieces as components.
+
+```bash
+npm install @fieldnotes/ui
+```
+
+`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.112.0`.
+Render the components inside `<FieldNotesCanvas>`:
+
+```vue
+<script setup lang="ts">
+import { FieldNotesCanvas } from '@fieldnotes/vue';
+import { Editor } from '@fieldnotes/vue/ui';
+import type { EditorOptions } from '@fieldnotes/ui';
+import { createDefaultTools } from '@fieldnotes/core';
+
+const tools = createDefaultTools();
+const editor: EditorOptions = { themeSwitch: false, formatPanel: { keys: ['color', 'fillColor'] } };
+</script>
+
+<template>
+  <FieldNotesCanvas :tools="tools" style="width: 100vw; height: 100vh">
+    <Editor :options="editor" />
+  </FieldNotesCanvas>
+</template>
+```
+
+- `<Editor>` runs `mountEditor`: the toolbar, zoom bar, theme switch and both panels over the
+  board, laid out by the canvas container's width. It mounts on its parent element, so put it
+  directly in the default slot of `<FieldNotesCanvas>`.
+- `<Toolbar>`, `<ZoomBar>`, `<ThemeSwitch>`, `<FormatPanel>` and `<LayersPanel>` each mount one
+  piece into a `div` you position with `class` or `style`.
+- `<ColorPicker>` mounts a colour picker. It needs no viewport, so it also works outside
+  `<FieldNotesCanvas>`, and its `options` prop is required.
+
+Each component takes the piece's `options`. Hoist them, because a new object re-renders the piece.
+A single piece placed this way sits in your own stacking order: give its `div` a z-index that keeps
+it above the board's HTML elements.
+
 ## Composables
 
 Each composable has the same name as its `@fieldnotes/react` hook and must be called in `setup`

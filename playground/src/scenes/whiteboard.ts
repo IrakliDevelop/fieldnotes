@@ -15,8 +15,10 @@ import {
   Viewport,
 } from '@fieldnotes/core';
 import type { ViewportOptions } from '@fieldnotes/core';
+import { defaultToolbarItems } from '@fieldnotes/ui';
+import type { ToolbarItem } from '@fieldnotes/ui';
 import { buildWhiteboardSample } from '../samples/whiteboard';
-import type { Scene, StyleControl, ToolSpec } from '../scene';
+import type { Scene } from '../scene';
 import { registerWidgets } from '../widgets';
 
 /** Viewport options every playground scene shares. */
@@ -28,21 +30,10 @@ export const VIEWPORT_OPTIONS = {
 } satisfies ViewportOptions;
 
 /** Select and Hand, the tools every scene starts with. */
-export const NAVIGATION_TOOLS: readonly ToolSpec[] = [
-  { name: 'select', label: 'Select', icon: 'select', key: '1' },
-  { name: 'hand', label: 'Hand', icon: 'hand', key: '2' },
-];
+export const NAVIGATION_TOOLS: readonly ToolbarItem[] = [{ tool: 'select' }, { tool: 'hand' }];
 
-/** Style controls per drawing tool, shared by scenes that reuse these tools. */
-export const CONTROLS: Readonly<Record<string, readonly StyleControl[]>> = {
-  pencil: ['stroke-color', 'stroke-width', 'opacity'],
-  highlighter: ['stroke-color', 'opacity'],
-  arrow: ['stroke-color', 'stroke-width', 'arrow-style'],
-  shape: ['stroke-color', 'fill-color', 'stroke-width'],
-  note: ['fill-color', 'stroke-color', 'font-size'],
-  text: ['stroke-color', 'font-size'],
-  laser: ['stroke-color'],
-};
+/** Keys for the navigation tools, shared by every scene. */
+export const NAVIGATION_KEYS = { select: '1', hand: '2' } as const;
 
 /** Freehand drawing, shapes, notes, text, images and the laser pointer. */
 export const whiteboard: Scene = {
@@ -95,10 +86,12 @@ export const whiteboard: Scene = {
       },
     });
     let unregisterWidgets: () => void = () => undefined;
+    let unregisterImageKey: () => void = () => undefined;
     // iOS Safari only delivers change events to a file input that is in the document.
     const input = document.createElement('input');
     const dispose = (): void => {
       mounted = false;
+      unregisterImageKey();
       unregisterWidgets();
       input.remove();
       viewport.destroy();
@@ -124,51 +117,53 @@ export const whiteboard: Scene = {
         // Reset so picking the same file again still fires change.
         input.value = '';
       });
-      const pickImage = (): void => input.click();
-
-      const tools: readonly ToolSpec[] = [
-        ...NAVIGATION_TOOLS,
-        { name: 'pencil', label: 'Pencil', icon: 'pencil', key: '3' },
-        { name: 'highlighter', label: 'Highlighter', icon: 'highlighter', key: '4' },
-        { name: 'eraser', label: 'Eraser', icon: 'eraser', key: '5' },
-        { name: 'arrow', label: 'Arrow', icon: 'arrow', key: '6' },
-        {
-          name: 'shape',
-          label: 'Shape',
-          icon: 'shape',
-          key: '7',
-          flyout: [
-            {
-              id: 'rectangle',
-              label: 'Rectangle',
-              icon: 'rectangle',
-              select: () => shapeTool.setOptions({ shape: 'rectangle' }),
-            },
-            {
-              id: 'ellipse',
-              label: 'Ellipse',
-              icon: 'ellipse',
-              select: () => shapeTool.setOptions({ shape: 'ellipse' }),
-            },
-            {
-              id: 'line',
-              label: 'Line',
-              icon: 'line',
-              select: () => shapeTool.setOptions({ shape: 'line' }),
-            },
-          ],
+      // A key runs tool.image directly, skipping the toolbar item's beforeActivate.
+      unregisterImageKey = viewport.actions.register({
+        id: 'playground.insert-image',
+        label: 'Insert image',
+        icon: 'image',
+        shortcut: ['0'],
+        perform: () => {
+          input.click();
+          viewport.setTool('image');
         },
-        { name: 'frame', label: 'Frame', icon: 'frame', key: 'f' },
-        { name: 'note', label: 'Note', icon: 'note', key: '8' },
-        { name: 'text', label: 'Text', icon: 'text', key: '9' },
-        { name: 'image', label: 'Image', icon: 'image', key: '0', beforeActivate: pickImage },
-        { name: 'laser', label: 'Laser', icon: 'laser', key: 'l' },
+      });
+
+      const toolbar: readonly ToolbarItem[] = [
+        ...NAVIGATION_TOOLS,
+        { tool: 'pencil' },
+        { tool: 'highlighter' },
+        { tool: 'eraser' },
+        { tool: 'arrow' },
+        // The package's default shape item, with its three variants.
+        ...defaultToolbarItems(viewport).filter((item) => 'tool' in item && item.tool === 'shape'),
+        { tool: 'frame' },
+        { tool: 'note' },
+        { tool: 'text' },
+        {
+          tool: 'image',
+          beforeActivate: () => {
+            input.click();
+            return true;
+          },
+        },
+        { tool: 'laser' },
       ];
 
       return {
         viewport,
-        tools,
-        styles: { controlsFor: (toolName) => CONTROLS[toolName] ?? [] },
+        toolbar,
+        keys: {
+          ...NAVIGATION_KEYS,
+          pencil: '3',
+          highlighter: '4',
+          eraser: '5',
+          arrow: '6',
+          shape: '7',
+          note: '8',
+          text: '9',
+        },
+        format: {},
         loadSample: () => buildWhiteboardSample(viewport),
         dispose,
       };

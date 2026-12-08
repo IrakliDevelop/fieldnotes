@@ -1,10 +1,8 @@
-import type { IconName } from '../shell/icons';
-
 /** An interactive HTML widget persisted as `htmlType` + `data`. */
 export interface WidgetDef<D> {
   readonly htmlType: string;
   readonly label: string;
-  readonly icon: IconName;
+  readonly icon: string;
   readonly size: { w: number; h: number };
   initialData(): D;
   /** Validates persisted or remote data; malformed data yields `initialData()`. */

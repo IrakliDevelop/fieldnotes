@@ -217,6 +217,47 @@ describe('createToolbar', () => {
     );
   });
 
+  it('opens the flyout toward the visible part of the board', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    const board = viewport.domLayer.parentElement;
+    if (!board) throw new Error('no board');
+    const rect = (top: number, bottom: number) =>
+      DOMRect.fromRect({ y: top, height: bottom - top });
+    const side = (boardTop: number, boardBottom: number, barTop: number, height = 800) => {
+      vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(height);
+      vi.spyOn(board, 'getBoundingClientRect').mockReturnValue(rect(boardTop, boardBottom));
+      vi.spyOn(bar.element, 'getBoundingClientRect').mockReturnValue(rect(barTop, barTop + 40));
+      const shape = button(bar.element, 'Shape tool');
+      shape.click();
+      const value = bar.element.querySelector<HTMLElement>('[role="menu"]')?.dataset['side'];
+      shape.click();
+      return value;
+    };
+    expect(side(0, 800, 700)).toBe('up');
+    expect(side(0, 800, 20)).toBe('down');
+    // The board runs past the window; the toolbar sits near the window bottom.
+    expect(side(0, 2000, 740)).toBe('up');
+  });
+
+  it('focuses a flyout entry on a pointer open and the board or the button after a pick', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    const board = viewport.domLayer.parentElement;
+    const shape = button(bar.element, 'Shape tool');
+    const pointerClick = (target: HTMLElement) =>
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    shape.focus();
+    pointerClick(shape);
+    expect(document.activeElement?.getAttribute('role')).toBe('menuitemradio');
+    pointerClick(button(bar.element, 'Ellipse'));
+    expect(document.activeElement).toBe(board);
+    shape.focus();
+    pointerClick(shape);
+    button(bar.element, 'Ellipse').click();
+    expect(document.activeElement).toBe(shape);
+  });
+
   it('moves within the flyout and closes it on Escape', () => {
     const viewport = createViewport();
     const bar = mount(viewport);
@@ -354,6 +395,17 @@ describe('createToolbar', () => {
     expect(tracker.open()).toBe(0);
     expect(tracker.listeners()).toBe(0);
     expect(bar.element.isConnected).toBe(false);
+  });
+
+  it('counts the option subscription of a flyout tool and releases it', () => {
+    const viewport = createViewport();
+    const tracker = trackSubscriptions(viewport);
+    const bar = createToolbar(viewport, { items: [{ tool: 'hand' }] });
+    const withoutFlyout = tracker.open();
+    bar.update(); // the defaults include the shape flyout
+    expect(tracker.open()).toBe(withoutFlyout + 1);
+    bar.destroy();
+    expect(tracker.open()).toBe(0);
   });
 
   it('ignores update after destroy', () => {

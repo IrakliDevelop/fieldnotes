@@ -141,8 +141,10 @@ test('board theme persists and PNG export follows it', async ({ page }, testInfo
 test('flyout keyboard', async ({ page }) => {
   await gotoBlank(page);
   const tools = page.locator('[data-chrome="tools"]');
-  await expect(tools.getByRole('toolbar', { name: 'Tools' })).toHaveClass('tool-strip');
-  const shape = tools.getByRole('button', { name: 'Shape', exact: true });
+  await expect(tools.getByRole('toolbar', { name: 'Tools' })).toHaveClass(
+    'fieldnotes-ui-toolbar-strip',
+  );
+  const shape = tools.getByRole('button', { name: 'Shape tool', exact: true });
   await expect(shape).toHaveAttribute('aria-haspopup', 'menu');
   await shape.focus();
   await page.keyboard.press('Enter');
@@ -172,7 +174,7 @@ test('flyout keyboard', async ({ page }) => {
 
 test('flyout ArrowUp with nothing focused wraps to the last item', async ({ page }) => {
   await gotoBlank(page);
-  await page.getByRole('button', { name: 'Shape', exact: true }).click();
+  await page.getByRole('button', { name: 'Shape tool', exact: true }).click();
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.getByRole('menu').dispatchEvent('keydown', { key: 'ArrowUp' });
   await expect(page.getByRole('menuitemradio', { name: 'Line' })).toBeFocused();

@@ -8,6 +8,94 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### UI 0.2.0 — format panel, layers panel and sheets
+
+**Added**
+
+- `createFormatPanel` shows stroke, fill, width, opacity, font size and line style for the
+  selection, or for the active tool when nothing is selected, plus arrange buttons, the eraser,
+  arrow, text and note tool options, and host sections (`FormatSection`). Sliders and the colour
+  input apply on `change`, so one drag is one undo step.
+- `createLayersPanel` lists the layers top first; it adds, renames, deletes, reorders (drag,
+  buttons or Alt+ArrowUp and Alt+ArrowDown), hides and locks them, and sets their opacity.
+- `createColorPicker`, with `DEFAULT_SWATCHES` and `DEFAULT_FILL_SWATCHES`: a swatch grid, a hex
+  field and the browser's colour input, inside a panel or on its own.
+- `mountEditor` places the format and layers panels with a toggle for each. Below the wide layout
+  they open as sheets above the toolbar, one at a time. Escape in the open sheet or on its toggle closes it.
+- `createIcon` is exported, so a host can build the same glyph elements the pieces use.
+- A `document` option on every piece builds it in, and injects styles into, that document.
+- Strings for the panels and the colour picker in `UiStrings`, and glyphs for palette, layers,
+  plus, trash, delete, eye, eye-off, lock, unlock, chevron-up, chevron-down, grip, measure,
+  template and fog.
+
+**Changed**
+
+- `mountEditor` now shows a format panel, a layers panel and their toggles by default; pass
+  `formatPanel: false` or `layersPanel: false` to leave one out. The theme switch sits inside
+  `.fieldnotes-ui-corner`. A pointer click on a button, or a pointer change on a slider, checkbox, radio or colour input, returns focus to the board.
+- An open panel's toggle shows as pressed.
+- A toolbar flyout opens toward the larger visible part of the board, above or below the toolbar,
+  and sets `data-side` (`up` or `down`) on the flyout.
+
+**Fixed**
+
+- The theme switch keeps focus on its radio when it is updated.
+- The editor layout follows a change of pointer type, not only a resize.
+- `mountEditor` builds its pieces in the container's own document.
+
+### React 0.20.0 — panel components
+
+**Added**
+
+- `@fieldnotes/react/ui`: `FormatPanel`, `LayersPanel` and `ColorPicker`. `Editor` shows the
+  panels through `mountEditor`.
+
+**Changed**
+
+- The optional `@fieldnotes/ui` peer rises from `>=0.1.0` to `>=0.2.0 <1.0.0`.
+
+### Vue 0.4.0 — editor components
+
+**Added**
+
+- `@fieldnotes/vue/ui`: `Toolbar`, `ZoomBar`, `ThemeSwitch`, `FormatPanel`, `LayersPanel`,
+  `ColorPicker` and `Editor`, each mounting the matching `@fieldnotes/ui` piece and destroying it
+  on unmount. `@fieldnotes/ui` `>=0.2.0 <1.0.0` is an optional peer,
+  needed only for this subpath.
+
+### Svelte 0.4.0 — editor components
+
+**Added**
+
+- `@fieldnotes/svelte/ui`: `Toolbar`, `ZoomBar`, `ThemeSwitch`, `FormatPanel`, `LayersPanel`,
+  `ColorPicker` and `Editor`, each mounting the matching `@fieldnotes/ui` piece and destroying it
+  on unmount. `@fieldnotes/ui` `>=0.2.0 <1.0.0` is an optional peer,
+  needed only for this subpath.
+
+### Angular 0.4.0 — editor components
+
+**Added**
+
+- `@fieldnotes/angular/ui`: standalone components `Toolbar`, `ZoomBar`, `ThemeSwitch`,
+  `FormatPanel`, `LayersPanel`, `ColorPicker` and `Editor` (`<fn-toolbar>` and so on), each
+  mounting the matching `@fieldnotes/ui` piece outside the Angular zone and destroying it with
+  the component. `@fieldnotes/ui` `>=0.2.0 <1.0.0` is an optional peer, needed only for
+  this entry point.
+
+### VTT 0.22.0 — tool labels, icons and style keys
+
+**Added**
+
+- The measure, template, path and fog tools have a label (`Measure tool`, `Template tool`,
+  `Path tool`, `Fog tool`) and an icon id, so a toolbar can show them. The measure and path tools
+  map `color` through `getStyle` and `setStyle`; the template tool maps `color` to its stroke
+  colour, plus `strokeWidth` and `opacity`. Its fill is not a style key.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.112.0 <1.0.0`, the release that added
+  `Tool.label`, `icon`, `getStyle` and `setStyle`.
+
 ### UI 0.1.0 — toolbar, zoom bar and theme switch
 
 **Added**

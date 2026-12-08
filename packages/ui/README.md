@@ -1,11 +1,11 @@
 # @fieldnotes/ui
 
 Editor controls for a [Field Notes](https://github.com/IrakliDevelop/fieldnotes) board: a toolbar
-with the registered tools, a zoom bar with undo and redo, and a light, dark and system theme switch.
-Each piece is plain DOM that runs through the viewport's actions, so a button does what the
-matching shortcut or command palette entry does. `mountEditor` places all three over the board and
-moves them as the container's width changes. The package has no runtime dependencies and runs
-nothing at import.
+with the registered tools, a zoom bar with undo and redo, a light, dark and system theme switch, a
+format panel for the selection's style and the active tool's options, and a layers panel. Each
+piece is plain DOM that runs through the viewport's actions, so a button does what the matching
+shortcut or command palette entry does. `mountEditor` places them over the board and moves them as
+the container's width changes. The package has no runtime dependencies and runs nothing at import.
 
 ## Install
 
@@ -32,20 +32,17 @@ its computed position is `static`. A detached container has no computed position
 `position` yourself when you mount before the container is in the document. `destroy()` restores
 the container's previous inline `position`.
 
-The layout follows the container's width. Wide (901px or more with a fine pointer): toolbar top
-centre, zoom bar bottom left. Narrow (601px to 900px, or a coarse pointer): toolbar at the bottom,
-zoom bar top left with only fit, undo and redo. Compact (600px or less): as narrow, with a tighter
-theme switch. The theme switch sits top right in every layout. The root carries the current tier in
-`data-fieldnotes-ui-layout`.
+The layout follows the container's width; see [Layouts and sheets](#layouts-and-sheets).
 
 Options pick the pieces and pass each one its options. `false` leaves a piece out; the returned
-`toolbar`, `zoomBar` and `themeSwitch` are then `null`. Options set on `mountEditor` itself
-(`strings`, `injectStyles`, `styleRoot`) apply to every piece that does not set its own.
-`update(options)` replaces all of them.
+`toolbar`, `zoomBar`, `themeSwitch`, `formatPanel` or `layersPanel` is then `null`. Options set on
+`mountEditor` itself (`strings`, `injectStyles`, `styleRoot`, `document`) apply to every piece that
+does not set its own. `update(options)` replaces all of them.
 
 ```ts
 const editor = mountEditor(viewport, container, {
   themeSwitch: false,
+  layersPanel: false,
   toolbar: { strings: { toolbar: 'Drawing tools' } },
 });
 editor.update({ themeSwitch: {} });
@@ -61,12 +58,28 @@ subscriptions, and is safe to call twice. A piece also destroys itself when the 
 destroyed.
 
 ```ts
-import { createThemeSwitch, createToolbar, createZoomBar } from '@fieldnotes/ui';
+import {
+  createFormatPanel,
+  createLayersPanel,
+  createThemeSwitch,
+  createToolbar,
+  createZoomBar,
+} from '@fieldnotes/ui';
 
 const toolbar = createToolbar(viewport);
 const zoomBar = createZoomBar(viewport);
 const themeSwitch = createThemeSwitch(viewport, { themes: ['light', 'dark', 'system'] });
-document.getElementById('chrome')?.append(toolbar.element, zoomBar.element, themeSwitch.element);
+const formatPanel = createFormatPanel(viewport);
+const layersPanel = createLayersPanel(viewport);
+document
+  .getElementById('chrome')
+  ?.append(
+    toolbar.element,
+    zoomBar.element,
+    themeSwitch.element,
+    formatPanel.element,
+    layersPanel.element,
+  );
 ```
 
 - `createToolbar(viewport, options?)`: one button per item, `aria-pressed` on the active tool, and
@@ -79,6 +92,29 @@ document.getElementById('chrome')?.append(toolbar.element, zoomBar.element, them
 - `createThemeSwitch(viewport, options?)`: three radios that call `viewport.setTheme`. `themes`
   replaces the three choices with any three theme specs, in light, dark, system order, and the
   radio whose spec is current is checked.
+- `createFormatPanel(viewport, options?)`: style controls for the selection or the active tool, the
+  tool options that are not styles, and the arrange buttons. See [Format panel](#format-panel).
+- `createLayersPanel(viewport, options?)`: the board's layers, top first. See
+  [Layers panel](#layers-panel).
+- `createColorPicker(options)`: a swatch grid, a hex field and the browser's colour input. It takes
+  no viewport, so it also works away from a board. `label` names the group, `value` marks the
+  current colour, `swatches` replaces `DEFAULT_SWATCHES` (a swatch is a colour string or
+  `{ color, label }`), `allowNone` adds a "None" swatch that reports `'none'`, `mixed` marks the
+  group as mixed, and `theme` (`'light'` or `'dark'`) sets the colours when no piece around it does.
+  `onChange` runs once per choice: a swatch press, a hex value committed with Enter or by leaving
+  the field, or the browser's colour input closing.
+
+```ts
+import { createColorPicker, DEFAULT_FILL_SWATCHES } from '@fieldnotes/ui';
+
+const picker = createColorPicker({
+  label: 'Card colour',
+  swatches: DEFAULT_FILL_SWATCHES,
+  value: '#a5d8ff',
+  theme: 'dark',
+  onChange: (color) => console.log(color),
+});
+```
 
 ## Toolbar items
 
@@ -126,11 +162,13 @@ const toolbar = createToolbar(viewport, {
 
 - `{ tool: 'measure' }` shows a button for any tool registered under that name, here the
   `MeasureTool` from `@fieldnotes/vtt`. Its label and icon come from the tool's `label` and `icon`,
-  read from the first tool registered under the name. `MeasureTool` sets neither, so the button
-  reads "Measure tool" until a `measure` glyph is registered (see [Icons](#icons)).
+  read from the first tool registered under the name: "Measure tool" and the built-in `measure`
+  glyph.
 - `variants` with two or more entries turns the button into a flyout. Pressing the button activates
   the tool and opens the flyout; picking a variant passes its `options` to the tool's `setOptions`.
-  The button shows the icon of the variant that matches the tool's current options.
+  The button shows the icon of the variant that matches the tool's current options. The flyout
+  opens toward the larger visible part of the board and sets `data-side` (`up` or `down`) on
+  `.fieldnotes-ui-flyout`.
 - `beforeActivate` runs before a press or key on the button activates the tool, and may return a
   promise. When it returns `false` or rejects, the active tool and its options do not change. Only
   the latest activation finishes, so a slow gate cannot override a later press. Shortcuts and the
@@ -138,13 +176,124 @@ const toolbar = createToolbar(viewport, {
 - `{ action: id }` runs the action and is disabled while the action reports itself disabled;
   `edit.undo` and `edit.redo` follow the history instead (`canUndo`, `canRedo`).
 
+## Format panel
+
+With one or more elements selected, the format panel shows the style controls the selection
+supports and applies them through `viewport.applyStyleToSelection`, whatever tool is active. With
+nothing selected, it shows the keys the active tool's `getStyle()` returns and applies them through
+the tool's `setStyle`. A tool without `getStyle` shows no style controls. The style keys appear in
+this order: `color` (stroke swatches), `fillColor` (fill swatches with "None"), `strokeWidth`
+(1px to 24px), `opacity` (10% to 100%), `fontSize` (8px to 200px) and `strokeStyle` (solid, dashed or
+dotted).
+
+Below the style controls come the package's own sections for core tool options that are not style
+keys, shown while nothing is selected and the tool is active: eraser size and mode, arrow routing,
+text alignment and note size. Then the host's `sections`, then the arrange buttons (order, align,
+distribute, group, lock), each shown while its action is enabled. `arrange: false` leaves the
+arrange buttons out.
+
+- `keys` narrows which style keys may appear: `['color', 'strokeWidth']` never shows fill, opacity,
+  font size or line style.
+- `swatches` replaces the stroke palette (`color`, default `DEFAULT_SWATCHES`) or the fill palette
+  (`fillColor`, default `DEFAULT_FILL_SWATCHES`).
+- `sections` adds host blocks of controls. `when(ctx)` decides whether a section shows, and
+  `render(ctx)` returns its element, or `{ element, destroy }` when it subscribes to something.
+  `ctx` holds the `viewport`, the active `tool` and its `toolName` (`''` when none), and the
+  `selectedIds`. Sections render again on every selection change, tool change and tool
+  registration; the previous `destroy` runs first. A section whose `when` or `render` throws is
+  left out.
+- `onContentChange(hasContent)` runs after each render. An empty panel carries `data-empty` and is
+  hidden.
+
+```ts
+import { createFormatPanel } from '@fieldnotes/ui';
+import type { FormatSection } from '@fieldnotes/ui';
+
+const smartGuides: FormatSection = {
+  id: 'smart-guides',
+  when: (ctx) => ctx.selectedIds.length === 0 && ctx.toolName === 'select',
+  render: ({ viewport }) => {
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = viewport.smartGuides;
+    box.addEventListener('change', () => viewport.setSmartGuides(box.checked));
+    label.append(box, 'Smart guides');
+    return label;
+  },
+};
+
+const formatPanel = createFormatPanel(viewport, {
+  keys: ['color', 'fillColor', 'strokeWidth'],
+  swatches: { color: ['#1e1e1e', { color: '#e03131', label: 'Red' }] },
+  sections: [smartGuides],
+});
+```
+
+A control applies when the user lets go: a slider on release, the browser's colour input when it
+closes, the hex and font size fields on Enter or when focus leaves them. One drag is one undo step.
+When the selected elements disagree on a key, its control shows "Mixed" beside the label, presses
+no swatch and leaves the font size field empty; a choice then sets that key on every selected
+element.
+
+## Layers panel
+
+The layers panel lists the layers top first and marks the active one with `aria-current`. Each row
+has a drag handle, the name, show or hide, lock or unlock, an opacity slider (0% to 100%, applied
+on release), move up, move down and delete.
+
+- Pressing a name makes that layer active.
+- Double-clicking a name, or pressing Enter or F2 on it, opens a name field. Enter or leaving the
+  field saves the name; Escape cancels.
+- Add layer (the plus button) adds "Layer 1", "Layer 2" and so on, taking the first unused name,
+  and makes the new layer active.
+- Delete is disabled on the last layer. Move up and move down are disabled at the ends.
+- Dragging the handle reorders the layer; Escape during the drag cancels it. Alt+ArrowUp and
+  Alt+ArrowDown on a name move the layer one place.
+
+Adding a layer and each move is one undo step.
+
+```ts
+import { createLayersPanel } from '@fieldnotes/ui';
+
+const layersPanel = createLayersPanel(viewport, {
+  strings: { layersPanel: 'Map layers', layerNew: 'Map {n}' },
+});
+```
+
+## Layouts and sheets
+
+`mountEditor` measures the container and picks one of three layouts. The root carries it in
+`data-fieldnotes-ui-layout`.
+
+- Wide (901px or more with a fine pointer): toolbar top centre, zoom bar bottom left. The format
+  panel sits on the left below the toolbar whenever it has something to show. The layers panel
+  opens on the right.
+- Narrow (601px to 900px, or a coarse pointer): toolbar at the bottom, zoom bar top left with only
+  fit, undo and redo. Both panels open as sheets above the toolbar, one at a time.
+- Compact (600px or less): as narrow, with a 2px gap between the panel toggles and the theme
+  switch.
+
+The theme switch sits top right in every layout, after the panel toggles. The layers toggle shows
+in every layout; the format toggle shows below wide and is disabled while the format panel has
+nothing to show. A toggle has `aria-expanded` and shows pressed while its panel is open, and the
+root names the open panel in `data-fieldnotes-ui-sheet` (`format` or `layers`). Opening a panel
+with the keyboard moves focus to its first control.
+
+Escape with focus in the open panel or on its toggle closes the panel and returns focus to the
+toggle. Escape in the hex field or a layer's name field stays in that field: it restores the hex
+value or cancels the rename. When a panel hides while it holds focus, focus moves to its toggle,
+or to the board when the toggle is hidden.
+
 ## Theming
 
 Every root carries the class `fieldnotes-ui`, `data-fieldnotes-theme="light"` or `"dark"` from the
 board's resolved theme, and a matching `color-scheme`. Each colour and the shadow read the host
 variable first, then the package's theme value, then the light literal. `radius`, `control-radius`,
-`gap` and `font` have no theme value: the host variable, then the literal. Set a host variable on
-the container or any other ancestor to use it in both themes, or scope it to one theme:
+`gap`, `font`, `panel-width` and `layers-width` have no theme value: the host variable, then the
+literal. The two widths size the format panel and the layers panel in the wide layout; below wide
+the panels span the container. Set a host variable on the container or any other ancestor to use it
+in both themes, or scope it to one theme:
 
 ```css
 .my-board {
@@ -169,13 +318,30 @@ the container or any other ancestor to use it in both themes, or scope it to one
 | `--fieldnotes-ui-control-radius` | `8px`                                                   | `8px`                                                     |
 | `--fieldnotes-ui-gap`            | `12px`                                                  | `12px`                                                    |
 | `--fieldnotes-ui-font`           | `14px/1.4 system-ui, sans-serif`                        | `14px/1.4 system-ui, sans-serif`                          |
+| `--fieldnotes-ui-panel-width`    | `232px`                                                 | `232px`                                                   |
+| `--fieldnotes-ui-layers-width`   | `300px`                                                 | `300px`                                                   |
 
 The class names are stable, so CSS written against them keeps working across releases:
 `fieldnotes-ui`, `fieldnotes-ui-island`, `fieldnotes-ui-button`, `fieldnotes-ui-button-label`,
 `fieldnotes-ui-key` (the shortcut hint), `fieldnotes-ui-separator`, `fieldnotes-ui-toolbar`,
 `fieldnotes-ui-toolbar-strip`, `fieldnotes-ui-flyout`, `fieldnotes-ui-zoom-bar`,
-`fieldnotes-ui-zoom-step`, `fieldnotes-ui-theme-switch` and `fieldnotes-ui-editor`. Every selector
-in the stylesheet carries the `fieldnotes-ui` prefix; there are no element selectors and no resets.
+`fieldnotes-ui-zoom-step`, `fieldnotes-ui-theme-switch` and `fieldnotes-ui-editor`.
+
+- Panels: `fieldnotes-ui-panel` (both panels), `fieldnotes-ui-format-panel`,
+  `fieldnotes-ui-layers-panel`.
+- Fields in the format panel: `fieldnotes-ui-field`, `fieldnotes-ui-field-label`,
+  `fieldnotes-ui-field-body`, `fieldnotes-ui-mixed` (the "Mixed" marker), `fieldnotes-ui-slider`,
+  `fieldnotes-ui-number`, `fieldnotes-ui-choices`.
+- Colour picker: `fieldnotes-ui-color-picker`, `fieldnotes-ui-swatch`, `fieldnotes-ui-swatch-chip`,
+  `fieldnotes-ui-swatch-none`, `fieldnotes-ui-hex`, `fieldnotes-ui-color-input`.
+- Layers panel: `fieldnotes-ui-layers-header`, `fieldnotes-ui-layers-list`,
+  `fieldnotes-ui-layer-row`, `fieldnotes-ui-layer-grip`, `fieldnotes-ui-layer-name`,
+  `fieldnotes-ui-layer-name-input`.
+- `mountEditor`'s top right corner: `fieldnotes-ui-corner`, `fieldnotes-ui-panel-toggles`,
+  `fieldnotes-ui-toggle-format`, `fieldnotes-ui-toggle-layers`.
+
+Every selector in the stylesheet carries the `fieldnotes-ui` prefix; there are no element selectors
+and no resets.
 
 ## Styles without injection
 
@@ -198,21 +364,37 @@ createToolbar(viewport, { styleRoot: shadowRoot });
 `UI_STYLES` is the stylesheet as a string, and `injectStyles(target)` adds it to a document or
 shadow root once, for hosts that manage style tags themselves.
 
+For a board in another frame, pass `document` so the piece builds its element in that document and
+injects its style there. `mountEditor` passes the container's `ownerDocument` on its own.
+
+```ts
+const frame = document.querySelector('iframe');
+if (frame?.contentDocument) createToolbar(viewport, { document: frame.contentDocument });
+```
+
 ## Icons
 
 Built-in glyphs cover the built-in tools, the shape variants, `highlighter`, `image`, undo, redo,
-the zoom controls and the theme choices. `registerIcons` adds or replaces glyphs by id for one
-document; a glyph is SVG path data for a 24×24 stroked icon. A tool or action whose `icon` id has no
-glyph shows its label as text.
+the zoom controls and the theme choices. The panels add `palette`, `layers`, `plus`, `trash`,
+`delete`, `eye`, `eye-off`, `lock`, `unlock`, `chevron-up`, `chevron-down` and `grip`, and the
+tabletop tools from `@fieldnotes/vtt` get `measure`, `template` and `fog`. A tool or action whose
+`icon` id has no glyph shows its label as text: the path tool reads "Path tool", and the arrange
+buttons show their action labels.
+
+`registerIcons` adds or replaces glyphs by id for one document; a glyph is SVG path data for a
+24×24 stroked icon. `createIcon(id)` returns that glyph as an `<svg>` element, or `null` when no
+glyph has the id, for host buttons that should match the toolbar. Both take an optional document
+for another frame.
 
 ```ts
-import { registerIcons } from '@fieldnotes/ui';
+import { createIcon, registerIcons } from '@fieldnotes/ui';
 
-registerIcons({ measure: 'M2 12h20 M6 8v8 M18 8v8' });
+registerIcons({ path: 'M4 19c4-8 8 0 16-14 M4 19h.01 M20 5h.01' });
+const icon = createIcon('path');
+if (icon) document.getElementById('route-button')?.append(icon);
 ```
 
-Register glyphs before mounting. A mounted toolbar or theme switch picks them up on its next
-render or `update()`.
+Register glyphs before mounting. A mounted piece picks them up on its next render or `update()`.
 
 The built-in icon path data is adapted from [Lucide](https://lucide.dev):
 
@@ -241,14 +423,59 @@ The labels the package writes itself come from `UiStrings`. Pass `strings` to a 
 action labels come from core (the tool's `label`, the action's `label`), so they match the command
 palette.
 
-| Key           | Default            | Used for                           |
-| ------------- | ------------------ | ---------------------------------- |
-| `toolbar`     | `Tools`            | The toolbar's accessible name      |
-| `zoomBar`     | `Zoom and history` | The zoom bar's accessible name     |
-| `themeSwitch` | `Theme`            | The theme switch's accessible name |
-| `themeLight`  | `Light theme`      | The light radio                    |
-| `themeDark`   | `Dark theme`       | The dark radio                     |
-| `themeSystem` | `System theme`     | The system radio                   |
+In the layer strings, `{name}` is the layer's name and `{n}` is the number of the new layer.
+
+| Key                | Default            | Used for                                             |
+| ------------------ | ------------------ | ---------------------------------------------------- |
+| `toolbar`          | `Tools`            | The toolbar's accessible name                        |
+| `zoomBar`          | `Zoom and history` | The zoom bar's accessible name                       |
+| `themeSwitch`      | `Theme`            | The theme switch's accessible name                   |
+| `themeLight`       | `Light theme`      | The light radio                                      |
+| `themeDark`        | `Dark theme`       | The dark radio                                       |
+| `themeSystem`      | `System theme`     | The system radio                                     |
+| `formatPanel`      | `Format`           | The format panel's accessible name and toggle        |
+| `layersPanel`      | `Layers`           | The layers panel's title, accessible name and toggle |
+| `styleColor`       | `Stroke`           | The stroke colour picker                             |
+| `styleFill`        | `Fill`             | The fill colour picker                               |
+| `styleStrokeWidth` | `Width`            | The stroke width slider                              |
+| `styleOpacity`     | `Opacity`          | The opacity slider                                   |
+| `styleFontSize`    | `Font size`        | The font size field                                  |
+| `styleStrokeStyle` | `Line`             | The line style choices                               |
+| `strokeSolid`      | `Solid`            | A line style                                         |
+| `strokeDashed`     | `Dashed`           | A line style                                         |
+| `strokeDotted`     | `Dotted`           | A line style                                         |
+| `mixed`            | `Mixed`            | A control whose selected elements disagree           |
+| `colorNone`        | `None`             | The no-fill swatch                                   |
+| `colorMore`        | `More colours`     | The browser's colour input                           |
+| `colorHex`         | `Hex colour`       | The hex field                                        |
+| `arrange`          | `Arrange`          | The arrange buttons                                  |
+| `eraser`           | `Eraser`           | The eraser's options                                 |
+| `eraserSize`       | `Size`             | The eraser's size slider                             |
+| `eraserPartial`    | `Partial`          | An eraser mode                                       |
+| `eraserStroke`     | `Whole stroke`     | An eraser mode                                       |
+| `arrowRouting`     | `Routing`          | The arrow tool's routing                             |
+| `routingBezier`    | `Curved`           | An arrow routing                                     |
+| `routingElbow`     | `Elbow`            | An arrow routing                                     |
+| `textAlign`        | `Alignment`        | The text tool's alignment                            |
+| `alignLeft`        | `Left`             | A text alignment                                     |
+| `alignCenter`      | `Centre`           | A text alignment                                     |
+| `alignRight`       | `Right`            | A text alignment                                     |
+| `noteSize`         | `Note size`        | The note tool's size                                 |
+| `sizeSmall`        | `Small`            | A note size                                          |
+| `sizeMedium`       | `Medium`           | A note size                                          |
+| `sizeLarge`        | `Large`            | A note size                                          |
+| `layerAdd`         | `Add layer`        | The add layer button                                 |
+| `layerName`        | `Layer name`       | The rename field                                     |
+| `layerNew`         | `Layer {n}`        | A new layer                                          |
+| `layerHide`        | `Hide {name}`      | The hide button                                      |
+| `layerShow`        | `Show {name}`      | The show button                                      |
+| `layerLock`        | `Lock {name}`      | The lock button                                      |
+| `layerUnlock`      | `Unlock {name}`    | The unlock button                                    |
+| `layerOpacity`     | `{name} opacity`   | A layer's opacity slider                             |
+| `layerMoveUp`      | `Move {name} up`   | The move up button                                   |
+| `layerMoveDown`    | `Move {name} down` | The move down button                                 |
+| `layerDelete`      | `Delete {name}`    | The delete button                                    |
+| `layerDrag`        | `Reorder {name}`   | The drag handle                                      |
 
 ```ts
 createThemeSwitch(viewport, { strings: { themeSystem: 'Match my device' } });
@@ -263,7 +490,15 @@ createThemeSwitch(viewport, { strings: { themeSystem: 'Match my device' } });
 - In the theme switch, left and right arrows move between the radios and apply the theme.
 - Board shortcuts keep working while a button has focus: `p` switches to the pencil. Inside a piece,
   Tab and the arrow keys belong to the piece, so they move focus instead of cycling or nudging the
-  selection. A text field inside a piece does not fire shortcuts.
+  selection.
+- A pointer click on a button hands focus back to the board, so Space pans right after it. So does
+  a pointer change on a slider, checkbox, radio or colour input. Keyboard presses keep focus where
+  it is.
+- Fields do not run shortcuts: keys typed in the hex, font size or layer name field stay in the
+  field, and `Ctrl+Z` there does not undo a board step.
+- On a layer's name, Alt+ArrowUp and Alt+ArrowDown move the layer, and Enter or F2 renames it.
+- Escape closes an open panel from inside it or from its toggle. In the hex field and the layer
+  name field, Escape stays in the field.
 
 ## Stacking
 
@@ -275,17 +510,22 @@ board stays drawable around the controls. A press that starts on a control draws
 A host placing single pieces owns their stacking: position each `element` and give it a z-index that
 keeps it above the board's HTML elements.
 
-## React
+## Framework components
 
-`@fieldnotes/react/ui` wraps the pieces as `<Editor>`, `<Toolbar>`, `<ZoomBar>` and
-`<ThemeSwitch>`. See the [React README](../react/README.md#editor-interface).
+Each binding wraps the pieces as components under a `/ui` subpath, with `@fieldnotes/ui` as an
+optional peer:
+
+- React: `@fieldnotes/react/ui`, see the [React README](../react/README.md#editor-interface).
+- Vue: `@fieldnotes/vue/ui`, see the [Vue README](../vue/README.md#editor-interface).
+- Svelte: `@fieldnotes/svelte/ui`, see the [Svelte README](../svelte/README.md#editor-interface).
+- Angular: `@fieldnotes/angular/ui`, see the
+  [Angular README](../angular/README.md#editor-interface).
 
 ## Not built yet
 
-- Format panel
-- Colour picker
-- Layers panel
-- Vue, Svelte and Angular components
+- Live preview while dragging a slider
+- Glyphs for the arrange actions
+- A menu bar
 
 ## License
 

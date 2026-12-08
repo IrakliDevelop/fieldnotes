@@ -1,5 +1,5 @@
 import type { Scene, SceneId } from '../scene';
-import { icon } from './icons';
+import { icon } from '../icons';
 
 // Phone widths leave the select about 68 px beside the zoom bar.
 const SHORT_LABELS: Readonly<Record<SceneId, string>> = {

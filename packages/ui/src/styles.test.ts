@@ -36,6 +36,10 @@ function themeVariables(rule: CSSStyleRule | undefined): string[] {
   return [...rule.style].filter((name) => name.startsWith('--fieldnotes-ui-theme-')).sort();
 }
 
+const oneLine = (selector: string) => selector.replace(/\s+/g, ' ');
+const DARK_SELECTOR =
+  ".fieldnotes-ui[data-fieldnotes-theme='dark'], .fieldnotes-ui[data-fieldnotes-theme='dark'] .fieldnotes-ui:not([data-fieldnotes-theme])";
+
 describe('UI_STYLES', () => {
   it('scopes every selector part to the fieldnotes-ui prefix', () => {
     const all = styleRules(rules());
@@ -53,9 +57,7 @@ describe('UI_STYLES', () => {
   it('declares the same eight theme variables for light and dark', () => {
     const all = styleRules(rules());
     const light = themeVariables(all.find((r) => r.selectorText === '.fieldnotes-ui'));
-    const dark = themeVariables(
-      all.find((r) => r.selectorText === ".fieldnotes-ui[data-fieldnotes-theme='dark']"),
-    );
+    const dark = themeVariables(all.find((r) => oneLine(r.selectorText) === DARK_SELECTOR));
     expect(light).toEqual([
       '--fieldnotes-ui-theme-accent',
       '--fieldnotes-ui-theme-accent-ink',
@@ -67,5 +69,67 @@ describe('UI_STYLES', () => {
       '--fieldnotes-ui-theme-surface',
     ]);
     expect(dark).toEqual(light);
+  });
+
+  it('gives a nested piece without its own theme the dark variables', () => {
+    expect(styleRules(rules()).map((r) => oneLine(r.selectorText))).toContain(DARK_SELECTOR);
+  });
+
+  it('gives the layers panel one fixed width default', () => {
+    const widths = styleRules(rules())
+      .filter((r) => r.selectorText.includes('fieldnotes-ui-layers-panel'))
+      .map((r) => r.style.getPropertyValue('width'))
+      .filter((width) => width && width !== 'auto');
+    expect(widths).toEqual(['var(--fieldnotes-ui-layers-width, 300px)']);
+  });
+
+  it('hides a hidden island or toggle in the editor', () => {
+    const hidden = styleRules(rules()).filter(
+      (r) => r.style.getPropertyValue('display') === 'none',
+    );
+    const selectors = hidden.flatMap((r) => r.selectorText.split(',').map((s) => s.trim()));
+    expect(selectors).toEqual(
+      expect.arrayContaining([
+        '.fieldnotes-ui-editor > .fieldnotes-ui-island[hidden]',
+        '.fieldnotes-ui-corner > .fieldnotes-ui-island[hidden]',
+        '.fieldnotes-ui-panel-toggles > .fieldnotes-ui-button[hidden]',
+      ]),
+    );
+  });
+
+  it('keeps panels below the toolbar in every tier so a flyout is never covered', () => {
+    const all = styleRules(rules());
+    // Only top-level rules; a tier or media rule would leave another tier uncovered.
+    const zIndexes = all
+      .filter((r) => r.parentRule === null && r.style.getPropertyValue('z-index'))
+      .flatMap((r) =>
+        r.selectorText
+          .split(',')
+          .map((s) => [s.trim(), r.style.getPropertyValue('z-index')] as const),
+      );
+    expect(zIndexes).toEqual(
+      expect.arrayContaining([
+        ['.fieldnotes-ui-editor > .fieldnotes-ui-toolbar', '2'],
+        ['.fieldnotes-ui-editor > .fieldnotes-ui-format-panel', '1'],
+        ['.fieldnotes-ui-editor > .fieldnotes-ui-layers-panel', '1'],
+      ]),
+    );
+    const tiered = zIndexes.filter(([selector]) => selector.includes('data-fieldnotes-ui-layout'));
+    expect(tiered).toEqual([]);
+  });
+
+  it('presses an open panel toggle like a pressed button', () => {
+    const pressed = styleRules(rules()).find((r) =>
+      r.selectorText.includes(".fieldnotes-ui-button[aria-pressed='true']"),
+    );
+    expect(pressed?.selectorText.split(',').map((s) => oneLine(s.trim()))).toContain(
+      ".fieldnotes-ui-panel-toggles > .fieldnotes-ui-button[aria-expanded='true']",
+    );
+  });
+
+  it('places the theme switch through the corner, not as an editor child', () => {
+    const selectors = styleRules(rules()).map((r) => r.selectorText);
+    expect(selectors.join(',')).not.toContain('> .fieldnotes-ui-theme-switch');
+    expect(selectors).toContain('.fieldnotes-ui-corner');
   });
 });

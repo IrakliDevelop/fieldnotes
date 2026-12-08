@@ -1,6 +1,6 @@
 {
   "name": "@fieldnotes/angular",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Angular wrapper for Field Notes canvas SDK",
   "type": "module",
   "sideEffects": false,
@@ -34,7 +34,13 @@
   ],
   "peerDependencies": {
     "@angular/core": ">=20.0.0 <23.0.0",
-    "@fieldnotes/core": ">=0.111.0 <1.0.0"
+    "@fieldnotes/core": ">=0.111.0 <1.0.0",
+    "@fieldnotes/ui": ">=0.2.0 <1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@fieldnotes/ui": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "^2.9.1",
@@ -46,6 +52,7 @@
     "@angular/platform-browser": "22.2.3",
     "@angular/platform-server": "22.2.3",
     "@fieldnotes/core": "workspace:*",
+    "@fieldnotes/ui": "workspace:*",
     "@vitest/coverage-v8": "^5.0.5",
     "jsdom": "^29.1.1",
     "ng-packagr": "^22.2.4",

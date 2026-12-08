@@ -22,6 +22,9 @@ import { requireDocument } from './inject-styles';
 
 const SQUARE = 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z';
 const LENS = 'M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M21 21l-4.3-4.3 M8 11h6';
+const RING = 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20';
+const PADLOCK = 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z';
+const TRASH = 'M3 6h18 M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6 M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2';
 
 const PATHS: Readonly<Record<string, string>> = {
   select:
@@ -55,6 +58,25 @@ const PATHS: Readonly<Record<string, string>> = {
     'M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3',
   monitor:
     'M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 21h8 M12 17v4',
+  palette:
+    'M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z M13.5 6.5h.01 M17.5 10.5h.01 M6.5 12.5h.01 M8.5 7.5h.01',
+  layers:
+    'M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12 M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17',
+  plus: 'M5 12h14 M12 5v14',
+  trash: TRASH,
+  delete: TRASH,
+  eye: 'M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0 M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+  'eye-off':
+    'M10.73 5.08a10.74 10.74 0 0 1 11.2 6.57 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49 M14.08 14.16a3 3 0 0 1-4.24-4.24 M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14 M2 2l20 20',
+  lock: `${PADLOCK} M7 11V7a5 5 0 0 1 10 0v4`,
+  unlock: `${PADLOCK} M7 11V7a5 5 0 0 1 9.9-1`,
+  'chevron-up': 'M18 15l-6-6-6 6',
+  'chevron-down': 'M6 9l6 6 6-6',
+  measure:
+    'M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0z M14.5 12.5l2-2 M11.5 9.5l2-2 M8.5 6.5l2-2 M17.5 15.5l2-2',
+  template: `${RING} M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12 M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4`,
+  fog: 'M4 14.9A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.24 M16 17H7 M17 21H9',
+  grip: 'M9 6h.01 M9 12h.01 M9 18h.01 M15 6h.01 M15 12h.01 M15 18h.01',
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -77,11 +99,11 @@ function ownGlyph(
   return icons && Object.hasOwn(icons, id) ? icons[id] : undefined;
 }
 
-/** Internal. Builds a 24×24 stroked SVG icon, or null when no glyph has the id. */
-export function createIcon(id: string, doc: Document): SVGSVGElement | null {
-  const d = ownGlyph(registered.get(doc), id) ?? ownGlyph(PATHS, id);
+/** Builds a 24×24 stroked SVG icon, or null when no glyph has the id. */
+export function createIcon(id: string, target: Document = requireDocument()): SVGSVGElement | null {
+  const d = ownGlyph(registered.get(target), id) ?? ownGlyph(PATHS, id);
   if (d === undefined) return null;
-  const svg = doc.createElementNS(SVG_NS, 'svg');
+  const svg = target.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('width', '20');
   svg.setAttribute('height', '20');
@@ -91,7 +113,7 @@ export function createIcon(id: string, doc: Document): SVGSVGElement | null {
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');
-  const path = doc.createElementNS(SVG_NS, 'path');
+  const path = target.createElementNS(SVG_NS, 'path');
   path.setAttribute('d', d);
   svg.appendChild(path);
   return svg;

@@ -1,5 +1,9 @@
 import type { Viewport } from '@fieldnotes/core';
-import { injectStyles } from './inject-styles';
+import { createButton } from './button';
+import { createFormatPanel } from './format-panel';
+import type { FormatPanelOptions } from './format-panel';
+import { createLayersPanel } from './layers-panel';
+import type { LayersPanelOptions } from './layers-panel';
 import { layoutTier } from './layout-tier';
 import { createPieceBase } from './piece';
 import { createThemeSwitch } from './theme-switch';
@@ -16,6 +20,8 @@ export interface EditorOptions extends PieceOptions {
   toolbar?: ToolbarOptions | false;
   zoomBar?: ZoomBarOptions | false;
   themeSwitch?: ThemeSwitchOptions | false;
+  formatPanel?: FormatPanelOptions | false;
+  layersPanel?: LayersPanelOptions | false;
 }
 
 /** The editor mountEditor placed; a piece left out is null. */
@@ -24,6 +30,8 @@ export interface MountedEditor {
   readonly toolbar: UiPiece<ToolbarOptions> | null;
   readonly zoomBar: UiPiece<ZoomBarOptions> | null;
   readonly themeSwitch: UiPiece<ThemeSwitchOptions> | null;
+  readonly formatPanel: UiPiece<FormatPanelOptions> | null;
+  readonly layersPanel: UiPiece<LayersPanelOptions> | null;
   update(options?: EditorOptions): void;
   destroy(): void;
 }
@@ -31,26 +39,28 @@ export interface MountedEditor {
 // nodeType 11 (DOCUMENT_FRAGMENT_NODE), not instanceof: another frame has its own ShadowRoot class.
 const isShadowRoot = (node: Node): node is ShadowRoot => node.nodeType === 11 && 'host' in node;
 
-/** Places the toolbar, zoom bar and theme switch as islands that follow the container's size. */
+const FOCUSABLE =
+  'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)';
+
+/** Places the toolbar, zoom bar, theme switch and panels as islands that follow the container's size; panels become sheets below wide. */
 export function mountEditor(
   viewport: Viewport,
   container: HTMLElement,
   options: EditorOptions = {},
 ): MountedEditor {
+  // The container's window, so a container in another frame reads its own styles and media.
+  const view = container.ownerDocument.defaultView ?? globalThis;
   const rootNode = container.getRootNode();
   const styleRoot = isShadowRoot(rootNode) ? rootNode : undefined;
   const shared = (next: EditorOptions): PieceOptions => ({
     strings: next.strings,
     injectStyles: next.injectStyles,
     styleRoot: next.styleRoot ?? styleRoot,
+    document: next.document ?? container.ownerDocument,
   });
   const base = createPieceBase(viewport, 'fieldnotes-ui-editor', shared(options));
   const root = base.element;
-  // Pieces default to the global document; a container in another frame needs its own.
-  if (options.injectStyles !== false) {
-    injectStyles(options.styleRoot ?? styleRoot ?? container.ownerDocument);
-  }
-  if (getComputedStyle(container).position === 'static') {
+  if (view.getComputedStyle(container).position === 'static') {
     const previous = container.style.position;
     container.style.position = 'relative';
     base.onCleanup(() => {
@@ -61,12 +71,103 @@ export function mountEditor(
   let toolbar: UiPiece<ToolbarOptions> | null = null;
   let zoomBar: UiPiece<ZoomBarOptions> | null = null;
   let themeSwitch: UiPiece<ThemeSwitchOptions> | null = null;
+  let formatPanel: UiPiece<FormatPanelOptions> | null = null;
+  let layersPanel: UiPiece<LayersPanelOptions> | null = null;
+  let open: 'format' | 'layers' | null = null;
+  let hasFormat = false;
+
+  const doc = root.ownerDocument;
+  const corner = doc.createElement('div');
+  corner.className = 'fieldnotes-ui-corner';
+  const toggles = doc.createElement('div');
+  toggles.className = 'fieldnotes-ui-panel-toggles fieldnotes-ui-island';
+  const formatToggle = createButton(doc, { label: '', icon: 'palette' });
+  formatToggle.classList.add('fieldnotes-ui-toggle-format');
+  const layersToggle = createButton(doc, { label: '', icon: 'layers' });
+  layersToggle.classList.add('fieldnotes-ui-toggle-layers');
+  root.append(corner);
+
+  const panelOf = (which: 'format' | 'layers') => (which === 'format' ? formatPanel : layersPanel);
+  // A panel that rebuilds drops focus to the body before it reports, so remember where focus was.
+  let focusedPanel: HTMLElement | null = null;
+  const onFocusIn = (event: FocusEvent) => {
+    const path = event.composedPath();
+    focusedPanel =
+      [formatPanel?.element, layersPanel?.element].find((panel) => panel && path.includes(panel)) ??
+      null;
+  };
+  const onFocusOut = (event: FocusEvent) => {
+    if (event.relatedTarget) focusedPanel = null;
+  };
+  // Focus inside a panel that hides goes to its toggle, or the board, never to the body.
+  const hide = (
+    piece: { element: HTMLElement } | null,
+    toggle: HTMLButtonElement,
+    hidden: boolean,
+  ) => {
+    if (!piece) return;
+    const panel = piece.element;
+    const active = doc.activeElement;
+    const dropped = (active === null || active === doc.body) && focusedPanel === panel;
+    const held = hidden && !panel.hidden && (panel.contains(active) || dropped);
+    panel.hidden = hidden;
+    if (!held) return;
+    if (toggle.hidden || toggle.disabled || toggles.hidden) base.focusBoard();
+    else toggle.focus();
+  };
+  const refresh = () => {
+    const wide = root.dataset.fieldnotesUiLayout === 'wide';
+    if (open === 'format' && (wide || !hasFormat)) open = null;
+    if (open === null) delete root.dataset.fieldnotesUiSheet;
+    else root.dataset.fieldnotesUiSheet = open;
+    formatToggle.hidden = wide;
+    formatToggle.disabled = !hasFormat;
+    formatToggle.setAttribute('aria-expanded', String(open === 'format'));
+    layersToggle.setAttribute('aria-expanded', String(open === 'layers'));
+    toggles.hidden = ![formatToggle, layersToggle].some(
+      (toggle) => toggle.parentElement === toggles && !toggle.hidden,
+    );
+    hide(formatPanel, formatToggle, !hasFormat || !(wide || open === 'format'));
+    hide(layersPanel, layersToggle, open !== 'layers');
+  };
+  const onToggle = (which: 'format' | 'layers') => (event: MouseEvent) => {
+    open = open === which ? null : which;
+    refresh();
+    // A keyboard click (detail 0) takes focus into the panel it opened.
+    if (event.detail !== 0 || open !== which) return;
+    const controls = panelOf(which)?.element.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [];
+    [...controls].find((control) => control.closest('[hidden]') === null)?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || open === null) return;
+    const toggle = open === 'format' ? formatToggle : layersToggle;
+    const path = event.composedPath();
+    const panel = panelOf(open)?.element;
+    if (!path.includes(toggle) && !(panel && path.includes(panel))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    open = null;
+    refresh();
+    toggle.focus();
+  };
+  formatToggle.addEventListener('click', onToggle('format'));
+  layersToggle.addEventListener('click', onToggle('layers'));
+  root.addEventListener('keydown', onKeyDown);
+  root.addEventListener('focusin', onFocusIn);
+  root.addEventListener('focusout', onFocusOut);
+  base.onCleanup(() => {
+    root.removeEventListener('keydown', onKeyDown);
+    root.removeEventListener('focusin', onFocusIn);
+    root.removeEventListener('focusout', onFocusOut);
+  });
 
   /** Creates, updates or destroys one piece; returns what is mounted afterwards. */
   const place = <O>(
     piece: UiPiece<O> | null,
     next: O | false,
     create: (viewport: Viewport, options: O) => UiPiece<O>,
+    parent: HTMLElement = root,
+    before: Node | null = null,
   ): UiPiece<O> | null => {
     if (next === false) {
       piece?.destroy();
@@ -77,7 +178,7 @@ export function mountEditor(
       return piece;
     }
     const made = create(viewport, next);
-    root.append(made.element);
+    parent.insertBefore(made.element, before);
     return made;
   };
   // Per key with ??, so an explicit undefined in a piece's options keeps the shared value.
@@ -86,30 +187,83 @@ export function mountEditor(
     strings: own?.strings ?? common.strings,
     injectStyles: own?.injectStyles ?? common.injectStyles,
     styleRoot: own?.styleRoot ?? common.styleRoot,
+    document: own?.document ?? common.document,
   });
   const apply = (next: EditorOptions) => {
     const common = shared(next);
-    toolbar = place(toolbar, next.toolbar !== false && merge(common, next.toolbar), createToolbar);
-    zoomBar = place(zoomBar, next.zoomBar !== false && merge(common, next.zoomBar), createZoomBar);
+    base.setStrings(next.strings);
+    toolbar = place(
+      toolbar,
+      next.toolbar !== false && merge(common, next.toolbar),
+      createToolbar,
+      root,
+      corner,
+    );
+    zoomBar = place(
+      zoomBar,
+      next.zoomBar !== false && merge(common, next.zoomBar),
+      createZoomBar,
+      root,
+      corner,
+    );
     themeSwitch = place(
       themeSwitch,
       next.themeSwitch !== false && merge(common, next.themeSwitch),
       createThemeSwitch,
+      corner,
     );
+    const format = next.formatPanel;
+    // The panel reports during its own construction, before `formatPanel` is assigned.
+    formatPanel = place(
+      formatPanel,
+      format !== false && {
+        ...merge(common, format),
+        onContentChange: (has: boolean) => {
+          hasFormat = has;
+          format?.onContentChange?.(has);
+          refresh();
+        },
+      },
+      createFormatPanel,
+    );
+    layersPanel = place(
+      layersPanel,
+      next.layersPanel !== false && merge(common, next.layersPanel),
+      createLayersPanel,
+    );
+    const { formatPanel: formatLabel, layersPanel: layersLabel } = base.strings;
+    formatToggle.setAttribute('aria-label', formatLabel);
+    formatToggle.title = formatLabel;
+    layersToggle.setAttribute('aria-label', layersLabel);
+    layersToggle.title = layersLabel;
+    if (open !== null && !panelOf(open)) open = null;
+    toggles.replaceChildren(
+      ...(formatPanel ? [formatToggle] : []),
+      ...(layersPanel ? [layersToggle] : []),
+    );
+    if (toggles.childElementCount > 0) corner.prepend(toggles);
+    else toggles.remove();
+    refresh();
   };
+  // Same guard as core: matchMedia is missing in some DOM test environments.
+  const fine: MediaQueryList | undefined = view.matchMedia?.('(pointer: fine)');
   const layout = () => {
-    // Same guard as core: matchMedia is missing in some DOM test environments.
-    const fine = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
-    root.dataset.fieldnotesUiLayout = layoutTier(container.clientWidth, fine);
+    root.dataset.fieldnotesUiLayout = layoutTier(container.clientWidth, fine?.matches ?? false);
+    refresh();
   };
 
   apply(options);
   layout();
   container.append(root);
-  if (typeof ResizeObserver !== 'undefined') {
-    const observer = new ResizeObserver(layout);
+  if (typeof view.ResizeObserver !== 'undefined') {
+    const observer = new view.ResizeObserver(layout);
     observer.observe(container);
     base.onCleanup(() => observer.disconnect());
+  }
+  // Old Safari's MediaQueryList has only addListener; there the tier follows resizes alone.
+  if (typeof fine?.addEventListener === 'function') {
+    fine.addEventListener('change', layout);
+    base.onCleanup(() => fine.removeEventListener('change', layout));
   }
   // Cleanups run in reverse, so the pieces go before the root.
   base.onCleanup(() => {
@@ -117,6 +271,8 @@ export function mountEditor(
     toolbar?.destroy();
     zoomBar?.destroy();
     themeSwitch?.destroy();
+    formatPanel?.destroy();
+    layersPanel?.destroy();
   });
 
   return {
@@ -129,6 +285,12 @@ export function mountEditor(
     },
     get themeSwitch() {
       return themeSwitch;
+    },
+    get formatPanel() {
+      return formatPanel;
+    },
+    get layersPanel() {
+      return layersPanel;
     },
     update: (next = {}) => {
       if (!destroyed) apply(next);

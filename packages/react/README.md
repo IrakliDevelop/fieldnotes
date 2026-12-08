@@ -376,7 +376,14 @@ import { FieldNotesCanvas, Minimap } from '@fieldnotes/react';
 
 ## Editor interface
 
-`@fieldnotes/react/ui` wraps the [`@fieldnotes/ui`](../ui/README.md) toolbar, zoom bar and theme switch. Install `@fieldnotes/ui` next to this package: it is an optional peer (`>=0.1.0 <1.0.0`) and needs `@fieldnotes/core >=0.112.0`. Render the components inside `<FieldNotesCanvas>`. `<Editor>` places all three over the board, sized by the canvas container. It mounts on its parent element, so it must be a direct child of `<FieldNotesCanvas>`. `<Toolbar>`, `<ZoomBar>` and `<ThemeSwitch>` each mount one piece into a `div` you position with `className` or `style`. Each component takes the piece's `options`. Hoist them, because a new object re-renders the piece.
+`@fieldnotes/react/ui` wraps the [`@fieldnotes/ui`](../ui/README.md) pieces as components.
+
+```bash
+npm install @fieldnotes/ui
+```
+
+`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.112.0`.
+Render the components inside `<FieldNotesCanvas>`:
 
 ```tsx
 import { FieldNotesCanvas } from '@fieldnotes/react';
@@ -385,14 +392,24 @@ import type { EditorOptions } from '@fieldnotes/ui';
 import { createDefaultTools } from '@fieldnotes/core';
 
 const TOOLS = createDefaultTools();
-const EDITOR: EditorOptions = { themeSwitch: false };
+const EDITOR: EditorOptions = { themeSwitch: false, formatPanel: { keys: ['color', 'fillColor'] } };
 
 <FieldNotesCanvas tools={TOOLS} style={{ width: '100%', height: '100%' }}>
   <Editor options={EDITOR} />
 </FieldNotesCanvas>;
 ```
 
-A single piece placed this way sits in your own stacking order: give its `div` a z-index that keeps it above the board's HTML elements.
+- `<Editor>` runs `mountEditor`: the toolbar, zoom bar, theme switch and both panels over the
+  board, laid out by the canvas container's width. It mounts on its parent element, so it must be
+  a direct child of `<FieldNotesCanvas>`.
+- `<Toolbar>`, `<ZoomBar>`, `<ThemeSwitch>`, `<FormatPanel>` and `<LayersPanel>` each mount one
+  piece into a `div` you position with `className` or `style`.
+- `<ColorPicker>` mounts a colour picker. It needs no viewport, so it also works outside
+  `<FieldNotesCanvas>`, and its `options` are required.
+
+Each component takes the piece's `options`. Hoist them, because a new object re-renders the piece.
+A single piece placed this way sits in your own stacking order: give its `div` a z-index that keeps
+it above the board's HTML elements.
 
 ## Camera
 

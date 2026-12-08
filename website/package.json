@@ -20,6 +20,7 @@
     "@fieldnotes/react": "workspace:*",
     "@fieldnotes/sync": "workspace:*",
     "@fieldnotes/sync-server": "workspace:*",
+    "@fieldnotes/ui": "workspace:*",
     "@fieldnotes/vtt": "workspace:*",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/kalam": "^5.3.0",
