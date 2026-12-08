@@ -491,6 +491,24 @@ importers:
         specifier: ^5.0.5
         version: 5.0.5(@types/node@26.0.1)(@vitest/coverage-v8@5.0.5)(jsdom@29.1.1)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1))
 
+  packages/ui:
+    devDependencies:
+      '@fieldnotes/core':
+        specifier: workspace:*
+        version: link:../core
+      '@vitest/coverage-v8':
+        specifier: ^5.0.5
+        version: 5.0.5(vitest@5.0.5)
+      jsdom:
+        specifier: ^29.1.1
+        version: 29.1.1
+      tsup:
+        specifier: ^8.5.1
+        version: 8.5.1(postcss@8.5.30)(tsx@4.23.0)(typescript@6.0.3)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@types/node@26.0.1)(@vitest/coverage-v8@5.0.5)(jsdom@29.1.1)(vite@8.3.4(@types/node@26.0.1)(esbuild@0.28.2)(less@4.9.1)(sass-embedded@1.106.0)(sass@1.106.0)(tsx@4.23.0)(yaml@2.9.1))
+
   packages/vtt:
     devDependencies:
       '@fieldnotes/core':

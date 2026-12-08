@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'vitest';
+import * as ui from './index';
+
+describe('@fieldnotes/ui exports', () => {
+  it('exports only the intended runtime values', () => {
+    expect(Object.keys(ui).sort()).toEqual([
+      'DEFAULT_UI_STRINGS',
+      'UI_STYLES',
+      'injectStyles',
+      'registerIcons',
+    ]);
+  });
+});

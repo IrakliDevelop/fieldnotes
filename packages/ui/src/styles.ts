@@ -1,0 +1,89 @@
+/** The package stylesheet; `@fieldnotes/ui/styles.css` is written from it at build. */
+export const UI_STYLES = `.fieldnotes-ui {
+  --fieldnotes-ui-theme-surface: #ffffff;
+  --fieldnotes-ui-theme-border: #e4e4e7;
+  --fieldnotes-ui-theme-hover: #fafaf9;
+  --fieldnotes-ui-theme-ink: #18181b;
+  --fieldnotes-ui-theme-ink-muted: #71717a;
+  --fieldnotes-ui-theme-accent: #e0e7ff;
+  --fieldnotes-ui-theme-accent-ink: #3730a3;
+  --fieldnotes-ui-theme-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%);
+  box-sizing: border-box;
+  color: var(--fieldnotes-ui-ink, var(--fieldnotes-ui-theme-ink, #18181b));
+  font: var(--fieldnotes-ui-font, 14px/1.4 system-ui, sans-serif);
+}
+.fieldnotes-ui[data-fieldnotes-theme='dark'] {
+  --fieldnotes-ui-theme-surface: #2a2b30;
+  --fieldnotes-ui-theme-border: #4b4b4b;
+  --fieldnotes-ui-theme-hover: #3b3d42;
+  --fieldnotes-ui-theme-ink: #e8eaed;
+  --fieldnotes-ui-theme-ink-muted: #9aa0a6;
+  --fieldnotes-ui-theme-accent: #1c3a5e;
+  --fieldnotes-ui-theme-accent-ink: #a5b4fc;
+  --fieldnotes-ui-theme-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 16px rgb(0 0 0 / 50%);
+}
+.fieldnotes-ui-island {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--fieldnotes-ui-surface, var(--fieldnotes-ui-theme-surface, #ffffff));
+  border: 1px solid var(--fieldnotes-ui-border, var(--fieldnotes-ui-theme-border, #e4e4e7));
+  border-radius: var(--fieldnotes-ui-radius, 12px);
+  box-shadow: var(--fieldnotes-ui-shadow, var(--fieldnotes-ui-theme-shadow, 0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%)));
+}
+.fieldnotes-ui-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--fieldnotes-ui-control-radius, 8px);
+  background: transparent;
+  color: var(--fieldnotes-ui-ink, var(--fieldnotes-ui-theme-ink, #18181b));
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+.fieldnotes-ui-button:hover {
+  background: var(--fieldnotes-ui-hover, var(--fieldnotes-ui-theme-hover, #fafaf9));
+}
+.fieldnotes-ui-button[aria-pressed='true'],
+.fieldnotes-ui-button[aria-checked='true'] {
+  background: var(--fieldnotes-ui-accent, var(--fieldnotes-ui-theme-accent, #e0e7ff));
+  color: var(--fieldnotes-ui-accent-ink, var(--fieldnotes-ui-theme-accent-ink, #3730a3));
+}
+.fieldnotes-ui-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.fieldnotes-ui-button:focus-visible {
+  outline: 2px solid var(--fieldnotes-ui-accent-ink, var(--fieldnotes-ui-theme-accent-ink, #3730a3));
+  outline-offset: 2px;
+}
+.fieldnotes-ui-button-label {
+  margin-left: 6px;
+}
+.fieldnotes-ui-key {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-size: 9px;
+  color: var(--fieldnotes-ui-ink-muted, var(--fieldnotes-ui-theme-ink-muted, #71717a));
+}
+.fieldnotes-ui-separator {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 2px;
+  background: var(--fieldnotes-ui-border, var(--fieldnotes-ui-theme-border, #e4e4e7));
+}
+@media (prefers-reduced-motion: reduce) {
+  .fieldnotes-ui-button {
+    transition: none;
+  }
+}
+`;
