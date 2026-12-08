@@ -85,11 +85,15 @@ describe('createNumberField', () => {
     expect(element.value).toBe('16');
   });
 
-  it('clamps a value above max', () => {
+  it.each([
+    ['500', 200, '200'],
+    ['1', 8, '8'],
+  ])('clamps %s into range and shows it', (typed, committed, shown) => {
     const { element, commits } = field();
-    element.value = '500';
+    element.value = typed;
     element.dispatchEvent(new Event('change'));
-    expect(commits).toEqual([200]);
+    expect(commits).toEqual([committed]);
+    expect(element.value).toBe(shown);
   });
 
   it('show(undefined) empties it and shows the placeholder', () => {
@@ -147,5 +151,9 @@ describe('fill', () => {
   it('replaces placeholders', () => {
     expect(fill('Hide {name}', { name: 'Ink' })).toBe('Hide Ink');
     expect(fill('Layer {n}', { n: 3 })).toBe('Layer 3');
+  });
+
+  it('keeps a token with no value', () => {
+    expect(fill('{x}', {})).toBe('{x}');
   });
 });

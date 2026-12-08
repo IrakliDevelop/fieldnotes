@@ -90,7 +90,10 @@ export function createNumberField(
       element.value = shown;
       return;
     }
-    o.onCommit(Math.min(o.max, Math.max(o.min, value)));
+    const clamped = Math.min(o.max, Math.max(o.min, value));
+    shown = String(clamped);
+    element.value = shown;
+    o.onCommit(clamped);
   });
   return {
     element,
