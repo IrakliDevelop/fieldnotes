@@ -2,7 +2,7 @@ import type { ActionDefinition, Tool, Viewport } from '@fieldnotes/core';
 import { createButton } from './button';
 import { createIcon } from './icons';
 import { createPieceBase } from './piece';
-import { shortcutText } from './shortcut-text';
+import { isMac, shortcutText } from './shortcut-text';
 import { defaultToolbarItems } from './toolbar-items';
 import type { ToolVariant, ToolbarItem } from './toolbar-items';
 import type { PieceOptions, UiPiece } from './types';
@@ -27,9 +27,6 @@ interface Flyout {
   sync(): void;
 }
 
-// Core's palette uses the same test, so hints read the same in both.
-const isMac = (): boolean => /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-
 function isCurrent(tool: Tool, variant: ToolVariant): boolean {
   const actual = new Map<string, unknown>(Object.entries(tool.getOptions?.() ?? {}));
   return Object.entries(variant.options).every(([key, value]) => Object.is(actual.get(key), value));
@@ -52,6 +49,9 @@ export function createToolbar(
   let controls: Control[] = [];
   let flyout: Flyout | null = null;
   const renderCleanups: (() => void)[] = [];
+  let destroyed = false;
+  // Only the latest activation may finish, so a slow gate cannot override a later click.
+  let activation = 0;
 
   const onOutside = (event: PointerEvent) => {
     if (!event.composedPath().includes(root)) closeFlyout();
@@ -64,8 +64,12 @@ export function createToolbar(
     doc.removeEventListener('pointerdown', onOutside);
   };
 
-  const activate = (item: ToolItem) => {
+  /** Runs the gate, then `apply` and the tool action; a cancelled gate changes nothing. */
+  const activate = (item: ToolItem, apply?: () => void) => {
+    const token = ++activation;
     const run = () => {
+      if (destroyed || token !== activation) return;
+      apply?.();
       viewport.actions.run(`tool.${item.tool}`, { source: 'api' });
     };
     const gate = item.beforeActivate;
@@ -113,8 +117,10 @@ export function createToolbar(
       const entry = createButton(doc, { label: variant.label, icon: variant.icon });
       entry.setAttribute('role', 'menuitemradio');
       entry.addEventListener('click', () => {
-        tool.setOptions?.(variant.options);
-        activate(item);
+        const pick = () => tool.setOptions?.(variant.options);
+        // The button click already ran the gate for an active tool; picking is not an activation.
+        if (viewport.toolManager.activeTool === tool) pick();
+        else activate(item, pick);
         closeFlyout();
         button.focus();
       });
@@ -165,8 +171,9 @@ export function createToolbar(
     button.addEventListener('click', () => {
       const wasOpen = flyout?.button === button;
       closeFlyout();
-      activate(item);
-      if (variants && !wasOpen) openFlyout(tool, item, variants, button);
+      const open =
+        variants && !wasOpen ? () => openFlyout(tool, item, variants, button) : undefined;
+      activate(item, open);
     });
     let shown = action.icon;
     const control: Control = {
@@ -213,7 +220,7 @@ export function createToolbar(
     flyout?.sync();
     const stop =
       controls.find((control) => control.button.getAttribute('aria-pressed') === 'true') ??
-      controls[0];
+      controls.find((control) => !control.button.disabled);
     for (const control of controls) control.button.tabIndex = control === stop ? 0 : -1;
   };
 
@@ -273,6 +280,7 @@ export function createToolbar(
   base.onCleanup(viewport.shortcuts.onChange(render));
   base.onCleanup(viewport.actions.onStateChange(sync));
   base.onCleanup(() => {
+    destroyed = true;
     closeFlyout();
     for (const dispose of renderCleanups.splice(0)) dispose();
   });
@@ -281,6 +289,7 @@ export function createToolbar(
   return {
     element: root,
     update: (next) => {
+      if (destroyed) return;
       current = next ?? {};
       base.setStrings(current.strings);
       render();

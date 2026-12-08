@@ -68,6 +68,9 @@ function format(
   return [...labels, keyLabel].filter(Boolean).join(separator);
 }
 
+/** Internal. Core's palette uses the same test, so hints read the same in both. */
+export const isMac = (): boolean => /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+
 /** Shows a binding such as `mod+shift+z` as the palette's key text and as `aria-keyshortcuts` names. */
 export function shortcutText(binding: string, mac: boolean): { hint: string; aria: string } {
   const aria: Labels = [

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HandTool, LaserTool, PencilTool, SelectTool } from '@fieldnotes/core';
 import type { ShapeTool, Viewport } from '@fieldnotes/core';
 import { createToolbar } from './toolbar';
+import { defaultToolbarItems } from './toolbar-items';
 import { createViewport, destroyViewports } from './test-utils/create-viewport';
 import { trackSubscriptions } from './test-utils/track-subscriptions';
 
@@ -33,6 +34,12 @@ const keydown = (target: Element, key: string) => {
   return event;
 };
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const defaultShapeVariants = (viewport: Viewport) => {
+  const shape = defaultToolbarItems(viewport).find(
+    (item) => 'tool' in item && item.tool === 'shape',
+  );
+  return shape && 'variants' in shape ? shape.variants : undefined;
+};
 const active = (viewport: Viewport) => viewport.toolManager.activeTool?.name;
 
 describe('createToolbar', () => {
@@ -102,6 +109,66 @@ describe('createToolbar', () => {
     expect(active(viewport)).toBe('select');
     await flush();
     expect(active(viewport)).toBe('pencil');
+  });
+
+  it('changes nothing when a flyout tool gate cancels', async () => {
+    const viewport = createViewport();
+    let allow = true;
+    const gate = vi.fn(() => allow);
+    const items = [
+      { tool: 'shape', beforeActivate: gate, variants: defaultShapeVariants(viewport) },
+    ];
+    const bar = mount(viewport, { items });
+    const shape = button(bar.element, 'Shape tool');
+    const icon = () => shape.querySelector('path')?.getAttribute('d');
+    const before = icon();
+    allow = false;
+    shape.click();
+    await flush();
+    expect(bar.element.querySelector('[role="menu"]')).toBeNull();
+    expect(active(viewport)).toBe('select');
+    allow = true;
+    shape.click();
+    await flush();
+    viewport.setTool('hand');
+    allow = false;
+    button(bar.element, 'Ellipse').click();
+    await flush();
+    expect(viewport.toolManager.getTool<ShapeTool>('shape')?.getOptions().shape).toBe('rectangle');
+    expect(active(viewport)).toBe('hand');
+    vi.advanceTimersToNextFrame();
+    expect(icon()).toBe(before);
+  });
+
+  it('runs an async flyout gate once per activation', async () => {
+    const viewport = createViewport();
+    const gate = vi.fn(async () => true);
+    const items = [
+      { tool: 'shape', beforeActivate: gate, variants: defaultShapeVariants(viewport) },
+    ];
+    const bar = mount(viewport, { items });
+    button(bar.element, 'Shape tool').click();
+    await flush();
+    expect(active(viewport)).toBe('shape');
+    button(bar.element, 'Ellipse').click();
+    await flush();
+    expect(gate).toHaveBeenCalledTimes(1);
+    expect(viewport.toolManager.getTool<ShapeTool>('shape')?.getOptions().shape).toBe('ellipse');
+  });
+
+  it('lets only the latest activation finish', async () => {
+    const viewport = createViewport();
+    let resolve: (ok: boolean) => void = () => undefined;
+    const gate = () => new Promise<boolean>((r) => (resolve = r));
+    const bar = mount(viewport, {
+      items: [{ tool: 'pencil', beforeActivate: gate }, { tool: 'hand' }],
+    });
+    button(bar.element, 'Pencil tool').click();
+    await flush();
+    button(bar.element, 'Hand tool').click();
+    resolve(true);
+    await flush();
+    expect(active(viewport)).toBe('hand');
   });
 
   it('picks a shape variant from the flyout', () => {
@@ -214,6 +281,7 @@ describe('createToolbar', () => {
     const bar = mount(viewport, { items: [{ action: 'edit.delete' }, { separator: true }] });
     const remove = bar.element.querySelector('button');
     expect(remove?.disabled).toBe(true);
+    expect(remove?.querySelector('.fieldnotes-ui-key')?.textContent).toBe('Del');
     const id = viewport.addShape({ position: { x: 0, y: 0 } });
     viewport.toolManager.getTool<SelectTool>('select')?.setSelection([id]);
     vi.advanceTimersToNextFrame();
@@ -257,6 +325,22 @@ describe('createToolbar', () => {
     expect(tracker.open()).toBe(0);
     expect(tracker.listeners()).toBe(0);
     expect(bar.element.isConnected).toBe(false);
+  });
+
+  it('ignores update after destroy', () => {
+    const viewport = createViewport();
+    const tracker = trackSubscriptions(viewport);
+    const bar = mount(viewport);
+    bar.destroy();
+    bar.update({ items: [{ tool: 'hand' }] });
+    expect(tracker.open()).toBe(0);
+    expect(bar.element.querySelectorAll('button').length).toBeGreaterThan(1);
+  });
+
+  it('puts the tab stop on the first enabled control when no tool is pressed', () => {
+    const bar = mount(createViewport(), { items: [{ action: 'edit.delete' }, { tool: 'hand' }] });
+    expect(button(bar.element, 'Hand tool').tabIndex).toBe(0);
+    expect(button(bar.element, 'Delete').tabIndex).toBe(-1);
   });
 
   it('survives the viewport being destroyed first', () => {
