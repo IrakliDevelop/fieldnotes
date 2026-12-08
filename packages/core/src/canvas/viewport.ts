@@ -1,6 +1,7 @@
 import { Camera } from './camera';
 import type { CameraOptions } from './camera';
 import { InputHandler } from './input-handler';
+import { bindActionState } from './action-state-bindings';
 import type { ShortcutOptions, ShortcutsApi } from './shortcut-map';
 import { ActionRegistry } from '../actions/action-registry';
 import type { ActionContext, ActionsApi } from '../actions/types';
@@ -485,6 +486,7 @@ export class Viewport {
         for (const listener of [...this.wheelPassThroughListeners]) listener(e);
       },
       acceptsPointer,
+      onToolGestureChange: () => this.actionRegistry.notifyStateChange(),
     });
     this.disposers.push(() => this.inputHandler.destroy());
     this.inserter = new ContentInserter({
@@ -765,6 +767,15 @@ export class Viewport {
       this.layerManager.on('change', emitStateChange),
       this.pluginHost.onChange(emitStateChange),
       () => this.stateChangeListeners.clear(),
+      bindActionState({
+        actions: this.actionRegistry,
+        store: this.store,
+        history: this.history,
+        toolManager: this.toolManager,
+        layerManager: this.layerManager,
+        onSelectionChange: (l) => this.selectionTracker.onChange(l),
+        onThemeChange: (l) => this.themes.onChange(l),
+      }),
     );
 
     for (const tool of options.tools ?? []) this.toolManager.register(tool);

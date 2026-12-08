@@ -62,6 +62,8 @@ export interface InputHandlerOptions {
   /** A rejected pointerdown is ignored with all its later events. */
   acceptsPointer?: (e: PointerEvent) => boolean;
   actions: ActionRegistry;
+  /** Called whenever a tool gesture starts or ends. */
+  onToolGestureChange?: () => void;
 }
 
 export class InputHandler {
@@ -100,6 +102,7 @@ export class InputHandler {
   private readonly embeddedWheel: boolean;
   private readonly onWheelPassThrough?: (e: WheelEvent) => void;
   private readonly acceptsPointer?: (e: PointerEvent) => boolean;
+  private readonly onToolGestureChange?: () => void;
   /** From touch events, which also count touches the board ignored or the browser took over. */
   private touchCount = 0;
   private lastGestureScale = 1;
@@ -131,6 +134,7 @@ export class InputHandler {
     this.embeddedWheel = options.embeddedWheel ?? false;
     this.onWheelPassThrough = options.onWheelPassThrough;
     this.acceptsPointer = options.acceptsPointer;
+    this.onToolGestureChange = options.onToolGestureChange;
     this.panInertiaEnabled = options.panInertia ?? true;
     this.panInertia = new PanInertia({
       pan: (dx, dy) => this.camera.pan(dx, dy),
@@ -466,7 +470,7 @@ export class InputHandler {
       if (this.toolPointerId !== null && e.pointerId !== this.toolPointerId) return;
       if (cancelled) this.dispatchToolCancel(e);
       else this.dispatchToolUp(e);
-      this.isToolActive = false;
+      this.setToolActive(false);
       this.toolPointerId = null;
     } else if (this.deferredDown && upResult.pendingTap) {
       if (e.pointerId !== this.deferredDown.pointerId) return;
@@ -477,7 +481,7 @@ export class InputHandler {
       if (cancelled) this.dispatchToolCancel(e);
       else this.dispatchToolUp(e);
       this.deferredDown = null;
-      this.isToolActive = false;
+      this.setToolActive(false);
       this.toolPointerId = null;
     } else {
       this.deferredDown = null;
@@ -503,7 +507,7 @@ export class InputHandler {
           clientY: toolPointer.y,
         }),
       );
-      this.isToolActive = false;
+      this.setToolActive(false);
       this.toolPointerId = null;
     }
     if (this.deferredDown?.pointerType === 'touch') this.deferredDown = null;
@@ -529,6 +533,12 @@ export class InputHandler {
 
   get isToolGestureActive(): boolean {
     return this.isToolActive;
+  }
+
+  private setToolActive(active: boolean): void {
+    if (this.isToolActive === active) return;
+    this.isToolActive = active;
+    this.onToolGestureChange?.();
   }
 
   hasClipboard(): boolean {
@@ -645,7 +655,7 @@ export class InputHandler {
     recorder?.begin();
     this.toolTransactionId = recorder?.currentTransactionId ?? null;
     this.ownsToolTransaction = recorder !== null;
-    this.isToolActive = true;
+    this.setToolActive(true);
     this.toolPointerId = e.pointerId;
     this.toolManager.handlePointerDown(this.toPointerState(e), this.toolContext);
   }
@@ -703,7 +713,7 @@ export class InputHandler {
     this.cancelLongPress();
     if (this.isToolActive) {
       this.dispatchToolCancel(e);
-      this.isToolActive = false;
+      this.setToolActive(false);
       this.toolPointerId = null;
     }
     this.deferredDown = null;
@@ -718,7 +728,7 @@ export class InputHandler {
     if (this.isToolActive) {
       const e = this.lastPointerEvent ?? new PointerEvent('pointercancel');
       this.dispatchToolCancel(e);
-      this.isToolActive = false;
+      this.setToolActive(false);
       this.toolPointerId = null;
     }
     this.deferredDown = null;

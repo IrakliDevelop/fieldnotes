@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import type { Viewport } from '../canvas/viewport';
 import type { ElementStore } from '../elements/element-store';
@@ -288,5 +288,120 @@ describe('ActionRegistry', () => {
 
     registry.register(createAction({ id: 'no.shortcut' }));
     expect(sink.setDefault).not.toHaveBeenCalled();
+  });
+});
+
+describe('ActionRegistry checked state', () => {
+  it.each([
+    ['an unknown id', undefined, 'missing', false],
+    ['an action without checked', undefined, 'x', false],
+    ['checked returning true', () => true, 'x', true],
+    ['checked returning false', () => false, 'x', false],
+  ])('isChecked is correct for %s', (_name, checked, id, expected) => {
+    const registry = new ActionRegistry(createContextFactory());
+    registry.register(createAction({ id: 'x', checked }));
+    expect(registry.isChecked(id)).toBe(expected);
+  });
+
+  it('isChecked is false and logs once when checked throws', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const registry = new ActionRegistry(createContextFactory());
+    registry.register(
+      createAction({
+        id: 'x',
+        checked: () => {
+          throw new Error('plugin bug');
+        },
+      }),
+    );
+    expect(registry.isChecked('x')).toBe(false);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
+  });
+});
+
+describe('ActionRegistry state notifications', () => {
+  let registry: ActionRegistry;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    registry = new ActionRegistry(createContextFactory());
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('coalesces notifications into one call per frame', () => {
+    const listener = vi.fn();
+    registry.onStateChange(listener);
+    registry.notifyStateChange();
+    registry.notifyStateChange();
+    registry.notifyStateChange();
+    expect(listener).not.toHaveBeenCalled();
+    vi.advanceTimersToNextFrame();
+    expect(listener).toHaveBeenCalledTimes(1);
+    vi.advanceTimersToNextFrame();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('schedules no frame while nobody listens', () => {
+    registry.notifyStateChange();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a listener that unsubscribes before the frame is not called', () => {
+    const listener = vi.fn();
+    const unsubscribe = registry.onStateChange(listener);
+    registry.notifyStateChange();
+    unsubscribe();
+    vi.advanceTimersToNextFrame();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('dispose cancels a pending frame', () => {
+    const listener = vi.fn();
+    registry.onStateChange(listener);
+    registry.notifyStateChange();
+    registry.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersToNextFrame();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('register and unregister alone schedule nothing', () => {
+    registry.onStateChange(vi.fn());
+    const unregister = registry.register(createAction({ id: 'x' }));
+    unregister();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a throwing listener is logged and does not stop the others', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new Error('listener bug');
+    const after = vi.fn();
+    registry.onStateChange(() => {
+      throw error;
+    });
+    registry.onStateChange(after);
+    registry.notifyStateChange();
+    vi.advanceTimersToNextFrame();
+    expect(errorSpy).toHaveBeenCalledWith('[fieldnotes] action state listener failed', error);
+    expect(after).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
+  });
+
+  it('falls back to a 16 ms timeout without requestAnimationFrame', () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('requestAnimationFrame', undefined);
+    const listener = vi.fn();
+    registry.onStateChange(listener);
+    registry.notifyStateChange();
+    vi.advanceTimersByTime(15);
+    expect(listener).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });
