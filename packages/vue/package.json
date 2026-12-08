@@ -17,6 +17,16 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./ui": {
+      "import": {
+        "types": "./dist/ui.d.ts",
+        "default": "./dist/ui.js"
+      },
+      "require": {
+        "types": "./dist/ui.d.cts",
+        "default": "./dist/ui.cjs"
+      }
     }
   },
   "files": [
@@ -49,10 +59,17 @@
   ],
   "peerDependencies": {
     "@fieldnotes/core": ">=0.111.0 <1.0.0",
+    "@fieldnotes/ui": ">=0.1.0 <1.0.0",
     "vue": ">=3.5 <4"
+  },
+  "peerDependenciesMeta": {
+    "@fieldnotes/ui": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@fieldnotes/core": "workspace:*",
+    "@fieldnotes/ui": "workspace:*",
     "@vitest/coverage-v8": "^5.0.5",
     "@vue/test-utils": "^2.5.1",
     "jsdom": "^29.1.1",
