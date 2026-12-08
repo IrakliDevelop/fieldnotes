@@ -4,8 +4,8 @@ import path from 'path';
 
 const browserTests = {
   environment: 'jsdom',
-  include: ['src/**/*.test.ts'],
-  exclude: ['src/**/*.ssr.test.ts', 'src/ssr.test.ts'],
+  include: ['src/**/*.test.ts', 'ui/src/**/*.test.ts'],
+  exclude: ['src/**/*.ssr.test.ts', 'src/ssr.test.ts', 'ui/src/**/*.ssr.test.ts'],
 };
 
 export default defineConfig({
@@ -13,6 +13,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@fieldnotes/core': path.resolve(import.meta.dirname, '../core/src/index.ts'),
+      '@fieldnotes/ui': path.resolve(import.meta.dirname, '../ui/src/index.ts'),
+      '@fieldnotes/angular': path.resolve(import.meta.dirname, 'src/index.ts'),
     },
   },
   test: {
@@ -20,7 +22,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
-      include: ['src/**/*.ts'],
+      include: ['src/**/*.ts', 'ui/src/**/*.ts'],
       exclude: ['src/**/*.test.ts', 'src/test-utils/**', 'src/test-setup/**'],
       thresholds: {
         lines: 90,
@@ -42,7 +44,7 @@ export default defineConfig({
         test: {
           name: 'ssr',
           environment: 'node',
-          include: ['src/ssr.test.ts', 'src/**/*.ssr.test.ts'],
+          include: ['src/ssr.test.ts', 'src/**/*.ssr.test.ts', 'ui/src/**/*.ssr.test.ts'],
           setupFiles: ['src/test-setup/ssr.ts'],
         },
       },

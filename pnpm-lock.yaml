@@ -289,6 +289,9 @@ importers:
       '@fieldnotes/core':
         specifier: workspace:*
         version: link:../core
+      '@fieldnotes/ui':
+        specifier: workspace:*
+        version: link:../ui
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
