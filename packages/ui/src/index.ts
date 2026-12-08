@@ -12,5 +12,7 @@ export { createZoomBar } from './zoom-bar';
 export type { ZoomBarOptions } from './zoom-bar';
 export { createThemeSwitch } from './theme-switch';
 export type { ThemeSwitchOptions } from './theme-switch';
+export { createColorPicker, DEFAULT_SWATCHES, DEFAULT_FILL_SWATCHES } from './color-picker';
+export type { ColorPickerOptions, ColorSwatch } from './color-picker';
 export { mountEditor } from './editor';
 export type { EditorOptions, MountedEditor } from './editor';
