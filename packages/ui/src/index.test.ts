@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import * as ui from './index';
 
 describe('@fieldnotes/ui exports', () => {
@@ -19,5 +19,9 @@ describe('@fieldnotes/ui exports', () => {
       'mountEditor',
       'registerIcons',
     ]);
+  });
+
+  it('exports the format section types', () => {
+    expectTypeOf<ui.FormatSection['when']>().parameter(0).toEqualTypeOf<ui.FormatContext>();
   });
 });

@@ -16,5 +16,6 @@ export { createColorPicker, DEFAULT_SWATCHES, DEFAULT_FILL_SWATCHES } from './co
 export type { ColorPickerOptions, ColorSwatch } from './color-picker';
 export { createFormatPanel } from './format-panel';
 export type { FormatPanelOptions, StyleKey } from './format-panel';
+export type { FormatContext, FormatSection } from './format-sections';
 export { mountEditor } from './editor';
 export type { EditorOptions, MountedEditor } from './editor';

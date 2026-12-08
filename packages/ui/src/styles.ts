@@ -158,6 +158,10 @@ export const UI_STYLES = `.fieldnotes-ui {
 .fieldnotes-ui-format-panel[data-empty] {
   display: none;
 }
+.fieldnotes-ui-format-panel .fieldnotes-ui-field[hidden],
+.fieldnotes-ui-format-panel .fieldnotes-ui-button[hidden] {
+  display: none;
+}
 .fieldnotes-ui-field {
   display: flex;
   flex-wrap: wrap;

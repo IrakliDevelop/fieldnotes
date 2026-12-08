@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ArrowTool, EraserTool, NoteTool, TextTool, Viewport } from '@fieldnotes/core';
+import { createFormatPanel } from './format-panel';
+import type { FormatPanelOptions } from './format-panel';
+import { createViewport, destroyViewports } from './test-utils/create-viewport';
+
+let viewport: Viewport;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  viewport = createViewport();
+});
+
+afterEach(() => {
+  destroyViewports();
+  vi.useRealTimers();
+  document.body.replaceChildren();
+  document.head.querySelectorAll('style[data-fieldnotes-ui]').forEach((style) => style.remove());
+});
+
+const mount = (options?: FormatPanelOptions) => {
+  const panel = createFormatPanel(viewport, options);
+  document.body.append(panel.element);
+  return panel;
+};
+const section = (root: HTMLElement, id: string) => {
+  const el = root.querySelector<HTMLElement>(`[data-section="${id}"]`);
+  if (!el) throw new Error(`no ${id} section`);
+  return el;
+};
+const button = (root: HTMLElement, label: string) => {
+  const el = root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  if (!el) throw new Error(`no ${label} button`);
+  return el;
+};
+const shown = (root: HTMLElement) =>
+  [...section(root, 'arrange').querySelectorAll<HTMLButtonElement>('button')]
+    .filter((el) => !el.hidden)
+    .map((el) => el.getAttribute('aria-label'));
+const pressed = (root: HTMLElement) =>
+  [...root.querySelectorAll('[aria-pressed="true"]')].map((el) => el.getAttribute('aria-label'));
+const xOf = (id: string) => viewport.store.getById(id)?.position.x;
+const ORDER = ['Bring to Front', 'Bring Forward', 'Send Backward', 'Send to Back'];
+const ALIGN = ['Align left', 'Align center', 'Align right', 'Align top', 'Align middle'];
+
+describe('arrange section', () => {
+  it('is hidden with nothing selected', () => {
+    const panel = mount();
+    expect(section(panel.element, 'arrange').hidden).toBe(true);
+  });
+
+  it('one shape shows ordering and lock but no align buttons', () => {
+    viewport.addShape();
+    const panel = mount();
+    const arrange = section(panel.element, 'arrange');
+    expect(arrange.hidden).toBe(false);
+    expect(arrange.getAttribute('aria-label')).toBe('Arrange');
+    expect(shown(panel.element)).toEqual([...ORDER, 'Group', 'Ungroup', 'Lock']);
+  });
+
+  it('the lock button reads Unlock one frame after a click', () => {
+    viewport.addShape();
+    const panel = mount();
+    const lock = button(panel.element, 'Lock');
+    lock.click();
+    vi.advanceTimersToNextFrame();
+    expect(lock.getAttribute('aria-label')).toBe('Unlock');
+    expect(lock.title.startsWith('Unlock')).toBe(true);
+    expect(lock.querySelector('.fieldnotes-ui-button-label')?.textContent).toBe('Unlock');
+  });
+
+  it('two shapes show the six align buttons and three show distribute', () => {
+    viewport.addShape();
+    const panel = mount();
+    viewport.addShape();
+    viewport.actions.run('select.all', { source: 'api' });
+    vi.advanceTimersToNextFrame();
+    expect(shown(panel.element)).toEqual([
+      ...ORDER,
+      ...ALIGN,
+      'Align bottom',
+      'Group',
+      'Ungroup',
+      'Lock',
+    ]);
+    viewport.addShape();
+    viewport.actions.run('select.all', { source: 'api' });
+    vi.advanceTimersToNextFrame();
+    expect(shown(panel.element)).toEqual([
+      ...ORDER,
+      ...ALIGN,
+      'Align bottom',
+      'Distribute horizontally',
+      'Distribute vertically',
+      'Group',
+      'Ungroup',
+      'Lock',
+    ]);
+  });
+
+  it('align left lines both shapes up in one undo step', () => {
+    const a = viewport.addShape({ position: { x: 0, y: 0 } });
+    const b = viewport.addShape({ position: { x: 300, y: 0 } });
+    viewport.actions.run('select.all', { source: 'api' });
+    const panel = mount();
+    button(panel.element, 'Align left').click();
+    expect(xOf(a)).toBe(0);
+    expect(xOf(b)).toBe(0);
+    viewport.undo();
+    expect(xOf(b)).toBe(300);
+  });
+
+  it('arrange: false leaves it out', () => {
+    viewport.addShape();
+    const panel = mount({ arrange: false });
+    expect(panel.element.querySelector('[data-section="arrange"]')).toBeNull();
+  });
+});
+
+describe('tool option sections', () => {
+  it('the eraser size slider and mode choices write the eraser options', () => {
+    viewport.setTool('eraser');
+    const panel = mount();
+    const eraser = viewport.toolManager.getTool<EraserTool>('eraser');
+    const size = section(panel.element, 'eraser').querySelector('input');
+    if (!size || !eraser) throw new Error('no eraser size');
+    expect(size.getAttribute('aria-label')).toBe('Size');
+    expect([size.min, size.max, size.step]).toEqual(['5', '60', '5']);
+    size.value = '30';
+    size.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(eraser.getOptions().radius).toBe(30);
+    button(panel.element, 'Whole stroke').click();
+    expect(eraser.getOptions().mode).toBe('stroke');
+    expect(pressed(panel.element)).toEqual(['Whole stroke']);
+    eraser.setOptions({ mode: 'partial' });
+    expect(pressed(panel.element)).toEqual(['Partial']);
+  });
+
+  it('arrow routing round-trips', () => {
+    viewport.setTool('arrow');
+    const panel = mount();
+    const arrow = viewport.toolManager.getTool<ArrowTool>('arrow');
+    expect(pressed(section(panel.element, 'arrow'))).toEqual(['Curved']);
+    button(panel.element, 'Elbow').click();
+    expect(arrow?.getOptions().routing).toBe('elbow');
+    arrow?.setOptions({ routing: 'bezier' });
+    expect(pressed(section(panel.element, 'arrow'))).toEqual(['Curved']);
+  });
+
+  it('text alignment round-trips', () => {
+    viewport.setTool('text');
+    const panel = mount();
+    const text = viewport.toolManager.getTool<TextTool>('text');
+    button(panel.element, 'Right').click();
+    expect(text?.getOptions().textAlign).toBe('right');
+    expect(pressed(section(panel.element, 'text'))).toEqual(['Right']);
+    text?.setOptions({ textAlign: 'center' });
+    expect(pressed(section(panel.element, 'text'))).toEqual(['Centre']);
+  });
+
+  it('note size round-trips, compared by width and height', () => {
+    viewport.setTool('note');
+    const panel = mount();
+    const note = viewport.toolManager.getTool<NoteTool>('note');
+    expect(pressed(section(panel.element, 'note'))).toEqual(['Medium']);
+    button(panel.element, 'Large').click();
+    expect(note?.getOptions().size).toEqual({ w: 300, h: 150 });
+    note?.setOptions({ size: { w: 150, h: 75 } });
+    expect(pressed(section(panel.element, 'note'))).toEqual(['Small']);
+  });
+
+  it('leaves the section when another tool becomes active', () => {
+    viewport.setTool('eraser');
+    const panel = mount();
+    viewport.setTool('pencil');
+    expect(panel.element.querySelector('[data-section="eraser"]')).toBeNull();
+  });
+});

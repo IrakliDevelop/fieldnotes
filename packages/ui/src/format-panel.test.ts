@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createArrow, createNote, createStroke, createText } from '@fieldnotes/core';
+import { SelectTool, createArrow, createNote, createStroke, createText } from '@fieldnotes/core';
 import type { CanvasElement, ElementStyle, PencilTool, Tool, Viewport } from '@fieldnotes/core';
 import { createFormatPanel } from './format-panel';
 import type { FormatPanelOptions } from './format-panel';
+import type { FormatSection } from './format-sections';
 import { createViewport, destroyViewports } from './test-utils/create-viewport';
 import { trackSubscriptions } from './test-utils/track-subscriptions';
 
@@ -207,7 +208,7 @@ describe('createFormatPanel', () => {
     const onContentChange = vi.fn();
     const panel = mount({ onContentChange });
     expect(panel.element.hasAttribute('data-empty')).toBe(true);
-    expect(panel.element.childElementCount).toBe(0);
+    expect(keysOf(panel.element)).toEqual([]);
     expect(onContentChange).toHaveBeenLastCalledWith(false);
     viewport.setTool('pencil');
     expect(panel.element.hasAttribute('data-empty')).toBe(false);
@@ -337,5 +338,141 @@ describe('createFormatPanel', () => {
     expect(() => panel.destroy()).not.toThrow();
     expect(tracker.open()).toBe(0);
     expect(panel.element.isConnected).toBe(false);
+  });
+});
+
+class MeasureLike implements Tool {
+  readonly name = 'measure-like';
+  onPointerDown(): void {
+    return undefined;
+  }
+  onPointerMove(): void {
+    return undefined;
+  }
+  onPointerUp(): void {
+    return undefined;
+  }
+}
+
+const hostSection = (id: string, log: string[] = []): FormatSection => ({
+  id,
+  when: () => true,
+  render: () => {
+    const element = document.createElement('div');
+    element.textContent = id;
+    log.push(`render ${id}`);
+    return { element, destroy: () => log.push(`destroy ${id}`) };
+  },
+});
+const sectionIds = (root: HTMLElement) =>
+  [...root.children].map((el) =>
+    el instanceof HTMLElement ? (el.dataset.styleKey ?? el.dataset.section) : undefined,
+  );
+
+describe('format panel sections', () => {
+  it('renders a host section for a tool the package does not know and cleans it up', () => {
+    const destroyed: string[] = [];
+    const viewport = createViewport({ tools: [new SelectTool(), new MeasureLike()] });
+    const panel = createFormatPanel(viewport, {
+      sections: [
+        {
+          id: 'grid',
+          when: (ctx) => ctx.toolName === 'measure-like' && ctx.selectedIds.length === 0,
+          render: () => {
+            const element = document.createElement('div');
+            element.textContent = 'Grid';
+            return { element, destroy: () => destroyed.push('grid') };
+          },
+        },
+      ],
+    });
+    expect(panel.element.querySelector('[data-section="grid"]')).toBeNull();
+    viewport.setTool('measure-like');
+    expect(panel.element.querySelector('[data-section="grid"]')?.textContent).toBe('Grid');
+    viewport.setTool('select');
+    expect(destroyed).toEqual(['grid']);
+    expect(panel.element.querySelector('[data-section="grid"]')).toBeNull();
+  });
+
+  it('orders style fields, package sections, host sections, then arrange', () => {
+    viewport.setTool('arrow');
+    const panel = mount({ sections: [hostSection('grid')] });
+    expect(sectionIds(panel.element)).toEqual([
+      'color',
+      'strokeWidth',
+      'strokeStyle',
+      'arrow',
+      'grid',
+      'arrange',
+    ]);
+  });
+
+  it('gives the section its context and drops it on update', () => {
+    const seen: string[] = [];
+    viewport.setTool('pencil');
+    const panel = mount({
+      sections: [
+        {
+          id: 'probe',
+          when: (ctx) => ctx.tool === viewport.toolManager.activeTool,
+          render: (ctx) => {
+            seen.push(`${ctx.toolName}:${ctx.selectedIds.length}`);
+            return document.createElement('div');
+          },
+        },
+      ],
+    });
+    expect(seen).toEqual(['pencil:0']);
+    panel.update({ sections: [] });
+    expect(panel.element.querySelector('[data-section="probe"]')).toBeNull();
+  });
+
+  it('a section returning a bare element shows it, and a throwing when is skipped', () => {
+    viewport.setTool('hand');
+    const onContentChange = vi.fn();
+    const bare: FormatSection = {
+      id: 'bare',
+      when: () => true,
+      render: () => document.createElement('p'),
+    };
+    const broken: FormatSection = {
+      id: 'broken',
+      when: () => {
+        throw new Error('broken');
+      },
+      render: () => document.createElement('div'),
+    };
+    const panel = mount({ sections: [broken, bare], onContentChange });
+    expect(sectionIds(panel.element)).toEqual(['bare', 'arrange']);
+    expect(panel.element.hasAttribute('data-empty')).toBe(false);
+    expect(onContentChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('runs the previous render destroy before each render', () => {
+    const log: string[] = [];
+    viewport.setTool('pencil');
+    const panel = mount({ sections: [hostSection('grid', log)] });
+    viewport.setTool('hand');
+    panel.update({ sections: [hostSection('grid', log)] });
+    expect(log).toEqual([
+      'render grid',
+      'destroy grid',
+      'render grid',
+      'destroy grid',
+      'render grid',
+    ]);
+    expect(panel.element.querySelectorAll('[data-section="grid"]')).toHaveLength(1);
+  });
+
+  it('destroy runs each live section destroy once and leaves nothing open', () => {
+    const tracker = trackSubscriptions(viewport);
+    const log: string[] = [];
+    viewport.setTool('eraser');
+    const panel = mount({ sections: [hostSection('a', log), hostSection('b', log)] });
+    log.length = 0;
+    panel.destroy();
+    panel.destroy();
+    expect(log).toEqual(['destroy a', 'destroy b']);
+    expect(tracker.open()).toBe(0);
   });
 });

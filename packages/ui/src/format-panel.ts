@@ -2,6 +2,8 @@ import type { ArrowStrokeStyle, ElementStyle, Tool, Viewport } from '@fieldnotes
 import { createColorPicker, DEFAULT_FILL_SWATCHES } from './color-picker';
 import type { ColorPickerOptions, ColorSwatch } from './color-picker';
 import { createChoices, createField, createNumberField, createSlider } from './controls';
+import { builtinSections, createArrange } from './format-sections';
+import type { FormatContext, FormatSection } from './format-sections';
 import { createPieceBase } from './piece';
 import type { PieceOptions, UiPiece } from './types';
 
@@ -14,6 +16,10 @@ export interface FormatPanelOptions extends PieceOptions {
   keys?: readonly StyleKey[];
   /** Swatches for the stroke and fill pickers. */
   swatches?: { color?: readonly ColorSwatch[]; fillColor?: readonly ColorSwatch[] };
+  /** Host sections, shown after the package's own. */
+  sections?: readonly FormatSection[];
+  /** False leaves out the arrange section. Default true. */
+  arrange?: boolean;
   /** Called after every render with whether the panel shows anything. */
   onContentChange?(hasContent: boolean): void;
 }
@@ -48,6 +54,10 @@ export function createFormatPanel(
   root.setAttribute('role', 'region');
   let current = options;
   let controls = new Map<StyleKey, StyleControl>();
+  let arrange: ReturnType<typeof createArrange> | null = null;
+  const sectionElements: HTMLElement[] = [];
+  const sectionCleanups: (() => void)[] = [];
+  let reported = false;
   let shown = '';
   let subscribedTool: Tool | null = null;
   let renderedTool: Tool | null = null;
@@ -173,8 +183,45 @@ export function createFormatPanel(
     }
   };
 
+  const clearSections = () => {
+    for (const dispose of sectionCleanups.splice(0)) dispose();
+    for (const element of sectionElements.splice(0)) element.remove();
+  };
+
+  const renderSections = (tool: Tool | null) => {
+    const ctx: FormatContext = {
+      viewport,
+      toolName: tool?.name ?? '',
+      tool: tool ?? undefined,
+      selectedIds: viewport.getSelectedIds(),
+    };
+    for (const section of [...builtinSections(base.strings), ...(current.sections ?? [])]) {
+      try {
+        if (!section.when(ctx)) continue;
+      } catch {
+        // A broken host predicate hides its own section, not the panel.
+        continue;
+      }
+      const made = section.render(ctx);
+      const element = 'element' in made ? made.element : made;
+      if ('destroy' in made) sectionCleanups.push(() => made.destroy());
+      element.dataset.section = section.id;
+      root.insertBefore(element, arrange?.element ?? null);
+      sectionElements.push(element);
+    }
+  };
+
+  const hasContent = () =>
+    controls.size > 0 || sectionElements.length > 0 || arrange?.element.hidden === false;
+  const report = () => {
+    reported = hasContent();
+    root.toggleAttribute('data-empty', !reported);
+    current.onContentChange?.(reported);
+  };
+
   const render = () => {
     if (destroyed) return;
+    clearSections();
     const selection = selectionMode();
     const tool = toolManager.activeTool;
     if (tool !== subscribedTool) {
@@ -188,17 +235,27 @@ export function createFormatPanel(
     const allowed = current.keys ?? STYLE_KEYS;
     const keys = STYLE_KEYS.filter((key) => allowed.includes(key) && available.includes(key));
     // Strings and swatches change labels and palettes, so they rebuild like the key list.
-    const signature = JSON.stringify([selection, keys, current.strings, current.swatches]);
+    const signature = JSON.stringify([
+      selection,
+      keys,
+      current.strings,
+      current.swatches,
+      current.arrange,
+    ]);
     // In tool mode a new tool rebuilds even with the same keys, since `apply` targets it.
     if (signature !== shown || (!selection && tool !== renderedTool)) {
       shown = signature;
       renderedTool = tool;
       controls = new Map(keys.map((key) => [key, makeControl(key)]));
+      arrange =
+        current.arrange === false ? null : createArrange(doc, viewport, base.strings.arrange);
       root.replaceChildren(...[...controls.values()].map(({ element }) => element));
-      root.toggleAttribute('data-empty', keys.length === 0);
+      if (arrange) root.append(arrange.element);
     }
+    renderSections(tool);
+    arrange?.sync();
     sync();
-    current.onContentChange?.(keys.length > 0);
+    report();
   };
 
   // The document's own window, so a piece built in another frame schedules there.
@@ -218,8 +275,15 @@ export function createFormatPanel(
   base.onCleanup(toolManager.onRegister(render));
   base.onCleanup(viewport.history.onChange(sync));
   base.onCleanup(viewport.store.on('update', scheduleSync));
+  base.onCleanup(
+    viewport.actions.onStateChange(() => {
+      arrange?.sync();
+      if (hasContent() !== reported) report();
+    }),
+  );
   base.onCleanup(() => {
     destroyed = true;
+    clearSections();
     unsubscribeTool?.();
     win.cancelAnimationFrame(frame);
   });
