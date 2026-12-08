@@ -1,5 +1,6 @@
 import type { KeyboardActions } from '../canvas/keyboard-actions';
 import type { ActionContext, ActionDefinition, ActionMenuPlacement } from './types';
+import { toolLabel } from '../tools/tool-style';
 import { canDissolveFrame, canFrameSelection, removableFrameId } from '../elements/frame-commands';
 
 /**
@@ -543,7 +544,7 @@ export function createToolAction(
   const shortcut = DEFAULT_TOOL_SHORTCUTS[name];
   return {
     id: `tool.${name}`,
-    label: face.label ?? `${name.charAt(0).toUpperCase()}${name.slice(1)} tool`,
+    label: face.label ?? toolLabel(name),
     keywords: [name],
     icon: face.icon ?? name,
     shortcut,

@@ -7,7 +7,7 @@ import { computeStrokeSegments } from '../elements/stroke-cache';
 import { DEFAULT_THEME, blendModeFor, inkFor } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
 import type { ElementStyle } from '../elements/element-style';
-import { readToolStyle, toToolOptions } from './tool-style';
+import { readToolStyle, toToolOptions, toolLabel } from './tool-style';
 import type { ToolStyleMap } from './tool-style';
 
 export interface PencilToolOptions {
@@ -74,7 +74,7 @@ export class PencilTool implements Tool {
 
   constructor(options: PencilToolOptions = {}) {
     this.name = options.name ?? 'pencil';
-    this.label = options.label ?? `${this.name.charAt(0).toUpperCase()}${this.name.slice(1)} tool`;
+    this.label = options.label ?? toolLabel(this.name);
     this.icon = options.icon ?? this.name;
     this.color = options.color ?? '#000000';
     this.width = options.width ?? 2;

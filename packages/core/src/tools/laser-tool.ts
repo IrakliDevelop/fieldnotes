@@ -1,7 +1,7 @@
 import type { Tool, ToolContext, PointerState } from './types';
 import type { Point } from '../core/types';
 import type { ElementStyle } from '../elements/element-style';
-import { readToolStyle, toToolOptions } from './tool-style';
+import { readToolStyle, toToolOptions, toolLabel } from './tool-style';
 import type { ToolStyleMap } from './tool-style';
 
 export interface LaserToolOptions {
@@ -57,7 +57,7 @@ export class LaserTool implements Tool {
 
   constructor(options: LaserToolOptions = {}) {
     this.name = options.name ?? 'laser';
-    this.label = options.label ?? `${this.name.charAt(0).toUpperCase()}${this.name.slice(1)} tool`;
+    this.label = options.label ?? toolLabel(this.name);
     this.icon = options.icon ?? this.name;
     this.color = options.color ?? DEFAULT_COLOR;
     this.width = options.width ?? DEFAULT_WIDTH;

@@ -1,7 +1,7 @@
 import type { Tool, ToolContext, PointerState } from './types';
 import { renderPingPulse } from '../canvas/ping-pulse';
 import type { ElementStyle } from '../elements/element-style';
-import { readToolStyle, toToolOptions } from './tool-style';
+import { readToolStyle, toToolOptions, toolLabel } from './tool-style';
 import type { ToolStyleMap } from './tool-style';
 
 export interface PingToolOptions {
@@ -47,6 +47,7 @@ const DEFAULT_COLOR = '#ff3b30';
 const DEFAULT_DURATION_MS = 1800;
 const DEFAULT_RADIUS = 48;
 const DEFAULT_MIN_INTERVAL_MS = 300;
+const PING_STYLE: ToolStyleMap = { color: 'color' };
 
 /**
  * Tap or click to ping a world position: a short expanding-pulse animation is
@@ -55,8 +56,6 @@ const DEFAULT_MIN_INTERVAL_MS = 300;
  * elements, enter undo history, or touch persisted canvas state — hosts
  * forward emissions as presence only.
  */
-const PING_STYLE: ToolStyleMap = { color: 'color' };
-
 export class PingTool implements Tool {
   readonly name: string;
   readonly label: string;
@@ -73,7 +72,7 @@ export class PingTool implements Tool {
 
   constructor(options: PingToolOptions = {}) {
     this.name = options.name ?? 'ping';
-    this.label = options.label ?? `${this.name.charAt(0).toUpperCase()}${this.name.slice(1)} tool`;
+    this.label = options.label ?? toolLabel(this.name);
     this.icon = options.icon ?? this.name;
     this.color = options.color ?? DEFAULT_COLOR;
     this.durationMs = options.durationMs ?? DEFAULT_DURATION_MS;
