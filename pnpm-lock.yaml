@@ -53,6 +53,9 @@ importers:
       '@fieldnotes/sync':
         specifier: workspace:*
         version: link:../packages/sync
+      '@fieldnotes/ui':
+        specifier: workspace:*
+        version: link:../packages/ui
       '@fieldnotes/vtt':
         specifier: workspace:*
         version: link:../packages/vtt

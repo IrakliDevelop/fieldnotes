@@ -1,3 +1,4 @@
+import type { Viewport } from '../src';
 import { test, expect } from './fixtures/canvas-page';
 
 test.describe('context menu defaults', () => {
@@ -41,4 +42,32 @@ test.describe('context menu defaults', () => {
       themeBg: '#2a2b30',
     });
   });
+
+  for (const [query, menuBackground, itemColor] of [
+    ['?theme=dark', 'rgb(42, 43, 48)', 'rgb(232, 234, 237)'],
+    ['', 'rgb(255, 255, 255)', 'rgb(26, 26, 26)'],
+  ] as const) {
+    test(`ui page without host css themes the menu from the board on ui.html${query}`, async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop-chrome', 'right click is desktop-only');
+      await page.goto(`/ui.html${query}`);
+      await page.waitForSelector('.fieldnotes-ui-toolbar');
+      await page.evaluate(() => {
+        const vp = (window as unknown as { __fieldnotes_viewport: Viewport }).__fieldnotes_viewport;
+        vp.addShape();
+        vp.setTool('select');
+      });
+      const box = await page.locator('#board').boundingBox();
+      if (!box) throw new Error('Missing board box');
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
+      const item = page.locator('.fieldnotes-context-menu-item').first();
+      await expect(item).toBeVisible();
+      await expect(page.locator('.fieldnotes-context-menu')).toHaveCSS(
+        'background-color',
+        menuBackground,
+      );
+      await expect(item).toHaveCSS('color', itemColor);
+    });
+  }
 });
