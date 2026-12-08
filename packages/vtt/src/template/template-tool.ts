@@ -1,4 +1,4 @@
-import type { Point, Tool, ToolContext, PointerState } from '@fieldnotes/core';
+import type { ElementStyle, Point, Tool, ToolContext, PointerState } from '@fieldnotes/core';
 import { getDefaultElementRegistry } from '@fieldnotes/core';
 import type { TemplateShape, HexOrientation, TemplateRenderStyle } from '../elements/types';
 import { createTemplate } from '../elements/element-factory';
@@ -35,6 +35,8 @@ export interface TemplateToolOptions {
 
 export class TemplateTool implements Tool {
   readonly name = 'template';
+  readonly label = 'Template tool';
+  readonly icon = 'template';
   private drawing = false;
   private origin: Point = { x: 0, y: 0 };
   private current: Point = { x: 0, y: 0 };
@@ -83,6 +85,19 @@ export class TemplateTool implements Tool {
     if (options.feetPerCell !== undefined) this.feetPerCell = options.feetPerCell;
     if (options.renderStyle !== undefined) this.renderStyle = options.renderStyle;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return { color: this.strokeColor, strokeWidth: this.strokeWidth, opacity: this.opacity };
+  }
+
+  // fillColor stays unmapped: a template fill of 'none' would be ignored by the canvas.
+  setStyle(patch: Partial<ElementStyle>): void {
+    const options: TemplateToolOptions = {};
+    if (patch.color !== undefined) options.strokeColor = patch.color;
+    if (patch.strokeWidth !== undefined) options.strokeWidth = patch.strokeWidth;
+    if (patch.opacity !== undefined) options.opacity = patch.opacity;
+    if (Object.keys(options).length > 0) this.setOptions(options);
   }
 
   onOptionsChange(listener: () => void): () => void {

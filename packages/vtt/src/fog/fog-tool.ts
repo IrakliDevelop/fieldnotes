@@ -7,6 +7,8 @@ const MIN_POINT_DISTANCE = 4;
 
 export class FogTool implements Tool {
   readonly name = 'fog';
+  readonly label = 'Fog tool';
+  readonly icon = 'fog';
   private drawing = false;
   private points: Point[] = [];
   private startPoint: Point | null = null;

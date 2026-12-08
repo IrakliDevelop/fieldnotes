@@ -1,4 +1,4 @@
-import type { Point, Tool, ToolContext, PointerState } from '@fieldnotes/core';
+import type { ElementStyle, Point, Tool, ToolContext, PointerState } from '@fieldnotes/core';
 import type { HexOrientation } from './elements/types';
 import { getHexDistance } from './grid/hex-fill';
 import { drawMeasurement } from './measure-render';
@@ -38,6 +38,8 @@ export interface MeasureEmission {
 
 export class MeasureTool implements Tool {
   readonly name = 'measure';
+  readonly label = 'Measure tool';
+  readonly icon = 'measure';
   private start: Point | null = null;
   private end: Point | null = null;
   private gridSize = 1;
@@ -62,6 +64,14 @@ export class MeasureTool implements Tool {
     if (options.feetPerCell !== undefined) this.feetPerCell = options.feetPerCell;
     if (options.color !== undefined) this.color = options.color;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return { color: this.color };
+  }
+
+  setStyle(patch: Partial<ElementStyle>): void {
+    if (patch.color !== undefined) this.setOptions({ color: patch.color });
   }
 
   onOptionsChange(listener: () => void): () => void {
