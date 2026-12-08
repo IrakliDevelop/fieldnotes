@@ -376,7 +376,7 @@ import { FieldNotesCanvas, Minimap } from '@fieldnotes/react';
 
 ## Editor interface
 
-`@fieldnotes/react/ui` wraps the [`@fieldnotes/ui`](../ui/README.md) toolbar, zoom bar and theme switch. Install `@fieldnotes/ui` next to this package (it is an optional peer, `>=0.1.0 <1.0.0`, and needs `@fieldnotes/core >=0.112.0`). Render the components inside `<FieldNotesCanvas>`. `<Editor>` places all three over the board, sized by the canvas container; `<Toolbar>`, `<ZoomBar>` and `<ThemeSwitch>` mount one piece each into a `div` you position with `className` or `style`. Each takes the piece's `options`; hoist them, because a new object re-renders the piece.
+`@fieldnotes/react/ui` wraps the [`@fieldnotes/ui`](../ui/README.md) toolbar, zoom bar and theme switch. Install `@fieldnotes/ui` next to this package (it is an optional peer, `>=0.1.0 <1.0.0`, and needs `@fieldnotes/core >=0.112.0`). Render the components inside `<FieldNotesCanvas>`. `<Editor>` must be a direct child of `<FieldNotesCanvas>`, because it mounts on its own parent element; it places all three over the board, sized by the canvas container; `<Toolbar>`, `<ZoomBar>` and `<ThemeSwitch>` mount one piece each into a `div` you position with `className` or `style`. Each takes the piece's `options`; hoist them, because a new object re-renders the piece.
 
 ```tsx
 import { FieldNotesCanvas } from '@fieldnotes/react';

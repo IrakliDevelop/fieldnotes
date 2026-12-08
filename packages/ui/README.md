@@ -69,8 +69,9 @@ document.getElementById('chrome')?.append(toolbar.element, zoomBar.element, them
 ```
 
 - `createToolbar(viewport, options?)`: one button per item, `aria-pressed` on the active tool, and
-  the shortcut as a hint in the button's corner and in its title. Hints read as the command palette
-  shows them, so on a Mac `edit.redo` reads `⇧⌘Z`.
+  the shortcut as a hint in the button's corner and in its title. The hint is the action's first
+  binding, with keys written the way the command palette writes them: `edit.undo` reads `⌘Z` on a
+  Mac and `Ctrl+Z` elsewhere.
 - `createZoomBar(viewport, options?)`: zoom out, the zoom percentage (press it to reset to 100%),
   zoom in, zoom to fit, undo and redo. Undo and redo are disabled when the history has no step to
   take.
@@ -99,7 +100,7 @@ viewport.toolManager.register(image);
 const toolbar = createToolbar(viewport, {
   items: [
     ...defaultToolbarItems(viewport),
-    { tool: 'measure' },
+    { tool: 'measure' }, // appears once a `measure` tool is registered
     {
       tool: 'pencil',
       variants: [
@@ -130,15 +131,16 @@ const toolbar = createToolbar(viewport, {
   the tool and opens the flyout; picking a variant passes its `options` to the tool's `setOptions`.
   The button shows the icon of the variant that matches the tool's current options.
 - `beforeActivate` runs before a press or key on the button activates the tool, and may return a
-  promise. When it returns `false` or rejects, nothing changes. Only the latest activation finishes,
+  promise. When it returns `false` or rejects, the active tool and its options do not change. Only the latest activation finishes,
   so a slow gate cannot override a later press. Shortcuts and the command palette do not run it.
 - `{ action: id }` runs the action and is disabled while the action reports itself disabled.
 
 ## Theming
 
 Every root carries the class `fieldnotes-ui`, `data-fieldnotes-theme="light"` or `"dark"` from the
-board's resolved theme, and a matching `color-scheme`. Each value below reads the host variable
-first, then the package's theme value, then the light literal. Set a host variable on the container
+board's resolved theme, and a matching `color-scheme`. Each colour and the shadow read the host
+variable first, then the package's theme value, then the light literal. `radius`, `control-radius`
+and `font` have no theme value: the host variable, then the literal. Set a host variable on the container
 or any other ancestor to use it in both themes, or scope it to one theme:
 
 ```css
