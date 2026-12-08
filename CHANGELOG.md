@@ -8,6 +8,45 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### UI 0.1.0 — toolbar, zoom bar and theme switch
+
+**Added**
+
+- First release of `@fieldnotes/ui`: `createToolbar`, `createZoomBar` and `createThemeSwitch`
+  build plain DOM controls that run the viewport's actions, and `mountEditor` places all three
+  over the board, laid out by the container's width. Styles are injected on mount or imported
+  from `@fieldnotes/ui/styles.css`. No runtime dependencies; peer
+  `@fieldnotes/core >=0.112.0 <1.0.0`.
+
+### React 0.19.0 — editor components
+
+**Added**
+
+- `@fieldnotes/react/ui`: `Toolbar`, `ZoomBar`, `ThemeSwitch` and `Editor`, each mounting the
+  matching `@fieldnotes/ui` piece inside `<FieldNotesCanvas>` and destroying it once on unmount.
+  `@fieldnotes/ui` is an optional peer, needed only for this subpath.
+
+### Core 0.112.0 — groundwork for an editor interface
+
+**Added**
+
+- Actions: `checked` on an action definition, with `isChecked`, `onStateChange` (at most once
+  per frame) and `notifyStateChange` on the registry.
+- Tools: `Tool.label`, `icon`, `getStyle` and `setStyle`. Every built-in tool has a label and an
+  icon; the pencil, arrow, shape, text, note, laser and ping tools also implement `getStyle` and
+  `setStyle`.
+- Eight actions, `arrange.align-*` and `arrange.distribute-*`, enabled when the selection has two,
+  respectively three, bounded roots. No shortcut and no context-menu entry.
+- Viewport: `addKeyboardScope`, `onDestroy`, `getSelectionStyleSupport`, `getThemeSpec` and
+  `onThemeSpecChange`.
+- `EraserTool.onOptionsChange`.
+
+**Changed**
+
+- The context menu now has default background, border, text and hover colours from the board
+  theme. A host that left it unstyled sees them; any rule against `.fieldnotes-context-menu` or
+  its item classes still wins. The command palette lists the eight new arrange commands.
+
 ### VTT 0.21.2 — placement range outline
 
 **Changed**
