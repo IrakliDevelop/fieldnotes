@@ -448,6 +448,19 @@ describe('format panel sections', () => {
     expect(onContentChange).toHaveBeenLastCalledWith(true);
   });
 
+  it('a section whose render throws is skipped and the others render', () => {
+    viewport.setTool('hand');
+    const broken: FormatSection = {
+      id: 'broken',
+      when: () => true,
+      render: () => {
+        throw new Error('broken');
+      },
+    };
+    const panel = mount({ sections: [broken, hostSection('grid')] });
+    expect(sectionIds(panel.element)).toEqual(['grid', 'arrange']);
+  });
+
   it('runs the previous render destroy before each render', () => {
     const log: string[] = [];
     viewport.setTool('pencil');

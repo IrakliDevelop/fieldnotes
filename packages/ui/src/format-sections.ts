@@ -36,7 +36,7 @@ const ARRANGE_IDS = [
   'arrange.group',
   'arrange.ungroup',
   'arrange.toggle-lock',
-];
+] as const;
 
 const NOTE_SIZES = [
   { w: 150, h: 75 },
@@ -44,7 +44,7 @@ const NOTE_SIZES = [
   { w: 300, h: 150 },
 ] as const;
 
-type OptionsTool = Tool & Required<Pick<Tool, 'onOptionsChange'>>;
+type OptionsTool = Tool & Required<Pick<Tool, 'getOptions' | 'onOptionsChange'>>;
 
 function toolSection<T extends OptionsTool>(
   name: string,
@@ -53,10 +53,14 @@ function toolSection<T extends OptionsTool>(
 ): FormatSection {
   return {
     id: name,
-    when: (ctx) => ctx.selectedIds.length === 0 && ctx.toolName === name,
+    when: (ctx) =>
+      ctx.selectedIds.length === 0 &&
+      ctx.toolName === name &&
+      typeof ctx.tool?.getOptions === 'function' &&
+      typeof ctx.tool.onOptionsChange === 'function',
     render: (ctx) => {
-      const tool = ctx.viewport.toolManager.getTool<T>(name);
-      if (!tool) throw new Error(`no ${name} tool`);
+      // `when` checked the name and the option methods.
+      const tool = ctx.tool as T;
       const doc = ctx.viewport.domLayer.ownerDocument;
       const field = createField(doc, label);
       const { controls, show } = build(doc, tool);

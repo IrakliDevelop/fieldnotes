@@ -196,13 +196,14 @@ export function createFormatPanel(
       selectedIds: viewport.getSelectedIds(),
     };
     for (const section of [...builtinSections(base.strings), ...(current.sections ?? [])]) {
+      let made: ReturnType<FormatSection['render']>;
       try {
         if (!section.when(ctx)) continue;
+        made = section.render(ctx);
       } catch {
-        // A broken host predicate hides its own section, not the panel.
+        // A broken host section hides itself, not the panel.
         continue;
       }
-      const made = section.render(ctx);
       const element = 'element' in made ? made.element : made;
       if ('destroy' in made) sectionCleanups.push(() => made.destroy());
       element.dataset.section = section.id;

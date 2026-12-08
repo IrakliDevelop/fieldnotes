@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ArrowTool, EraserTool, NoteTool, TextTool, Viewport } from '@fieldnotes/core';
+import { SelectTool } from '@fieldnotes/core';
+import type { ArrowTool, EraserTool, NoteTool, TextTool, Tool, Viewport } from '@fieldnotes/core';
 import { createFormatPanel } from './format-panel';
 import type { FormatPanelOptions } from './format-panel';
 import { createViewport, destroyViewports } from './test-utils/create-viewport';
@@ -174,5 +175,18 @@ describe('tool option sections', () => {
     const panel = mount();
     viewport.setTool('pencil');
     expect(panel.element.querySelector('[data-section="eraser"]')).toBeNull();
+  });
+
+  it('a host tool named text without options gets no text section', () => {
+    const text: Tool = {
+      name: 'text',
+      onPointerDown: () => undefined,
+      onPointerMove: () => undefined,
+      onPointerUp: () => undefined,
+    };
+    viewport = createViewport({ tools: [new SelectTool(), text] });
+    viewport.setTool('text');
+    const panel = mount();
+    expect(panel.element.querySelector('[data-section="text"]')).toBeNull();
   });
 });
