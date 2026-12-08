@@ -1,6 +1,6 @@
 {
   "viewport": {
-    "gzip": 86082,
+    "gzip": 86279,
     "forbidden": [
       "canvas/export-image",
       "canvas/export-svg",
@@ -28,7 +28,7 @@
     ]
   },
   "board": {
-    "gzip": 95414,
+    "gzip": 95591,
     "forbidden": [
       "canvas/export-image",
       "canvas/export-svg",
@@ -43,9 +43,9 @@
       "tools/default-tools"
     ]
   },
-  "full": { "gzip": 122413, "forbidden": [] },
+  "full": { "gzip": 122695, "forbidden": [] },
   "editor": {
-    "gzip": 7915,
+    "gzip": 8786,
     "external": ["@fieldnotes/core"],
     "forbidden": [
       "packages/vtt",
