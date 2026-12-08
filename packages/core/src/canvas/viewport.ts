@@ -224,6 +224,7 @@ export class Viewport {
   private readonly background: Background;
   private readonly themes: ThemeController;
   private destroyed = false;
+  private readonly destroyListeners = new Set<() => void>();
   private readonly renderer: ElementRenderer;
   private readonly noteEditor: NoteEditor;
   readonly historyRecorder: HistoryRecorder;
@@ -941,6 +942,21 @@ export class Viewport {
     return this.destroyed ? noop : this.themes.onChange(listener);
   }
 
+  /** What was last passed to setTheme, or the constructor option. */
+  getThemeSpec(): Theme {
+    return this.themes.spec;
+  }
+
+  /** Fires on every setTheme, including light to system on a light OS. */
+  onThemeSpecChange(listener: (theme: Theme) => void): () => void {
+    return this.themes.onSpecChange(listener);
+  }
+
+  /** Focus inside `element` counts as inside the viewport for shortcuts. Returns a disposer. */
+  addKeyboardScope(element: HTMLElement): () => void {
+    return this.inputHandler.addKeyboardScope(element);
+  }
+
   requestRender(): void {
     this.renderLoop.requestRender();
   }
@@ -1524,10 +1540,24 @@ export class Viewport {
     return () => this.stateChangeListeners.delete(listener);
   }
 
+  /** Called once, after every disposer including plugin disposal. Not called when added after destroy. */
+  onDestroy(listener: () => void): () => void {
+    this.destroyListeners.add(listener);
+    return () => this.destroyListeners.delete(listener);
+  }
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
     for (const dispose of this.disposers.splice(0).reverse()) dispose();
+    for (const listener of this.destroyListeners) {
+      try {
+        listener();
+      } catch (error) {
+        reportFailure(error, 'onDestroy listener failed');
+      }
+    }
+    this.destroyListeners.clear();
   }
 
   private get theme(): ResolvedTheme {

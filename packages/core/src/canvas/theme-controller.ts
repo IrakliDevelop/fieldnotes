@@ -12,6 +12,7 @@ export class ThemeController {
   private systemMedia: MediaQueryList | null = null;
   private systemThemeDispose: (() => void) | null = null;
   private readonly themeListeners = new Set<(theme: ResolvedTheme) => void>();
+  private readonly specListeners = new Set<(spec: Theme) => void>();
   private disposed = false;
 
   constructor(
@@ -28,6 +29,10 @@ export class ThemeController {
     return this.theme;
   }
 
+  get spec(): Theme {
+    return this.themeSpec;
+  }
+
   /** No-op after dispose. Calls `apply`, then listeners, only when the resolved theme differs. */
   set(theme: Theme): void {
     if (this.disposed) return;
@@ -41,6 +46,13 @@ export class ThemeController {
       this.removeSystemThemeListener();
     }
     this.setResolvedTheme(resolveTheme(theme, this.systemMedia?.matches ?? false));
+    for (const listener of [...this.specListeners]) {
+      try {
+        listener(theme);
+      } catch {
+        // Same containment as theme listeners: one failure must not hide the change from others.
+      }
+    }
   }
 
   /** Returns a no-op unsubscribe after dispose. */
@@ -50,12 +62,20 @@ export class ThemeController {
     return () => this.themeListeners.delete(listener);
   }
 
+  /** Fires on every set(), after the theme listeners, also when the resolved theme is unchanged. */
+  onSpecChange(listener: (spec: Theme) => void): () => void {
+    if (this.disposed) return noop;
+    this.specListeners.add(listener);
+    return () => this.specListeners.delete(listener);
+  }
+
   /** Idempotent: removes the system media listener and clears listeners. */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.removeSystemThemeListener();
     this.themeListeners.clear();
+    this.specListeners.clear();
   }
 
   private createSystemMedia(theme: Theme): MediaQueryList | null {

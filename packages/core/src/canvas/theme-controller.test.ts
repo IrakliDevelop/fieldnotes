@@ -94,6 +94,36 @@ describe('ThemeController', () => {
     expect(seen).toEqual(['light']);
   });
 
+  it('reports the constructor spec, then the last spec set', () => {
+    const themes = new ThemeController('dark', vi.fn());
+    expect(themes.spec).toBe('dark');
+    themes.set('system');
+    expect(themes.spec).toBe('system');
+  });
+
+  it('fires spec listeners after theme listeners on every set, also when the resolved theme is unchanged', () => {
+    const calls: string[] = [];
+    const themes = new ThemeController('light', vi.fn());
+    themes.onChange((t) => calls.push(`theme:${t.base}`));
+    themes.onSpecChange((spec) => calls.push(`spec:${String(spec)}`));
+
+    themes.set('system');
+    themes.set('dark');
+
+    expect(calls).toEqual(['spec:system', 'theme:dark', 'spec:dark']);
+  });
+
+  it('does not fire spec listeners on a system media change', () => {
+    const listener = vi.fn();
+    const themes = new ThemeController('system', vi.fn());
+    themes.onSpecChange(listener);
+
+    mediaListener?.({ matches: true } as MediaQueryListEvent);
+
+    expect(themes.resolved.base).toBe('dark');
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it('ignores set and onChange after dispose', () => {
     const apply = vi.fn();
     const listener = vi.fn();

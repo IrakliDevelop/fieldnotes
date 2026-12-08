@@ -110,3 +110,108 @@ describe('arrange actions', () => {
     expect(viewport.actions.isEnabled('arrange.distribute-horizontal')).toBe(false);
   });
 });
+
+describe('keyboard scope', () => {
+  it('runs shortcuts while focus is inside an added keyboard scope', () => {
+    const bar = document.createElement('div');
+    const button = document.createElement('button');
+    const field = document.createElement('input');
+    bar.append(button, field);
+    document.body.append(bar);
+    const press = (target: HTMLElement) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }));
+    button.focus();
+    press(button);
+    expect(viewport.toolManager.activeTool?.name).toBe('select');
+    const remove = viewport.addKeyboardScope(bar);
+    press(button);
+    expect(viewport.toolManager.activeTool?.name).toBe('pencil');
+    viewport.setTool('select');
+    field.focus();
+    press(field);
+    expect(viewport.toolManager.activeTool?.name).toBe('select');
+    remove();
+    button.focus();
+    press(button);
+    expect(viewport.toolManager.activeTool?.name).toBe('select');
+    bar.remove();
+  });
+
+  it('moves focus to the board on a board press while a scoped button has focus', () => {
+    const bar = document.createElement('div');
+    const button = document.createElement('button');
+    bar.append(button);
+    document.body.append(bar);
+    viewport.addKeyboardScope(bar);
+    button.focus();
+    const wrapper = container.firstElementChild;
+    wrapper?.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerId: 1, pointerType: 'mouse', bubbles: true }),
+    );
+    expect(document.activeElement).toBe(wrapper);
+    bar.remove();
+  });
+});
+
+describe('theme spec', () => {
+  it('returns the constructor option, then what setTheme last received', () => {
+    const dark = new Viewport(document.createElement('div'), { theme: 'dark' });
+    expect(dark.getThemeSpec()).toBe('dark');
+    dark.setTheme('system');
+    expect(dark.getThemeSpec()).toBe('system');
+    dark.destroy();
+  });
+
+  it('fires onThemeSpecChange for light to system on a light OS, while onThemeChange does not', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
+    const specs: unknown[] = [];
+    const themes = vi.fn();
+    viewport.onThemeSpecChange((spec) => specs.push(spec));
+    viewport.onThemeChange(themes);
+    viewport.setTheme('system');
+    expect(specs).toEqual(['system']);
+    expect(themes).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('onDestroy', () => {
+  it('fires once, after plugin disposal', () => {
+    const order: string[] = [];
+    const board = new Viewport(document.createElement('div'), {
+      plugins: [
+        {
+          name: 'probe',
+          start: (context) => {
+            context.addDisposer(() => order.push('plugin'));
+            return undefined;
+          },
+        },
+      ],
+    });
+    board.onDestroy(() => order.push('destroy'));
+    board.destroy();
+    board.destroy();
+    expect(order).toEqual(['plugin', 'destroy']);
+  });
+
+  it('skips a listener removed by its disposer', () => {
+    const listener = vi.fn();
+    viewport.onDestroy(listener)();
+    viewport.destroy();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('runs the next listener when one throws', () => {
+    const next = vi.fn();
+    viewport.onDestroy(() => {
+      throw new Error('boom');
+    });
+    viewport.onDestroy(next);
+    viewport.destroy();
+    expect(next).toHaveBeenCalledOnce();
+  });
+});

@@ -212,6 +212,10 @@ export class InputHandler {
     return this.keyboard.matchShortcut(event);
   }
 
+  addKeyboardScope(element: HTMLElement): () => void {
+    return this.keyboard.addScope(element);
+  }
+
   /**
    * True while the camera glides under pan inertia, and while the pointer
    * gesture that just stopped such a glide is still down. Passive observers use

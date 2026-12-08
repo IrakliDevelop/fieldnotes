@@ -66,7 +66,7 @@ function setup(scope: 'focus' | 'window') {
     getHistoryStack: () => null,
     isToolActive: () => false,
   });
-  new KeyboardHandler({
+  const handler = new KeyboardHandler({
     element,
     camera: new Camera(),
     keyboardActions,
@@ -90,7 +90,7 @@ function setup(scope: 'focus' | 'window') {
     getLastPointerWorld: () => null,
     getCenteredWorld: () => ({ x: 0, y: 0 }),
   });
-  return { abort, calls, element };
+  return { abort, calls, element, handler };
 }
 
 function press(target: Element, key: string, init: KeyboardEventInit = {}) {
@@ -150,6 +150,32 @@ describe.each(['focus', 'window'] as const)('KeyboardHandler (%s scope)', (scope
 
     expect(calls).toHaveBeenCalledOnce();
     abort.abort();
+  });
+});
+
+describe('KeyboardHandler added scope', () => {
+  it('routes shortcuts from focus inside an added element until its disposer runs', () => {
+    const { calls, handler } = setup('focus');
+    const bar = document.createElement('div');
+    const button = document.createElement('button');
+    const field = document.createElement('textarea');
+    bar.append(button, field);
+    document.body.append(bar);
+    button.focus();
+    press(button, 'f');
+    expect(calls).not.toHaveBeenCalled();
+
+    const remove = handler.addScope(bar);
+    press(button, 'f');
+    press(button, 'Enter');
+    field.focus();
+    press(field, 'f');
+    expect(calls).toHaveBeenCalledOnce();
+
+    remove();
+    button.focus();
+    press(button, 'f');
+    expect(calls).toHaveBeenCalledOnce();
   });
 });
 
