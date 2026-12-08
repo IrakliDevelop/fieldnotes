@@ -103,6 +103,8 @@ export function createShell(
   ): void => {
     el.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || toggle.getAttribute('aria-expanded') !== 'true') return;
+      // A toggle a resize to wide hid can still read expanded; Escape then belongs to the board.
+      if (toggle.offsetParent === null) return;
       // Core's select.none must not also run.
       event.stopPropagation();
       setOpen(false);
@@ -129,8 +131,7 @@ export function createShell(
       event.stopPropagation();
     }
   });
-  // Focus that falls to the page (a press on bare chrome, a control that went away) returns to the board.
-  // On the document: a press on bare chrome while the board has focus blurs the board, not the chrome.
+  // Focus dropped to the page goes back to the board; a press on bare chrome blurs the board itself.
   document.addEventListener('focusout', (event) => {
     // A window losing focus (Alt-Tab) also blurs with no related target; leave that alone.
     if (event.relatedTarget === null && document.hasFocus()) {

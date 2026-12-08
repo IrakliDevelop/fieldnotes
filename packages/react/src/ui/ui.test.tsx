@@ -4,12 +4,7 @@ import { render, cleanup } from '@testing-library/react';
 import * as ui from '@fieldnotes/ui';
 import { SelectTool } from '@fieldnotes/core';
 import type { Viewport } from '@fieldnotes/core';
-import type {
-  FormatPanelOptions,
-  LayersPanelOptions,
-  ToolbarOptions,
-  UiPiece,
-} from '@fieldnotes/ui';
+import type { ToolbarOptions, UiPiece } from '@fieldnotes/ui';
 import { FieldNotesCanvas } from '../field-notes-canvas';
 import { trackSubscriptions } from '../../../ui/src/test-utils/track-subscriptions';
 import {
@@ -141,7 +136,7 @@ describe('@fieldnotes/react/ui', () => {
     expect(roots[0]?.parentElement?.className).toBe('host');
   });
 
-  it.each([
+  const panels = [
     [
       'FormatPanel',
       FormatPanel,
@@ -164,7 +159,9 @@ describe('@fieldnotes/react/ui', () => {
             wrap(viewport, actual.createLayersPanel(viewport, options)),
           ),
     ],
-  ] as const)(
+  ] as const;
+
+  it.each(panels)(
     '%s is created twice and destroyed once each under StrictMode',
     (_, Piece, selector, spy) => {
       let tracker: ReturnType<typeof trackSubscriptions> | undefined;
@@ -196,49 +193,31 @@ describe('@fieldnotes/react/ui', () => {
     },
   );
 
-  it('a new FormatPanel options object updates the piece once without recreating it', () => {
-    const updates: (FormatPanelOptions | undefined)[] = [];
-    const create = vi.spyOn(ui, 'createFormatPanel').mockImplementation((viewport, options) => {
-      const piece = actual.createFormatPanel(viewport, options);
-      return { ...piece, element: piece.element, update: (next) => updates.push(next) };
-    });
-    const { rerender } = render(
-      <FieldNotesCanvas tools={[new SelectTool()]}>
-        <FormatPanel options={{ strings: {} }} />
-      </FieldNotesCanvas>,
-    );
-    const next: FormatPanelOptions = { strings: {} };
-    rerender(
-      <FieldNotesCanvas tools={[new SelectTool()]}>
-        <FormatPanel options={next} />
-      </FieldNotesCanvas>,
-    );
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(updates).toHaveLength(1);
-    expect(updates[0]).toBe(next);
-  });
-
-  it('a new LayersPanel options object updates the piece once without recreating it', () => {
-    const updates: (LayersPanelOptions | undefined)[] = [];
-    const create = vi.spyOn(ui, 'createLayersPanel').mockImplementation((viewport, options) => {
-      const piece = actual.createLayersPanel(viewport, options);
-      return { ...piece, element: piece.element, update: (next) => updates.push(next) };
-    });
-    const { rerender } = render(
-      <FieldNotesCanvas tools={[new SelectTool()]}>
-        <LayersPanel options={{ strings: {} }} />
-      </FieldNotesCanvas>,
-    );
-    const next: LayersPanelOptions = { strings: {} };
-    rerender(
-      <FieldNotesCanvas tools={[new SelectTool()]}>
-        <LayersPanel options={next} />
-      </FieldNotesCanvas>,
-    );
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(updates).toHaveLength(1);
-    expect(updates[0]).toBe(next);
-  });
+  it.each(panels)(
+    'a new %s options object updates the piece once without recreating it',
+    (_, Piece, _selector, spy) => {
+      const updates: unknown[] = [];
+      const create = spy((_viewport, piece) => ({
+        ...piece,
+        element: piece.element,
+        update: (next) => updates.push(next),
+      }));
+      const { rerender } = render(
+        <FieldNotesCanvas tools={[new SelectTool()]}>
+          <Piece options={{ strings: {} }} />
+        </FieldNotesCanvas>,
+      );
+      const next = { strings: {} };
+      rerender(
+        <FieldNotesCanvas tools={[new SelectTool()]}>
+          <Piece options={next} />
+        </FieldNotesCanvas>,
+      );
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(updates).toHaveLength(1);
+      expect(updates[0]).toBe(next);
+    },
+  );
 
   it('mounts a colour picker without a canvas and destroys it once', () => {
     const destroys: number[] = [];

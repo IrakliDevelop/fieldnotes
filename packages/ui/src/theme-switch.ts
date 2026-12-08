@@ -36,8 +36,7 @@ export function createThemeSwitch(
     entry.button.addEventListener('click', () => viewport.setTheme(entry.theme));
     return entry;
   };
-  const [lightRadio, darkRadio, systemRadio] = [radio('sun'), radio('moon'), radio('monitor')];
-  const entries = [lightRadio, darkRadio, systemRadio];
+  const entries = [radio('sun'), radio('moon'), radio('monitor')] as const;
   root.replaceChildren(...entries.map(({ button }) => button));
 
   const sync = () => {
@@ -54,9 +53,9 @@ export function createThemeSwitch(
     root.setAttribute('aria-label', strings.themeSwitch);
     const [light, dark, system] = current.themes ?? DEFAULT_THEMES;
     const slots = [
-      [lightRadio, light, strings.themeLight],
-      [darkRadio, dark, strings.themeDark],
-      [systemRadio, system, strings.themeSystem],
+      [entries[0], light, strings.themeLight],
+      [entries[1], dark, strings.themeDark],
+      [entries[2], system, strings.themeSystem],
     ] as const;
     for (const [entry, theme, label] of slots) {
       entry.theme = theme;

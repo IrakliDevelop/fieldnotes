@@ -190,11 +190,6 @@ body {
   font-weight: 600;
 }
 
-.icon-button[aria-checked='true'] {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
 .icon-button:disabled {
   color: var(--ink-2);
   opacity: 0.5;

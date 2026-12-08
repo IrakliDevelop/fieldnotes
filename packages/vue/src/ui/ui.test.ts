@@ -3,7 +3,7 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils';
 import { createApp, h, nextTick, shallowRef } from 'vue';
 import * as ui from '@fieldnotes/ui';
 import { SelectTool } from '@fieldnotes/core';
-import type { ColorPickerOptions, ToolbarOptions } from '@fieldnotes/ui';
+import type { ColorPickerOptions, EditorOptions, ToolbarOptions } from '@fieldnotes/ui';
 import { FieldNotesCanvas } from '../field-notes-canvas';
 import { countOpenListeners } from '../test-utils/count-listeners';
 import {
@@ -114,6 +114,25 @@ describe('@fieldnotes/vue/ui', () => {
     expect(root?.parentElement).toBe(wrapper.element);
     wrapper.unmount();
     expect(root?.isConnected).toBe(false);
+  });
+
+  it('a new Editor options object updates the editor once without recreating it', async () => {
+    const updates: (EditorOptions | undefined)[] = [];
+    const create = vi
+      .spyOn(ui, 'mountEditor')
+      .mockImplementation((viewport, container, options) => {
+        const editor = actual.mountEditor(viewport, container, options);
+        return { ...editor, update: (next) => updates.push(next), destroy: editor.destroy };
+      });
+    const options = shallowRef<EditorOptions>({ zoomBar: false });
+    mount(() => h(FieldNotesCanvas, null, () => h(Editor, { options: options.value })));
+    await flushPromises();
+    const next: EditorOptions = { zoomBar: false };
+    options.value = next;
+    await nextTick();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(updates).toEqual([next]);
+    expect(updates[0]).toBe(next);
   });
 
   it('mounts a colour picker without a canvas, updates it and destroys it once', async () => {

@@ -2,7 +2,12 @@
 export function createField(
   doc: Document,
   label: string,
-): { element: HTMLDivElement; body: HTMLDivElement; setMixed(mixed: boolean, text: string): void } {
+): {
+  element: HTMLDivElement;
+  caption: HTMLSpanElement;
+  body: HTMLDivElement;
+  setMixed(mixed: boolean, text: string): void;
+} {
   const element = doc.createElement('div');
   element.className = 'fieldnotes-ui-field';
   element.setAttribute('role', 'group');
@@ -16,6 +21,7 @@ export function createField(
   let marker: HTMLSpanElement | null = null;
   return {
     element,
+    caption,
     body,
     setMixed(mixed, text) {
       marker?.remove();

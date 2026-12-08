@@ -59,9 +59,8 @@ export function createColorPicker(options: ColorPickerOptions): UiPiece<ColorPic
   const doc = options.document ?? requireDocument();
   let current = options;
   const field = createField(doc, current.label);
-  const { element, body } = field;
+  const { element, caption, body } = field;
   element.classList.add('fieldnotes-ui', 'fieldnotes-ui-color-picker');
-  const caption = element.querySelector('.fieldnotes-ui-field-label');
   const grid = doc.createElement('div');
   grid.className = 'fieldnotes-ui-choices';
 
@@ -130,7 +129,7 @@ export function createColorPicker(options: ColorPickerOptions): UiPiece<ColorPic
   const render = () => {
     const strings = { ...DEFAULT_UI_STRINGS, ...current.strings };
     element.setAttribute('aria-label', current.label);
-    if (caption) caption.textContent = current.label;
+    caption.textContent = current.label;
     if (current.theme) {
       element.dataset.fieldnotesTheme = current.theme;
       element.style.colorScheme = current.theme;

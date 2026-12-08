@@ -29,13 +29,11 @@ const key = (target: Element, k: string) =>
 
 describe('createColorPicker', () => {
   it('reports one change per choice and shows the current colour', () => {
-    const changes: string[] = [];
-    const picker = createColorPicker({
+    const { picker, changes } = mount({
       label: 'Fill',
       value: '#ffc9c9',
       allowNone: true,
       swatches: DEFAULT_FILL_SWATCHES,
-      onChange: (c) => changes.push(c),
     });
     expect(picker.element.getAttribute('aria-label')).toBe('Fill');
     expect(pressed(picker.element)).toEqual(['#ffc9c9']);
@@ -142,17 +140,11 @@ describe('createColorPicker', () => {
   });
 
   it('update moves the pressed swatch and keeps a focused hex field', () => {
-    const options: ColorPickerOptions = {
-      label: 'Stroke',
-      value: '#1e1e1e',
-      onChange: () => undefined,
-    };
-    const picker = createColorPicker(options);
-    document.body.append(picker.element);
+    const { picker } = mount({ value: '#1e1e1e' });
     const hex = hexField(picker.element);
     hex.focus();
     hex.value = '#00';
-    picker.update({ ...options, value: '#e03131' });
+    picker.update({ label: 'Stroke', value: '#e03131', onChange: () => undefined });
     expect(hex.value).toBe('#00');
     expect(pressed(picker.element)).toEqual(['#e03131']);
     expect(hexField(picker.element)).toBe(hex);

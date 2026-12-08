@@ -240,10 +240,9 @@ export const tabletop: Scene = {
       };
 
       // Canvas ignores fillStyle 'none', so the template stores 'transparent' for it.
-      const templateFill = (): Pick<ColorPickerOptions, 'value'> => {
-        const { fillColor } = templateTool.getOptions();
-        if (fillColor === undefined) return {};
-        return { value: fillColor === 'transparent' ? 'none' : fillColor };
+      const templateFill = (): string => {
+        const fill = templateTool.getOptions().fillColor ?? 'none';
+        return fill === 'transparent' ? 'none' : fill;
       };
 
       const sections: readonly FormatSection[] = [
@@ -268,13 +267,13 @@ export const tabletop: Scene = {
               label: 'Fill',
               allowNone: true,
               swatches: DEFAULT_FILL_SWATCHES,
-              ...templateFill(),
+              value: templateFill(),
               onChange: (color) =>
                 templateTool.setOptions({ fillColor: color === 'none' ? 'transparent' : color }),
             };
             const picker = createColorPicker(options);
             const off = templateTool.onOptionsChange(() =>
-              picker.update({ ...options, ...templateFill() }),
+              picker.update({ ...options, value: templateFill() }),
             );
             return {
               element: picker.element,
