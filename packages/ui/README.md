@@ -135,7 +135,8 @@ const toolbar = createToolbar(viewport, {
   promise. When it returns `false` or rejects, the active tool and its options do not change. Only
   the latest activation finishes, so a slow gate cannot override a later press. Shortcuts and the
   command palette do not run it.
-- `{ action: id }` runs the action and is disabled while the action reports itself disabled.
+- `{ action: id }` runs the action and is disabled while the action reports itself disabled;
+  `edit.undo` and `edit.redo` follow the history instead (`canUndo`, `canRedo`).
 
 ## Theming
 
