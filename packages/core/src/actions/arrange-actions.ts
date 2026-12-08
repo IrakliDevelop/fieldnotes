@@ -8,13 +8,13 @@ export interface ArrangeActionDeps {
   canDistribute(): boolean;
 }
 
-const ALIGN: readonly [string, string, AlignEdge][] = [
-  ['left', 'Align left', 'left'],
-  ['center', 'Align center', 'center-x'],
-  ['right', 'Align right', 'right'],
-  ['top', 'Align top', 'top'],
-  ['middle', 'Align middle', 'middle'],
-  ['bottom', 'Align bottom', 'bottom'],
+const ALIGN: readonly [string, AlignEdge][] = [
+  ['left', 'left'],
+  ['center', 'center-x'],
+  ['right', 'right'],
+  ['top', 'top'],
+  ['middle', 'middle'],
+  ['bottom', 'bottom'],
 ];
 
 const DISTRIBUTE: readonly [DistributeAxis, string][] = [
@@ -25,9 +25,9 @@ const DISTRIBUTE: readonly [DistributeAxis, string][] = [
 /** The `arrange.align-*` and `arrange.distribute-*` actions; no shortcut and no menu entry. */
 export function createArrangeActions(deps: ArrangeActionDeps): ActionDefinition[] {
   return [
-    ...ALIGN.map(([word, label, edge]): ActionDefinition => ({
+    ...ALIGN.map(([word, edge]): ActionDefinition => ({
       id: `arrange.align-${word}`,
-      label,
+      label: `Align ${word}`,
       icon: `align-${word}`,
       keywords: ['align', word],
       enabled: () => deps.canAlign(),
