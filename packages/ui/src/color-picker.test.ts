@@ -119,6 +119,28 @@ describe('createColorPicker', () => {
     expect(changes).toEqual([]);
   });
 
+  it('Enter and Escape in the hex field stay inside the picker', () => {
+    const { picker } = mount({ value: '#e03131' });
+    const reached: string[] = [];
+    document.body.addEventListener('keydown', (event) => reached.push(event.key));
+    const hex = hexField(picker.element);
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    hex.dispatchEvent(enter);
+    hex.dispatchEvent(escape);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(reached).toEqual(['Enter']);
+  });
+
+  it('resets the colour input when the value is not a hex colour', () => {
+    const { picker } = mount({ value: '#e03131' });
+    const more = picker.element.querySelector<HTMLInputElement>('input[type="color"]');
+    expect(more?.value).toBe('#e03131');
+    picker.update({ label: 'Stroke', value: 'none', onChange: () => undefined });
+    expect(more?.value).toBe('#000000');
+  });
+
   it('update moves the pressed swatch and keeps a focused hex field', () => {
     const options: ColorPickerOptions = {
       label: 'Stroke',
@@ -129,7 +151,9 @@ describe('createColorPicker', () => {
     document.body.append(picker.element);
     const hex = hexField(picker.element);
     hex.focus();
+    hex.value = '#00';
     picker.update({ ...options, value: '#e03131' });
+    expect(hex.value).toBe('#00');
     expect(pressed(picker.element)).toEqual(['#e03131']);
     expect(hexField(picker.element)).toBe(hex);
     expect(document.activeElement).toBe(hex);

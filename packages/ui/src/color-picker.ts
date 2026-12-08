@@ -1,7 +1,6 @@
 import { createField } from './controls';
 import { injectStyles, requireDocument } from './inject-styles';
 import { DEFAULT_UI_STRINGS } from './strings';
-import type { UiStrings } from './strings';
 import type { PieceOptions, UiPiece } from './types';
 
 /** A swatch colour, optionally with its own label. */
@@ -59,7 +58,6 @@ function normalizeHex(text: string): string | undefined {
 export function createColorPicker(options: ColorPickerOptions): UiPiece<ColorPickerOptions> {
   const doc = options.document ?? requireDocument();
   let current = options;
-  let strings: UiStrings = DEFAULT_UI_STRINGS;
   const field = createField(doc, current.label);
   const { element, body } = field;
   element.classList.add('fieldnotes-ui', 'fieldnotes-ui-color-picker');
@@ -92,8 +90,16 @@ export function createColorPicker(options: ColorPickerOptions): UiPiece<ColorPic
   };
   hex.addEventListener('change', commitHex);
   hex.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') commitHex();
-    if (event.key === 'Escape') hex.value = shown;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitHex();
+    }
+    // A sheet closes on a bubbling Escape; here Escape only restores the field.
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      hex.value = shown;
+    }
   });
   body.append(grid, moreLabel, hex);
 
@@ -122,7 +128,7 @@ export function createColorPicker(options: ColorPickerOptions): UiPiece<ColorPic
   };
 
   const render = () => {
-    strings = { ...DEFAULT_UI_STRINGS, ...current.strings };
+    const strings = { ...DEFAULT_UI_STRINGS, ...current.strings };
     element.setAttribute('aria-label', current.label);
     if (caption) caption.textContent = current.label;
     if (current.theme) {
@@ -146,7 +152,7 @@ export function createColorPicker(options: ColorPickerOptions): UiPiece<ColorPic
     more.setAttribute('aria-label', strings.colorMore);
     hex.setAttribute('aria-label', strings.colorHex);
     shown = (value && normalizeHex(value)) ?? '';
-    if (shown) more.value = shown;
+    more.value = shown || '#000000';
     // A focused field keeps what the user is typing.
     if (doc.activeElement !== hex) hex.value = shown;
   };
