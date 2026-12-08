@@ -100,8 +100,12 @@ describe('mountEditor', () => {
     const frameDocument = iframe.contentDocument;
     if (!frameDocument) throw new Error('iframe has no document');
     const { viewport, container } = setup(frameDocument.createElement('div'), frameDocument.body);
-    mountEditor(viewport, container);
+    const editor = mountEditor(viewport, container, { toolbar: { strings: {} } });
+    expect(editor.element.ownerDocument).toBe(frameDocument);
+    expect(islands(editor.element)).toHaveLength(3);
+    for (const island of islands(editor.element)) expect(island.ownerDocument).toBe(frameDocument);
     expect(frameDocument.head.querySelectorAll('style[data-fieldnotes-ui]')).toHaveLength(1);
+    expect(document.head.querySelector('style[data-fieldnotes-ui]')).toBeNull();
   });
 
   it('sets the layout tier from the container width and follows a resize', () => {

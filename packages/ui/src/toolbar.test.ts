@@ -217,6 +217,24 @@ describe('createToolbar', () => {
     );
   });
 
+  it('focuses a flyout entry on a pointer open and the board or the button after a pick', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    const board = viewport.domLayer.parentElement;
+    const shape = button(bar.element, 'Shape tool');
+    const pointerClick = (target: HTMLElement) =>
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    shape.focus();
+    pointerClick(shape);
+    expect(document.activeElement?.getAttribute('role')).toBe('menuitemradio');
+    pointerClick(button(bar.element, 'Ellipse'));
+    expect(document.activeElement).toBe(board);
+    shape.focus();
+    pointerClick(shape);
+    button(bar.element, 'Ellipse').click();
+    expect(document.activeElement).toBe(shape);
+  });
+
   it('moves within the flyout and closes it on Escape', () => {
     const viewport = createViewport();
     const bar = mount(viewport);

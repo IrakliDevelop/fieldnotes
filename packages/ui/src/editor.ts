@@ -1,5 +1,4 @@
 import type { Viewport } from '@fieldnotes/core';
-import { injectStyles } from './inject-styles';
 import { layoutTier } from './layout-tier';
 import { createPieceBase } from './piece';
 import { createThemeSwitch } from './theme-switch';
@@ -37,20 +36,19 @@ export function mountEditor(
   container: HTMLElement,
   options: EditorOptions = {},
 ): MountedEditor {
+  // The container's window, so a container in another frame reads its own styles and media.
+  const view = container.ownerDocument.defaultView ?? globalThis;
   const rootNode = container.getRootNode();
   const styleRoot = isShadowRoot(rootNode) ? rootNode : undefined;
   const shared = (next: EditorOptions): PieceOptions => ({
     strings: next.strings,
     injectStyles: next.injectStyles,
     styleRoot: next.styleRoot ?? styleRoot,
+    document: next.document ?? container.ownerDocument,
   });
   const base = createPieceBase(viewport, 'fieldnotes-ui-editor', shared(options));
   const root = base.element;
-  // Pieces default to the global document; a container in another frame needs its own.
-  if (options.injectStyles !== false) {
-    injectStyles(options.styleRoot ?? styleRoot ?? container.ownerDocument);
-  }
-  if (getComputedStyle(container).position === 'static') {
+  if (view.getComputedStyle(container).position === 'static') {
     const previous = container.style.position;
     container.style.position = 'relative';
     base.onCleanup(() => {
@@ -86,6 +84,7 @@ export function mountEditor(
     strings: own?.strings ?? common.strings,
     injectStyles: own?.injectStyles ?? common.injectStyles,
     styleRoot: own?.styleRoot ?? common.styleRoot,
+    document: own?.document ?? common.document,
   });
   const apply = (next: EditorOptions) => {
     const common = shared(next);
@@ -99,15 +98,16 @@ export function mountEditor(
   };
   const layout = () => {
     // Same guard as core: matchMedia is missing in some DOM test environments.
-    const fine = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+    const fine =
+      typeof view.matchMedia === 'function' && view.matchMedia('(pointer: fine)').matches;
     root.dataset.fieldnotesUiLayout = layoutTier(container.clientWidth, fine);
   };
 
   apply(options);
   layout();
   container.append(root);
-  if (typeof ResizeObserver !== 'undefined') {
-    const observer = new ResizeObserver(layout);
+  if (typeof view.ResizeObserver !== 'undefined') {
+    const observer = new view.ResizeObserver(layout);
     observer.observe(container);
     base.onCleanup(() => observer.disconnect());
   }

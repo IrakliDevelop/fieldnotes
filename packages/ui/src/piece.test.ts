@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPieceBase } from './piece';
+import { createToolbar } from './toolbar';
 import { createViewport, destroyViewports } from './test-utils/create-viewport';
 import { trackSubscriptions } from './test-utils/track-subscriptions';
 
@@ -101,6 +102,85 @@ describe('createPieceBase', () => {
     const cleanup = vi.fn();
     base.onCleanup(cleanup);
     expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds in the given document and leaves the top document alone', () => {
+    document.head.querySelector('style[data-fieldnotes-ui]')?.remove();
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const other = frame.contentDocument;
+    if (!other) throw new Error('no frame document');
+    const bar = createToolbar(createViewport(), { document: other });
+    expect(bar.element.ownerDocument).toBe(other);
+    expect(bar.element.querySelector('button')?.ownerDocument).toBe(other);
+    expect(other.head.querySelectorAll('style[data-fieldnotes-ui]')).toHaveLength(1);
+    expect(document.head.querySelector('style[data-fieldnotes-ui]')).toBeNull();
+  });
+
+  it('hands focus to the board after a pointer click and keeps it after a keyboard click', () => {
+    const viewport = createViewport();
+    const bar = createToolbar(viewport);
+    document.body.append(bar.element);
+    const hand = bar.element.querySelector<HTMLButtonElement>('[aria-label="Hand tool"]');
+    hand?.focus();
+    hand?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(document.activeElement).toBe(viewport.domLayer.parentElement);
+    hand?.focus();
+    hand?.click(); // detail 0, what Enter and Space produce
+    expect(document.activeElement).toBe(hand);
+  });
+
+  it('hands focus to the board after a pointer change of a slider, not after a keyboard change', () => {
+    const viewport = createViewport();
+    const base = createPieceBase(viewport, 'fieldnotes-ui-test');
+    document.body.append(base.element);
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    const text = document.createElement('input');
+    base.element.append(slider, text);
+    slider.focus();
+    slider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.activeElement).toBe(viewport.domLayer.parentElement);
+    slider.focus();
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.activeElement).toBe(slider);
+    text.focus();
+    text.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    text.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.activeElement).toBe(text);
+  });
+
+  it('hands focus to the board after a pointer change that started on the label text', () => {
+    const viewport = createViewport();
+    const base = createPieceBase(viewport, 'fieldnotes-ui-test');
+    document.body.append(base.element);
+    const label = document.createElement('label');
+    const caption = document.createElement('span');
+    caption.textContent = 'Snap';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    label.append(checkbox, caption);
+    base.element.append(label);
+    checkbox.focus();
+    caption.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.activeElement).toBe(viewport.domLayer.parentElement);
+  });
+
+  it('keeps focus on a slider whose change follows a pointerdown on another control', () => {
+    const viewport = createViewport();
+    const base = createPieceBase(viewport, 'fieldnotes-ui-test');
+    document.body.append(base.element);
+    const other = document.createElement('button');
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    base.element.append(other, slider);
+    slider.focus();
+    other.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.activeElement).toBe(slider);
   });
 
   it('ignores extra whitespace in the class names', () => {

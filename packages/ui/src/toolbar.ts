@@ -98,13 +98,14 @@ export function createToolbar(
     const entries = variants.map((variant) => {
       const entry = createButton(doc, { label: variant.label, icon: variant.icon });
       entry.setAttribute('role', 'menuitemradio');
-      entry.addEventListener('click', () => {
+      entry.addEventListener('click', (event) => {
         const pick = () => tool.setOptions?.(variant.options);
         // The button click already ran the gate for an active tool; picking is not an activation.
         if (viewport.toolManager.activeTool === tool) pick();
         else activate(item, pick);
         closeFlyout();
-        button.focus();
+        if (event.detail === 0) button.focus();
+        else base.focusBoard();
       });
       return { variant, entry };
     });
