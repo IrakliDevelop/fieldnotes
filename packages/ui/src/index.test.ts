@@ -6,6 +6,7 @@ describe('@fieldnotes/ui exports', () => {
     expect(Object.keys(ui).sort()).toEqual([
       'DEFAULT_UI_STRINGS',
       'UI_STYLES',
+      'createIcon',
       'createThemeSwitch',
       'createToolbar',
       'createZoomBar',

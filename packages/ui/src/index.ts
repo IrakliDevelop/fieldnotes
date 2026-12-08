@@ -3,7 +3,7 @@ export type { UiStrings } from './strings';
 export { DEFAULT_UI_STRINGS } from './strings';
 export { UI_STYLES } from './styles';
 export { injectStyles } from './inject-styles';
-export { registerIcons } from './icons';
+export { createIcon, registerIcons } from './icons';
 export { createToolbar } from './toolbar';
 export type { ToolbarOptions } from './toolbar';
 export { defaultToolbarItems } from './toolbar-items';

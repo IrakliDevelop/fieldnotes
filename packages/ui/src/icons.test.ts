@@ -26,6 +26,26 @@ describe('icons', () => {
     expect(createIcon('nope', document.implementation.createHTMLDocument())).toBeNull();
   });
 
+  it.each([
+    'palette',
+    'layers',
+    'plus',
+    'trash',
+    'delete',
+    'eye',
+    'eye-off',
+    'lock',
+    'unlock',
+    'chevron-up',
+    'chevron-down',
+    'measure',
+    'template',
+    'fog',
+    'grip',
+  ])('builds the %s glyph', (id) => {
+    expect(createIcon(id)?.tagName).toBe('svg');
+  });
+
   it('registerIcons replaces a built-in glyph', () => {
     const other = document.implementation.createHTMLDocument();
     registerIcons({ pencil: 'M1 1h2' }, other);
