@@ -6,6 +6,24 @@ function noop(): void {
   // Stable unsubscribe handle once the controller is disposed.
 }
 
+function isSystemTheme(theme: Theme): boolean {
+  return (
+    theme === 'system' || (theme !== null && typeof theme === 'object' && theme.base === 'system')
+  );
+}
+
+function createSystemMedia(theme: Theme): MediaQueryList | null {
+  if (!isSystemTheme(theme) || typeof matchMedia !== 'function') return null;
+  return matchMedia('(prefers-color-scheme: dark)');
+}
+
+function themesEqual(a: ResolvedTheme, b: ResolvedTheme): boolean {
+  const bTokens = Object.values(b.tokens);
+  return (
+    a.base === b.base && Object.values(a.tokens).every((token, index) => token === bTokens[index])
+  );
+}
+
 /** Owns the theme spec, its system media listener, and theme change listeners. */
 export class ThemeController {
   private theme: ResolvedTheme;
@@ -21,7 +39,7 @@ export class ThemeController {
     private readonly apply: (theme: ResolvedTheme) => void,
   ) {
     this.themeSpec = spec;
-    this.systemMedia = this.createSystemMedia(spec);
+    this.systemMedia = createSystemMedia(spec);
     this.theme = resolveTheme(spec, this.systemMedia?.matches ?? false);
     this.listenToSystemTheme();
   }
@@ -37,11 +55,11 @@ export class ThemeController {
   /** No-op after dispose. Calls `apply`, then listeners, only when the resolved theme differs. */
   set(theme: Theme): void {
     if (this.disposed) return;
-    const wasSystem = this.isSystemTheme(this.themeSpec);
-    const isSystem = this.isSystemTheme(theme);
+    const wasSystem = isSystemTheme(this.themeSpec);
+    const isSystem = isSystemTheme(theme);
     this.themeSpec = theme;
     if (!wasSystem && isSystem) {
-      this.systemMedia = this.createSystemMedia(theme);
+      this.systemMedia = createSystemMedia(theme);
       this.listenToSystemTheme();
     } else if (wasSystem && !isSystem) {
       this.removeSystemThemeListener();
@@ -80,11 +98,6 @@ export class ThemeController {
     this.specListeners.clear();
   }
 
-  private createSystemMedia(theme: Theme): MediaQueryList | null {
-    if (!this.isSystemTheme(theme) || typeof matchMedia !== 'function') return null;
-    return matchMedia('(prefers-color-scheme: dark)');
-  }
-
   private listenToSystemTheme(): void {
     const media = this.systemMedia;
     if (media === null) return;
@@ -107,14 +120,8 @@ export class ThemeController {
     this.systemThemeDispose = null;
   }
 
-  private isSystemTheme(theme: Theme): boolean {
-    return (
-      theme === 'system' || (theme !== null && typeof theme === 'object' && theme.base === 'system')
-    );
-  }
-
   private setResolvedTheme(theme: ResolvedTheme): void {
-    if (this.themesEqual(this.theme, theme)) return;
+    if (themesEqual(this.theme, theme)) return;
     this.theme = theme;
     this.apply(theme);
     for (const listener of [...this.themeListeners]) {
@@ -125,12 +132,5 @@ export class ThemeController {
       }
       if (this.theme !== theme) break;
     }
-  }
-
-  private themesEqual(a: ResolvedTheme, b: ResolvedTheme): boolean {
-    const bTokens = Object.values(b.tokens);
-    return (
-      a.base === b.base && Object.values(a.tokens).every((token, index) => token === bTokens[index])
-    );
   }
 }

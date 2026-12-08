@@ -1,7 +1,6 @@
 import type { Viewport } from '@fieldnotes/core';
-import { createButton } from './button';
+import { createActionButton } from './button';
 import { createPieceBase } from './piece';
-import { isMac, shortcutText } from './shortcut-text';
 import type { PieceOptions, UiPiece } from './types';
 
 /** Options for createZoomBar. */
@@ -21,22 +20,11 @@ export function createZoomBar(
   let destroyed = false;
 
   const actionButton = (id: string, step: boolean, withIcon = true) => {
-    const action = viewport.actions.get(id);
-    if (!action) return null;
-    const label =
-      typeof action.label === 'function'
-        ? action.label({ viewport, store: viewport.store, selectedIds: viewport.getSelectedIds() })
-        : action.label;
-    const button = createButton(doc, { label, icon: withIcon ? action.icon : undefined });
-    const binding = viewport.shortcuts.getBindings()[id]?.[0];
-    if (binding !== undefined) {
-      const keys = shortcutText(binding, isMac());
-      button.setAttribute('aria-keyshortcuts', keys.aria);
-      button.title = `${label} (${keys.hint})`;
-    }
-    if (step) button.classList.add('fieldnotes-ui-zoom-step');
-    button.addEventListener('click', () => viewport.actions.run(id, { source: 'api' }));
-    return { label, button };
+    const made = createActionButton(doc, viewport, id, { icon: withIcon, hint: false });
+    if (!made) return null;
+    if (step) made.button.classList.add('fieldnotes-ui-zoom-step');
+    made.button.addEventListener('click', () => viewport.actions.run(id, { source: 'api' }));
+    return made;
   };
 
   const percent = actionButton('view.zoom-reset', true, false);

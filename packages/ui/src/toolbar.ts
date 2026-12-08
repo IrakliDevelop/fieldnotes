@@ -1,8 +1,7 @@
-import type { ActionDefinition, Tool, Viewport } from '@fieldnotes/core';
-import { createButton } from './button';
+import type { Tool, Viewport } from '@fieldnotes/core';
+import { createActionButton, createButton } from './button';
 import { createIcon } from './icons';
 import { createPieceBase } from './piece';
-import { isMac, shortcutText } from './shortcut-text';
 import { defaultToolbarItems } from './toolbar-items';
 import type { ToolVariant, ToolbarItem } from './toolbar-items';
 import type { PieceOptions, UiPiece } from './types';
@@ -14,6 +13,8 @@ export interface ToolbarOptions extends PieceOptions {
 }
 
 type ToolItem = Extract<ToolbarItem, { tool: string }>;
+
+const ICON_AND_HINT = { icon: true, hint: true };
 
 interface Control {
   readonly key: string;
@@ -85,25 +86,6 @@ export function createToolbar(
       });
   };
 
-  const actionButton = (
-    id: string,
-  ): { action: ActionDefinition; button: HTMLButtonElement } | null => {
-    const action = viewport.actions.get(id);
-    if (!action) return null;
-    const label =
-      typeof action.label === 'function'
-        ? action.label({ viewport, store: viewport.store, selectedIds: viewport.getSelectedIds() })
-        : action.label;
-    const binding = viewport.shortcuts.getBindings()[id]?.[0];
-    const keys = binding === undefined ? undefined : shortcutText(binding, isMac());
-    const button = createButton(doc, { label, icon: action.icon, hint: keys?.hint });
-    if (keys) {
-      button.setAttribute('aria-keyshortcuts', keys.aria);
-      button.title = `${label} (${keys.hint})`;
-    }
-    return { action, button };
-  };
-
   const openFlyout = (
     tool: Tool,
     item: ToolItem,
@@ -164,7 +146,7 @@ export function createToolbar(
   const toolControl = (item: ToolItem): Control | null => {
     const id = `tool.${item.tool}`;
     const tool = viewport.toolManager.getTool(item.tool);
-    const made = tool ? actionButton(id) : null;
+    const made = tool ? createActionButton(doc, viewport, id, ICON_AND_HINT) : null;
     if (!tool || !made) return null;
     const { action, button } = made;
     const variants = item.variants && item.variants.length >= 2 ? item.variants : undefined;
@@ -202,7 +184,7 @@ export function createToolbar(
   };
 
   const actionControl = (id: string): Control | null => {
-    const made = actionButton(id);
+    const made = createActionButton(doc, viewport, id, ICON_AND_HINT);
     if (!made) return null;
     const { button } = made;
     button.addEventListener('click', () => {

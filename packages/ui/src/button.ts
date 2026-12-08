@@ -1,4 +1,6 @@
+import type { ActionDefinition, Viewport } from '@fieldnotes/core';
 import { createIcon } from './icons';
+import { isMac, shortcutText } from './shortcut-text';
 
 export function createButton(
   doc: Document,
@@ -25,4 +27,31 @@ export function createButton(
     button.append(key);
   }
   return button;
+}
+
+/** Internal. A button labelled from the action, with its first shortcut in the title and `aria-keyshortcuts`. */
+export function createActionButton(
+  doc: Document,
+  viewport: Viewport,
+  id: string,
+  face: { icon: boolean; hint: boolean },
+): { action: ActionDefinition; label: string; button: HTMLButtonElement } | null {
+  const action = viewport.actions.get(id);
+  if (!action) return null;
+  const label =
+    typeof action.label === 'function'
+      ? action.label({ viewport, store: viewport.store, selectedIds: viewport.getSelectedIds() })
+      : action.label;
+  const binding = viewport.shortcuts.getBindings()[id]?.[0];
+  const keys = binding === undefined ? undefined : shortcutText(binding, isMac());
+  const button = createButton(doc, {
+    label,
+    icon: face.icon ? action.icon : undefined,
+    hint: face.hint ? keys?.hint : undefined,
+  });
+  if (keys) {
+    button.setAttribute('aria-keyshortcuts', keys.aria);
+    button.title = `${label} (${keys.hint})`;
+  }
+  return { action, label, button };
 }
