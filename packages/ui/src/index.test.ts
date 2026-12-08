@@ -11,6 +11,7 @@ describe('@fieldnotes/ui exports', () => {
       'createZoomBar',
       'defaultToolbarItems',
       'injectStyles',
+      'mountEditor',
       'registerIcons',
     ]);
   });

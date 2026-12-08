@@ -12,3 +12,5 @@ export { createZoomBar } from './zoom-bar';
 export type { ZoomBarOptions } from './zoom-bar';
 export { createThemeSwitch } from './theme-switch';
 export type { ThemeSwitchOptions } from './theme-switch';
+export { mountEditor } from './editor';
+export type { EditorOptions, MountedEditor } from './editor';
