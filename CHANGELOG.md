@@ -36,8 +36,9 @@ Entries are added when a pull request merges, newest first. A version is publish
 - Tools: `Tool.label`, `icon`, `getStyle` and `setStyle`. Every built-in tool has a label and an
   icon; the pencil, arrow, shape, text, note, laser and ping tools also implement `getStyle` and
   `setStyle`.
-- Eight actions, `arrange.align-*` and `arrange.distribute-*`, enabled when the selection has two,
-  respectively three, bounded roots. No shortcut and no context-menu entry.
+- Eight actions, `arrange.align-*` and `arrange.distribute-*`. `arrange.align-*` is enabled when
+  two or more bounded roots are selected, `arrange.distribute-*` when three or more. They have no
+  shortcut and no context-menu entry.
 - Viewport: `addKeyboardScope`, `onDestroy`, `getSelectionStyleSupport`, `getThemeSpec` and
   `onThemeSpecChange`.
 - `EraserTool.onOptionsChange`.

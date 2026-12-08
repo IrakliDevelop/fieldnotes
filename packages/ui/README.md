@@ -34,8 +34,8 @@ the container's previous inline `position`.
 
 The layout follows the container's width. Wide (901px or more with a fine pointer): toolbar top
 centre, zoom bar bottom left. Narrow (601px to 900px, or a coarse pointer): toolbar at the bottom,
-zoom bar top left with only fit, undo and redo. Compact (600px or less): as narrow, with a tighter theme
-switch. The theme switch sits top right in every layout. The root carries the current tier in
+zoom bar top left with only fit, undo and redo. Compact (600px or less): as narrow, with a tighter
+theme switch. The theme switch sits top right in every layout. The root carries the current tier in
 `data-fieldnotes-ui-layout`.
 
 Options pick the pieces and pass each one its options. `false` leaves a piece out; the returned
@@ -132,8 +132,9 @@ const toolbar = createToolbar(viewport, {
   the tool and opens the flyout; picking a variant passes its `options` to the tool's `setOptions`.
   The button shows the icon of the variant that matches the tool's current options.
 - `beforeActivate` runs before a press or key on the button activates the tool, and may return a
-  promise. When it returns `false` or rejects, the active tool and its options do not change. Only the latest activation finishes,
-  so a slow gate cannot override a later press. Shortcuts and the command palette do not run it.
+  promise. When it returns `false` or rejects, the active tool and its options do not change. Only
+  the latest activation finishes, so a slow gate cannot override a later press. Shortcuts and the
+  command palette do not run it.
 - `{ action: id }` runs the action and is disabled while the action reports itself disabled.
 
 ## Theming
@@ -141,8 +142,8 @@ const toolbar = createToolbar(viewport, {
 Every root carries the class `fieldnotes-ui`, `data-fieldnotes-theme="light"` or `"dark"` from the
 board's resolved theme, and a matching `color-scheme`. Each colour and the shadow read the host
 variable first, then the package's theme value, then the light literal. `radius`, `control-radius`,
-`gap` and `font` have no theme value: the host variable, then the literal. Set a host variable on the container
-or any other ancestor to use it in both themes, or scope it to one theme:
+`gap` and `font` have no theme value: the host variable, then the literal. Set a host variable on
+the container or any other ancestor to use it in both themes, or scope it to one theme:
 
 ```css
 .my-board {
@@ -239,14 +240,14 @@ The labels the package writes itself come from `UiStrings`. Pass `strings` to a 
 action labels come from core (the tool's `label`, the action's `label`), so they match the command
 palette.
 
-| Key           | Default            | Used for                       |
-| ------------- | ------------------ | ------------------------------ |
-| `toolbar`     | `Tools`            | The toolbar's accessible name  |
-| `zoomBar`     | `Zoom and history` | The zoom bar's accessible name |
-| `themeSwitch` | `Theme`            | The theme switch's name        |
-| `themeLight`  | `Light theme`      | The light radio                |
-| `themeDark`   | `Dark theme`       | The dark radio                 |
-| `themeSystem` | `System theme`     | The system radio               |
+| Key           | Default            | Used for                           |
+| ------------- | ------------------ | ---------------------------------- |
+| `toolbar`     | `Tools`            | The toolbar's accessible name      |
+| `zoomBar`     | `Zoom and history` | The zoom bar's accessible name     |
+| `themeSwitch` | `Theme`            | The theme switch's accessible name |
+| `themeLight`  | `Light theme`      | The light radio                    |
+| `themeDark`   | `Dark theme`       | The dark radio                     |
+| `themeSystem` | `System theme`     | The system radio                   |
 
 ```ts
 createThemeSwitch(viewport, { strings: { themeSystem: 'Match my device' } });
