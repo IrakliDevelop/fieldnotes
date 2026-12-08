@@ -293,6 +293,18 @@ describe('createToolbar', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Pencil tool');
   });
 
+  it('disables undo and redo items from the history', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport, { items: [{ action: 'edit.undo' }, { action: 'edit.redo' }] });
+    expect(button(bar.element, 'Undo').disabled).toBe(true);
+    expect(button(bar.element, 'Redo').disabled).toBe(true);
+    viewport.addShape();
+    expect(button(bar.element, 'Undo').disabled).toBe(false);
+    button(bar.element, 'Undo').click();
+    expect(button(bar.element, 'Undo').disabled).toBe(true);
+    expect(button(bar.element, 'Redo').disabled).toBe(false);
+  });
+
   it('disables an action item until it can run', () => {
     const viewport = createViewport();
     const bar = mount(viewport, { items: [{ action: 'edit.delete' }, { separator: true }] });

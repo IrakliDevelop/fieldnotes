@@ -84,6 +84,26 @@ describe('mountEditor', () => {
     expect(second.container.style.position).toBe('absolute');
   });
 
+  it('restores the inline position it replaced on destroy', () => {
+    const container = document.createElement('div');
+    container.style.position = 'static';
+    const { viewport } = setup(container);
+    const editor = mountEditor(viewport, container);
+    expect(container.style.position).toBe('relative');
+    editor.destroy();
+    expect(container.style.position).toBe('static');
+  });
+
+  it('injects into the document of a container inside an iframe', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const frameDocument = iframe.contentDocument;
+    if (!frameDocument) throw new Error('iframe has no document');
+    const { viewport, container } = setup(frameDocument.createElement('div'), frameDocument.body);
+    mountEditor(viewport, container);
+    expect(frameDocument.head.querySelectorAll('style[data-fieldnotes-ui]')).toHaveLength(1);
+  });
+
   it('sets the layout tier from the container width and follows a resize', () => {
     const { viewport, container, setWidth } = setup();
     const editor = mountEditor(viewport, container);

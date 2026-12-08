@@ -29,6 +29,13 @@ export function createButton(
   return button;
 }
 
+/** Internal. Undo and redo stay enabled as actions; the history says whether there is a step to take. */
+export function canRunNow(viewport: Viewport, id: string): boolean {
+  if (id === 'edit.undo') return viewport.history.canUndo;
+  if (id === 'edit.redo') return viewport.history.canRedo;
+  return viewport.actions.isEnabled(id);
+}
+
 /** Internal. A button labelled from the action, with its first shortcut in the title and `aria-keyshortcuts`. */
 export function createActionButton(
   doc: Document,

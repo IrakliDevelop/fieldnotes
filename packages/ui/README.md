@@ -29,7 +29,8 @@ const editor = mountEditor(viewport, container);
 
 `mountEditor` appends one root to `container` and sets `position: relative` on the container when
 its computed position is `static`. A detached container has no computed position, so set
-`position` yourself when you mount before the container is in the document.
+`position` yourself when you mount before the container is in the document. `destroy()` restores
+the container's previous inline `position`.
 
 The layout follows the container's width. Wide (901px or more with a fine pointer): toolbar top
 centre, zoom bar bottom left. Narrow (601px to 900px, or a coarse pointer): toolbar at the bottom,

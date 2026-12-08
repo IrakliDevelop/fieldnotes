@@ -1,5 +1,5 @@
 import type { Viewport } from '@fieldnotes/core';
-import { createActionButton } from './button';
+import { canRunNow, createActionButton } from './button';
 import { createPieceBase } from './piece';
 import type { PieceOptions, UiPiece } from './types';
 
@@ -47,10 +47,9 @@ export function createZoomBar(
     percent.button.textContent = text;
     percent.button.setAttribute('aria-label', `${percent.label} (${text})`);
   };
-  // Undo and redo stay enabled as actions; the history says whether there is a step to take.
   const syncHistory = () => {
-    if (undo) undo.button.disabled = !history.canUndo;
-    if (redo) redo.button.disabled = !history.canRedo;
+    if (undo) undo.button.disabled = !canRunNow(viewport, 'edit.undo');
+    if (redo) redo.button.disabled = !canRunNow(viewport, 'edit.redo');
   };
   syncZoom();
   syncHistory();

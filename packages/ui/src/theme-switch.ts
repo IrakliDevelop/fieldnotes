@@ -56,9 +56,11 @@ export function createThemeSwitch(
   };
 
   root.addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    // WAI-ARIA radiogroup: Down moves like Right, Up like Left.
+    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+    if (!forward && event.key !== 'ArrowLeft' && event.key !== 'ArrowUp') return;
     const index = entries.findIndex(({ button }) => button === doc.activeElement);
-    const next = entries.at(event.key === 'ArrowRight' ? (index + 1) % entries.length : index - 1);
+    const next = entries.at(forward ? (index + 1) % entries.length : index - 1);
     if (!next) return;
     event.preventDefault();
     next.button.focus();

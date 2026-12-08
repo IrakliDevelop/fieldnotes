@@ -94,6 +94,19 @@ describe('createThemeSwitch', () => {
     expect(document.activeElement).toBe(system);
   });
 
+  it('moves with ArrowDown as ArrowRight and ArrowUp as ArrowLeft', () => {
+    const piece = mount();
+    const light = radio(piece.element, 'Light theme');
+    light.focus();
+    keydown(light, 'ArrowDown');
+    expect(viewport.getThemeSpec()).toBe('dark');
+    expect(document.activeElement).toBe(radio(piece.element, 'Dark theme'));
+    keydown(radio(piece.element, 'Dark theme'), 'ArrowUp');
+    keydown(light, 'ArrowUp');
+    expect(viewport.getThemeSpec()).toBe('system');
+    expect(document.activeElement).toBe(radio(piece.element, 'System theme'));
+  });
+
   it('keeps a tab stop on the first radio when none is checked', () => {
     const piece = mount();
     viewport.setTheme({ base: 'dark' });

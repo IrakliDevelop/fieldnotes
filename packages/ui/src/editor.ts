@@ -1,4 +1,5 @@
 import type { Viewport } from '@fieldnotes/core';
+import { injectStyles } from './inject-styles';
 import { layoutTier } from './layout-tier';
 import { createPieceBase } from './piece';
 import { createThemeSwitch } from './theme-switch';
@@ -27,15 +28,17 @@ export interface MountedEditor {
   destroy(): void;
 }
 
+// nodeType 11 (DOCUMENT_FRAGMENT_NODE), not instanceof: another frame has its own ShadowRoot class.
+const isShadowRoot = (node: Node): node is ShadowRoot => node.nodeType === 11 && 'host' in node;
+
 /** Places the toolbar, zoom bar and theme switch as islands that follow the container's size. */
 export function mountEditor(
   viewport: Viewport,
   container: HTMLElement,
   options: EditorOptions = {},
 ): MountedEditor {
-  if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
   const rootNode = container.getRootNode();
-  const styleRoot = rootNode instanceof ShadowRoot ? rootNode : undefined;
+  const styleRoot = isShadowRoot(rootNode) ? rootNode : undefined;
   const shared = (next: EditorOptions): PieceOptions => ({
     strings: next.strings,
     injectStyles: next.injectStyles,
@@ -43,6 +46,17 @@ export function mountEditor(
   });
   const base = createPieceBase(viewport, 'fieldnotes-ui-editor', shared(options));
   const root = base.element;
+  // Pieces default to the global document; a container in another frame needs its own.
+  if (options.injectStyles !== false) {
+    injectStyles(options.styleRoot ?? styleRoot ?? container.ownerDocument);
+  }
+  if (getComputedStyle(container).position === 'static') {
+    const previous = container.style.position;
+    container.style.position = 'relative';
+    base.onCleanup(() => {
+      container.style.position = previous;
+    });
+  }
   let destroyed = false;
   let toolbar: UiPiece<ToolbarOptions> | null = null;
   let zoomBar: UiPiece<ZoomBarOptions> | null = null;
