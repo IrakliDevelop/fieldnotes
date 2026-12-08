@@ -118,6 +118,15 @@ describe('UI_STYLES', () => {
     expect(tiered).toEqual([]);
   });
 
+  it('presses an open panel toggle like a pressed button', () => {
+    const pressed = styleRules(rules()).find((r) =>
+      r.selectorText.includes(".fieldnotes-ui-button[aria-pressed='true']"),
+    );
+    expect(pressed?.selectorText.split(',').map((s) => oneLine(s.trim()))).toContain(
+      ".fieldnotes-ui-panel-toggles > .fieldnotes-ui-button[aria-expanded='true']",
+    );
+  });
+
   it('places the theme switch through the corner, not as an editor child', () => {
     const selectors = styleRules(rules()).map((r) => r.selectorText);
     expect(selectors.join(',')).not.toContain('> .fieldnotes-ui-theme-switch');

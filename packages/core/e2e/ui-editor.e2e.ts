@@ -466,6 +466,13 @@ test.describe('ui editor on the demo page', () => {
       )
       .toBe(24);
     expect(await activeTool(page)).toBe(tool);
+    expect(
+      await page.evaluate(() =>
+        (
+          window as unknown as { __fieldnotes_viewport: Viewport }
+        ).__fieldnotes_viewport.getSelectedIds(),
+      ),
+    ).toEqual(['typed']);
   });
 
   test('layers: add, rename, reorder, hide, lock', async ({ page }, testInfo) => {

@@ -54,7 +54,8 @@ export const UI_STYLES = `.fieldnotes-ui {
   background: var(--fieldnotes-ui-hover, var(--fieldnotes-ui-theme-hover, #fafaf9));
 }
 .fieldnotes-ui-button[aria-pressed='true'],
-.fieldnotes-ui-button[aria-checked='true'] {
+.fieldnotes-ui-button[aria-checked='true'],
+.fieldnotes-ui-panel-toggles > .fieldnotes-ui-button[aria-expanded='true'] {
   background: var(--fieldnotes-ui-accent, var(--fieldnotes-ui-theme-accent, #e0e7ff));
   color: var(--fieldnotes-ui-accent-ink, var(--fieldnotes-ui-theme-accent-ink, #3730a3));
 }
