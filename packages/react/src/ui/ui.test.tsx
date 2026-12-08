@@ -42,7 +42,7 @@ describe('@fieldnotes/react/ui', () => {
   it('creates twice and destroys each piece exactly once under StrictMode', () => {
     let tracker: ReturnType<typeof trackSubscriptions> | undefined;
     const destroys: number[] = [];
-    const create = vi.spyOn(ui, 'createToolbar').mockImplementation((viewport, options) => {
+    vi.spyOn(ui, 'createToolbar').mockImplementation((viewport, options) => {
       // Not in onReady: under StrictMode its reused listener spies also count the live viewport's own.
       tracker ??= trackSubscriptions(viewport);
       const piece = actual.createToolbar(viewport, options);
@@ -66,8 +66,7 @@ describe('@fieldnotes/react/ui', () => {
     );
     expect(container.querySelectorAll('.fieldnotes-ui-toolbar')).toHaveLength(1);
     unmount();
-    expect(create).toHaveBeenCalledTimes(destroys.length);
-    expect(destroys.every((count) => count === 1)).toBe(true);
+    expect(destroys).toEqual([1, 1]);
     expect(tracker?.open()).toBe(0);
     expect(tracker?.listeners()).toBe(0);
   });
@@ -91,7 +90,7 @@ describe('@fieldnotes/react/ui', () => {
       </FieldNotesCanvas>,
     );
     expect(create).toHaveBeenCalledTimes(1);
-    expect(updates).toEqual([next]);
+    expect(updates).toHaveLength(1);
     expect(updates[0]).toBe(next);
   });
 
