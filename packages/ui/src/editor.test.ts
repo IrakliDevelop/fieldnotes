@@ -128,6 +128,27 @@ describe('mountEditor', () => {
     expect(editor.element.getAttribute('data-fieldnotes-ui-layout')).toBe('narrow');
   });
 
+  it('follows a pointer type change and stops listening on destroy', () => {
+    const { viewport, container } = setup();
+    const query = {
+      matches: true,
+      listener: undefined as unknown,
+      addEventListener: (type: string, listener: unknown) => {
+        if (type === 'change') query.listener = listener;
+      },
+      removeEventListener: vi.fn(),
+    };
+    vi.stubGlobal('matchMedia', () => query);
+    const editor = mountEditor(viewport, container);
+    expect(editor.element.getAttribute('data-fieldnotes-ui-layout')).toBe('wide');
+    query.matches = false;
+    if (typeof query.listener !== 'function') throw new Error('no change listener');
+    query.listener();
+    expect(editor.element.getAttribute('data-fieldnotes-ui-layout')).toBe('narrow');
+    editor.destroy();
+    expect(query.removeEventListener).toHaveBeenCalledWith('change', query.listener);
+  });
+
   it('leaves out a piece set to false and creates it on update', () => {
     const { viewport, container } = setup();
     const editor = mountEditor(viewport, container, { zoomBar: false });

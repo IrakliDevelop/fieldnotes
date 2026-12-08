@@ -25,8 +25,20 @@ export function createThemeSwitch(
   const doc = root.ownerDocument;
   root.setAttribute('role', 'radiogroup');
   let current = options;
-  let entries: { theme: Theme; button: HTMLButtonElement }[] = [];
   let destroyed = false;
+  // Built once, so update() never replaces a node that may hold focus; render() sets each theme.
+  const radio = (icon: string) => {
+    const entry: { theme: Theme; button: HTMLButtonElement } = {
+      theme: 'system',
+      button: createButton(doc, { label: '', icon }),
+    };
+    entry.button.setAttribute('role', 'radio');
+    entry.button.addEventListener('click', () => viewport.setTheme(entry.theme));
+    return entry;
+  };
+  const [lightRadio, darkRadio, systemRadio] = [radio('sun'), radio('moon'), radio('monitor')];
+  const entries = [lightRadio, darkRadio, systemRadio];
+  root.replaceChildren(...entries.map(({ button }) => button));
 
   const sync = () => {
     const spec = viewport.getThemeSpec();
@@ -41,17 +53,16 @@ export function createThemeSwitch(
     const { strings } = base;
     root.setAttribute('aria-label', strings.themeSwitch);
     const [light, dark, system] = current.themes ?? DEFAULT_THEMES;
-    entries = [
-      { theme: light, icon: 'sun', label: strings.themeLight },
-      { theme: dark, icon: 'moon', label: strings.themeDark },
-      { theme: system, icon: 'monitor', label: strings.themeSystem },
-    ].map(({ theme, icon, label }) => {
-      const button = createButton(doc, { label, icon });
-      button.setAttribute('role', 'radio');
-      button.addEventListener('click', () => viewport.setTheme(theme));
-      return { theme, button };
-    });
-    root.replaceChildren(...entries.map(({ button }) => button));
+    const slots = [
+      [lightRadio, light, strings.themeLight],
+      [darkRadio, dark, strings.themeDark],
+      [systemRadio, system, strings.themeSystem],
+    ] as const;
+    for (const [entry, theme, label] of slots) {
+      entry.theme = theme;
+      entry.button.setAttribute('aria-label', label);
+      entry.button.title = label;
+    }
     sync();
   };
 

@@ -122,6 +122,25 @@ describe('createThemeSwitch', () => {
     expect(radio(piece.element, 'Dark theme').getAttribute('role')).toBe('radio');
   });
 
+  it('keeps focus on a radio across update()', () => {
+    const sw = createThemeSwitch(createViewport());
+    document.body.append(sw.element);
+    const dark = sw.element.querySelector<HTMLButtonElement>('[aria-label="Dark theme"]');
+    dark?.focus();
+    sw.update({ strings: { themeDark: 'Sombre' } });
+    expect(document.activeElement).toBe(dark);
+    expect(dark?.getAttribute('aria-label')).toBe('Sombre');
+  });
+
+  it('passes the themes from update() to setTheme by reference', () => {
+    const piece = mount();
+    const themes: [Theme, Theme, Theme] = [{ base: 'light' }, { base: 'dark' }, 'system'];
+    piece.update({ themes });
+    radio(piece.element, 'Light theme').click();
+    expect(viewport.getThemeSpec()).toBe(themes[0]);
+    expect(checked(piece.element)).toEqual(['Light theme']);
+  });
+
   it('leaves nothing open after a double destroy', () => {
     const tracker = trackSubscriptions(viewport);
     const piece = mount();

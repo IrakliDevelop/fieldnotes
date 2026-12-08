@@ -96,11 +96,10 @@ export function mountEditor(
       createThemeSwitch,
     );
   };
+  // Same guard as core: matchMedia is missing in some DOM test environments.
+  const fine: MediaQueryList | undefined = view.matchMedia?.('(pointer: fine)');
   const layout = () => {
-    // Same guard as core: matchMedia is missing in some DOM test environments.
-    const fine =
-      typeof view.matchMedia === 'function' && view.matchMedia('(pointer: fine)').matches;
-    root.dataset.fieldnotesUiLayout = layoutTier(container.clientWidth, fine);
+    root.dataset.fieldnotesUiLayout = layoutTier(container.clientWidth, fine?.matches ?? false);
   };
 
   apply(options);
@@ -110,6 +109,10 @@ export function mountEditor(
     const observer = new view.ResizeObserver(layout);
     observer.observe(container);
     base.onCleanup(() => observer.disconnect());
+  }
+  if (fine) {
+    fine.addEventListener('change', layout);
+    base.onCleanup(() => fine.removeEventListener('change', layout));
   }
   // Cleanups run in reverse, so the pieces go before the root.
   base.onCleanup(() => {

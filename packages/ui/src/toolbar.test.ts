@@ -374,6 +374,17 @@ describe('createToolbar', () => {
     expect(bar.element.isConnected).toBe(false);
   });
 
+  it('counts the option subscription of a flyout tool and releases it', () => {
+    const viewport = createViewport();
+    const tracker = trackSubscriptions(viewport);
+    const bar = createToolbar(viewport, { items: [{ tool: 'hand' }] });
+    const withoutFlyout = tracker.open();
+    bar.update(); // the defaults include the shape flyout
+    expect(tracker.open()).toBe(withoutFlyout + 1);
+    bar.destroy();
+    expect(tracker.open()).toBe(0);
+  });
+
   it('ignores update after destroy', () => {
     const viewport = createViewport();
     const tracker = trackSubscriptions(viewport);
