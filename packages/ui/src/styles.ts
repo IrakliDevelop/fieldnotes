@@ -110,7 +110,12 @@ export const UI_STYLES = `.fieldnotes-ui {
   pointer-events: auto;
 }
 .fieldnotes-ui-editor > .fieldnotes-ui-toolbar {
+  z-index: 2;
   width: max-content;
+}
+.fieldnotes-ui-editor > .fieldnotes-ui-format-panel,
+.fieldnotes-ui-editor > .fieldnotes-ui-layers-panel {
+  z-index: 1;
 }
 .fieldnotes-ui-editor > .fieldnotes-ui-island[hidden],
 .fieldnotes-ui-corner > .fieldnotes-ui-island[hidden],
@@ -149,7 +154,6 @@ export const UI_STYLES = `.fieldnotes-ui {
 }
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='narrow'] > .fieldnotes-ui-toolbar,
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='compact'] > .fieldnotes-ui-toolbar {
-  z-index: 2;
   left: 0;
   right: 0;
   bottom: calc(var(--fieldnotes-ui-gap, 12px) + env(safe-area-inset-bottom));
@@ -169,7 +173,6 @@ export const UI_STYLES = `.fieldnotes-ui {
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='narrow'] > .fieldnotes-ui-layers-panel,
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='compact'] > .fieldnotes-ui-format-panel,
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='compact'] > .fieldnotes-ui-layers-panel {
-  z-index: 1;
   left: var(--fieldnotes-ui-gap, 12px);
   right: var(--fieldnotes-ui-gap, 12px);
   bottom: calc(76px + env(safe-area-inset-bottom));

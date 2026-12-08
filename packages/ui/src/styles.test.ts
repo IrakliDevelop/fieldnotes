@@ -97,18 +97,25 @@ describe('UI_STYLES', () => {
     );
   });
 
-  it('keeps narrow sheets below the toolbar so a flyout is never covered', () => {
+  it('keeps panels below the toolbar in every tier so a flyout is never covered', () => {
     const all = styleRules(rules());
-    const zIndex = (selector: string) =>
-      Number(
-        all
-          .find((r) => r.selectorText.split(',').some((s) => s.trim() === selector))
-          ?.style.getPropertyValue('z-index'),
+    // Only top-level rules; a tier or media rule would leave another tier uncovered.
+    const zIndexes = all
+      .filter((r) => r.parentRule === null && r.style.getPropertyValue('z-index'))
+      .flatMap((r) =>
+        r.selectorText
+          .split(',')
+          .map((s) => [s.trim(), r.style.getPropertyValue('z-index')] as const),
       );
-    const narrow = ".fieldnotes-ui-editor[data-fieldnotes-ui-layout='narrow'] >";
-    const toolbar = zIndex(`${narrow} .fieldnotes-ui-toolbar`);
-    expect(zIndex(`${narrow} .fieldnotes-ui-format-panel`)).toBeLessThan(toolbar);
-    expect(zIndex(`${narrow} .fieldnotes-ui-layers-panel`)).toBeLessThan(toolbar);
+    expect(zIndexes).toEqual(
+      expect.arrayContaining([
+        ['.fieldnotes-ui-editor > .fieldnotes-ui-toolbar', '2'],
+        ['.fieldnotes-ui-editor > .fieldnotes-ui-format-panel', '1'],
+        ['.fieldnotes-ui-editor > .fieldnotes-ui-layers-panel', '1'],
+      ]),
+    );
+    const tiered = zIndexes.filter(([selector]) => selector.includes('data-fieldnotes-ui-layout'));
+    expect(tiered).toEqual([]);
   });
 
   it('places the theme switch through the corner, not as an editor child', () => {

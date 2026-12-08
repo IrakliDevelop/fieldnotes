@@ -39,7 +39,8 @@ export interface MountedEditor {
 // nodeType 11 (DOCUMENT_FRAGMENT_NODE), not instanceof: another frame has its own ShadowRoot class.
 const isShadowRoot = (node: Node): node is ShadowRoot => node.nodeType === 11 && 'host' in node;
 
-const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea';
+const FOCUSABLE =
+  'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)';
 
 /** Places the toolbar, zoom bar, theme switch and panels as islands that follow the container's size; panels become sheets below wide. */
 export function mountEditor(
@@ -87,24 +88,55 @@ export function mountEditor(
   root.append(corner);
 
   const panelOf = (which: 'format' | 'layers') => (which === 'format' ? formatPanel : layersPanel);
+  // A panel that rebuilds drops focus to the body before it reports, so remember where focus was.
+  let focusedPanel: HTMLElement | null = null;
+  const onFocusIn = (event: FocusEvent) => {
+    const path = event.composedPath();
+    focusedPanel =
+      [formatPanel?.element, layersPanel?.element].find((panel) => panel && path.includes(panel)) ??
+      null;
+  };
+  const onFocusOut = (event: FocusEvent) => {
+    if (event.relatedTarget) focusedPanel = null;
+  };
+  // Focus inside a panel that hides goes to its toggle, or the board, never to the body.
+  const hide = (
+    piece: { element: HTMLElement } | null,
+    toggle: HTMLButtonElement,
+    hidden: boolean,
+  ) => {
+    if (!piece) return;
+    const panel = piece.element;
+    const active = doc.activeElement;
+    const dropped = (active === null || active === doc.body) && focusedPanel === panel;
+    const held = hidden && !panel.hidden && (panel.contains(active) || dropped);
+    panel.hidden = hidden;
+    if (!held) return;
+    if (toggle.hidden || toggle.disabled || toggles.hidden) base.focusBoard();
+    else toggle.focus();
+  };
   const refresh = () => {
     const wide = root.dataset.fieldnotesUiLayout === 'wide';
     if (open === 'format' && (wide || !hasFormat)) open = null;
     if (open === null) delete root.dataset.fieldnotesUiSheet;
     else root.dataset.fieldnotesUiSheet = open;
-    if (formatPanel) formatPanel.element.hidden = !hasFormat || !(wide || open === 'format');
-    if (layersPanel) layersPanel.element.hidden = open !== 'layers';
     formatToggle.hidden = wide;
     formatToggle.disabled = !hasFormat;
     formatToggle.setAttribute('aria-expanded', String(open === 'format'));
     layersToggle.setAttribute('aria-expanded', String(open === 'layers'));
+    toggles.hidden = ![formatToggle, layersToggle].some(
+      (toggle) => toggle.parentElement === toggles && !toggle.hidden,
+    );
+    hide(formatPanel, formatToggle, !hasFormat || !(wide || open === 'format'));
+    hide(layersPanel, layersToggle, open !== 'layers');
   };
   const onToggle = (which: 'format' | 'layers') => (event: MouseEvent) => {
     open = open === which ? null : which;
     refresh();
     // A keyboard click (detail 0) takes focus into the panel it opened.
     if (event.detail !== 0 || open !== which) return;
-    panelOf(which)?.element.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    const controls = panelOf(which)?.element.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [];
+    [...controls].find((control) => control.closest('[hidden]') === null)?.focus();
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || open === null) return;
@@ -121,7 +153,13 @@ export function mountEditor(
   formatToggle.addEventListener('click', onToggle('format'));
   layersToggle.addEventListener('click', onToggle('layers'));
   root.addEventListener('keydown', onKeyDown);
-  base.onCleanup(() => root.removeEventListener('keydown', onKeyDown));
+  root.addEventListener('focusin', onFocusIn);
+  root.addEventListener('focusout', onFocusOut);
+  base.onCleanup(() => {
+    root.removeEventListener('keydown', onKeyDown);
+    root.removeEventListener('focusin', onFocusIn);
+    root.removeEventListener('focusout', onFocusOut);
+  });
 
   /** Creates, updates or destroys one piece; returns what is mounted afterwards. */
   const place = <O>(

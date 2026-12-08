@@ -459,4 +459,61 @@ describe('mountEditor', () => {
     expect(editor.element.getAttribute('data-fieldnotes-ui-layout')).toBe('wide');
     editor.destroy();
   });
+
+  it('hides the toggles island on a wide container when no toggle shows', () => {
+    const { viewport, container, setWidth } = setup();
+    mountEditor(viewport, container, { layersPanel: false });
+    const island = container.querySelector<HTMLElement>('.fieldnotes-ui-panel-toggles');
+    expect(island?.hidden).toBe(true);
+    setWidth(640);
+    resize();
+    expect(island?.hidden).toBe(false);
+  });
+
+  it('skips hidden controls when a keyboard click opens a panel', () => {
+    const { viewport, container, setWidth } = setup();
+    setWidth(640);
+    viewport.setTool('pencil');
+    const editor = mountEditor(viewport, container);
+    const panel = editor.formatPanel?.element;
+    const first = panel?.querySelector<HTMLElement>('button, input');
+    const wrapper = first?.parentElement;
+    if (!first || !wrapper) throw new Error('no control');
+    wrapper.hidden = true;
+    press(toggle(container, 'format'), 0);
+    expect(document.activeElement).not.toBe(first);
+    expect(panel?.contains(document.activeElement)).toBe(true);
+  });
+
+  it('moves focus to the toggle when the panel holding it hides', () => {
+    const { viewport, container, setWidth } = setup();
+    viewport.setTool('pencil');
+    const editor = mountEditor(viewport, container);
+    editor.formatPanel?.element.querySelector<HTMLElement>('button')?.focus();
+    setWidth(640);
+    resize();
+    expect(editor.formatPanel?.element.hidden).toBe(true);
+    expect(document.activeElement).toBe(toggle(container, 'format'));
+  });
+
+  it('moves focus to the board when a sheet closes under a disabled toggle', () => {
+    const { viewport, container, setWidth } = setup();
+    setWidth(640);
+    viewport.setTool('pencil');
+    const editor = mountEditor(viewport, container);
+    press(toggle(container, 'format'), 0);
+    expect(editor.formatPanel?.element.contains(document.activeElement)).toBe(true);
+    viewport.setTool('hand');
+    expect(document.activeElement).toBe(viewport.domLayer.parentElement);
+  });
+
+  it('moves focus to the board when the panel holding it hides without a visible toggle', () => {
+    const { viewport, container } = setup();
+    viewport.setTool('pencil');
+    const editor = mountEditor(viewport, container);
+    editor.formatPanel?.element.querySelector<HTMLElement>('button')?.focus();
+    expect(editor.formatPanel?.element.contains(document.activeElement)).toBe(true);
+    viewport.setTool('hand');
+    expect(document.activeElement).toBe(viewport.domLayer.parentElement);
+  });
 });
