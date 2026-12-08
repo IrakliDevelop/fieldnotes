@@ -8,3 +8,7 @@ export { createToolbar } from './toolbar';
 export type { ToolbarOptions } from './toolbar';
 export { defaultToolbarItems } from './toolbar-items';
 export type { ToolbarItem, ToolVariant } from './toolbar-items';
+export { createZoomBar } from './zoom-bar';
+export type { ZoomBarOptions } from './zoom-bar';
+export { createThemeSwitch } from './theme-switch';
+export type { ThemeSwitchOptions } from './theme-switch';

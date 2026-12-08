@@ -95,6 +95,9 @@ export const UI_STYLES = `.fieldnotes-ui {
   position: absolute;
   z-index: 20;
 }
+.fieldnotes-ui-zoom-bar {
+  font-variant-numeric: tabular-nums;
+}
 @media (prefers-reduced-motion: reduce) {
   .fieldnotes-ui-button {
     transition: none;
