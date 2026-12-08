@@ -97,6 +97,12 @@ export const UI_STYLES = `.fieldnotes-ui {
   position: absolute;
   z-index: 20;
 }
+.fieldnotes-ui-flyout[data-side='down'] {
+  top: calc(100% + 8px);
+}
+.fieldnotes-ui-flyout[data-side='up'] {
+  bottom: calc(100% + 8px);
+}
 .fieldnotes-ui-zoom-bar {
   font-variant-numeric: tabular-nums;
 }

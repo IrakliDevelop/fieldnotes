@@ -127,9 +127,13 @@ export function createToolbar(
       event.stopPropagation();
     });
     menu.style.left = `${button.offsetLeft - strip.scrollLeft}px`;
-    const parent = root.offsetParent;
-    const lower = parent !== null && 2 * root.offsetTop + root.offsetHeight > parent.clientHeight;
-    menu.style[lower ? 'bottom' : 'top'] = 'calc(100% + 8px)';
+    // Open toward the larger visible part of the board, wherever the host wraps the toolbar.
+    const r = root.getBoundingClientRect();
+    const a = (viewport.domLayer.parentElement ?? root).getBoundingClientRect();
+    const win = doc.defaultView ?? window;
+    const top = Math.max(a.top, 0);
+    const bottom = Math.min(a.bottom, win.innerHeight);
+    menu.dataset.side = r.top + r.bottom > top + bottom ? 'up' : 'down';
     root.append(menu);
     const sync = () => {
       for (const { variant, entry } of entries) {

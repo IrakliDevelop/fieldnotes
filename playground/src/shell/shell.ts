@@ -119,7 +119,10 @@ export function createShell(
   // Focus that falls to the page (a press on bare chrome, a control that went away) returns to the board.
   // On the document: a press on bare chrome while the board has focus blurs the board, not the chrome.
   document.addEventListener('focusout', (event) => {
-    if (event.relatedTarget === null) boardWrapper()?.focus({ preventScroll: true });
+    // A window losing focus (Alt-Tab) also blurs with no related target; leave that alone.
+    if (event.relatedTarget === null && document.hasFocus()) {
+      boardWrapper()?.focus({ preventScroll: true });
+    }
   });
 
   return {

@@ -311,12 +311,6 @@ body {
     display: none;
   }
 
-  /* The pill sits at the bottom; the package measures against the zone, so it would open below. */
-  [data-chrome='tools'] .fieldnotes-ui-flyout {
-    top: auto !important;
-    bottom: calc(100% + 8px) !important;
-  }
-
   /* Pinned while the tools scroll beneath it; the shadow covers the pill's left padding. */
   [data-style-toggle] {
     position: sticky;
