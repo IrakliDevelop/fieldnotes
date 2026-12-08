@@ -74,4 +74,46 @@ describe('UI_STYLES', () => {
   it('gives a nested piece without its own theme the dark variables', () => {
     expect(styleRules(rules()).map((r) => oneLine(r.selectorText))).toContain(DARK_SELECTOR);
   });
+
+  it('gives the layers panel one fixed width default', () => {
+    const widths = styleRules(rules())
+      .filter((r) => r.selectorText.includes('fieldnotes-ui-layers-panel'))
+      .map((r) => r.style.getPropertyValue('width'))
+      .filter((width) => width && width !== 'auto');
+    expect(widths).toEqual(['var(--fieldnotes-ui-layers-width, 300px)']);
+  });
+
+  it('hides a hidden island or toggle in the editor', () => {
+    const hidden = styleRules(rules()).filter(
+      (r) => r.style.getPropertyValue('display') === 'none',
+    );
+    const selectors = hidden.flatMap((r) => r.selectorText.split(',').map((s) => s.trim()));
+    expect(selectors).toEqual(
+      expect.arrayContaining([
+        '.fieldnotes-ui-editor > .fieldnotes-ui-island[hidden]',
+        '.fieldnotes-ui-corner > .fieldnotes-ui-island[hidden]',
+        '.fieldnotes-ui-panel-toggles > .fieldnotes-ui-button[hidden]',
+      ]),
+    );
+  });
+
+  it('keeps narrow sheets below the toolbar so a flyout is never covered', () => {
+    const all = styleRules(rules());
+    const zIndex = (selector: string) =>
+      Number(
+        all
+          .find((r) => r.selectorText.split(',').some((s) => s.trim() === selector))
+          ?.style.getPropertyValue('z-index'),
+      );
+    const narrow = ".fieldnotes-ui-editor[data-fieldnotes-ui-layout='narrow'] >";
+    const toolbar = zIndex(`${narrow} .fieldnotes-ui-toolbar`);
+    expect(zIndex(`${narrow} .fieldnotes-ui-format-panel`)).toBeLessThan(toolbar);
+    expect(zIndex(`${narrow} .fieldnotes-ui-layers-panel`)).toBeLessThan(toolbar);
+  });
+
+  it('places the theme switch through the corner, not as an editor child', () => {
+    const selectors = styleRules(rules()).map((r) => r.selectorText);
+    expect(selectors.join(',')).not.toContain('> .fieldnotes-ui-theme-switch');
+    expect(selectors).toContain('.fieldnotes-ui-corner');
+  });
 });

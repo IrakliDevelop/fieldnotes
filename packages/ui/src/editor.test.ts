@@ -60,17 +60,30 @@ const islands = (root: HTMLElement) => root.querySelectorAll(':scope > .fieldnot
 const resize = () => {
   for (const observer of observers) observer.callback([], observer);
 };
+const toggle = (container: HTMLElement, which: 'format' | 'layers') =>
+  container.querySelector<HTMLButtonElement>(`.fieldnotes-ui-toggle-${which}`);
+const press = (button: HTMLElement | null, detail: number) =>
+  button?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+const openLayers = (container: HTMLElement) => press(toggle(container, 'layers'), 1);
+const escape = (target: HTMLElement | null | undefined) =>
+  target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
 describe('mountEditor', () => {
-  it('appends its root last in the container with three islands', () => {
+  it('appends its root last in the container with four islands', () => {
     const { viewport, container } = setup();
     const editor = mountEditor(viewport, container);
     expect(container.lastElementChild).toBe(editor.element);
     expect(editor.element.classList.contains('fieldnotes-ui-editor')).toBe(true);
-    expect(islands(editor.element)).toHaveLength(3);
+    expect(islands(editor.element)).toHaveLength(4);
     expect(editor.toolbar?.element.parentElement).toBe(editor.element);
     expect(editor.zoomBar?.element.parentElement).toBe(editor.element);
-    expect(editor.themeSwitch?.element.parentElement).toBe(editor.element);
+    expect(editor.formatPanel?.element.parentElement).toBe(editor.element);
+    expect(editor.layersPanel?.element.parentElement).toBe(editor.element);
+    const corner = editor.element.querySelector(':scope > .fieldnotes-ui-corner');
+    expect(editor.themeSwitch?.element.parentElement).toBe(corner);
+    expect(
+      corner?.firstElementChild?.matches('.fieldnotes-ui-panel-toggles.fieldnotes-ui-island'),
+    ).toBe(true);
   });
 
   it('makes a static container relative and leaves an absolute one alone', () => {
@@ -102,7 +115,7 @@ describe('mountEditor', () => {
     const { viewport, container } = setup(frameDocument.createElement('div'), frameDocument.body);
     const editor = mountEditor(viewport, container, { toolbar: { strings: {} } });
     expect(editor.element.ownerDocument).toBe(frameDocument);
-    expect(islands(editor.element)).toHaveLength(3);
+    expect(islands(editor.element)).toHaveLength(4);
     for (const island of islands(editor.element)) expect(island.ownerDocument).toBe(frameDocument);
     expect(frameDocument.head.querySelectorAll('style[data-fieldnotes-ui]')).toHaveLength(1);
     expect(document.head.querySelector('style[data-fieldnotes-ui]')).toBeNull();
@@ -153,10 +166,10 @@ describe('mountEditor', () => {
     const { viewport, container } = setup();
     const editor = mountEditor(viewport, container, { zoomBar: false });
     expect(editor.zoomBar).toBeNull();
-    expect(islands(editor.element)).toHaveLength(2);
+    expect(islands(editor.element)).toHaveLength(3);
     editor.update({ zoomBar: {} });
     expect(editor.zoomBar?.element.parentElement).toBe(editor.element);
-    expect(islands(editor.element)).toHaveLength(3);
+    expect(islands(editor.element)).toHaveLength(4);
   });
 
   it('destroys a piece that becomes false on update', () => {
@@ -166,7 +179,7 @@ describe('mountEditor', () => {
     editor.update({ toolbar: false });
     expect(editor.toolbar).toBeNull();
     expect(toolbar?.isConnected).toBe(false);
-    expect(islands(editor.element)).toHaveLength(2);
+    expect(islands(editor.element)).toHaveLength(3);
   });
 
   it('passes its strings down unless the piece sets its own', () => {
@@ -218,7 +231,10 @@ describe('mountEditor', () => {
   it('cleans up everything on a double destroy', () => {
     const { viewport, container } = setup();
     const tracker = trackSubscriptions(viewport);
+    viewport.setTool('pencil');
     const editor = mountEditor(viewport, container);
+    openLayers(container);
+    expect(editor.formatPanel?.element.hidden).toBe(false);
     editor.destroy();
     editor.destroy();
     expect(tracker.open()).toBe(0);
@@ -232,7 +248,9 @@ describe('mountEditor', () => {
   it('removes its root when the viewport is destroyed first', () => {
     const { viewport, container } = setup();
     const tracker = trackSubscriptions(viewport);
+    viewport.setTool('pencil');
     const editor = mountEditor(viewport, container);
+    openLayers(container);
     viewport.destroy();
     expect(container.querySelector('.fieldnotes-ui')).toBeNull();
     expect(observers[0]?.disconnect).toHaveBeenCalledTimes(1);
@@ -246,5 +264,199 @@ describe('mountEditor', () => {
     const editor = mountEditor(viewport, container);
     expect(editor.element.getAttribute('data-fieldnotes-ui-layout')).toBe('wide');
     expect(() => editor.destroy()).not.toThrow();
+  });
+
+  it('shows panels as sheets on a narrow container, one at a time, and Escape returns focus', () => {
+    const { viewport, container, setWidth } = setup();
+    setWidth(640);
+    viewport.setTool('pencil');
+    const editor = mountEditor(viewport, container);
+    const format = toggle(container, 'format');
+    const layers = toggle(container, 'layers');
+    expect(editor.formatPanel?.element.hidden).toBe(true);
+    format?.click();
+    expect(editor.formatPanel?.element.hidden).toBe(false);
+    expect(format?.getAttribute('aria-expanded')).toBe('true');
+    expect(editor.element.getAttribute('data-fieldnotes-ui-sheet')).toBe('format');
+    layers?.click();
+    expect(editor.formatPanel?.element.hidden).toBe(true);
+    expect(editor.layersPanel?.element.hidden).toBe(false);
+    escape(editor.layersPanel?.element);
+    expect(editor.layersPanel?.element.hidden).toBe(true);
+    expect(document.activeElement).toBe(layers);
+    expect(editor.element.hasAttribute('data-fieldnotes-ui-sheet')).toBe(false);
+    setWidth(1000);
+    resize();
+    expect(editor.formatPanel?.element.hidden).toBe(false);
+    expect(format?.hidden).toBe(true);
+  });
+
+  it('labels the toggles and starts them collapsed', () => {
+    const { viewport, container } = setup();
+    mountEditor(viewport, container);
+    expect(toggle(container, 'format')?.getAttribute('aria-label')).toBe('Format');
+    expect(toggle(container, 'format')?.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle(container, 'layers')?.getAttribute('aria-label')).toBe('Layers');
+    expect(toggle(container, 'layers')?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows the format panel on a wide container only while the tool has a style', () => {
+    const { viewport, container } = setup();
+    viewport.setTool('hand');
+    const editor = mountEditor(viewport, container);
+    expect(editor.formatPanel?.element.hidden).toBe(true);
+    viewport.setTool('pencil');
+    expect(editor.formatPanel?.element.hidden).toBe(false);
+  });
+
+  it('opens and closes the layers panel from its toggle on a wide container', () => {
+    const { viewport, container } = setup();
+    const editor = mountEditor(viewport, container);
+    expect(editor.layersPanel?.element.hidden).toBe(true);
+    openLayers(container);
+    expect(editor.layersPanel?.element.hidden).toBe(false);
+    openLayers(container);
+    expect(editor.layersPanel?.element.hidden).toBe(true);
+  });
+
+  it('closes the open layers panel with Escape on a wide container', () => {
+    const { viewport, container } = setup();
+    const editor = mountEditor(viewport, container);
+    openLayers(container);
+    escape(toggle(container, 'layers'));
+    expect(editor.layersPanel?.element.hidden).toBe(true);
+  });
+
+  it('disables the format toggle on a narrow container without a style and closes its sheet', () => {
+    const { viewport, container, setWidth } = setup();
+    setWidth(640);
+    viewport.setTool('hand');
+    const editor = mountEditor(viewport, container);
+    const format = toggle(container, 'format');
+    expect(format?.disabled).toBe(true);
+    viewport.setTool('pencil');
+    expect(format?.disabled).toBe(false);
+    format?.click();
+    expect(editor.formatPanel?.element.hidden).toBe(false);
+    viewport.setTool('hand');
+    expect(editor.formatPanel?.element.hidden).toBe(true);
+    expect(format?.getAttribute('aria-expanded')).toBe('false');
+    viewport.setTool('pencil');
+    expect(editor.formatPanel?.element.hidden).toBe(true);
+  });
+
+  it('closes an open format sheet when the container turns wide', () => {
+    const { viewport, container, setWidth } = setup();
+    setWidth(640);
+    viewport.setTool('pencil');
+    const editor = mountEditor(viewport, container);
+    toggle(container, 'format')?.click();
+    setWidth(1000);
+    resize();
+    expect(editor.element.hasAttribute('data-fieldnotes-ui-sheet')).toBe(false);
+    setWidth(640);
+    resize();
+    expect(editor.formatPanel?.element.hidden).toBe(true);
+  });
+
+  it('moves focus into a panel only for a keyboard click', () => {
+    const { viewport, container } = setup();
+    const editor = mountEditor(viewport, container);
+    const layers = toggle(container, 'layers');
+    layers?.focus();
+    press(layers, 1);
+    expect(editor.layersPanel?.element.contains(document.activeElement)).toBe(false);
+    press(layers, 1);
+    layers?.focus();
+    press(layers, 0);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Add layer');
+  });
+
+  it('cancels a rename with Escape and leaves the sheet open', () => {
+    const { viewport, container } = setup();
+    const editor = mountEditor(viewport, container);
+    openLayers(container);
+    const name = editor.layersPanel?.element.querySelector<HTMLButtonElement>(
+      '.fieldnotes-ui-layer-name',
+    );
+    name?.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+    const input = editor.layersPanel?.element.querySelector<HTMLInputElement>(
+      '.fieldnotes-ui-layer-name-input',
+    );
+    if (!input) throw new Error('no rename input');
+    input.value = 'Renamed';
+    escape(input);
+    expect(input.isConnected).toBe(false);
+    expect(viewport.layerManager.getLayers().map((layer) => layer.name)).not.toContain('Renamed');
+    expect(editor.layersPanel?.element.hidden).toBe(false);
+  });
+
+  it('keeps the Escape that closes a sheet from reaching the window', () => {
+    const { viewport, container } = setup();
+    const editor = mountEditor(viewport, container);
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    openLayers(container);
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    editor.layersPanel?.element.dispatchEvent(event);
+    window.removeEventListener('keydown', heard);
+    expect(event.defaultPrevented).toBe(true);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('leaves out the format toggle with the format panel', () => {
+    const { viewport, container } = setup();
+    const editor = mountEditor(viewport, container, { formatPanel: false });
+    expect(editor.formatPanel).toBeNull();
+    expect(toggle(container, 'format')).toBeNull();
+    expect(toggle(container, 'layers')).not.toBeNull();
+  });
+
+  it('leaves out the toggles island without either panel', () => {
+    const { viewport, container } = setup();
+    mountEditor(viewport, container, { formatPanel: false, layersPanel: false });
+    expect(container.querySelector('.fieldnotes-ui-panel-toggles')).toBeNull();
+  });
+
+  it('creates the layers panel and its toggle on update', () => {
+    const { viewport, container } = setup();
+    const editor = mountEditor(viewport, container, { layersPanel: false });
+    expect(toggle(container, 'layers')).toBeNull();
+    editor.update({ layersPanel: {} });
+    expect(editor.layersPanel?.element.parentElement).toBe(editor.element);
+    expect(editor.layersPanel?.element.hidden).toBe(true);
+    expect(toggle(container, 'layers')).not.toBeNull();
+  });
+
+  it('still calls the host onContentChange and passes the sections on', () => {
+    const { viewport, container } = setup();
+    viewport.setTool('hand');
+    const onContentChange = vi.fn();
+    const element = document.createElement('div');
+    element.textContent = 'Host section';
+    const editor = mountEditor(viewport, container, {
+      formatPanel: {
+        onContentChange,
+        sections: [{ id: 'host', when: () => true, render: () => element }],
+      },
+    });
+    expect(onContentChange).toHaveBeenLastCalledWith(true);
+    expect(element.parentElement).toBe(editor.formatPanel?.element);
+    expect(editor.formatPanel?.element.hidden).toBe(false);
+  });
+
+  it('labels the layers toggle and panel from its strings', () => {
+    const { viewport, container } = setup();
+    const editor = mountEditor(viewport, container, { strings: { layersPanel: 'Calques' } });
+    expect(toggle(container, 'layers')?.getAttribute('aria-label')).toBe('Calques');
+    expect(editor.layersPanel?.element.getAttribute('aria-label')).toBe('Calques');
+  });
+
+  it('mounts where the media query has no addEventListener', () => {
+    const { viewport, container } = setup();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const editor = mountEditor(viewport, container);
+    expect(editor.element.getAttribute('data-fieldnotes-ui-layout')).toBe('wide');
+    editor.destroy();
   });
 });
