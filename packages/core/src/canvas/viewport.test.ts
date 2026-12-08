@@ -3559,6 +3559,8 @@ describe('Viewport', () => {
           !a.id.startsWith('presentation.') &&
           !a.id.startsWith('palette.') &&
           !a.id.startsWith('link.') &&
+          !a.id.startsWith('arrange.align-') &&
+          !a.id.startsWith('arrange.distribute-') &&
           a.id !== 'selection.edit-text',
       );
       expect(builtins).toHaveLength(31);

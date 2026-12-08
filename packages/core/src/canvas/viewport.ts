@@ -8,6 +8,7 @@ import type { ActionContext, ActionsApi } from '../actions/types';
 import { createLinkActions, createToolAction } from '../actions/builtin-actions';
 import { buildContextMenuItems } from '../actions/context-menu-items';
 import { createEditTextAction } from '../actions/edit-text-action';
+import { createArrangeActions } from '../actions/arrange-actions';
 import { Background } from './background';
 import type { BackgroundOptions } from './background';
 import type { ResolvedTheme, Theme } from './theme';
@@ -550,6 +551,12 @@ export class Viewport {
         elementRegistry: this.elementRegistry,
         editBoundText: (id) => this.interactions.editBoundText(id),
         startEditingElement: (id) => this.interactions.startEditingElement(id),
+      }),
+      ...createArrangeActions({
+        align: (edge) => this.alignSelection(edge),
+        distribute: (axis) => this.distributeSelection(axis),
+        canAlign: () => this.selectionOps.canAlign(),
+        canDistribute: () => this.selectionOps.canDistribute(),
       }),
     ];
     this.disposers.push(() => this.links.closePrompt());
@@ -1415,6 +1422,11 @@ export class Viewport {
    */
   getSelectionStyleDetails(): SelectionStyleDetails | null {
     return this.selectionOps.getStyleDetails();
+  }
+
+  /** Style keys the selected elements' types can take, including ones no element has set. */
+  getSelectionStyleSupport(): readonly (keyof ElementStyle)[] {
+    return this.selectionOps.getStyleSupport();
   }
 
   applyStyleToSelection(style: ElementStyle): void {

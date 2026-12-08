@@ -11,6 +11,7 @@ import {
   createStroke,
   createText,
   createImage,
+  createNote,
 } from '../elements/element-factory';
 import { createTestBoxRegistry } from '../test-helpers/test-box-type';
 import { createFrame } from '../elements/frame-element';
@@ -468,6 +469,70 @@ describe('hierarchy-aware transforms', () => {
     expect(store.getById(a.id)?.position).toEqual({ x: 100, y: 0 });
     expect(store.getById(b.id)?.position).toEqual({ x: 300, y: 0 });
     expect(stack.undoCount).toBe(baseline);
+  });
+});
+
+describe('getStyleSupport', () => {
+  it('lists strokeStyle for a default arrow, which getStyleDetails omits', () => {
+    const arrow = createArrow({ from: { x: 0, y: 0 }, to: { x: 10, y: 10 } });
+    const { store, ops } = setup([arrow.id]);
+    store.add(arrow);
+    expect(ops.getStyleSupport()).toEqual(['color', 'strokeWidth', 'strokeStyle']);
+    expect(ops.getStyleDetails()?.applicable).toEqual(['color', 'strokeWidth']);
+  });
+
+  it('unions the keys of an arrow and a note in style field order', () => {
+    const arrow = createArrow({ from: { x: 0, y: 0 }, to: { x: 10, y: 10 } });
+    const note = createNote({ position: { x: 50, y: 0 }, text: 'hi' });
+    const { store, ops } = setup([arrow.id, note.id]);
+    store.add(arrow);
+    store.add(note);
+    expect(ops.getStyleSupport()).toEqual([
+      'color',
+      'fillColor',
+      'strokeWidth',
+      'fontSize',
+      'strokeStyle',
+    ]);
+  });
+
+  it('is empty for an image alone and for no selection', () => {
+    const image = createImage({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, src: 'x' });
+    const { store, ops } = setup([image.id]);
+    store.add(image);
+    expect(ops.getStyleSupport()).toEqual([]);
+    expect(setup([]).ops.getStyleSupport()).toEqual([]);
+  });
+});
+
+describe('canAlign and canDistribute', () => {
+  it('count bounded roots, not selected ids', () => {
+    const locked = {
+      ...createFrame({ position: { x: 0, y: 0 }, size: { w: 120, h: 90 }, locked: true }),
+      id: 'locked',
+    };
+    const child = {
+      ...createShape({ position: { x: 30, y: 40 }, size: { w: 20, h: 20 } }),
+      id: 'child',
+      parentId: locked.id,
+    };
+    const a = { ...createShape({ position: { x: 100, y: 0 }, size: { w: 20, h: 20 } }), id: 'a' };
+    const b = { ...createShape({ position: { x: 300, y: 0 }, size: { w: 20, h: 20 } }), id: 'b' };
+    const { store, ops } = setup([locked.id, child.id, a.id]);
+    for (const element of [locked, child, a, b]) store.add(element);
+    expect([ops.canAlign(), ops.canDistribute()]).toEqual([false, false]);
+    const two = setup([locked.id, a.id, b.id]);
+    for (const element of [locked, child, a, b]) two.store.add(element);
+    expect([two.ops.canAlign(), two.ops.canDistribute()]).toEqual([true, false]);
+  });
+
+  it('allow distribute with three bounded roots', () => {
+    const shapes = [0, 100, 300].map((x) =>
+      createShape({ position: { x, y: 0 }, size: { w: 20, h: 20 } }),
+    );
+    const { store, ops } = setup(shapes.map((s) => s.id));
+    for (const s of shapes) store.add(s);
+    expect([ops.canAlign(), ops.canDistribute()]).toEqual([true, true]);
   });
 });
 

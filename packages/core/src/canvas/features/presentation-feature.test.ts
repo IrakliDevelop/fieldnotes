@@ -195,6 +195,14 @@ describe('presentationFeature', () => {
       'link.remove',
       'link.open',
       'selection.edit-text',
+      'arrange.align-left',
+      'arrange.align-center',
+      'arrange.align-right',
+      'arrange.align-top',
+      'arrange.align-middle',
+      'arrange.align-bottom',
+      'arrange.distribute-horizontal',
+      'arrange.distribute-vertical',
       'tool.select',
     ]);
     expect(
