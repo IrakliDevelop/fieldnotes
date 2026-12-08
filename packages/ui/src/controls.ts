@@ -105,7 +105,8 @@ export function createNumberField(
     element,
     show(value) {
       shown = value === undefined ? '' : String(value);
-      element.value = shown;
+      // A sync while the user types must not wipe the draft.
+      if (doc.activeElement !== element) element.value = shown;
     },
   };
 }

@@ -261,6 +261,23 @@ describe('createFormatPanel', () => {
     expect(viewport.toolManager.activeTool?.name).toBe('pencil');
   });
 
+  it('a store update keeps the font size being typed, and change still commits it', () => {
+    addSelected(createText({ position: { x: 0, y: 0 } }));
+    const otherId = viewport.addShape();
+    viewport.actions.run('select.all', { source: 'api' });
+    const panel = mount();
+    const size = input(panel.element, 'fontSize');
+    size.focus();
+    size.value = '3';
+    viewport.store.update(otherId, { strokeWidth: 5 }, { origin: 'remote' });
+    vi.advanceTimersToNextFrame();
+    expect(size.value).toBe('3');
+    commit(size, '36');
+    expect(viewport.store.getAll().find((el) => el.type === 'text')).toMatchObject({
+      fontSize: 36,
+    });
+  });
+
   it('applies a stroke style choice', () => {
     addSelected(createArrow({ from: { x: 0, y: 0 }, to: { x: 100, y: 0 } }));
     const panel = mount();
