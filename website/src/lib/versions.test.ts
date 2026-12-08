@@ -29,6 +29,7 @@ describe('getInstallableVersions', () => {
     );
     expect(Object.keys(versions)).toEqual([
       '@fieldnotes/core',
+      '@fieldnotes/ui',
       '@fieldnotes/react',
       '@fieldnotes/vue',
       '@fieldnotes/svelte',

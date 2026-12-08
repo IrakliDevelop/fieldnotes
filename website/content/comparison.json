@@ -176,8 +176,8 @@
       "home": false,
       "cells": {
         "Field Notes": {
-          "text": "No tool toolbar or style panel. Your app calls viewport.setTool from its own controls. The board has its own context menu and command palette.",
-          "href": "/docs/tools-and-input/#switch-tools-from-your-toolbar"
+          "text": "@fieldnotes/ui adds a toolbar, zoom bar, theme switch, format panel and layers panel around the board. It has no menu bar; saving, loading and export stay in your app.",
+          "href": "/docs/editor-interface/"
         },
         "tldraw": {
           "text": "The tldraw package includes a complete interface with menus, toolbars, keyboard shortcuts and style panels.",

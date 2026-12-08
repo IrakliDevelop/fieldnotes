@@ -47,7 +47,7 @@ describe('parseComparison', () => {
       ['tabletop', '/docs/tabletop-maps/'],
       ['bundle', 'https://bundlephobia.com/package/@fieldnotes/core'],
       ['input', '/docs/tools-and-input/#mouse-touch-and-pen'],
-      ['interface', '/docs/tools-and-input/#switch-tools-from-your-toolbar'],
+      ['interface', '/docs/editor-interface/'],
       ['text', 'https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/core/README.md'],
       ['export', '/docs/export/'],
       ['frames', '/docs/tools-and-input/#frames'],
