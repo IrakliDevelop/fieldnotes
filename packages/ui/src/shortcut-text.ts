@@ -1,20 +1,85 @@
-// [hint off Mac, hint on Mac, aria off Mac, aria on Mac]; other parts are capitalized.
-const MODIFIERS = new Map<string, readonly [string, string, string, string]>([
-  ['mod', ['Ctrl', 'Cmd', 'Control', 'Meta']],
-  ['ctrl', ['Ctrl', 'Ctrl', 'Control', 'Control']],
-  ['meta', ['Win', 'Cmd', 'Meta', 'Meta']],
-]);
+type Labels = readonly (readonly [string, string])[];
 
-/** Shows a binding such as `mod+shift+z` as key text and as `aria-keyshortcuts` names. */
+// Mirrors core's formatBinding (palette-model.ts), which is not exported, so hints read the same.
+const MAC_HINT: Labels = [
+  ['ctrl', '⌃'],
+  ['alt', '⌥'],
+  ['shift', '⇧'],
+  ['mod', '⌘'],
+  ['meta', '⌘'],
+];
+const HINT: Labels = [
+  ['ctrl', 'Ctrl'],
+  ['mod', 'Ctrl'],
+  ['alt', 'Alt'],
+  ['shift', 'Shift'],
+  ['meta', 'Win'],
+];
+const HINT_KEYS: Readonly<Record<string, string>> = {
+  arrowleft: '←',
+  arrowright: '→',
+  arrowup: '↑',
+  arrowdown: '↓',
+  ' ': 'Space',
+  space: 'Space',
+  escape: 'Esc',
+  delete: 'Del',
+  backspace: 'Backspace',
+  enter: 'Enter',
+  tab: 'Tab',
+  home: 'Home',
+  end: 'End',
+  pageup: 'PgUp',
+  pagedown: 'PgDn',
+};
+const ARIA_KEYS: Readonly<Record<string, string>> = {
+  arrowleft: 'ArrowLeft',
+  arrowright: 'ArrowRight',
+  arrowup: 'ArrowUp',
+  arrowdown: 'ArrowDown',
+  ' ': 'Space',
+  space: 'Space',
+  escape: 'Escape',
+  delete: 'Delete',
+  backspace: 'Backspace',
+  enter: 'Enter',
+  tab: 'Tab',
+  home: 'Home',
+  end: 'End',
+  pageup: 'PageUp',
+  pagedown: 'PageDown',
+};
+
+function format(
+  binding: string,
+  modifierLabels: Labels,
+  keys: Readonly<Record<string, string>>,
+  separator: string,
+): string {
+  const parts = new Set(binding.split('+'));
+  const labels: string[] = [];
+  for (const [modifier, label] of modifierLabels) {
+    if (parts.delete(modifier)) labels.push(label);
+  }
+  const key = [...parts][0] ?? '';
+  const keyLabel = Object.hasOwn(keys, key)
+    ? keys[key]
+    : key.charAt(0).toUpperCase() + key.slice(1);
+  return [...labels, keyLabel].filter(Boolean).join(separator);
+}
+
+/** Shows a binding such as `mod+shift+z` as the palette's key text and as `aria-keyshortcuts` names. */
 export function shortcutText(binding: string, mac: boolean): { hint: string; aria: string } {
-  const parts = binding.split('+');
-  const text = (offset: 0 | 2) =>
-    parts
-      .map((part) => {
-        const names = MODIFIERS.get(part);
-        if (names) return names[offset + (mac ? 1 : 0)];
-        return part.charAt(0).toUpperCase() + part.slice(1);
-      })
-      .join('+');
-  return { hint: text(0), aria: text(2) };
+  const aria: Labels = [
+    ['ctrl', 'Control'],
+    ['mod', mac ? 'Meta' : 'Control'],
+    ['meta', 'Meta'],
+    ['alt', 'Alt'],
+    ['shift', 'Shift'],
+  ];
+  const hintKeys = mac ? { ...HINT_KEYS, backspace: '⌫' } : HINT_KEYS;
+  return {
+    hint: format(binding, mac ? MAC_HINT : HINT, hintKeys, mac ? '' : '+'),
+    aria: format(binding, aria, ARIA_KEYS, '+'),
+  };
 }

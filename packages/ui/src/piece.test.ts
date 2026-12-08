@@ -82,6 +82,7 @@ describe('createPieceBase', () => {
 
   it('is destroyed with the viewport, and a later destroy is harmless', () => {
     const viewport = createViewport();
+    const tracker = trackSubscriptions(viewport);
     const base = createPieceBase(viewport, 'a');
     document.body.append(base.element);
     const cleanup = vi.fn();
@@ -90,6 +91,21 @@ describe('createPieceBase', () => {
     expect(base.element.isConnected).toBe(false);
     base.destroy();
     expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(tracker.open()).toBe(0);
+    expect(tracker.listeners()).toBe(0);
+  });
+
+  it('runs a cleanup added after destroy at once', () => {
+    const base = createPieceBase(createViewport(), 'a');
+    base.destroy();
+    const cleanup = vi.fn();
+    base.onCleanup(cleanup);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores extra whitespace in the class names', () => {
+    const { element } = createPieceBase(createViewport(), ' a  b ');
+    expect([...element.classList]).toEqual(['fieldnotes-ui', 'a', 'b']);
   });
 
   it('merges string overrides over the defaults', () => {

@@ -23,7 +23,7 @@ export function createPieceBase(
   options: PieceOptions = {},
 ): PieceBase {
   const element = requireDocument().createElement('div');
-  element.classList.add('fieldnotes-ui', ...className.split(' '));
+  element.classList.add('fieldnotes-ui', ...className.split(/\s+/).filter(Boolean));
   const cleanups: (() => void)[] = [];
   let strings: UiStrings = { ...DEFAULT_UI_STRINGS, ...options.strings };
   let destroyed = false;
@@ -55,7 +55,10 @@ export function createPieceBase(
     get strings() {
       return strings;
     },
-    onCleanup: (dispose) => cleanups.push(dispose),
+    onCleanup: (dispose) => {
+      if (destroyed) dispose();
+      else cleanups.push(dispose);
+    },
     setStrings: (overrides) => {
       strings = { ...DEFAULT_UI_STRINGS, ...overrides };
     },
