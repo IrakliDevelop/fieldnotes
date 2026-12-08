@@ -13,8 +13,12 @@ export function mountPiece<O, P extends O | undefined = O | undefined>(
     if (!element) return;
     const created = untrack(() => create(options(), element));
     piece = created;
-    element.append(created.element);
-    return () => created.destroy();
+    // mountEditor already appended its root to the container.
+    if (created.element.parentElement !== element) element.append(created.element);
+    return () => {
+      piece = undefined;
+      created.destroy();
+    };
   });
   let first = true;
   $effect(() => {

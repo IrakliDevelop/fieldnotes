@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import * as ui from '@fieldnotes/ui';
-import type { ColorPickerOptions, ToolbarOptions } from '@fieldnotes/ui';
+import type { ColorPickerOptions, EditorOptions, ToolbarOptions } from '@fieldnotes/ui';
 import { countOpenListeners } from '../test-fixtures/count-listeners.js';
 import CanvasUi from '../test-fixtures/CanvasUi.svelte';
 import { ColorPicker, Toolbar } from './index.js';
@@ -96,6 +96,36 @@ describe('@fieldnotes/svelte/ui', () => {
     expect(root?.parentElement).toBe(container.firstElementChild);
     unmount();
     expect(root?.isConnected).toBe(false);
+  });
+
+  it('Editor updates once on a new options object and is destroyed once on unmount', async () => {
+    let destroys = 0;
+    const updates: (EditorOptions | undefined)[] = [];
+    const create = vi
+      .spyOn(ui, 'mountEditor')
+      .mockImplementation((viewport, container, options) => {
+        const editor = actual.mountEditor(viewport, container, options);
+        return {
+          ...editor,
+          element: editor.element,
+          update: (next) => updates.push(next),
+          destroy: () => {
+            destroys++;
+            editor.destroy();
+          },
+        };
+      });
+    const { rerender, unmount } = render(CanvasUi, {
+      props: { pieces: ['editor'], editor: { zoomBar: false } },
+    });
+    flushSync();
+    const next: EditorOptions = { zoomBar: false };
+    await rerender({ pieces: ['editor'], editor: next });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(updates).toHaveLength(1);
+    expect(updates[0]).toBe(next);
+    unmount();
+    expect(destroys).toBe(1);
   });
 
   it('mounts a colour picker without a canvas, updates it and destroys it once', async () => {
