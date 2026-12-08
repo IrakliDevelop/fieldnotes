@@ -370,6 +370,16 @@ describe('ActionRegistry state notifications', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it('a listener added after dispose gets no frame', () => {
+    registry.dispose();
+    const listener = vi.fn();
+    registry.onStateChange(listener);
+    registry.notifyStateChange();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersToNextFrame();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it('register and unregister alone schedule nothing', () => {
     registry.onStateChange(vi.fn());
     const unregister = registry.register(createAction({ id: 'x' }));

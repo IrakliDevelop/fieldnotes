@@ -72,6 +72,19 @@ describe('createZoomBar', () => {
     ]);
   });
 
+  it('names the shortcut in aria-keyshortcuts', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const bar = mount();
+    expect(buttons(bar.element).map((b) => b.getAttribute('aria-keyshortcuts'))).toEqual([
+      'Control+-',
+      'Control+0',
+      'Control+=',
+      'Shift+1',
+      'Control+Z',
+      'Control+Y',
+    ]);
+  });
+
   it('gives the percent button text and no icon', () => {
     const bar = mount();
     const [, percent, zoomIn] = buttons(bar.element);

@@ -1,4 +1,4 @@
-/*
+/*!
  * Icon path data adapted from Lucide (https://lucide.dev).
  *
  * ISC License

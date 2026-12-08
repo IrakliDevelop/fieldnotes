@@ -171,8 +171,11 @@ export function createToolbar(
     button.addEventListener('click', () => {
       const wasOpen = flyout?.button === button;
       closeFlyout();
+      // A re-render during an async gate replaces this button; its flyout would be orphaned.
       const open =
-        variants && !wasOpen ? () => openFlyout(tool, item, variants, button) : undefined;
+        variants && !wasOpen
+          ? () => button.isConnected && openFlyout(tool, item, variants, button)
+          : undefined;
       activate(item, open);
     });
     let shown = action.icon;

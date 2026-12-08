@@ -11,6 +11,7 @@ export class ActionRegistry implements ActionsApi {
   private readonly listeners = new Set<() => void>();
   private readonly stateListeners = new Set<() => void>();
   private cancelFrame: (() => void) | undefined;
+  private disposed = false;
   private sink: ShortcutDefaultsSink | undefined;
 
   constructor(private readonly getContext: () => ActionContext) {}
@@ -123,6 +124,7 @@ export class ActionRegistry implements ActionsApi {
   }
 
   onStateChange(listener: () => void): () => void {
+    if (this.disposed) return () => undefined;
     this.stateListeners.add(listener);
     return () => {
       this.stateListeners.delete(listener);
@@ -140,8 +142,9 @@ export class ActionRegistry implements ActionsApi {
     }
   }
 
-  /** Cancels a pending frame and clears state listeners. */
+  /** Cancels a pending frame, clears state listeners and ignores later ones. */
   dispose(): void {
+    this.disposed = true;
     this.cancelFrame?.();
     this.cancelFrame = undefined;
     this.stateListeners.clear();

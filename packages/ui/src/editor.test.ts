@@ -160,6 +160,16 @@ describe('mountEditor', () => {
     expect(document.head.querySelector('style[data-fieldnotes-ui]')).toBeNull();
   });
 
+  it('keeps its shadow root for a piece whose styleRoot is undefined', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const { viewport, container } = setup(document.createElement('div'), shadow);
+    mountEditor(viewport, container, { toolbar: { styleRoot: undefined } });
+    expect(shadow.querySelectorAll('style[data-fieldnotes-ui]')).toHaveLength(1);
+    expect(document.head.querySelector('style[data-fieldnotes-ui]')).toBeNull();
+  });
+
   it('cleans up everything on a double destroy', () => {
     const { viewport, container } = setup();
     const tracker = trackSubscriptions(viewport);

@@ -156,6 +156,23 @@ describe('createToolbar', () => {
     expect(viewport.toolManager.getTool<ShapeTool>('shape')?.getOptions().shape).toBe('ellipse');
   });
 
+  it('opens no flyout for a button a re-render removed while the gate was pending', async () => {
+    const viewport = createViewport();
+    let resolve: (ok: boolean) => void = () => undefined;
+    const gate = () => new Promise<boolean>((r) => (resolve = r));
+    const items = [
+      { tool: 'shape', beforeActivate: gate, variants: defaultShapeVariants(viewport) },
+    ];
+    const bar = mount(viewport, { items });
+    button(bar.element, 'Shape tool').click();
+    await flush();
+    bar.update({ items });
+    resolve(true);
+    await flush();
+    expect(bar.element.querySelector('[role="menu"]')).toBeNull();
+    expect(active(viewport)).toBe('shape');
+  });
+
   it('lets only the latest activation finish', async () => {
     const viewport = createViewport();
     let resolve: (ok: boolean) => void = () => undefined;

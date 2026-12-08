@@ -29,7 +29,11 @@ export function createZoomBar(
         : action.label;
     const button = createButton(doc, { label, icon: withIcon ? action.icon : undefined });
     const binding = viewport.shortcuts.getBindings()[id]?.[0];
-    if (binding !== undefined) button.title = `${label} (${shortcutText(binding, isMac()).hint})`;
+    if (binding !== undefined) {
+      const keys = shortcutText(binding, isMac());
+      button.setAttribute('aria-keyshortcuts', keys.aria);
+      button.title = `${label} (${keys.hint})`;
+    }
     if (step) button.classList.add('fieldnotes-ui-zoom-step');
     button.addEventListener('click', () => viewport.actions.run(id, { source: 'api' }));
     return { label, button };

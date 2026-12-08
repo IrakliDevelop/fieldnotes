@@ -66,21 +66,20 @@ export function mountEditor(
     root.append(made.element);
     return made;
   };
+  // Per key with ??, so an explicit undefined in a piece's options keeps the shared value.
+  const merge = <O extends PieceOptions>(common: PieceOptions, own: O | undefined) => ({
+    ...own,
+    strings: own?.strings ?? common.strings,
+    injectStyles: own?.injectStyles ?? common.injectStyles,
+    styleRoot: own?.styleRoot ?? common.styleRoot,
+  });
   const apply = (next: EditorOptions) => {
     const common = shared(next);
-    toolbar = place(
-      toolbar,
-      next.toolbar !== false && { ...common, ...next.toolbar },
-      createToolbar,
-    );
-    zoomBar = place(
-      zoomBar,
-      next.zoomBar !== false && { ...common, ...next.zoomBar },
-      createZoomBar,
-    );
+    toolbar = place(toolbar, next.toolbar !== false && merge(common, next.toolbar), createToolbar);
+    zoomBar = place(zoomBar, next.zoomBar !== false && merge(common, next.zoomBar), createZoomBar);
     themeSwitch = place(
       themeSwitch,
-      next.themeSwitch !== false && { ...common, ...next.themeSwitch },
+      next.themeSwitch !== false && merge(common, next.themeSwitch),
       createThemeSwitch,
     );
   };

@@ -139,8 +139,8 @@ const toolbar = createToolbar(viewport, {
 
 Every root carries the class `fieldnotes-ui`, `data-fieldnotes-theme="light"` or `"dark"` from the
 board's resolved theme, and a matching `color-scheme`. Each colour and the shadow read the host
-variable first, then the package's theme value, then the light literal. `radius`, `control-radius`
-and `font` have no theme value: the host variable, then the literal. Set a host variable on the container
+variable first, then the package's theme value, then the light literal. `radius`, `control-radius`,
+`gap` and `font` have no theme value: the host variable, then the literal. Set a host variable on the container
 or any other ancestor to use it in both themes, or scope it to one theme:
 
 ```css
@@ -164,6 +164,7 @@ or any other ancestor to use it in both themes, or scope it to one theme:
 | `--fieldnotes-ui-shadow`         | `0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%)` | `0 1px 2px rgb(0 0 0 / 40%), 0 4px 16px rgb(0 0 0 / 50%)` |
 | `--fieldnotes-ui-radius`         | `12px`                                                  | `12px`                                                    |
 | `--fieldnotes-ui-control-radius` | `8px`                                                   | `8px`                                                     |
+| `--fieldnotes-ui-gap`            | `12px`                                                  | `12px`                                                    |
 | `--fieldnotes-ui-font`           | `14px/1.4 system-ui, sans-serif`                        | `14px/1.4 system-ui, sans-serif`                          |
 
 The class names are stable, so CSS written against them keeps working across releases:

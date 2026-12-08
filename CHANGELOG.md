@@ -15,7 +15,8 @@ Entries are added when a pull request merges, newest first. A version is publish
 - First release of `@fieldnotes/ui`: `createToolbar`, `createZoomBar` and `createThemeSwitch`
   build plain DOM controls that run the viewport's actions, and `mountEditor` places all three
   over the board, laid out by the container's width. Styles are injected on mount or imported
-  from `@fieldnotes/ui/styles.css`. No runtime dependencies; peer
+  from `@fieldnotes/ui/styles.css`. Also exported: `injectStyles`, `registerIcons`,
+  `defaultToolbarItems`, `DEFAULT_UI_STRINGS` and `UI_STYLES`. No runtime dependencies; peer
   `@fieldnotes/core >=0.112.0 <1.0.0`.
 
 ### React 0.19.0 — editor components
