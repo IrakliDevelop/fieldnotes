@@ -1,0 +1,43 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { ImageTool, LaserTool, createDefaultTools } from '@fieldnotes/core';
+import { defaultToolbarItems } from './toolbar-items';
+import { createViewport, destroyViewports } from './test-utils/create-viewport';
+
+afterEach(() => destroyViewports());
+
+describe('defaultToolbarItems', () => {
+  it('lists the registered tools in toolbar order with the shape variants', () => {
+    const viewport = createViewport({ tools: [...createDefaultTools(), new LaserTool()] });
+    expect(defaultToolbarItems(viewport)).toEqual([
+      { tool: 'select' },
+      { tool: 'hand' },
+      { tool: 'pencil' },
+      { tool: 'eraser' },
+      { tool: 'arrow' },
+      {
+        tool: 'shape',
+        variants: [
+          {
+            id: 'rectangle',
+            label: 'Rectangle',
+            icon: 'rectangle',
+            options: { shape: 'rectangle' },
+          },
+          { id: 'ellipse', label: 'Ellipse', icon: 'ellipse', options: { shape: 'ellipse' } },
+          { id: 'line', label: 'Line', icon: 'line', options: { shape: 'line' } },
+        ],
+      },
+      { tool: 'text' },
+      { tool: 'note' },
+      { tool: 'frame' },
+      { tool: 'laser' },
+    ]);
+  });
+
+  it('leaves out the image tool even when it is registered', () => {
+    const viewport = createViewport({ tools: [...createDefaultTools(), new ImageTool()] });
+    expect(
+      defaultToolbarItems(viewport).some((item) => 'tool' in item && item.tool === 'image'),
+    ).toBe(false);
+  });
+});

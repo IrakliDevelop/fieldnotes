@@ -8,7 +8,7 @@ import {
 } from '../elements/hierarchy-ops';
 import { getElementBounds } from '../elements/element-bounds';
 import { createId } from '../elements/create-id';
-import { styleToPatch, getElementStyle } from '../elements/element-style';
+import { styleToPatch, getElementStyle, styleKeysOf } from '../elements/element-style';
 import type { ElementStyle } from '../elements/element-style';
 import type { CanvasElement } from '../elements/types';
 import type { Bounds } from '../core/types';
@@ -114,6 +114,24 @@ export class SelectionOps {
     }
     if (applicable.length === 0) return null;
     return { common, applicable, mixed };
+  }
+
+  /** Keys any selected element's type can take, even when unset (a default arrow's strokeStyle). */
+  getStyleSupport(): readonly (keyof ElementStyle)[] {
+    const keys = new Set<keyof ElementStyle>();
+    for (const id of this.deps.getSelectedIds()) {
+      const el = this.deps.store.getById(id);
+      if (el) for (const key of styleKeysOf(el)) keys.add(key);
+    }
+    return STYLE_FIELDS.filter((field) => keys.has(field));
+  }
+
+  canAlign(): boolean {
+    return this.selectedBoundedRoots().length >= 2;
+  }
+
+  canDistribute(): boolean {
+    return this.selectedBoundedRoots().length >= 3;
   }
 
   applyStyle(style: ElementStyle): void {
@@ -267,6 +285,10 @@ export class SelectionOps {
       if (bounds) out.push({ id, el, bounds });
     }
     return out;
+  }
+
+  private selectedBoundedRoots(): { id: string; bounds: Bounds }[] {
+    return this.boundedRoots(getHierarchyMove(this.deps.getSelectedIds(), this.deps.store).roots);
   }
 
   private boundedRoots(roots: readonly CanvasElement[]): { id: string; bounds: Bounds }[] {

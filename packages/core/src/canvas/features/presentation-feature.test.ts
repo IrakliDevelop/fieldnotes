@@ -65,6 +65,7 @@ afterEach(() => {
   failStart.value = false;
   for (const viewport of viewports.splice(0)) viewport.destroy();
   container.remove();
+  vi.useRealTimers();
 });
 
 describe('presentationFeature', () => {
@@ -108,6 +109,23 @@ describe('presentationFeature', () => {
     expect(document.querySelector('.fieldnotes-context-menu')).not.toBeNull();
     pressEscape();
     expect(viewport.presentation.getState().active).toBe(true);
+  });
+
+  it('starting and exiting a presentation each notify action state once', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    const viewport = createViewport({ plugins: [presentationFeature()] });
+    addFrames(viewport);
+    const listener = vi.fn();
+    viewport.actions.onStateChange(listener);
+    vi.advanceTimersToNextFrame();
+    listener.mockClear();
+
+    expect(start(viewport)).toBe(true);
+    vi.advanceTimersToNextFrame();
+    expect(listener).toHaveBeenCalledTimes(1);
+    viewport.presentation.exit();
+    vi.advanceTimersToNextFrame();
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 
   it('a tracked overlay that reports open keeps Escape from ending the presentation', () => {
@@ -177,6 +195,14 @@ describe('presentationFeature', () => {
       'link.remove',
       'link.open',
       'selection.edit-text',
+      'arrange.align-left',
+      'arrange.align-center',
+      'arrange.align-right',
+      'arrange.align-top',
+      'arrange.align-middle',
+      'arrange.align-bottom',
+      'arrange.distribute-horizontal',
+      'arrange.distribute-vertical',
       'tool.select',
     ]);
     expect(

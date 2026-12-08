@@ -4,6 +4,9 @@ import type { Tool, ToolContext, PointerState } from './types';
 import { createShape } from '../elements/element-factory';
 import { DEFAULT_THEME } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
+import type { ElementStyle } from '../elements/element-style';
+import { readToolStyle, toToolOptions } from './tool-style';
+import type { ToolStyleMap } from './tool-style';
 
 function snapTo45(start: Point, end: Point): Point {
   const dx = end.x - start.x;
@@ -22,8 +25,16 @@ export interface ShapeToolOptions {
   fillColor?: string;
 }
 
+const SHAPE_STYLE: ToolStyleMap = {
+  color: 'strokeColor',
+  fillColor: 'fillColor',
+  strokeWidth: 'strokeWidth',
+};
+
 export class ShapeTool implements Tool {
   readonly name = 'shape';
+  readonly label = 'Shape tool';
+  readonly icon = 'shape';
   private drawing = false;
   private start: Point = { x: 0, y: 0 };
   private end: Point = { x: 0, y: 0 };
@@ -62,6 +73,15 @@ export class ShapeTool implements Tool {
     if (options.strokeWidth !== undefined) this.strokeWidth = options.strokeWidth;
     if (options.fillColor !== undefined) this.fillColor = options.fillColor;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return readToolStyle(this.getOptions(), SHAPE_STYLE);
+  }
+
+  setStyle(patch: Partial<ElementStyle>): void {
+    const options = toToolOptions(patch, SHAPE_STYLE);
+    if (Object.keys(options).length > 0) this.setOptions(options);
   }
 
   onActivate(_ctx: ToolContext): void {

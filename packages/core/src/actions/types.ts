@@ -37,6 +37,8 @@ export interface ActionDefinition {
   readonly menu?: ActionMenuPlacement;
   /** Default: always enabled. Disabled actions are hidden from the menu and ignored by run(). */
   readonly enabled?: (ctx: ActionContext) => boolean;
+  /** On or pressed state. Default: never checked. */
+  readonly checked?: (ctx: ActionContext) => boolean;
   /** Call preventDefault on the triggering keyboard event. Default true. */
   readonly preventDefault?: boolean;
   /** Return false to report "nothing happened" (keyboard then does not preventDefault). */
@@ -54,4 +56,10 @@ export interface ActionsApi {
   /** Returns false when unknown or disabled, or when perform returned false. */
   run(id: string, invocation?: Partial<ActionInvocation>): boolean;
   onChange(listener: () => void): () => void;
+  /** False when unknown, when the action has no `checked`, or when `checked` throws. */
+  isChecked(id: string): boolean;
+  /** At most once per animation frame after something that can change `isEnabled` or `isChecked`. */
+  onStateChange(listener: () => void): () => void;
+  /** For plugins whose actions depend on their own state. */
+  notifyStateChange(): void;
 }

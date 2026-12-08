@@ -8,6 +8,8 @@ export interface ImageToolOptions {
 
 export class ImageTool implements Tool {
   readonly name = 'image';
+  readonly label = 'Image tool';
+  readonly icon = 'image';
   private size: Size;
   private src: string | null = null;
 

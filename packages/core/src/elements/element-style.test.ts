@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { styleToPatch, getElementStyle } from './element-style';
+import { styleToPatch, getElementStyle, styleKeysOf } from './element-style';
+import type { ElementStyle } from './element-style';
+import type { CanvasElement } from './types';
 import {
   createStroke,
   createArrow,
@@ -8,6 +10,7 @@ import {
   createText,
   createNote,
   createImage,
+  createHtmlElement,
 } from './element-factory';
 
 const FULL = { color: '#f00', fillColor: '#0f0', strokeWidth: 7, opacity: 0.5, fontSize: 22 };
@@ -95,5 +98,69 @@ describe('getElementStyle — round-trips all styled types', () => {
   it('image yields an empty style', () => {
     const el = createImage({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, src: 'x' });
     expect(getElementStyle(el)).toEqual({});
+  });
+});
+
+describe('styleKeysOf', () => {
+  const VALUES: Required<ElementStyle> = {
+    color: '#f00',
+    fillColor: '#0f0',
+    strokeWidth: 7,
+    opacity: 0.5,
+    fontSize: 22,
+    strokeStyle: 'dashed',
+  };
+  const ALL_KEYS = [
+    'color',
+    'fillColor',
+    'strokeWidth',
+    'opacity',
+    'fontSize',
+    'strokeStyle',
+  ] as const;
+  const extension: CanvasElement = {
+    id: 'x',
+    type: 'extension',
+    extensionType: 'test:box',
+    position: { x: 0, y: 0 },
+    index: 'a0',
+    version: 1,
+    locked: false,
+    layerId: '',
+    data: {},
+  };
+
+  it.each<[string, CanvasElement, (keyof ElementStyle)[]]>([
+    [
+      'stroke',
+      createStroke({ points: [{ x: 0, y: 0, pressure: 1 }] }),
+      ['color', 'strokeWidth', 'opacity'],
+    ],
+    [
+      'arrow',
+      createArrow({ from: { x: 0, y: 0 }, to: { x: 1, y: 1 } }),
+      ['color', 'strokeWidth', 'strokeStyle'],
+    ],
+    [
+      'shape',
+      createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } }),
+      ['color', 'fillColor', 'strokeWidth'],
+    ],
+    ['text', createText({ position: { x: 0, y: 0 } }), ['color', 'fontSize']],
+    [
+      'note',
+      createNote({ position: { x: 0, y: 0 }, text: 'hi' }),
+      ['color', 'fillColor', 'fontSize'],
+    ],
+    ['image', createImage({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, src: 'x' }), []],
+    ['html', createHtmlElement({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } }), []],
+    ['extension', extension, []],
+  ])('%s lists exactly the keys styleToPatch applies', (_type, element, keys) => {
+    expect(styleKeysOf(element)).toEqual(keys);
+    for (const key of ALL_KEYS) {
+      const patch = styleToPatch(element, { [key]: VALUES[key] });
+      if (keys.includes(key)) expect(patch).not.toEqual({});
+      else expect(patch).toEqual({});
+    }
   });
 });

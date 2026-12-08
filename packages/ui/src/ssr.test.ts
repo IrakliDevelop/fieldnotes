@@ -1,0 +1,15 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+
+describe('@fieldnotes/ui without a document', () => {
+  it('imports without touching a browser global', async () => {
+    expect(typeof document).toBe('undefined');
+    const mod = await import('./index');
+    expect(typeof mod.injectStyles).toBe('function');
+  });
+
+  it('injectStyles throws a message that names the browser', async () => {
+    const { injectStyles } = await import('./index');
+    expect(() => injectStyles()).toThrow('@fieldnotes/ui needs a document; call it in the browser');
+  });
+});

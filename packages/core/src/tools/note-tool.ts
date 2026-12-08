@@ -1,6 +1,9 @@
 import type { Size } from '../core/types';
 import type { Tool, ToolContext, PointerState } from './types';
 import { createNote, DEFAULT_NOTE_FONT_SIZE } from '../elements/element-factory';
+import type { ElementStyle } from '../elements/element-style';
+import { readToolStyle, toToolOptions } from './tool-style';
+import type { ToolStyleMap } from './tool-style';
 
 export interface NoteToolOptions {
   backgroundColor?: string;
@@ -9,8 +12,16 @@ export interface NoteToolOptions {
   fontSize?: number;
 }
 
+const NOTE_STYLE: ToolStyleMap = {
+  color: 'textColor',
+  fillColor: 'backgroundColor',
+  fontSize: 'fontSize',
+};
+
 export class NoteTool implements Tool {
   readonly name = 'note';
+  readonly label = 'Note tool';
+  readonly icon = 'note';
   private backgroundColor: string;
   private textColor: string;
   private size: Size;
@@ -44,6 +55,15 @@ export class NoteTool implements Tool {
     if (options.size !== undefined) this.size = options.size;
     if (options.fontSize !== undefined) this.fontSize = options.fontSize;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return readToolStyle(this.getOptions(), NOTE_STYLE);
+  }
+
+  setStyle(patch: Partial<ElementStyle>): void {
+    const options = toToolOptions(patch, NOTE_STYLE);
+    if (Object.keys(options).length > 0) this.setOptions(options);
   }
 
   private notifyOptionsChange(): void {

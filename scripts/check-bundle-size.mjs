@@ -18,8 +18,12 @@ const limits = JSON.parse(await readFile(values.limits, 'utf8'));
 const measured = {};
 const errors = [];
 let overLimit = false;
+const aliases = {
+  '@fieldnotes/core': join(root, 'packages/core/src/index.ts'),
+  '@fieldnotes/ui': join(root, 'packages/ui/src/index.ts'),
+};
 
-for (const [name, { gzip, forbidden }] of Object.entries(limits)) {
+for (const [name, { gzip, forbidden, external = [] }] of Object.entries(limits)) {
   const outfile = join(values.fixtures, `${name}.out.js`);
   const result = await build({
     entryPoints: [join(values.fixtures, `${name}.ts`)],
@@ -32,7 +36,9 @@ for (const [name, { gzip, forbidden }] of Object.entries(limits)) {
     metafile: true,
     logLevel: 'silent',
     absWorkingDir: root,
-    alias: { '@fieldnotes/core': join(root, 'packages/core/src/index.ts') },
+    external,
+    // esbuild applies an alias before external, so an external package must not be aliased.
+    alias: Object.fromEntries(Object.entries(aliases).filter(([pkg]) => !external.includes(pkg))),
   });
   const size = gzipSync(result.outputFiles[0].contents, { level: 9 }).length;
   measured[name] = size;

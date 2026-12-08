@@ -54,6 +54,7 @@ export function presentationFeature(): ViewportPlugin {
       });
       slot.mode = created;
       host.setPresentation(created);
+      addDisposer(created.onChange(() => host.actions.notifyStateChange()));
       addDisposer(() => {
         host.setPresentation(null);
         created.destroy();

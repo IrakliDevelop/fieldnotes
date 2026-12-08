@@ -71,6 +71,12 @@ choose your own set, or register tools later with `viewport.toolManager.register
 
 Your container element needs a defined size (width/height). The canvas fills its container.
 
+`viewport.onDestroy(listener)` calls the listener once, after `destroy()` has run every disposer
+including plugin disposal, and returns an unsubscribe function. `viewport.getThemeSpec()` returns
+what was last passed to `setTheme` (or the `theme` option). `viewport.onThemeSpecChange(listener)`
+fires on every `setTheme` call, including a switch from `'light'` to `'system'` on a light OS that
+leaves the resolved theme unchanged.
+
 ### Optional features
 
 `Viewport` installs no tools and no optional features by itself, so a bundle carries only what you
@@ -406,6 +412,9 @@ Defaults (remappable): `Delete`/`Backspace` delete · `Escape` deselect · `mod+
 
 `mod` = Ctrl or Cmd. Shortcuts fire only while the canvas has focus (click it once);
 pass `shortcuts: { scope: 'window' }` for page-wide handling.
+`viewport.addKeyboardScope(element)` makes focus inside `element` (a toolbar outside the
+container, say) count as inside the board for shortcuts, and returns a disposer. Text fields still
+skip shortcuts.
 
 ```ts
 const viewport = new Viewport(el, {
@@ -445,6 +454,7 @@ Every keyboard shortcut and context-menu entry is backed by a named **action** i
 | `allowShift`     | `boolean`                              | Match with or without Shift held (e.g. nudge). Default `false` (optional)                                    |
 | `menu`           | `{ group, order }`                     | Context-menu placement (omit to hide from menu) (optional)                                                   |
 | `enabled`        | `(ctx) => boolean`                     | Guard; disabled actions are hidden from the menu (optional)                                                  |
+| `checked`        | `(ctx) => boolean`                     | On or pressed state, read with `isChecked(id)`. Default: never checked (optional)                            |
 | `preventDefault` | `boolean`                              | Call `preventDefault` on the triggering keyboard event. Default `true` (optional)                            |
 | `perform`        | `(ctx, invocation) => void \| boolean` | The action body. Returning `false` means "nothing happened" (keyboard then leaves the browser default alone) |
 
@@ -454,7 +464,21 @@ viewport.actions.run('edit.undo', { source: 'api' }); // programmatic trigger
 viewport.actions.onChange(() => {
   /* rebuild UI */
 });
+viewport.actions.isChecked('tool.pencil'); // false when unknown or without `checked`
+viewport.actions.onStateChange(() => {
+  /* re-read isEnabled and isChecked */
+});
 ```
+
+`actions.onStateChange(listener)` fires at most once per animation frame after a selection,
+history, tool, gesture, element, layer, theme or presentation change. It is separate from
+`viewport.onStateChange`. A plugin whose actions depend on its own state calls
+`actions.notifyStateChange()` when that state changes.
+
+The eight `arrange.align-*` actions (`left`, `center`, `right`, `top`, `middle`, `bottom`) and
+`arrange.distribute-*` actions (`horizontal`, `vertical`) run
+[`alignSelection` and `distributeSelection`](#aligning-the-selection). They have no shortcut and no
+context-menu entry.
 
 Plugins register actions through the configure context:
 
@@ -577,6 +601,12 @@ const myTool: Tool = {
 viewport.toolManager.register(myTool);
 viewport.setTool('my-tool');
 ```
+
+A tool can also set `label` and `icon` (an icon id that UI layers map to a glyph), and implement
+`getStyle()` and `setStyle(patch)`: `getStyle()` returns the `ElementStyle` keys the tool supports
+with their current values, and `setStyle(patch)` maps those keys to the tool's own options through
+`setOptions`, ignoring the rest. Every built-in tool has a label and an icon; the pencil, arrow,
+shape, text, note, laser and ping tools implement `getStyle` and `setStyle`.
 
 ## Configuration
 
@@ -801,6 +831,7 @@ const style = getElementStyle(element);
 - **`viewport.onSelectionChange(listener)`** — subscribes to selection changes; returns an unsubscribe function. The listener receives the new stable id array.
 - **`viewport.getSelectionStyle()`** — returns an `ElementStyle` containing only the properties that are identical across every selected element. Properties that differ are omitted.
 - **`viewport.applyStyleToSelection(style)`** — applies the given `ElementStyle` to all selected elements in a single undo step.
+- **`viewport.getSelectionStyleSupport()`**: the `ElementStyle` keys the selected elements' types can take, including keys no selected element has set.
 
 ### `SelectTool.onSelectionChange`
 
@@ -876,6 +907,13 @@ Hit-testing, marquee selection, and resize are all rotation-aware: resizing a ro
 ## Context menu & lock
 
 Right-click (desktop) or touch long-press (tablet) opens a context menu over the canvas with Cut/Copy/Paste/Duplicate/Delete, z-order (to front / forward / backward / to back), Lock/Unlock, and Add link, Remove link and Open link. The menu is core-provided (plain DOM) and selects the element under the pointer if it isn't already selected. Opt out with `new Viewport(el, { contextMenu: false })`.
+
+The menu takes its background, border, text and hover colours from the board theme. Override them
+with `--fieldnotes-context-menu-bg`, `--fieldnotes-context-menu-border`,
+`--fieldnotes-context-menu-fg` and `--fieldnotes-context-menu-active` on `:root` or `body`, or in a
+rule on `.fieldnotes-context-menu`, because the menu is appended to `document.body`. Any rule
+against the `.fieldnotes-context-menu` or `.fieldnotes-context-menu-item` classes wins over these
+defaults.
 
 Lock with **`viewport.toggleLockSelection()`** or **Ctrl/Cmd+Shift+L**; a lock badge appears on the selection. Locked elements stay selectable but can't be moved, resized, or rotated. **Ctrl/Cmd+X** cuts the selection. The shortcuts are rebindable as `arrange.toggle-lock` and `edit.cut`.
 

@@ -39,6 +39,9 @@ function fakeRegistry(definitions: ActionDefinition[], ctx: ActionContext): Acti
     },
     run: () => true,
     onChange: () => () => undefined,
+    isChecked: () => false,
+    onStateChange: () => () => undefined,
+    notifyStateChange: () => undefined,
   };
 }
 

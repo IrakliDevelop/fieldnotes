@@ -8,6 +8,9 @@ import { getPolylineEndTangent } from '../elements/arrow-geometry';
 import { getElbowRoute } from '../elements/elbow-cache';
 import { DEFAULT_THEME } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
+import type { ElementStyle } from '../elements/element-style';
+import { readToolStyle, toToolOptions } from './tool-style';
+import type { ToolStyleMap } from './tool-style';
 
 const BIND_THRESHOLD = 20;
 
@@ -18,8 +21,16 @@ export interface ArrowToolOptions {
   routing?: 'bezier' | 'elbow';
 }
 
+const ARROW_STYLE: ToolStyleMap = {
+  color: 'color',
+  strokeWidth: 'width',
+  strokeStyle: 'strokeStyle',
+};
+
 export class ArrowTool implements Tool {
   readonly name = 'arrow';
+  readonly label = 'Arrow tool';
+  readonly icon = 'arrow';
   private drawing = false;
   private start: Point = { x: 0, y: 0 };
   private end: Point = { x: 0, y: 0 };
@@ -65,6 +76,15 @@ export class ArrowTool implements Tool {
     if (options.strokeStyle !== undefined) this.strokeStyle = options.strokeStyle;
     if (routing !== undefined) this.routing = routing;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return readToolStyle(this.getOptions(), ARROW_STYLE);
+  }
+
+  setStyle(patch: Partial<ElementStyle>): void {
+    const options = toToolOptions(patch, ARROW_STYLE);
+    if (Object.keys(options).length > 0) this.setOptions(options);
   }
 
   private notifyOptionsChange(): void {

@@ -5,6 +5,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@fieldnotes/core': path.resolve(__dirname, '../core/src/index.ts'),
+      '@fieldnotes/ui': path.resolve(__dirname, '../ui/src/index.ts'),
+      '@fieldnotes/react': path.resolve(__dirname, 'src/index.ts'),
     },
   },
   test: {

@@ -444,3 +444,21 @@ describe('ShapeTool', () => {
     expect(ctx.store.count).toBe(0);
   });
 });
+
+describe('ShapeTool style', () => {
+  it('maps style keys onto its own options', () => {
+    const tool = new ShapeTool();
+    const changed = vi.fn();
+    tool.onOptionsChange(changed);
+    tool.setStyle({ color: '#ff0000', fillColor: '#00ff00', strokeWidth: 7, fontSize: 40 });
+    expect(tool.getOptions()).toMatchObject({
+      strokeColor: '#ff0000',
+      fillColor: '#00ff00',
+      strokeWidth: 7,
+    });
+    expect(tool.getStyle()).toEqual({ color: '#ff0000', fillColor: '#00ff00', strokeWidth: 7 });
+    expect(changed).toHaveBeenCalledTimes(1);
+    tool.setStyle({ fontSize: 40 });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+});

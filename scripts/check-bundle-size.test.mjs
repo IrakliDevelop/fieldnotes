@@ -21,6 +21,10 @@ async function run(limits, ...args) {
     "export * from './used-mod';\nexport * from './unused-mod';\n",
   );
   await writeFile(join(dir, 'app.ts'), "import { used } from './barrel';\nconsole.log(used);\n");
+  await writeFile(
+    join(dir, 'core-app.ts'),
+    "import { Viewport } from '@fieldnotes/core';\nnew Viewport(document.body);\n",
+  );
   const limitsPath = join(dir, 'limits.json');
   await writeFile(limitsPath, JSON.stringify(limits));
   return spawnSync(process.execPath, [script, '--limits', limitsPath, '--fixtures', dir, ...args], {
@@ -54,4 +58,13 @@ test('prints only JSON with --json', async () => {
   const result = await run({ app: { gzip: 100000, forbidden: [] } }, '--json');
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(Object.keys(JSON.parse(result.stdout)), ['app']);
+});
+
+test('leaves a package listed in external out of the bundle instead of aliasing it', async () => {
+  const limit = { gzip: 2000, forbidden: [] };
+  const external = await run({ 'core-app': { ...limit, external: ['@fieldnotes/core'] } });
+  assert.equal(external.status, 0, external.stderr);
+  const bundled = await run({ 'core-app': limit });
+  assert.equal(bundled.status, 1);
+  assert.match(bundled.stderr, /core-app is \d+ bytes gzipped, limit 2000/);
 });

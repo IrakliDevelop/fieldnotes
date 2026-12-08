@@ -9,6 +9,24 @@ export interface ElementStyle {
   strokeStyle?: ArrowStrokeStyle;
 }
 
+/** The style keys `styleToPatch` applies to the element's type. */
+export function styleKeysOf(element: CanvasElement): readonly (keyof ElementStyle)[] {
+  switch (element.type) {
+    case 'stroke':
+      return ['color', 'strokeWidth', 'opacity'];
+    case 'arrow':
+      return ['color', 'strokeWidth', 'strokeStyle'];
+    case 'shape':
+      return ['color', 'fillColor', 'strokeWidth'];
+    case 'text':
+      return ['color', 'fontSize'];
+    case 'note':
+      return ['color', 'fillColor', 'fontSize'];
+    default:
+      return [];
+  }
+}
+
 export function styleToPatch(element: CanvasElement, style: ElementStyle): Partial<CanvasElement> {
   const { color, fillColor, strokeWidth, opacity, fontSize, strokeStyle } = style;
   switch (element.type) {

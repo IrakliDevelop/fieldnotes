@@ -1,8 +1,15 @@
 import type { Tool, ToolContext, PointerState } from './types';
 import { renderPingPulse } from '../canvas/ping-pulse';
+import type { ElementStyle } from '../elements/element-style';
+import { readToolStyle, toToolOptions, toolLabel } from './tool-style';
+import type { ToolStyleMap } from './tool-style';
 
 export interface PingToolOptions {
   name?: string;
+  /** Constructor-only; defaults to "<Name> tool". */
+  label?: string;
+  /** Constructor-only; defaults to the name. */
+  icon?: string;
   color?: string;
   /** Total pulse animation length in milliseconds. */
   durationMs?: number;
@@ -40,6 +47,7 @@ const DEFAULT_COLOR = '#ff3b30';
 const DEFAULT_DURATION_MS = 1800;
 const DEFAULT_RADIUS = 48;
 const DEFAULT_MIN_INTERVAL_MS = 300;
+const PING_STYLE: ToolStyleMap = { color: 'color' };
 
 /**
  * Tap or click to ping a world position: a short expanding-pulse animation is
@@ -50,6 +58,8 @@ const DEFAULT_MIN_INTERVAL_MS = 300;
  */
 export class PingTool implements Tool {
   readonly name: string;
+  readonly label: string;
+  readonly icon: string;
   private color: string;
   private durationMs: number;
   private radius: number;
@@ -62,6 +72,8 @@ export class PingTool implements Tool {
 
   constructor(options: PingToolOptions = {}) {
     this.name = options.name ?? 'ping';
+    this.label = options.label ?? toolLabel(this.name);
+    this.icon = options.icon ?? this.name;
     this.color = options.color ?? DEFAULT_COLOR;
     this.durationMs = options.durationMs ?? DEFAULT_DURATION_MS;
     this.radius = options.radius ?? DEFAULT_RADIUS;
@@ -102,6 +114,15 @@ export class PingTool implements Tool {
     if (options.radius !== undefined) this.radius = options.radius;
     if (options.minIntervalMs !== undefined) this.minIntervalMs = options.minIntervalMs;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return readToolStyle(this.getOptions(), PING_STYLE);
+  }
+
+  setStyle(patch: Partial<ElementStyle>): void {
+    const options = toToolOptions(patch, PING_STYLE);
+    if (Object.keys(options).length > 0) this.setOptions(options);
   }
 
   onOptionsChange(listener: () => void): () => void {

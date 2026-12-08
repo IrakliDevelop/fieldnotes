@@ -1,16 +1,18 @@
 import { Camera } from './camera';
 import type { CameraOptions } from './camera';
 import { InputHandler } from './input-handler';
+import { bindActionState } from './action-state-bindings';
 import type { ShortcutOptions, ShortcutsApi } from './shortcut-map';
 import { ActionRegistry } from '../actions/action-registry';
 import type { ActionContext, ActionsApi } from '../actions/types';
 import { createLinkActions, createToolAction } from '../actions/builtin-actions';
 import { buildContextMenuItems } from '../actions/context-menu-items';
 import { createEditTextAction } from '../actions/edit-text-action';
+import { createArrangeActions } from '../actions/arrange-actions';
 import { Background } from './background';
 import type { BackgroundOptions } from './background';
-import { resolveTheme } from './theme';
 import type { ResolvedTheme, Theme } from './theme';
+import { ThemeController } from './theme-controller';
 import { ElementStore } from '../elements/element-store';
 import { ElementRenderer } from '../elements/element-renderer';
 import { setElbowVisibleLayers } from '../elements/elbow-cache';
@@ -220,12 +222,9 @@ export class Viewport {
   private commandPalette: PaletteApi | null = null;
   private shortcutsHelpDialog: ShortcutsHelpApi | null = null;
   private readonly background: Background;
-  private theme: ResolvedTheme;
-  private themeSpec: Theme;
-  private systemMedia: MediaQueryList | null = null;
-  private systemThemeDispose: (() => void) | null = null;
+  private readonly themes: ThemeController;
   private destroyed = false;
-  private readonly themeListeners = new Set<(theme: ResolvedTheme) => void>();
+  private readonly destroyListeners = new Set<() => void>();
   private readonly renderer: ElementRenderer;
   private readonly noteEditor: NoteEditor;
   readonly historyRecorder: HistoryRecorder;
@@ -270,14 +269,8 @@ export class Viewport {
     private readonly container: HTMLElement,
     options: ViewportOptions = {},
   ) {
-    this.themeSpec = options.theme ?? 'light';
-    this.systemMedia = this.createSystemMedia(this.themeSpec);
-    this.theme = resolveTheme(this.themeSpec, this.systemMedia?.matches ?? false);
-    this.listenToSystemTheme();
-    this.disposers.push(() => {
-      this.removeSystemThemeListener();
-      this.themeListeners.clear();
-    });
+    this.themes = new ThemeController(options.theme ?? 'light', (t) => this.applyTheme(t));
+    this.disposers.push(() => this.themes.dispose());
     this.camera = new Camera(options.camera);
     this.background = new Background(options.background);
     this.background.setTheme(this.theme);
@@ -304,11 +297,16 @@ export class Viewport {
       if (isSelectionSource(tool)) this.selectionTracker.attach(tool);
       if (!this.actionRegistry.get('tool.' + tool.name)) {
         this.actionRegistry.register(
-          createToolAction(tool.name, {
-            switchTool: (n: string) => this.toolContext.switchTool?.(n),
-            isToolActive: () => this.inputHandler.isToolGestureActive,
-            hasTool: (n: string) => this.toolManager.getTool(n) !== undefined,
-          }),
+          createToolAction(
+            tool.name,
+            {
+              switchTool: (n: string) => this.toolContext.switchTool?.(n),
+              isToolActive: () => this.inputHandler.isToolGestureActive,
+              hasTool: (n: string) => this.toolManager.getTool(n) !== undefined,
+              isCurrent: (n: string) => this.toolManager.activeTool?.name === n,
+            },
+            tool,
+          ),
         );
       }
     });
@@ -495,6 +493,7 @@ export class Viewport {
         for (const listener of [...this.wheelPassThroughListeners]) listener(e);
       },
       acceptsPointer,
+      onToolGestureChange: () => this.actionRegistry.notifyStateChange(),
     });
     this.disposers.push(() => this.inputHandler.destroy());
     this.inserter = new ContentInserter({
@@ -554,6 +553,12 @@ export class Viewport {
         editBoundText: (id) => this.interactions.editBoundText(id),
         startEditingElement: (id) => this.interactions.startEditingElement(id),
       }),
+      ...createArrangeActions({
+        align: (edge) => this.alignSelection(edge),
+        distribute: (axis) => this.distributeSelection(axis),
+        canAlign: () => this.selectionOps.canAlign(),
+        canDistribute: () => this.selectionOps.canDistribute(),
+      }),
     ];
     this.disposers.push(() => this.links.closePrompt());
     if (options.embedded) {
@@ -574,6 +579,8 @@ export class Viewport {
           this.actionRegistry.run(id, { source: 'menu' });
         },
         onClose: noop,
+        getTheme: () => this.theme,
+        onThemeChange: (listener) => this.themes.onChange(listener),
       });
     }
     this.disposers.push(
@@ -775,6 +782,15 @@ export class Viewport {
       this.layerManager.on('change', emitStateChange),
       this.pluginHost.onChange(emitStateChange),
       () => this.stateChangeListeners.clear(),
+      bindActionState({
+        actions: this.actionRegistry,
+        store: this.store,
+        history: this.history,
+        toolManager: this.toolManager,
+        layerManager: this.layerManager,
+        onSelectionChange: (l) => this.selectionTracker.onChange(l),
+        onThemeChange: (l) => this.themes.onChange(l),
+      }),
     );
 
     for (const tool of options.tools ?? []) this.toolManager.register(tool);
@@ -915,16 +931,7 @@ export class Viewport {
   /** Sets the board theme. */
   setTheme(theme: Theme): void {
     if (this.destroyed) return;
-    const wasSystem = this.isSystemTheme(this.themeSpec);
-    const isSystem = this.isSystemTheme(theme);
-    this.themeSpec = theme;
-    if (!wasSystem && isSystem) {
-      this.systemMedia = this.createSystemMedia(theme);
-      this.listenToSystemTheme();
-    } else if (wasSystem && !isSystem) {
-      this.removeSystemThemeListener();
-    }
-    this.setResolvedTheme(resolveTheme(theme, this.systemMedia?.matches ?? false));
+    this.themes.set(theme);
   }
 
   /** Returns the active, resolved board theme. */
@@ -934,9 +941,22 @@ export class Viewport {
 
   /** Fires after the viewport resolves to a different theme. */
   onThemeChange(listener: (theme: ResolvedTheme) => void): () => void {
-    if (this.destroyed) return noop;
-    this.themeListeners.add(listener);
-    return () => this.themeListeners.delete(listener);
+    return this.destroyed ? noop : this.themes.onChange(listener);
+  }
+
+  /** What was last passed to setTheme, or the constructor option. */
+  getThemeSpec(): Theme {
+    return this.themes.spec;
+  }
+
+  /** Fires on every setTheme, including light to system on a light OS. */
+  onThemeSpecChange(listener: (theme: Theme) => void): () => void {
+    return this.themes.onSpecChange(listener);
+  }
+
+  /** Focus inside `element` counts as inside the viewport for shortcuts. Returns a disposer. */
+  addKeyboardScope(element: HTMLElement): () => void {
+    return this.inputHandler.addKeyboardScope(element);
   }
 
   requestRender(): void {
@@ -1422,6 +1442,11 @@ export class Viewport {
     return this.selectionOps.getStyleDetails();
   }
 
+  /** Style keys the selected elements' types can take, including ones no element has set. */
+  getSelectionStyleSupport(): readonly (keyof ElementStyle)[] {
+    return this.selectionOps.getStyleSupport();
+  }
+
   applyStyleToSelection(style: ElementStyle): void {
     this.transaction(() => this.selectionOps.applyStyle(style));
   }
@@ -1517,48 +1542,31 @@ export class Viewport {
     return () => this.stateChangeListeners.delete(listener);
   }
 
+  /** Called once, after every disposer including plugin disposal. Not called when added after destroy. */
+  onDestroy(listener: () => void): () => void {
+    if (!this.destroyed) this.destroyListeners.add(listener);
+    return () => this.destroyListeners.delete(listener);
+  }
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
     for (const dispose of this.disposers.splice(0).reverse()) dispose();
-  }
-
-  private createSystemMedia(theme: Theme): MediaQueryList | null {
-    if (!this.isSystemTheme(theme) || typeof matchMedia !== 'function') return null;
-    return matchMedia('(prefers-color-scheme: dark)');
-  }
-
-  private listenToSystemTheme(): void {
-    const media = this.systemMedia;
-    if (media === null) return;
-    const listener = (event: MediaQueryListEvent) => {
-      if (this.destroyed) return;
-      this.setResolvedTheme(resolveTheme(this.themeSpec, event.matches));
-    };
-    if (typeof media.addEventListener === 'function') {
-      media.addEventListener('change', listener);
-      this.systemThemeDispose = () => media.removeEventListener('change', listener);
-    } else {
-      media.addListener(listener);
-      this.systemThemeDispose = () => media.removeListener(listener);
+    for (const listener of this.destroyListeners) {
+      try {
+        listener();
+      } catch (error) {
+        reportFailure(error, 'onDestroy listener failed');
+      }
     }
+    this.destroyListeners.clear();
   }
 
-  private removeSystemThemeListener(): void {
-    this.systemThemeDispose?.();
-    this.systemMedia = null;
-    this.systemThemeDispose = null;
+  private get theme(): ResolvedTheme {
+    return this.themes.resolved;
   }
 
-  private isSystemTheme(theme: Theme): boolean {
-    return (
-      theme === 'system' || (theme !== null && typeof theme === 'object' && theme.base === 'system')
-    );
-  }
-
-  private setResolvedTheme(theme: ResolvedTheme): void {
-    if (this.themesEqual(this.theme, theme)) return;
-    this.theme = theme;
+  private applyTheme(theme: ResolvedTheme): void {
     this.wrapper.dataset.fieldnotesTheme = theme.base;
     this.background.setTheme(theme);
     this.renderer.setTheme(theme);
@@ -1568,21 +1576,6 @@ export class Viewport {
     this.noteEditor.setTheme(theme);
     this.renderLoop.markAllLayersDirty();
     this.requestRender();
-    for (const listener of [...this.themeListeners]) {
-      try {
-        listener(theme);
-      } catch {
-        // One theme listener must not prevent the others from observing a change.
-      }
-      if (this.theme !== theme) break;
-    }
-  }
-
-  private themesEqual(a: ResolvedTheme, b: ResolvedTheme): boolean {
-    const bTokens = Object.values(b.tokens);
-    return (
-      a.base === b.base && Object.values(a.tokens).every((token, index) => token === bTokens[index])
-    );
   }
 
   stopInteracting(): void {

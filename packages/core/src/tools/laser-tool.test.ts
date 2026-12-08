@@ -324,3 +324,26 @@ describe('LaserTool', () => {
     expect((tool as unknown as TrailLike).trail.length).toBe(2);
   });
 });
+
+describe('LaserTool style and face', () => {
+  it('maps style keys onto its own options', () => {
+    const tool = new LaserTool();
+    const changed = vi.fn();
+    tool.onOptionsChange(changed);
+    tool.setStyle({ color: '#00ff00', strokeWidth: 6, opacity: 0.5 });
+    expect(tool.getOptions()).toMatchObject({ color: '#00ff00', width: 6 });
+    expect(tool.getStyle()).toEqual({ color: '#00ff00', strokeWidth: 6 });
+    expect(changed).toHaveBeenCalledTimes(1);
+    tool.setStyle({ opacity: 0.5 });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('derives its label and icon from the name unless given, and keeps them out of options', () => {
+    const named = new LaserTool({ name: 'pointer' });
+    expect([named.label, named.icon]).toEqual(['Pointer tool', 'pointer']);
+    const faced = new LaserTool({ name: 'pointer', label: 'Spotlight', icon: 'beam' });
+    expect([faced.label, faced.icon]).toEqual(['Spotlight', 'beam']);
+    expect(faced.getOptions()).not.toHaveProperty('label');
+    expect(faced.getOptions()).not.toHaveProperty('icon');
+  });
+});

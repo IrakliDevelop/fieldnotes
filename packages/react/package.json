@@ -1,6 +1,6 @@
 {
   "name": "@fieldnotes/react",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "React wrapper for Field Notes canvas SDK",
   "type": "module",
   "sideEffects": false,
@@ -16,6 +16,16 @@
       "require": {
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
+      }
+    },
+    "./ui": {
+      "import": {
+        "types": "./dist/ui.d.ts",
+        "default": "./dist/ui.js"
+      },
+      "require": {
+        "types": "./dist/ui.d.cts",
+        "default": "./dist/ui.cjs"
       }
     }
   },
@@ -49,11 +59,18 @@
   ],
   "peerDependencies": {
     "@fieldnotes/core": ">=0.111.0 <1.0.0",
+    "@fieldnotes/ui": ">=0.1.0 <1.0.0",
     "react": ">=18 <20",
     "react-dom": ">=18 <20"
   },
+  "peerDependenciesMeta": {
+    "@fieldnotes/ui": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@fieldnotes/core": "workspace:*",
+    "@fieldnotes/ui": "workspace:*",
     "@testing-library/react": "^16.3.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

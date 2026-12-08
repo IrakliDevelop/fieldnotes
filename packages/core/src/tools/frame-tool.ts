@@ -11,6 +11,8 @@ const FRAME_COLOR = '#64748b';
 /** Draws an empty frame around a dragged rectangle. */
 export class FrameTool implements Tool {
   readonly name = 'frame';
+  readonly label = 'Frame tool';
+  readonly icon = 'frame';
   private start: Point | null = null;
   private end: Point | null = null;
   private layerId: string | undefined;

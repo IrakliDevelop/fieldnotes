@@ -1,4 +1,4 @@
-export const VERSION = '0.111.3';
+export const VERSION = '0.112.0';
 
 export { resolveTheme, DEFAULT_THEME, LIGHT_THEME_TOKENS, DARK_THEME_TOKENS } from './canvas/theme';
 export type {

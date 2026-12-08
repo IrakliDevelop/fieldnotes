@@ -13,6 +13,8 @@ export default defineConfig({
       { find: /^react(\/.*)?$/, replacement: `${own('react')}$1` },
       { find: '@testing-library/react', replacement: own('@testing-library/react') },
       { find: '@fieldnotes/core', replacement: path.resolve(__dirname, '../../core/src/index.ts') },
+      { find: '@fieldnotes/ui', replacement: path.resolve(__dirname, '../../ui/src/index.ts') },
+      { find: '@fieldnotes/react', replacement: path.resolve(__dirname, '../src/index.ts') },
     ],
   },
   test: {

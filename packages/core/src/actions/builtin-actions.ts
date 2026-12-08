@@ -1,5 +1,6 @@
 import type { KeyboardActions } from '../canvas/keyboard-actions';
 import type { ActionContext, ActionDefinition, ActionMenuPlacement } from './types';
+import { toolLabel } from '../tools/tool-style';
 import { canDissolveFrame, canFrameSelection, removableFrameId } from '../elements/frame-commands';
 
 /**
@@ -528,21 +529,27 @@ export interface ToolActionDeps {
   switchTool: (name: string) => void;
   isToolActive: () => boolean;
   hasTool: (name: string) => boolean;
+  isCurrent: (name: string) => boolean;
 }
 
 /**
  * Create an action definition for a single tool.  The shortcut is looked up
  * from {@link DEFAULT_TOOL_SHORTCUTS}; tools not in the table get no default.
  */
-export function createToolAction(name: string, deps: ToolActionDeps): ActionDefinition {
+export function createToolAction(
+  name: string,
+  deps: ToolActionDeps,
+  face: { readonly label?: string; readonly icon?: string } = {},
+): ActionDefinition {
   const shortcut = DEFAULT_TOOL_SHORTCUTS[name];
   return {
     id: `tool.${name}`,
-    label: `${name.charAt(0).toUpperCase()}${name.slice(1)} tool`,
+    label: face.label ?? toolLabel(name),
     keywords: [name],
-    icon: name,
+    icon: face.icon ?? name,
     shortcut,
     enabled: () => deps.hasTool(name) && !deps.isToolActive(),
+    checked: () => deps.isCurrent(name),
     perform: () => deps.switchTool(name),
   };
 }

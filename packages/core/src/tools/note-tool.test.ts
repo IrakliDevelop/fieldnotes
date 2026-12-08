@@ -227,3 +227,21 @@ describe('NoteTool', () => {
     expect(editElement).not.toHaveBeenCalled();
   });
 });
+
+describe('NoteTool style', () => {
+  it('maps style keys onto its own options', () => {
+    const tool = new NoteTool();
+    const changed = vi.fn();
+    tool.onOptionsChange(changed);
+    tool.setStyle({ color: '#ff0000', fillColor: '#00ff00', fontSize: 22, opacity: 0.5 });
+    expect(tool.getOptions()).toMatchObject({
+      textColor: '#ff0000',
+      backgroundColor: '#00ff00',
+      fontSize: 22,
+    });
+    expect(tool.getStyle()).toEqual({ color: '#ff0000', fillColor: '#00ff00', fontSize: 22 });
+    expect(changed).toHaveBeenCalledTimes(1);
+    tool.setStyle({ opacity: 0.5 });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+});

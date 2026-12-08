@@ -29,6 +29,7 @@ export interface KeyboardHandlerDeps {
 
 export class KeyboardHandler {
   private readonly shortcutMap: ShortcutMap;
+  private readonly scopes = new Set<HTMLElement>();
 
   constructor(private readonly deps: KeyboardHandlerDeps) {
     this.shortcutMap = new ShortcutMap();
@@ -64,6 +65,12 @@ export class KeyboardHandler {
 
   get shortcuts(): ShortcutsApi {
     return this.shortcutMap;
+  }
+
+  /** Focus inside `element` counts as in scope; returns a disposer. */
+  addScope(element: HTMLElement): () => void {
+    this.scopes.add(element);
+    return () => this.scopes.delete(element);
   }
 
   /** Matches an event against the current shortcut bindings. */
@@ -164,6 +171,8 @@ export class KeyboardHandler {
   private isInScope(): boolean {
     if (this.deps.scope === 'window') return true;
     const active = document.activeElement;
-    return active === this.deps.element || this.deps.element.contains(active);
+    if (active === this.deps.element || this.deps.element.contains(active)) return true;
+    for (const scope of this.scopes) if (scope.contains(active)) return true;
+    return false;
   }
 }

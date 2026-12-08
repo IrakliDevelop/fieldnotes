@@ -2465,6 +2465,7 @@ describe('InputHandler', () => {
             switchTool: (n: string) => ctx.switchTool?.(n),
             isToolActive: () => handler.isToolGestureActive,
             hasTool: () => true,
+            isCurrent: () => false,
           }),
         );
       }
@@ -2588,6 +2589,7 @@ describe('InputHandler', () => {
               switchTool: (n: string) => ctx.switchTool?.(n),
               isToolActive: () => false,
               hasTool: () => true,
+              isCurrent: () => false,
             }),
           );
         }
@@ -2647,6 +2649,7 @@ describe('InputHandler', () => {
               switchTool: (n: string) => ctx.switchTool?.(n),
               isToolActive: () => false,
               hasTool: () => true,
+              isCurrent: () => false,
             }),
           );
         }
@@ -2672,6 +2675,7 @@ describe('InputHandler', () => {
             switchTool: (n: string) => ctx.switchTool?.(n),
             isToolActive: () => false,
             hasTool: () => true,
+            isCurrent: () => false,
           }),
         );
       }

@@ -6,9 +6,16 @@ import { simplifyPoints, smoothToSegments, pressureToWidth } from '../elements/s
 import { computeStrokeSegments } from '../elements/stroke-cache';
 import { DEFAULT_THEME, blendModeFor, inkFor } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
+import type { ElementStyle } from '../elements/element-style';
+import { readToolStyle, toToolOptions, toolLabel } from './tool-style';
+import type { ToolStyleMap } from './tool-style';
 
 export interface PencilToolOptions {
   name?: string;
+  /** Constructor-only; defaults to "<Name> tool". */
+  label?: string;
+  /** Constructor-only; defaults to the name. */
+  icon?: string;
   color?: string;
   width?: number;
   smoothing?: number;
@@ -43,8 +50,12 @@ const DEFAULT_MIN_POINT_DISTANCE = 3;
 const DEFAULT_PROGRESSIVE_THRESHOLD = 200;
 const PROGRESSIVE_HOT_ZONE = 30;
 
+const PENCIL_STYLE: ToolStyleMap = { color: 'color', strokeWidth: 'width', opacity: 'opacity' };
+
 export class PencilTool implements Tool {
   readonly name: string;
+  readonly label: string;
+  readonly icon: string;
   private drawing = false;
   private points: StrokePoint[] = [];
   private color: string;
@@ -63,6 +74,8 @@ export class PencilTool implements Tool {
 
   constructor(options: PencilToolOptions = {}) {
     this.name = options.name ?? 'pencil';
+    this.label = options.label ?? toolLabel(this.name);
+    this.icon = options.icon ?? this.name;
     this.color = options.color ?? '#000000';
     this.width = options.width ?? 2;
     this.smoothing = options.smoothing ?? DEFAULT_SMOOTHING;
@@ -118,6 +131,15 @@ export class PencilTool implements Tool {
     if (options.opacity !== undefined) this.opacity = options.opacity;
     if (options.blendMode !== undefined) this.blendMode = options.blendMode;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return readToolStyle(this.getOptions(), PENCIL_STYLE);
+  }
+
+  setStyle(patch: Partial<ElementStyle>): void {
+    const options = toToolOptions(patch, PENCIL_STYLE);
+    if (Object.keys(options).length > 0) this.setOptions(options);
   }
 
   onPointerDown(state: PointerState, ctx: ToolContext): void {

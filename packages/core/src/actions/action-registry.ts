@@ -9,6 +9,9 @@ export interface ShortcutDefaultsSink {
 export class ActionRegistry implements ActionsApi {
   private readonly definitions = new Map<string, ActionDefinition>();
   private readonly listeners = new Set<() => void>();
+  private readonly stateListeners = new Set<() => void>();
+  private cancelFrame: (() => void) | undefined;
+  private disposed = false;
   private sink: ShortcutDefaultsSink | undefined;
 
   constructor(private readonly getContext: () => ActionContext) {}
@@ -77,6 +80,17 @@ export class ActionRegistry implements ActionsApi {
     return true;
   }
 
+  isChecked(id: string): boolean {
+    const def = this.get(id);
+    if (!def?.checked) return false;
+    try {
+      return def.checked(this.getContext());
+    } catch (error) {
+      console.error(`[fieldnotes] action checked() failed for "${def.id}"`, error);
+      return false;
+    }
+  }
+
   run(id: string, invocation?: Partial<ActionInvocation>): boolean {
     const resolved = resolveActionId(id);
     const def = this.definitions.get(resolved);
@@ -107,6 +121,44 @@ export class ActionRegistry implements ActionsApi {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  onStateChange(listener: () => void): () => void {
+    if (this.disposed) return () => undefined;
+    this.stateListeners.add(listener);
+    return () => {
+      this.stateListeners.delete(listener);
+    };
+  }
+
+  notifyStateChange(): void {
+    if (this.stateListeners.size === 0 || this.cancelFrame) return;
+    if (typeof requestAnimationFrame === 'undefined') {
+      const timer = setTimeout(() => this.emitStateChange(), 16);
+      this.cancelFrame = () => clearTimeout(timer);
+    } else {
+      const frame = requestAnimationFrame(() => this.emitStateChange());
+      this.cancelFrame = () => cancelAnimationFrame(frame);
+    }
+  }
+
+  /** Cancels a pending frame, clears state listeners and ignores later ones. */
+  dispose(): void {
+    this.disposed = true;
+    this.cancelFrame?.();
+    this.cancelFrame = undefined;
+    this.stateListeners.clear();
+  }
+
+  private emitStateChange(): void {
+    this.cancelFrame = undefined;
+    for (const listener of [...this.stateListeners]) {
+      try {
+        listener();
+      } catch (error) {
+        console.error('[fieldnotes] action state listener failed', error);
+      }
+    }
   }
 
   private emitChange(): void {

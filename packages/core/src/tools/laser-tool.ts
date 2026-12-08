@@ -1,8 +1,15 @@
 import type { Tool, ToolContext, PointerState } from './types';
 import type { Point } from '../core/types';
+import type { ElementStyle } from '../elements/element-style';
+import { readToolStyle, toToolOptions, toolLabel } from './tool-style';
+import type { ToolStyleMap } from './tool-style';
 
 export interface LaserToolOptions {
   name?: string;
+  /** Constructor-only; defaults to "<Name> tool". */
+  label?: string;
+  /** Constructor-only; defaults to the name. */
+  icon?: string;
   color?: string;
   width?: number;
   fadeMs?: number;
@@ -32,8 +39,12 @@ const DEFAULT_COLOR = '#ff3b30';
 const DEFAULT_WIDTH = 4;
 const DEFAULT_FADE_MS = 1200;
 
+const LASER_STYLE: ToolStyleMap = { color: 'color', strokeWidth: 'width' };
+
 export class LaserTool implements Tool {
   readonly name: string;
+  readonly label: string;
+  readonly icon: string;
   private color: string;
   private width: number;
   private fadeMs: number;
@@ -46,6 +57,8 @@ export class LaserTool implements Tool {
 
   constructor(options: LaserToolOptions = {}) {
     this.name = options.name ?? 'laser';
+    this.label = options.label ?? toolLabel(this.name);
+    this.icon = options.icon ?? this.name;
     this.color = options.color ?? DEFAULT_COLOR;
     this.width = options.width ?? DEFAULT_WIDTH;
     this.fadeMs = options.fadeMs ?? DEFAULT_FADE_MS;
@@ -101,6 +114,15 @@ export class LaserTool implements Tool {
     if (options.width !== undefined) this.width = options.width;
     if (options.fadeMs !== undefined) this.fadeMs = options.fadeMs;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return readToolStyle(this.getOptions(), LASER_STYLE);
+  }
+
+  setStyle(patch: Partial<ElementStyle>): void {
+    const options = toToolOptions(patch, LASER_STYLE);
+    if (Object.keys(options).length > 0) this.setOptions(options);
   }
 
   onPointerDown(state: PointerState, ctx: ToolContext): void {

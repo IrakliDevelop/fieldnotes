@@ -3559,6 +3559,8 @@ describe('Viewport', () => {
           !a.id.startsWith('presentation.') &&
           !a.id.startsWith('palette.') &&
           !a.id.startsWith('link.') &&
+          !a.id.startsWith('arrange.align-') &&
+          !a.id.startsWith('arrange.distribute-') &&
           a.id !== 'selection.edit-text',
       );
       expect(builtins).toHaveLength(31);
@@ -5727,13 +5729,15 @@ describe('Viewport theme', () => {
       vi.fn(() => media),
     );
     const viewport = new Viewport(container, { theme: 'system' });
-    const listeners = (viewport as unknown as { themeListeners: Set<unknown> }).themeListeners;
-    viewport.onThemeChange(vi.fn());
+    const change = vi.fn();
+    viewport.onThemeChange(change);
 
     viewport.destroy();
+    viewport.setTheme('dark');
+    mediaListener?.({ matches: true } as MediaQueryListEvent);
 
     expect(media.removeEventListener).toHaveBeenCalledWith('change', mediaListener);
-    expect(listeners).toHaveLength(0);
+    expect(change).not.toHaveBeenCalled();
   });
 
   it('uses and releases the legacy system theme listener', () => {

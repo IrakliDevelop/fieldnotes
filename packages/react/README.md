@@ -374,6 +374,26 @@ import { FieldNotesCanvas, Minimap } from '@fieldnotes/react';
 </FieldNotesCanvas>;
 ```
 
+## Editor interface
+
+`@fieldnotes/react/ui` wraps the [`@fieldnotes/ui`](../ui/README.md) toolbar, zoom bar and theme switch. Install `@fieldnotes/ui` next to this package: it is an optional peer (`>=0.1.0 <1.0.0`) and needs `@fieldnotes/core >=0.112.0`. Render the components inside `<FieldNotesCanvas>`. `<Editor>` places all three over the board, sized by the canvas container. It mounts on its parent element, so it must be a direct child of `<FieldNotesCanvas>`. `<Toolbar>`, `<ZoomBar>` and `<ThemeSwitch>` each mount one piece into a `div` you position with `className` or `style`. Each component takes the piece's `options`. Hoist them, because a new object re-renders the piece.
+
+```tsx
+import { FieldNotesCanvas } from '@fieldnotes/react';
+import { Editor } from '@fieldnotes/react/ui';
+import type { EditorOptions } from '@fieldnotes/ui';
+import { createDefaultTools } from '@fieldnotes/core';
+
+const TOOLS = createDefaultTools();
+const EDITOR: EditorOptions = { themeSwitch: false };
+
+<FieldNotesCanvas tools={TOOLS} style={{ width: '100%', height: '100%' }}>
+  <Editor options={EDITOR} />
+</FieldNotesCanvas>;
+```
+
+A single piece placed this way sits in your own stacking order: give its `div` a z-index that keeps it above the board's HTML elements.
+
 ## Camera
 
 `useCameraControls` returns `pan`, `moveTo`, `setZoom`, `zoomAt`, `centerAt`, `fitToContent`, `captureView` and `animateTo`. `useCanvasSize` returns the board's `w` and `h` in CSS pixels and re-renders on resize.
