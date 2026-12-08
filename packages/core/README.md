@@ -910,7 +910,8 @@ Right-click (desktop) or touch long-press (tablet) opens a context menu over the
 
 The menu takes its background, border, text and hover colours from the board theme. Override them
 with `--fieldnotes-context-menu-bg`, `--fieldnotes-context-menu-border`,
-`--fieldnotes-context-menu-fg` and `--fieldnotes-context-menu-active` on the container. Any rule
+`--fieldnotes-context-menu-fg` and `--fieldnotes-context-menu-active` on `:root` or `body`, or in a
+rule on `.fieldnotes-context-menu`, because the menu is appended to `document.body`. Any rule
 against the `.fieldnotes-context-menu` or `.fieldnotes-context-menu-item` classes wins over these
 defaults.
 
