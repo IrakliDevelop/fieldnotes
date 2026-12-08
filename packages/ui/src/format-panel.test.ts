@@ -214,6 +214,15 @@ describe('createFormatPanel', () => {
     expect(onContentChange).toHaveBeenLastCalledWith(true);
   });
 
+  it('a callback added by update hears the current state without a rebuild', () => {
+    viewport.setTool('pencil');
+    const panel = mount();
+    const onContentChange = vi.fn();
+    panel.update({ onContentChange });
+    expect(onContentChange).toHaveBeenCalledTimes(1);
+    expect(onContentChange).toHaveBeenCalledWith(true);
+  });
+
   it('keys narrows the fields', () => {
     viewport.addShape();
     const panel = mount({ keys: ['color'] });

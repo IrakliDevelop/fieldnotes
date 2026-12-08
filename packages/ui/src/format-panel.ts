@@ -190,22 +190,22 @@ export function createFormatPanel(
     // Strings and swatches change labels and palettes, so they rebuild like the key list.
     const signature = JSON.stringify([selection, keys, current.strings, current.swatches]);
     // In tool mode a new tool rebuilds even with the same keys, since `apply` targets it.
-    if (signature === shown && (selection || tool === renderedTool)) {
-      sync();
-      return;
+    if (signature !== shown || (!selection && tool !== renderedTool)) {
+      shown = signature;
+      renderedTool = tool;
+      controls = new Map(keys.map((key) => [key, makeControl(key)]));
+      root.replaceChildren(...[...controls.values()].map(({ element }) => element));
+      root.toggleAttribute('data-empty', keys.length === 0);
     }
-    shown = signature;
-    renderedTool = tool;
-    controls = new Map(keys.map((key) => [key, makeControl(key)]));
-    root.replaceChildren(...[...controls.values()].map(({ element }) => element));
-    root.toggleAttribute('data-empty', keys.length === 0);
     sync();
     current.onContentChange?.(keys.length > 0);
   };
 
+  // The document's own window, so a piece built in another frame schedules there.
+  const win = doc.defaultView ?? window;
   const scheduleSync = () => {
     if (frame) return;
-    frame = requestAnimationFrame(() => {
+    frame = win.requestAnimationFrame(() => {
       frame = 0;
       sync();
     });
@@ -221,7 +221,7 @@ export function createFormatPanel(
   base.onCleanup(() => {
     destroyed = true;
     unsubscribeTool?.();
-    cancelAnimationFrame(frame);
+    win.cancelAnimationFrame(frame);
   });
 
   return {

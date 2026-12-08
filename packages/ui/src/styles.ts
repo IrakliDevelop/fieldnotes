@@ -12,7 +12,8 @@ export const UI_STYLES = `.fieldnotes-ui {
   color: var(--fieldnotes-ui-ink, var(--fieldnotes-ui-theme-ink, #18181b));
   font: var(--fieldnotes-ui-font, 14px/1.4 system-ui, sans-serif);
 }
-.fieldnotes-ui[data-fieldnotes-theme='dark'] {
+.fieldnotes-ui[data-fieldnotes-theme='dark'],
+.fieldnotes-ui[data-fieldnotes-theme='dark'] .fieldnotes-ui:not([data-fieldnotes-theme]) {
   --fieldnotes-ui-theme-surface: #2a2b30;
   --fieldnotes-ui-theme-border: #4b4b4b;
   --fieldnotes-ui-theme-hover: #3b3d42;

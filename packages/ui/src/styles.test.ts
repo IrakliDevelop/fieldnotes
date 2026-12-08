@@ -36,6 +36,10 @@ function themeVariables(rule: CSSStyleRule | undefined): string[] {
   return [...rule.style].filter((name) => name.startsWith('--fieldnotes-ui-theme-')).sort();
 }
 
+const oneLine = (selector: string) => selector.replace(/\s+/g, ' ');
+const DARK_SELECTOR =
+  ".fieldnotes-ui[data-fieldnotes-theme='dark'], .fieldnotes-ui[data-fieldnotes-theme='dark'] .fieldnotes-ui:not([data-fieldnotes-theme])";
+
 describe('UI_STYLES', () => {
   it('scopes every selector part to the fieldnotes-ui prefix', () => {
     const all = styleRules(rules());
@@ -53,9 +57,7 @@ describe('UI_STYLES', () => {
   it('declares the same eight theme variables for light and dark', () => {
     const all = styleRules(rules());
     const light = themeVariables(all.find((r) => r.selectorText === '.fieldnotes-ui'));
-    const dark = themeVariables(
-      all.find((r) => r.selectorText === ".fieldnotes-ui[data-fieldnotes-theme='dark']"),
-    );
+    const dark = themeVariables(all.find((r) => oneLine(r.selectorText) === DARK_SELECTOR));
     expect(light).toEqual([
       '--fieldnotes-ui-theme-accent',
       '--fieldnotes-ui-theme-accent-ink',
@@ -67,5 +69,9 @@ describe('UI_STYLES', () => {
       '--fieldnotes-ui-theme-surface',
     ]);
     expect(dark).toEqual(light);
+  });
+
+  it('gives a nested piece without its own theme the dark variables', () => {
+    expect(styleRules(rules()).map((r) => oneLine(r.selectorText))).toContain(DARK_SELECTOR);
   });
 });
