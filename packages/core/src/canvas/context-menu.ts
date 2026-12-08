@@ -1,4 +1,6 @@
 import type { Point } from '../core/types';
+import type { ResolvedTheme } from './theme';
+import { ensureContextMenuStyles } from './context-menu-styles';
 
 export type ContextMenuItem =
   { label: string; action: string; disabled?: boolean } | { separator: true };
@@ -6,12 +8,15 @@ export type ContextMenuItem =
 export interface ContextMenuOptions {
   onCommand: (action: string) => void;
   onClose: () => void;
+  getTheme?: () => ResolvedTheme;
+  onThemeChange?: (listener: (theme: ResolvedTheme) => void) => () => void;
 }
 
 export class ContextMenu {
   private el: HTMLDivElement | null = null;
   private outsideListener: ((e: PointerEvent) => void) | null = null;
   private keyListener: ((e: KeyboardEvent) => void) | null = null;
+  private unsubscribeTheme: (() => void) | null = null;
 
   constructor(private readonly options: ContextMenuOptions) {}
 
@@ -21,6 +26,7 @@ export class ContextMenu {
 
   open(items: ContextMenuItem[], screenPos: Point): void {
     this.close();
+    ensureContextMenuStyles(document);
     const el = document.createElement('div');
     el.className = 'fieldnotes-context-menu';
     Object.assign(el.style, {
@@ -61,6 +67,9 @@ export class ContextMenu {
       }
       el.appendChild(btn);
     }
+    const theme = this.options.getTheme?.();
+    if (theme) applyTheme(el, theme);
+    this.unsubscribeTheme = this.options.onThemeChange?.((t) => applyTheme(el, t)) ?? null;
     document.body.appendChild(el);
     this.el = el;
     this.clampToViewport(el, screenPos);
@@ -83,6 +92,8 @@ export class ContextMenu {
   }
 
   close(): void {
+    this.unsubscribeTheme?.();
+    this.unsubscribeTheme = null;
     if (this.keyListener) {
       document.removeEventListener('keydown', this.keyListener);
       this.keyListener = null;
@@ -110,5 +121,19 @@ export class ContextMenu {
     if (rect.height > 0 && screenPos.y + rect.height > window.innerHeight) {
       el.style.top = `${Math.max(0, screenPos.y - rect.height)}px`;
     }
+  }
+}
+
+function applyTheme(el: HTMLElement, { tokens }: ResolvedTheme): void {
+  const vars: [string, string][] = [
+    ['bg', tokens.toolbarBackground],
+    ['border', tokens.toolbarBorder],
+    ['active', tokens.toolbarActive],
+    ['fg', tokens.chromeText],
+  ];
+  for (const [name, value] of vars) {
+    // An empty token (light chromeText) falls back to the stylesheet default.
+    if (value) el.style.setProperty(`--fieldnotes-context-menu-theme-${name}`, value);
+    else el.style.removeProperty(`--fieldnotes-context-menu-theme-${name}`);
   }
 }

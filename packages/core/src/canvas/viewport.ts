@@ -579,6 +579,8 @@ export class Viewport {
           this.actionRegistry.run(id, { source: 'menu' });
         },
         onClose: noop,
+        getTheme: () => this.theme,
+        onThemeChange: (listener) => this.themes.onChange(listener),
       });
     }
     this.disposers.push(

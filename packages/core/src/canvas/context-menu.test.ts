@@ -1,6 +1,33 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
 import { ContextMenu } from './context-menu';
+import type { ResolvedTheme } from './theme';
+import { resolveTheme } from './theme';
+
+function themed(initial: ResolvedTheme) {
+  let theme = initial;
+  const listeners = new Set<(t: ResolvedTheme) => void>();
+  const dispose = vi.fn();
+  const menu = new ContextMenu({
+    onCommand: vi.fn(),
+    onClose: vi.fn(),
+    getTheme: () => theme,
+    onThemeChange: (listener) => {
+      listeners.add(listener);
+      return () => {
+        dispose();
+        listeners.delete(listener);
+      };
+    },
+  });
+  const setTheme = (next: ResolvedTheme) => {
+    theme = next;
+    for (const listener of listeners) listener(next);
+  };
+  return { menu, setTheme, dispose };
+}
+
+const menuEl = () => document.querySelector('.fieldnotes-context-menu') as HTMLElement;
 
 describe('ContextMenu', () => {
   it('renders one button per item and fires onCommand then closes', () => {
@@ -87,6 +114,56 @@ describe('ContextMenu', () => {
     // Buttons still work
     const buttons = root.querySelectorAll('.fieldnotes-context-menu-item');
     expect(buttons.length).toBe(2);
+    menu.dispose();
+  });
+
+  it('opening twice leaves exactly one default stylesheet in the head', () => {
+    const menu = new ContextMenu({ onCommand: vi.fn(), onClose: vi.fn() });
+    menu.open([{ label: 'Copy', action: 'copy' }], { x: 0, y: 0 });
+    menu.open([{ label: 'Copy', action: 'copy' }], { x: 0, y: 0 });
+    expect(document.head.querySelectorAll('style[data-fieldnotes-context-menu]').length).toBe(1);
+    menu.dispose();
+  });
+
+  it('every default rule has zero specificity so a host class rule wins', () => {
+    const menu = new ContextMenu({ onCommand: vi.fn(), onClose: vi.fn() });
+    menu.open([{ label: 'Copy', action: 'copy' }], { x: 0, y: 0 });
+    const style = document.head.querySelector('style[data-fieldnotes-context-menu]');
+    const rules = [...((style as HTMLStyleElement).sheet?.cssRules ?? [])];
+    expect(rules.length).toBe(3);
+    for (const rule of rules) {
+      expect((rule as CSSStyleRule).selectorText.startsWith(':where(')).toBe(true);
+    }
+    menu.dispose();
+  });
+
+  it('sets dark theme colours as custom properties, never as inline colours', () => {
+    const { menu } = themed(resolveTheme('dark'));
+    menu.open([{ label: 'Copy', action: 'copy' }], { x: 0, y: 0 });
+    const el = menuEl();
+    expect(el.style.getPropertyValue('--fieldnotes-context-menu-theme-bg')).toBe('#2a2b30');
+    expect(el.style.getPropertyValue('--fieldnotes-context-menu-theme-fg')).toBe('#e8eaed');
+    expect(el.style.color).toBe('');
+    expect(el.style.background).toBe('');
+    menu.dispose();
+  });
+
+  it('leaves the foreground property unset on the light theme', () => {
+    const { menu } = themed(resolveTheme('light'));
+    menu.open([{ label: 'Copy', action: 'copy' }], { x: 0, y: 0 });
+    expect(menuEl().style.getPropertyValue('--fieldnotes-context-menu-theme-fg')).toBe('');
+    menu.dispose();
+  });
+
+  it('follows a theme change while open and unsubscribes once on close', () => {
+    const { menu, setTheme, dispose } = themed(resolveTheme('dark'));
+    menu.open([{ label: 'Copy', action: 'copy' }], { x: 0, y: 0 });
+    const el = menuEl();
+    setTheme(resolveTheme('light'));
+    expect(el.style.getPropertyValue('--fieldnotes-context-menu-theme-bg')).toBe('#fff');
+    expect(el.style.getPropertyValue('--fieldnotes-context-menu-theme-fg')).toBe('');
+    menu.close();
+    expect(dispose).toHaveBeenCalledTimes(1);
     menu.dispose();
   });
 });
