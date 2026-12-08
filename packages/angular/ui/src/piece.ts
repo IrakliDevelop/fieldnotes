@@ -17,7 +17,7 @@ export function trackPiece<O>(start: (options: O) => UiPiece<O> | null, options:
     applied = initial;
     onCleanup(() => {
       piece = null;
-      created.destroy();
+      zone.runOutsideAngular(() => created.destroy());
     });
   });
   effect(() => {

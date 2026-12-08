@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Component, signal } from '@angular/core';
+import { Component, NgZone, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import * as ui from '@fieldnotes/ui';
 import { SelectTool } from '@fieldnotes/core';
@@ -241,6 +241,17 @@ describe('@fieldnotes/angular/ui', () => {
     fixture.componentInstance.shown.set(false);
     await fixture.whenStable();
     expect(destroys.count).toBe(1);
+  });
+
+  it.runIf('Zone' in globalThis)('creates the piece outside the Angular zone', async () => {
+    const inZone: boolean[] = [];
+    vi.spyOn(ui, 'createToolbar').mockImplementation((viewport, options) => {
+      inZone.push(NgZone.isInAngularZone());
+      return actual.createToolbar(viewport, options);
+    });
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    expect(inZone).toEqual([false]);
   });
 
   it('fn-toolbar outside fn-canvas throws', () => {
