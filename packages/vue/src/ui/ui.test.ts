@@ -131,6 +131,7 @@ describe('@fieldnotes/vue/ui', () => {
     options.value = next;
     await nextTick();
     expect(create).toHaveBeenCalledTimes(1);
+    expect(updates).toHaveLength(1);
     expect(updates[0]).toBe(next);
   });
 
