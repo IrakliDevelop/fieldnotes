@@ -12,8 +12,9 @@ import {
 import type { FogManager, TemplateShape } from '@fieldnotes/vtt';
 import { createFogClientPlugin } from '@fieldnotes/vtt/sync';
 import { buildTabletopSample } from '../samples/tabletop';
-import type { ToolbarItem, ToolVariant } from '@fieldnotes/ui';
-import type { Scene, StyleControl } from '../scene';
+import { createColorPicker, DEFAULT_FILL_SWATCHES } from '@fieldnotes/ui';
+import type { ColorPickerOptions, FormatSection, ToolbarItem, ToolVariant } from '@fieldnotes/ui';
+import type { Scene } from '../scene';
 import { registerWidgets } from '../widgets';
 import { NAVIGATION_KEYS, NAVIGATION_TOOLS, VIEWPORT_OPTIONS } from './whiteboard';
 
@@ -45,32 +46,25 @@ const TEMPLATE_VARIANTS: readonly ToolVariant[] = SHAPES.map(([templateShape, la
   options: { templateShape },
 }));
 
-const STYLE_CONTROLS: Readonly<Record<string, readonly StyleControl[]>> = {
-  pencil: ['stroke-color', 'stroke-width'],
-  template: ['fill-color'],
-};
-
 type Choice = readonly [text: string, label: string, isOn: () => boolean, run: () => void];
 
 /** A labelled row of toggle buttons and a function that re-reads their pressed state. */
 function choices(title: string, entries: readonly Choice[]): { el: HTMLElement; sync: () => void } {
   const el = document.createElement('div');
-  el.className = 'style-control';
+  el.className = 'fieldnotes-ui-field';
   el.setAttribute('role', 'group');
   el.setAttribute('aria-label', title);
   const heading = document.createElement('span');
-  heading.className = 'style-label';
+  heading.className = 'fieldnotes-ui-field-label';
   heading.textContent = title;
   el.append(heading);
   const buttons = entries.map(([text, label, isOn, run]) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'icon-button';
+    button.className = 'fieldnotes-ui-button';
     button.textContent = text;
     button.title = label;
     button.setAttribute('aria-label', label);
-    // Keep focus on the canvas so shortcuts and undo keys still apply after a click.
-    button.addEventListener('mousedown', (event) => event.preventDefault());
     button.addEventListener('click', () => {
       run();
       sync();
@@ -239,13 +233,59 @@ export const tabletop: Scene = {
           viewport.requestRender();
         });
         const label = document.createElement('label');
-        label.className = 'style-control style-switch';
-        // Keep focus on the canvas so tool keys still work; Tab and Space still reach the switch.
-        label.addEventListener('mousedown', (event) => event.preventDefault());
+        label.className = 'pg-switch';
         label.append(toggle, 'View as player');
         el.append(label);
         return el;
       };
+
+      // Canvas ignores fillStyle 'none', so the template stores 'transparent' for it.
+      const templateFill = (): Pick<ColorPickerOptions, 'value'> => {
+        const { fillColor } = templateTool.getOptions();
+        if (fillColor === undefined) return {};
+        return { value: fillColor === 'transparent' ? 'none' : fillColor };
+      };
+
+      const sections: readonly FormatSection[] = [
+        {
+          id: 'grid',
+          // Board setup, so it stays out of the way of the drawing tools' controls.
+          when: (ctx) =>
+            ctx.selectedIds.length === 0 && (ctx.toolName === 'select' || ctx.toolName === 'hand'),
+          render: () => ({
+            element: gridSection(),
+            destroy: () => {
+              syncGridSection = null;
+            },
+          }),
+        },
+        { id: 'fog', when: (ctx) => ctx.toolName === 'fog', render: fogSection },
+        {
+          id: 'template-fill',
+          when: (ctx) => ctx.selectedIds.length === 0 && ctx.toolName === 'template',
+          render: () => {
+            const options: ColorPickerOptions = {
+              label: 'Fill',
+              allowNone: true,
+              swatches: DEFAULT_FILL_SWATCHES,
+              ...templateFill(),
+              onChange: (color) =>
+                templateTool.setOptions({ fillColor: color === 'none' ? 'transparent' : color }),
+            };
+            const picker = createColorPicker(options);
+            const off = templateTool.onOptionsChange(() =>
+              picker.update({ ...options, ...templateFill() }),
+            );
+            return {
+              element: picker.element,
+              destroy: () => {
+                off();
+                picker.destroy();
+              },
+            };
+          },
+        },
+      ];
 
       const toolbar: readonly ToolbarItem[] = [
         ...NAVIGATION_TOOLS,
@@ -269,14 +309,7 @@ export const tabletop: Scene = {
           ...(isGuest ? {} : { fog: '6' }),
           ping: '7',
         },
-        styles: {
-          controlsFor: (toolName) => STYLE_CONTROLS[toolName] ?? [],
-          extraSection: (toolName) => {
-            if (toolName === 'fog') return fogSection();
-            // Board setup, so it stays out of the way of the drawing tools' controls.
-            return toolName === 'select' || toolName === 'hand' ? gridSection() : null;
-          },
-        },
+        format: { keys: ['color', 'fillColor', 'strokeWidth'], sections },
         loadSample: () => buildTabletopSample(viewport, gridController, manager),
         dispose,
       };

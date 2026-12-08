@@ -1,10 +1,8 @@
-import { createToolbar, createZoomBar } from '@fieldnotes/ui';
+import { createFormatPanel, createLayersPanel, createToolbar, createZoomBar } from '@fieldnotes/ui';
 import { icon, registerPlaygroundIcons } from '../icons';
 import type { Scene, SceneId, SceneInstance, Shell } from '../scene';
-import { renderLayersPanel } from './layers-panel';
 import { renderMenu } from './menu';
 import { renderSceneSwitcher } from './scene-switcher';
-import { renderStylePanel } from './style-panel';
 import { createToaster } from './toast';
 
 /** The scene currently in the stage; `instance` is null when its mount threw. */
@@ -79,8 +77,8 @@ export function createShell(
   const topRight = zone(header, 'top-right');
   topRight.append(switcher, layersToggle, avatars);
   const zoom = zone(chrome, 'zoom', false);
-  const style = zone(chrome, 'style');
-  const layers = zone(chrome, 'layers');
+  const style = zone(chrome, 'style', false);
+  const layers = zone(chrome, 'layers', false);
   const setStyleOpen = (open: boolean): void => {
     style.toggleAttribute('data-open', open);
     styleToggle.setAttribute('aria-expanded', String(open));
@@ -98,6 +96,21 @@ export function createShell(
   layersToggle.addEventListener('click', () =>
     setLayersOpen(layersToggle.getAttribute('aria-expanded') !== 'true'),
   );
+  const closeOnEscape = (
+    el: HTMLElement,
+    toggle: HTMLButtonElement,
+    setOpen: (open: boolean) => void,
+  ): void => {
+    el.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || toggle.getAttribute('aria-expanded') !== 'true') return;
+      // Core's select.none must not also run.
+      event.stopPropagation();
+      setOpen(false);
+      toggle.focus();
+    });
+  };
+  closeOnEscape(style, styleToggle, setStyleOpen);
+  closeOnEscape(layers, layersToggle, setLayersOpen);
   const toast = createToaster(zone(chrome, 'toast', false));
   let unbinders: (() => void)[] = [];
   const boardWrapper = (): HTMLElement | null =>
@@ -166,18 +179,26 @@ export function createShell(
       }
       const toolbar = createToolbar(viewport, { items: instance.toolbar });
       const zoomBar = createZoomBar(viewport);
+      const formatPanel = createFormatPanel(viewport, {
+        ...instance.format,
+        onContentChange: (hasContent) => {
+          style.hidden = !hasContent;
+          styleToggle.disabled = !hasContent;
+          if (!hasContent) setStyleOpen(false);
+        },
+      });
+      const layersPanel = createLayersPanel(viewport);
       tools.append(toolbar.element);
       zoom.append(zoomBar.element);
+      style.append(formatPanel.element);
+      layers.append(layersPanel.element);
       if (document.activeElement === document.body) boardWrapper()?.focus({ preventScroll: true });
       unbinders = [
         toolbar.destroy,
         zoomBar.destroy,
+        formatPanel.destroy,
+        layersPanel.destroy,
         viewport.addKeyboardScope(chrome),
-        renderStylePanel(style, viewport, instance.styles, (hasControls) => {
-          styleToggle.disabled = !hasControls;
-          if (!hasControls) setStyleOpen(false);
-        }),
-        renderLayersPanel(layers, viewport),
       ];
     },
   };

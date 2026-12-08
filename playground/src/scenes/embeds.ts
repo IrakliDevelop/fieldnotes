@@ -4,7 +4,7 @@ import type { ToolbarItem } from '@fieldnotes/ui';
 import type { Scene } from '../scene';
 import { InsertTool } from '../tools/insert-tool';
 import { registerWidgets, WIDGETS } from '../widgets';
-import { CONTROLS, NAVIGATION_KEYS, NAVIGATION_TOOLS, VIEWPORT_OPTIONS } from './whiteboard';
+import { NAVIGATION_KEYS, NAVIGATION_TOOLS, VIEWPORT_OPTIONS } from './whiteboard';
 
 /** Interactive HTML widgets placed from the Insert flyout. */
 export const embeds: Scene = {
@@ -47,7 +47,7 @@ export const embeds: Scene = {
         viewport,
         toolbar,
         keys: { ...NAVIGATION_KEYS, insert: '3', note: '4', text: '5', pencil: '6' },
-        styles: { controlsFor: (toolName) => CONTROLS[toolName] ?? [] },
+        format: {},
         loadSample: () => buildEmbedsSample(viewport),
         dispose,
       };

@@ -1,23 +1,7 @@
 import type { Viewport } from '@fieldnotes/core';
-import type { ToolbarItem } from '@fieldnotes/ui';
+import type { FormatPanelOptions, ToolbarItem } from '@fieldnotes/ui';
 
 export type SceneId = 'whiteboard' | 'tabletop' | 'embeds';
-
-export type StyleControl =
-  | 'stroke-color'
-  | 'fill-color'
-  | 'stroke-width'
-  | 'opacity'
-  | 'font-size'
-  | 'arrow-style'
-  | 'arrange';
-
-export interface StyleSpec {
-  /** Controls for the active tool; for 'select', the shell derives them from the selection. */
-  controlsFor(toolName: string): readonly StyleControl[];
-  /** Optional scene-owned section rendered under the generic controls (grid, fog). */
-  extraSection?(toolName: string): HTMLElement | null;
-}
 
 export interface Peer {
   readonly id: string;
@@ -51,7 +35,8 @@ export interface SceneInstance {
   readonly toolbar: readonly ToolbarItem[];
   /** Digit or letter per tool name, put first in that tool's bindings. */
   readonly keys: Readonly<Record<string, string>>;
-  readonly styles: StyleSpec;
+  /** Options for the scene's format panel: its style keys and its own sections. */
+  readonly format: Pick<FormatPanelOptions, 'keys' | 'sections'>;
   /** Replaces the board with the scene's sample and fits the view. */
   loadSample(): void;
   dispose(): void;

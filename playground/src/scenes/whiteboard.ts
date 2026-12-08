@@ -18,7 +18,7 @@ import type { ViewportOptions } from '@fieldnotes/core';
 import { defaultToolbarItems } from '@fieldnotes/ui';
 import type { ToolbarItem } from '@fieldnotes/ui';
 import { buildWhiteboardSample } from '../samples/whiteboard';
-import type { Scene, StyleControl } from '../scene';
+import type { Scene } from '../scene';
 import { registerWidgets } from '../widgets';
 
 /** Viewport options every playground scene shares. */
@@ -34,17 +34,6 @@ export const NAVIGATION_TOOLS: readonly ToolbarItem[] = [{ tool: 'select' }, { t
 
 /** Keys for the navigation tools, shared by every scene. */
 export const NAVIGATION_KEYS = { select: '1', hand: '2' } as const;
-
-/** Style controls per drawing tool, shared by scenes that reuse these tools. */
-export const CONTROLS: Readonly<Record<string, readonly StyleControl[]>> = {
-  pencil: ['stroke-color', 'stroke-width', 'opacity'],
-  highlighter: ['stroke-color', 'opacity'],
-  arrow: ['stroke-color', 'stroke-width', 'arrow-style'],
-  shape: ['stroke-color', 'fill-color', 'stroke-width'],
-  note: ['fill-color', 'stroke-color', 'font-size'],
-  text: ['stroke-color', 'font-size'],
-  laser: ['stroke-color'],
-};
 
 /** Freehand drawing, shapes, notes, text, images and the laser pointer. */
 export const whiteboard: Scene = {
@@ -174,7 +163,7 @@ export const whiteboard: Scene = {
           note: '8',
           text: '9',
         },
-        styles: { controlsFor: (toolName) => CONTROLS[toolName] ?? [] },
+        format: {},
         loadSample: () => buildWhiteboardSample(viewport),
         dispose,
       };
