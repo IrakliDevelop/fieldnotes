@@ -14,5 +14,7 @@ export { createThemeSwitch } from './theme-switch';
 export type { ThemeSwitchOptions } from './theme-switch';
 export { createColorPicker, DEFAULT_SWATCHES, DEFAULT_FILL_SWATCHES } from './color-picker';
 export type { ColorPickerOptions, ColorSwatch } from './color-picker';
+export { createFormatPanel } from './format-panel';
+export type { FormatPanelOptions, StyleKey } from './format-panel';
 export { mountEditor } from './editor';
 export type { EditorOptions, MountedEditor } from './editor';

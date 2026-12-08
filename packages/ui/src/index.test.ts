@@ -9,6 +9,7 @@ describe('@fieldnotes/ui exports', () => {
       'DEFAULT_UI_STRINGS',
       'UI_STYLES',
       'createColorPicker',
+      'createFormatPanel',
       'createIcon',
       'createThemeSwitch',
       'createToolbar',

@@ -151,6 +151,12 @@ export const UI_STYLES = `.fieldnotes-ui {
   padding: 8px;
   overflow-y: auto;
 }
+.fieldnotes-ui-format-panel {
+  width: 232px;
+}
+.fieldnotes-ui-format-panel[data-empty] {
+  display: none;
+}
 .fieldnotes-ui-field {
   display: flex;
   flex-wrap: wrap;
