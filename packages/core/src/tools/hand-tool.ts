@@ -2,6 +2,8 @@ import type { Tool, ToolContext, PointerState } from './types';
 
 export class HandTool implements Tool {
   readonly name = 'hand';
+  readonly label = 'Hand tool';
+  readonly icon = 'hand';
   private panning = false;
   private lastScreen = { x: 0, y: 0 };
 

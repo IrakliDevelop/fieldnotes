@@ -4,6 +4,7 @@ import type { Bounds } from '../core/types';
 import type { ConstraintServiceAccess } from '../core/constraint-service';
 import type { ElementRegistry } from '../elements/element-registry';
 import type { ResolvedTheme } from '../canvas/theme';
+import type { ElementStyle } from '../elements/element-style';
 
 export interface ToolContext {
   camera: Camera;
@@ -43,6 +44,10 @@ export interface PointerState {
 
 export interface Tool {
   readonly name: string;
+  /** Shown by UI layers; `tool.<name>` uses it. Read once, from the first tool registered under a name. */
+  readonly label?: string;
+  /** Icon id; UI layers map it to a glyph. */
+  readonly icon?: string;
   onPointerDown(state: PointerState, ctx: ToolContext): void;
   onPointerMove(state: PointerState, ctx: ToolContext): void;
   onPointerUp(state: PointerState, ctx: ToolContext): void;
@@ -71,6 +76,10 @@ export interface Tool {
   getOptions?(): object;
   setOptions?(options: object): void;
   onOptionsChange?(listener: () => void): () => void;
+  /** The style keys this tool supports, with their current values. */
+  getStyle?(): Partial<ElementStyle>;
+  /** Applies the supported keys through `setOptions`; other keys are ignored. */
+  setStyle?(patch: Partial<ElementStyle>): void;
 }
 
 export type ToolName =

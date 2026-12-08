@@ -566,6 +566,7 @@ describe('createToolAction', () => {
       switchTool,
       isToolActive: vi.fn().mockReturnValue(false),
       hasTool: vi.fn().mockReturnValue(true),
+      isCurrent: vi.fn().mockReturnValue(false),
     };
 
     // Known tool
@@ -588,7 +589,12 @@ describe('createToolAction', () => {
     const switchTool = vi.fn();
     const hasTool = vi.fn().mockReturnValue(true);
     const isToolActive = vi.fn().mockReturnValue(false);
-    const toolDeps: ToolActionDeps = { switchTool, hasTool, isToolActive };
+    const toolDeps: ToolActionDeps = {
+      switchTool,
+      hasTool,
+      isToolActive,
+      isCurrent: () => false,
+    };
 
     const action = createToolAction('pencil', toolDeps);
     const ctx = makeCtx();
@@ -613,6 +619,32 @@ describe('createToolAction', () => {
     hasTool.mockReturnValue(true);
     action.perform(ctx, defaultInvocation);
     expect(switchTool).toHaveBeenCalledWith('pencil');
+  });
+
+  it('takes label and icon from the face, else derives them from the name', () => {
+    const deps: ToolActionDeps = {
+      switchTool: () => undefined,
+      isToolActive: () => false,
+      hasTool: () => true,
+      isCurrent: () => false,
+    };
+    const faced = createToolAction('measure', deps, { label: 'Measure distance', icon: 'ruler' });
+    expect([faced.label, faced.icon]).toEqual(['Measure distance', 'ruler']);
+    const plain = createToolAction('measure', deps);
+    expect([plain.label, plain.icon]).toEqual(['Measure tool', 'measure']);
+  });
+
+  it('checked follows isCurrent for its own name', () => {
+    let current = 'select';
+    const action = createToolAction('measure', {
+      switchTool: () => undefined,
+      isToolActive: () => false,
+      hasTool: () => true,
+      isCurrent: (name) => name === current,
+    });
+    expect(action.checked?.(makeCtx())).toBe(false);
+    current = 'measure';
+    expect(action.checked?.(makeCtx())).toBe(true);
   });
 
   it('DEFAULT_TOOL_SHORTCUTS has exactly the ten known tools', () => {

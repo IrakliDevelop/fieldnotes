@@ -460,3 +460,16 @@ describe('EraserTool', () => {
     });
   });
 });
+
+describe('EraserTool onOptionsChange', () => {
+  it('notifies once per setOptions until unsubscribed', () => {
+    const tool = new EraserTool();
+    const changed = vi.fn();
+    const unsubscribe = tool.onOptionsChange(changed);
+    tool.setOptions({ radius: 30 });
+    expect(changed).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    tool.setOptions({ radius: 40 });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+});

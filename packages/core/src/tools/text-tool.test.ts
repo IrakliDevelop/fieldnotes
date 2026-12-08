@@ -188,3 +188,17 @@ describe('TextTool', () => {
     expect(editElement).not.toHaveBeenCalled();
   });
 });
+
+describe('TextTool style', () => {
+  it('maps style keys onto its own options', () => {
+    const tool = new TextTool();
+    const changed = vi.fn();
+    tool.onOptionsChange(changed);
+    tool.setStyle({ color: '#ff0000', fontSize: 28, strokeWidth: 5 });
+    expect(tool.getOptions()).toMatchObject({ color: '#ff0000', fontSize: 28 });
+    expect(tool.getStyle()).toEqual({ color: '#ff0000', fontSize: 28 });
+    expect(changed).toHaveBeenCalledTimes(1);
+    tool.setStyle({ strokeWidth: 5 });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+});

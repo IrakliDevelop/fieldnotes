@@ -93,6 +93,8 @@ type DragHook = 'onDragStart' | 'onDragMove' | 'onDragEnd' | 'onDragCancel';
 
 export class SelectTool implements Tool {
   readonly name = 'select';
+  readonly label = 'Select tool';
+  readonly icon = 'select';
   private _selectedIds: string[] = [];
   private selectionListeners = new Set<() => void>();
   private mode: Mode = { type: 'idle' };

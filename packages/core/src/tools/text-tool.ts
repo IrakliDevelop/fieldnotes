@@ -1,5 +1,8 @@
 import type { Tool, ToolContext, PointerState } from './types';
 import { createText } from '../elements/element-factory';
+import type { ElementStyle } from '../elements/element-style';
+import { readToolStyle, toToolOptions } from './tool-style';
+import type { ToolStyleMap } from './tool-style';
 
 export interface TextToolOptions {
   fontSize?: number;
@@ -7,8 +10,12 @@ export interface TextToolOptions {
   textAlign?: 'left' | 'center' | 'right';
 }
 
+const TEXT_STYLE: ToolStyleMap = { color: 'color', fontSize: 'fontSize' };
+
 export class TextTool implements Tool {
   readonly name = 'text';
+  readonly label = 'Text tool';
+  readonly icon = 'text';
   private fontSize: number;
   private color: string;
   private textAlign: 'left' | 'center' | 'right';
@@ -34,6 +41,15 @@ export class TextTool implements Tool {
     if (options.color !== undefined) this.color = options.color;
     if (options.textAlign !== undefined) this.textAlign = options.textAlign;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return readToolStyle(this.getOptions(), TEXT_STYLE);
+  }
+
+  setStyle(patch: Partial<ElementStyle>): void {
+    const options = toToolOptions(patch, TEXT_STYLE);
+    if (Object.keys(options).length > 0) this.setOptions(options);
   }
 
   private notifyOptionsChange(): void {

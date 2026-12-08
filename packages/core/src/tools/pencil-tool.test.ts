@@ -610,3 +610,26 @@ describe('PencilTool', () => {
     });
   });
 });
+
+describe('PencilTool style and face', () => {
+  it('maps style keys onto its own options', () => {
+    const tool = new PencilTool();
+    const changed = vi.fn();
+    tool.onOptionsChange(changed);
+    tool.setStyle({ color: '#ff0000', strokeWidth: 9, opacity: 0.4, fontSize: 40 });
+    expect(tool.getOptions()).toMatchObject({ color: '#ff0000', width: 9, opacity: 0.4 });
+    expect(tool.getStyle()).toEqual({ color: '#ff0000', strokeWidth: 9, opacity: 0.4 });
+    expect(changed).toHaveBeenCalledTimes(1);
+    tool.setStyle({ fillColor: '#00ff00' });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('derives its label and icon from the name unless given, and keeps them out of options', () => {
+    const named = new PencilTool({ name: 'highlighter' });
+    expect([named.label, named.icon]).toEqual(['Highlighter tool', 'highlighter']);
+    const faced = new PencilTool({ name: 'highlighter', label: 'Highlighter', icon: 'marker' });
+    expect([faced.label, faced.icon]).toEqual(['Highlighter', 'marker']);
+    expect(faced.getOptions()).not.toHaveProperty('label');
+    expect(faced.getOptions()).not.toHaveProperty('icon');
+  });
+});

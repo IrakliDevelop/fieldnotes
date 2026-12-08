@@ -1,8 +1,15 @@
 import type { Tool, ToolContext, PointerState } from './types';
 import { renderPingPulse } from '../canvas/ping-pulse';
+import type { ElementStyle } from '../elements/element-style';
+import { readToolStyle, toToolOptions } from './tool-style';
+import type { ToolStyleMap } from './tool-style';
 
 export interface PingToolOptions {
   name?: string;
+  /** Constructor-only; defaults to "<Name> tool". */
+  label?: string;
+  /** Constructor-only; defaults to the name. */
+  icon?: string;
   color?: string;
   /** Total pulse animation length in milliseconds. */
   durationMs?: number;
@@ -48,8 +55,12 @@ const DEFAULT_MIN_INTERVAL_MS = 300;
  * elements, enter undo history, or touch persisted canvas state — hosts
  * forward emissions as presence only.
  */
+const PING_STYLE: ToolStyleMap = { color: 'color' };
+
 export class PingTool implements Tool {
   readonly name: string;
+  readonly label: string;
+  readonly icon: string;
   private color: string;
   private durationMs: number;
   private radius: number;
@@ -62,6 +73,8 @@ export class PingTool implements Tool {
 
   constructor(options: PingToolOptions = {}) {
     this.name = options.name ?? 'ping';
+    this.label = options.label ?? `${this.name.charAt(0).toUpperCase()}${this.name.slice(1)} tool`;
+    this.icon = options.icon ?? this.name;
     this.color = options.color ?? DEFAULT_COLOR;
     this.durationMs = options.durationMs ?? DEFAULT_DURATION_MS;
     this.radius = options.radius ?? DEFAULT_RADIUS;
@@ -102,6 +115,15 @@ export class PingTool implements Tool {
     if (options.radius !== undefined) this.radius = options.radius;
     if (options.minIntervalMs !== undefined) this.minIntervalMs = options.minIntervalMs;
     this.notifyOptionsChange();
+  }
+
+  getStyle(): Partial<ElementStyle> {
+    return readToolStyle(this.getOptions(), PING_STYLE);
+  }
+
+  setStyle(patch: Partial<ElementStyle>): void {
+    const options = toToolOptions(patch, PING_STYLE);
+    if (Object.keys(options).length > 0) this.setOptions(options);
   }
 
   onOptionsChange(listener: () => void): () => void {

@@ -480,3 +480,17 @@ describe('ArrowTool binding', () => {
     expect(ctx.store.count).toBe(0);
   });
 });
+
+describe('ArrowTool style', () => {
+  it('maps style keys onto its own options', () => {
+    const tool = new ArrowTool();
+    const changed = vi.fn();
+    tool.onOptionsChange(changed);
+    tool.setStyle({ color: '#ff0000', strokeWidth: 5, strokeStyle: 'dashed', opacity: 0.3 });
+    expect(tool.getOptions()).toMatchObject({ color: '#ff0000', width: 5, strokeStyle: 'dashed' });
+    expect(tool.getStyle()).toEqual({ color: '#ff0000', strokeWidth: 5, strokeStyle: 'dashed' });
+    expect(changed).toHaveBeenCalledTimes(1);
+    tool.setStyle({ opacity: 0.3 });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+});

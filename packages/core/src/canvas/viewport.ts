@@ -295,11 +295,16 @@ export class Viewport {
       if (isSelectionSource(tool)) this.selectionTracker.attach(tool);
       if (!this.actionRegistry.get('tool.' + tool.name)) {
         this.actionRegistry.register(
-          createToolAction(tool.name, {
-            switchTool: (n: string) => this.toolContext.switchTool?.(n),
-            isToolActive: () => this.inputHandler.isToolGestureActive,
-            hasTool: (n: string) => this.toolManager.getTool(n) !== undefined,
-          }),
+          createToolAction(
+            tool.name,
+            {
+              switchTool: (n: string) => this.toolContext.switchTool?.(n),
+              isToolActive: () => this.inputHandler.isToolGestureActive,
+              hasTool: (n: string) => this.toolManager.getTool(n) !== undefined,
+              isCurrent: (n: string) => this.toolManager.activeTool?.name === n,
+            },
+            tool,
+          ),
         );
       }
     });

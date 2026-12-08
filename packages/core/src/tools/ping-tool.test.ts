@@ -273,3 +273,26 @@ describe('PingTool', () => {
     expect(ctx.requestRender).toHaveBeenCalled();
   });
 });
+
+describe('PingTool style and face', () => {
+  it('maps style keys onto its own options', () => {
+    const tool = new PingTool();
+    const changed = vi.fn();
+    tool.onOptionsChange(changed);
+    tool.setStyle({ color: '#00ff00', strokeWidth: 6 });
+    expect(tool.getOptions()).toMatchObject({ color: '#00ff00' });
+    expect(tool.getStyle()).toEqual({ color: '#00ff00' });
+    expect(changed).toHaveBeenCalledTimes(1);
+    tool.setStyle({ strokeWidth: 6 });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('derives its label and icon from the name unless given, and keeps them out of options', () => {
+    const named = new PingTool({ name: 'beacon' });
+    expect([named.label, named.icon]).toEqual(['Beacon tool', 'beacon']);
+    const faced = new PingTool({ name: 'beacon', label: 'Look here', icon: 'flag' });
+    expect([faced.label, faced.icon]).toEqual(['Look here', 'flag']);
+    expect(faced.getOptions()).not.toHaveProperty('label');
+    expect(faced.getOptions()).not.toHaveProperty('icon');
+  });
+});

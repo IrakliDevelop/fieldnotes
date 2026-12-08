@@ -23,10 +23,13 @@ function makeEraserCursor(radius: number): string {
 
 export class EraserTool implements Tool {
   readonly name = 'eraser';
+  readonly label = 'Eraser tool';
+  readonly icon = 'eraser';
   private erasing = false;
   private radius: number;
   private cursor: string;
   private mode: 'partial' | 'stroke';
+  private optionListeners = new Set<() => void>();
 
   constructor(options: EraserToolOptions = {}) {
     this.radius = options.radius ?? DEFAULT_RADIUS;
@@ -44,6 +47,12 @@ export class EraserTool implements Tool {
       this.radius = options.radius;
       this.cursor = makeEraserCursor(this.radius); // applied on next activate
     }
+    for (const listener of this.optionListeners) listener();
+  }
+
+  onOptionsChange(listener: () => void): () => void {
+    this.optionListeners.add(listener);
+    return () => this.optionListeners.delete(listener);
   }
 
   onActivate(ctx: ToolContext): void {

@@ -528,21 +528,27 @@ export interface ToolActionDeps {
   switchTool: (name: string) => void;
   isToolActive: () => boolean;
   hasTool: (name: string) => boolean;
+  isCurrent: (name: string) => boolean;
 }
 
 /**
  * Create an action definition for a single tool.  The shortcut is looked up
  * from {@link DEFAULT_TOOL_SHORTCUTS}; tools not in the table get no default.
  */
-export function createToolAction(name: string, deps: ToolActionDeps): ActionDefinition {
+export function createToolAction(
+  name: string,
+  deps: ToolActionDeps,
+  face: { readonly label?: string; readonly icon?: string } = {},
+): ActionDefinition {
   const shortcut = DEFAULT_TOOL_SHORTCUTS[name];
   return {
     id: `tool.${name}`,
-    label: `${name.charAt(0).toUpperCase()}${name.slice(1)} tool`,
+    label: face.label ?? `${name.charAt(0).toUpperCase()}${name.slice(1)} tool`,
     keywords: [name],
-    icon: name,
+    icon: face.icon ?? name,
     shortcut,
     enabled: () => deps.hasTool(name) && !deps.isToolActive(),
+    checked: () => deps.isCurrent(name),
     perform: () => deps.switchTool(name),
   };
 }
