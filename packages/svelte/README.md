@@ -148,6 +148,48 @@ A collapsible thumbnail navigator. Props: `width` (default `200`), `height` (def
 `style` for positioning, which is yours. While collapsed no controller exists: zero listeners,
 zero rendering. Works inside `<FieldNotesCanvas>` or under `setViewportContext(viewport)`.
 
+## Editor interface
+
+`@fieldnotes/svelte/ui` wraps the [`@fieldnotes/ui`](../ui/README.md) pieces as components.
+
+```bash
+npm install @fieldnotes/ui
+```
+
+`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.112.0`.
+Render the components inside `<FieldNotesCanvas>`:
+
+```svelte
+<script module lang="ts">
+  import type { EditorOptions } from '@fieldnotes/ui';
+  import { createDefaultTools } from '@fieldnotes/core';
+
+  const TOOLS = createDefaultTools();
+  const EDITOR: EditorOptions = { themeSwitch: false, formatPanel: { keys: ['color', 'fillColor'] } };
+</script>
+
+<script lang="ts">
+  import { FieldNotesCanvas } from '@fieldnotes/svelte';
+  import { Editor } from '@fieldnotes/svelte/ui';
+</script>
+
+<FieldNotesCanvas tools={TOOLS} style="width: 100vw; height: 100vh">
+  <Editor options={EDITOR} />
+</FieldNotesCanvas>
+```
+
+- `<Editor>` runs `mountEditor`: the toolbar, zoom bar, theme switch and both panels over the
+  board, laid out by the canvas container's width. It mounts on its parent element, so it must be
+  a direct child of `<FieldNotesCanvas>`.
+- `<Toolbar>`, `<ZoomBar>`, `<ThemeSwitch>`, `<FormatPanel>` and `<LayersPanel>` each mount one
+  piece into a `div` you position with `class` or `style`.
+- `<ColorPicker>` mounts a colour picker. It needs no viewport, so it also works outside
+  `<FieldNotesCanvas>`, and its `options` prop is required.
+
+Each component takes the piece's `options`. Hoist them, because a new object re-renders the piece.
+A single piece placed this way sits in your own stacking order: give its `div` a z-index that keeps
+it above the board's HTML elements.
+
 ## Helpers
 
 Each helper has the same name as its `@fieldnotes/react` hook and returns Svelte stores. Call it
