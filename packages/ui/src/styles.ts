@@ -81,6 +81,20 @@ export const UI_STYLES = `.fieldnotes-ui {
   margin: 4px 2px;
   background: var(--fieldnotes-ui-border, var(--fieldnotes-ui-theme-border, #e4e4e7));
 }
+.fieldnotes-ui-toolbar {
+  position: relative;
+  max-width: 100%;
+}
+.fieldnotes-ui-toolbar-strip {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.fieldnotes-ui-flyout {
+  position: absolute;
+  z-index: 20;
+}
 @media (prefers-reduced-motion: reduce) {
   .fieldnotes-ui-button {
     transition: none;

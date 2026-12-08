@@ -1,0 +1,271 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HandTool, LaserTool, PencilTool, SelectTool } from '@fieldnotes/core';
+import type { ShapeTool, Viewport } from '@fieldnotes/core';
+import { createToolbar } from './toolbar';
+import { createViewport, destroyViewports } from './test-utils/create-viewport';
+import { trackSubscriptions } from './test-utils/track-subscriptions';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+});
+
+afterEach(() => {
+  destroyViewports();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  document.body.replaceChildren();
+  document.head.querySelectorAll('style[data-fieldnotes-ui]').forEach((style) => style.remove());
+});
+
+const mount = (viewport: Viewport, options?: Parameters<typeof createToolbar>[1]) => {
+  const bar = createToolbar(viewport, options);
+  document.body.append(bar.element);
+  return bar;
+};
+const button = (root: HTMLElement, label: string) => {
+  const found = root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  if (!found) throw new Error(`no button ${label}`);
+  return found;
+};
+const keydown = (target: Element, key: string) => {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  target.dispatchEvent(event);
+  return event;
+};
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const active = (viewport: Viewport) => viewport.toolManager.activeTool?.name;
+
+describe('createToolbar', () => {
+  it('shows a tool registered after mount and marks the active tool', () => {
+    const viewport = createViewport({ tools: [new SelectTool(), new HandTool()] });
+    const bar = createToolbar(viewport);
+    const names = () =>
+      [...bar.element.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    expect(names()).toEqual(['Select tool', 'Hand tool']);
+    viewport.toolManager.register(new PencilTool());
+    expect(names()).toEqual(['Select tool', 'Hand tool', 'Pencil tool']);
+    viewport.setTool('pencil');
+    vi.advanceTimersToNextFrame();
+    expect(bar.element.querySelector('[aria-pressed="true"]')?.getAttribute('aria-label')).toBe(
+      'Pencil tool',
+    );
+  });
+
+  it('activates a tool on click', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    button(bar.element, 'Hand tool').click();
+    expect(active(viewport)).toBe('hand');
+  });
+
+  it('shows the shortcut and follows a rebinding', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    const select = button(bar.element, 'Select tool');
+    expect(select.getAttribute('aria-keyshortcuts')).toBe('V');
+    expect(select.querySelector('.fieldnotes-ui-key')?.textContent).toBe('V');
+    expect(select.title).toBe('Select tool (V)');
+    viewport.shortcuts.rebind('tool.select', 'q');
+    const rebound = button(bar.element, 'Select tool');
+    expect(rebound.getAttribute('aria-keyshortcuts')).toBe('Q');
+    expect(rebound.querySelector('.fieldnotes-ui-key')?.textContent).toBe('Q');
+  });
+
+  it('shows the label as text when the icon has no glyph', () => {
+    const viewport = createViewport();
+    viewport.toolManager.register(
+      new LaserTool({ name: 'zap', label: 'Zap tool', icon: 'no-glyph' }),
+    );
+    const bar = mount(viewport, { items: [{ tool: 'zap' }] });
+    const zap = button(bar.element, 'Zap tool');
+    expect(zap.querySelector('.fieldnotes-ui-button-label')?.textContent).toBe('Zap tool');
+    expect(zap.querySelector('svg')).toBeNull();
+    expect(zap.title).toBe('Zap tool');
+  });
+
+  it('lets beforeActivate cancel or allow activation', async () => {
+    const viewport = createViewport();
+    const bar = mount(viewport, {
+      items: [
+        { tool: 'hand', beforeActivate: () => false },
+        { tool: 'pencil', beforeActivate: async () => true },
+        { tool: 'eraser', beforeActivate: () => Promise.reject(new Error('no')) },
+      ],
+    });
+    button(bar.element, 'Hand tool').click();
+    await flush();
+    expect(active(viewport)).toBe('select');
+    button(bar.element, 'Eraser tool').click();
+    await flush();
+    expect(active(viewport)).toBe('select');
+    button(bar.element, 'Pencil tool').click();
+    expect(active(viewport)).toBe('select');
+    await flush();
+    expect(active(viewport)).toBe('pencil');
+  });
+
+  it('picks a shape variant from the flyout', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    const shape = button(bar.element, 'Shape tool');
+    expect(shape.getAttribute('aria-haspopup')).toBe('menu');
+    shape.click();
+    expect(active(viewport)).toBe('shape');
+    expect(shape.getAttribute('aria-expanded')).toBe('true');
+    const items = [...bar.element.querySelectorAll('[role="menu"] [role="menuitemradio"]')];
+    expect(items.map((item) => item.getAttribute('aria-label'))).toEqual([
+      'Rectangle',
+      'Ellipse',
+      'Line',
+    ]);
+    expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    button(bar.element, 'Ellipse').click();
+    expect(viewport.toolManager.getTool<ShapeTool>('shape')?.getOptions().shape).toBe('ellipse');
+    expect(bar.element.querySelector('[role="menu"]')).toBeNull();
+    expect(shape.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(shape);
+    expect(shape.querySelector('path')?.getAttribute('d')).toBe(
+      'M2 12a10 7 0 1 0 20 0a10 7 0 1 0-20 0',
+    );
+  });
+
+  it('moves within the flyout and closes it on Escape', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    const shape = button(bar.element, 'Shape tool');
+    shape.click();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Rectangle');
+    const reached: string[] = [];
+    const onKey = (event: KeyboardEvent) => reached.push(event.key);
+    window.addEventListener('keydown', onKey);
+    const down = keydown(button(bar.element, 'Rectangle'), 'ArrowDown');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Ellipse');
+    keydown(button(bar.element, 'Ellipse'), 'ArrowUp');
+    keydown(button(bar.element, 'Rectangle'), 'ArrowUp');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Line');
+    const escape = keydown(button(bar.element, 'Line'), 'Escape');
+    window.removeEventListener('keydown', onKey);
+    expect(reached).toEqual([]);
+    expect([down.defaultPrevented, escape.defaultPrevented]).toEqual([true, true]);
+    expect(bar.element.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(shape);
+  });
+
+  it('closes the flyout when another item is activated or on a press outside', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    button(bar.element, 'Shape tool').click();
+    button(bar.element, 'Hand tool').click();
+    expect(bar.element.querySelector('[role="menu"]')).toBeNull();
+    expect(active(viewport)).toBe('hand');
+    button(bar.element, 'Shape tool').click();
+    button(bar.element, 'Rectangle').dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true }),
+    );
+    expect(bar.element.querySelector('[role="menu"]')).not.toBeNull();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(bar.element.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('keeps one tab stop and wraps arrow movement without reaching the window', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    const buttons = [...bar.element.querySelectorAll<HTMLButtonElement>('button')];
+    expect(
+      buttons.filter((b) => b.tabIndex === 0).map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Select tool']);
+    const last = buttons.at(-1);
+    if (!last) throw new Error('no buttons');
+    last.focus();
+    const reached: string[] = [];
+    const onKey = (event: KeyboardEvent) => reached.push(event.key);
+    window.addEventListener('keydown', onKey);
+    const right = keydown(last, 'ArrowRight');
+    expect(document.activeElement).toBe(buttons[0]);
+    keydown(buttons[0] ?? last, 'ArrowLeft');
+    expect(document.activeElement).toBe(last);
+    keydown(last, 'Home');
+    expect(document.activeElement).toBe(buttons[0]);
+    keydown(buttons[0] ?? last, 'End');
+    window.removeEventListener('keydown', onKey);
+    expect(document.activeElement).toBe(last);
+    expect(right.defaultPrevented).toBe(true);
+    expect(reached).toEqual([]);
+  });
+
+  it('moves the tab stop to the active tool and keeps focus across a re-render', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    button(bar.element, 'Hand tool').click();
+    vi.advanceTimersToNextFrame();
+    expect(button(bar.element, 'Hand tool').tabIndex).toBe(0);
+    expect(button(bar.element, 'Select tool').tabIndex).toBe(-1);
+    button(bar.element, 'Pencil tool').focus();
+    viewport.shortcuts.rebind('tool.select', 'q');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Pencil tool');
+  });
+
+  it('disables an action item until it can run', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport, { items: [{ action: 'edit.delete' }, { separator: true }] });
+    const remove = bar.element.querySelector('button');
+    expect(remove?.disabled).toBe(true);
+    const id = viewport.addShape({ position: { x: 0, y: 0 } });
+    viewport.toolManager.getTool<SelectTool>('select')?.setSelection([id]);
+    vi.advanceTimersToNextFrame();
+    expect(remove?.disabled).toBe(false);
+    expect(bar.element.querySelectorAll('.fieldnotes-ui-separator')).toHaveLength(1);
+    remove?.click();
+    expect(viewport.store.getById(id)).toBeUndefined();
+  });
+
+  it('renders nothing for an unregistered tool or action', () => {
+    const bar = mount(createViewport(), { items: [{ tool: 'nope' }, { action: 'nope.nope' }] });
+    expect(bar.element.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('replaces its items on update and restores the defaults without arguments', () => {
+    const bar = mount(createViewport());
+    const count = bar.element.querySelectorAll('button').length;
+    bar.update({ items: [{ tool: 'hand' }] });
+    expect(bar.element.querySelectorAll('button')).toHaveLength(1);
+    bar.update();
+    expect(bar.element.querySelectorAll('button')).toHaveLength(count);
+  });
+
+  it('labels the strip from strings', () => {
+    const bar = mount(createViewport(), { strings: { toolbar: 'Outils' } });
+    const strip = bar.element.querySelector('[role="toolbar"]');
+    expect(strip?.getAttribute('aria-label')).toBe('Outils');
+    expect(strip?.getAttribute('aria-orientation')).toBe('horizontal');
+  });
+
+  it('leaves nothing open after destroy with the flyout open', () => {
+    const viewport = createViewport();
+    // The shape tool adds its own window listeners on activation; keep them out of the count.
+    viewport.setTool('shape');
+    const tracker = trackSubscriptions(viewport);
+    const bar = mount(viewport);
+    button(bar.element, 'Shape tool').click();
+    expect(bar.element.querySelector('[role="menu"]')).not.toBeNull();
+    bar.destroy();
+    bar.destroy();
+    expect(tracker.open()).toBe(0);
+    expect(tracker.listeners()).toBe(0);
+    expect(bar.element.isConnected).toBe(false);
+  });
+
+  it('survives the viewport being destroyed first', () => {
+    const viewport = createViewport();
+    const tracker = trackSubscriptions(viewport);
+    const bar = mount(viewport);
+    viewport.destroy();
+    expect(() => bar.destroy()).not.toThrow();
+    expect(tracker.open()).toBe(0);
+    expect(bar.element.isConnected).toBe(false);
+  });
+});

@@ -6,6 +6,8 @@ describe('@fieldnotes/ui exports', () => {
     expect(Object.keys(ui).sort()).toEqual([
       'DEFAULT_UI_STRINGS',
       'UI_STYLES',
+      'createToolbar',
+      'defaultToolbarItems',
       'injectStyles',
       'registerIcons',
     ]);
