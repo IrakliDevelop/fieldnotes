@@ -19,6 +19,18 @@ function styleRules(list: CSSRule[]): CSSStyleRule[] {
   });
 }
 
+const COMPOUND = /^\.fieldnotes-ui(-[a-z-]+)?(\[[^\]]+\]|::?[a-z-]+(\([^)]*\))?)*$/;
+
+// Every compound in every comma part is a prefixed class, so element, id and global selectors fail.
+function isScoped(selector: string): boolean {
+  return selector.split(',').every((part) =>
+    part
+      .trim()
+      .split(/\s*[\s>+~]\s*/)
+      .every((c) => COMPOUND.test(c)),
+  );
+}
+
 function themeVariables(rule: CSSStyleRule | undefined): string[] {
   if (!rule) return [];
   return [...rule.style].filter((name) => name.startsWith('--fieldnotes-ui-theme-')).sort();
@@ -28,12 +40,15 @@ describe('UI_STYLES', () => {
   it('scopes every selector part to the fieldnotes-ui prefix', () => {
     const all = styleRules(rules());
     expect(all.length).toBeGreaterThan(5);
-    for (const rule of all) {
-      for (const part of rule.selectorText.split(',')) {
-        expect(part.trim()).toMatch(/^\.fieldnotes-ui/);
-      }
-    }
+    for (const rule of all) expect(rule.selectorText).toSatisfy(isScoped);
   });
+
+  it.each(['.fieldnotes-ui button', '.fieldnotes-ui #x', '.fieldnotes-uix', 'div.fieldnotes-ui'])(
+    'the scope check rejects %s',
+    (selector) => {
+      expect(isScoped(selector)).toBe(false);
+    },
+  );
 
   it('declares the same eight theme variables for light and dark', () => {
     const all = styleRules(rules());

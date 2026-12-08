@@ -69,9 +69,17 @@ export function registerIcons(
   registered.set(target, { ...registered.get(target), ...icons });
 }
 
+// Own keys only, so ids like `toString` never resolve through the prototype.
+function ownGlyph(
+  icons: Readonly<Record<string, string>> | undefined,
+  id: string,
+): string | undefined {
+  return icons && Object.hasOwn(icons, id) ? icons[id] : undefined;
+}
+
 /** Internal. Builds a 24×24 stroked SVG icon, or null when no glyph has the id. */
 export function createIcon(id: string, doc: Document): SVGSVGElement | null {
-  const d = registered.get(doc)?.[id] ?? PATHS[id];
+  const d = ownGlyph(registered.get(doc), id) ?? ownGlyph(PATHS, id);
   if (d === undefined) return null;
   const svg = doc.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');

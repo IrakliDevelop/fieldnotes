@@ -22,4 +22,14 @@ describe('injectStyles', () => {
     expect(root.querySelectorAll('style[data-fieldnotes-ui]')).toHaveLength(1);
     expect(document.head.querySelector('style[data-fieldnotes-ui]')).toBeNull();
   });
+
+  it('injects into a document from another frame', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const doc = iframe.contentDocument;
+    if (!doc) throw new Error('no frame document');
+    injectStyles(doc);
+    expect(doc.head.querySelectorAll('style[data-fieldnotes-ui]')).toHaveLength(1);
+    iframe.remove();
+  });
 });

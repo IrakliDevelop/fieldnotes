@@ -10,8 +10,9 @@ export function requireDocument(): Document {
 
 /** Adds one <style data-fieldnotes-ui> to the document head or the shadow root; later calls do nothing. */
 export function injectStyles(target: Document | ShadowRoot = requireDocument()): void {
-  const doc = target instanceof Document ? target : target.ownerDocument;
-  const parent = target instanceof Document ? target.head : target;
+  // `in`, not instanceof: a document from another frame has its own Document class.
+  const doc = 'head' in target ? target : target.ownerDocument;
+  const parent = 'head' in target ? target.head : target;
   if (parent.querySelector('style[data-fieldnotes-ui]')) return;
   const style = doc.createElement('style');
   style.setAttribute('data-fieldnotes-ui', '');

@@ -49,7 +49,7 @@ export const UI_STYLES = `.fieldnotes-ui {
   cursor: pointer;
   transition: background-color 120ms;
 }
-.fieldnotes-ui-button:hover {
+.fieldnotes-ui-button:hover:not(:disabled) {
   background: var(--fieldnotes-ui-hover, var(--fieldnotes-ui-theme-hover, #fafaf9));
 }
 .fieldnotes-ui-button[aria-pressed='true'],
@@ -66,11 +66,11 @@ export const UI_STYLES = `.fieldnotes-ui {
   outline-offset: 2px;
 }
 .fieldnotes-ui-button-label {
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
 .fieldnotes-ui-key {
   position: absolute;
-  right: 3px;
+  inset-inline-end: 3px;
   bottom: 1px;
   font-size: 9px;
   color: var(--fieldnotes-ui-ink-muted, var(--fieldnotes-ui-theme-ink-muted, #71717a));
