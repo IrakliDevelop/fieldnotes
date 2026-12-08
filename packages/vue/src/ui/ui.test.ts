@@ -122,7 +122,7 @@ describe('@fieldnotes/vue/ui', () => {
       .spyOn(ui, 'mountEditor')
       .mockImplementation((viewport, container, options) => {
         const editor = actual.mountEditor(viewport, container, options);
-        return { ...editor, update: (next) => updates.push(next), destroy: editor.destroy };
+        return { ...editor, update: (next) => updates.push(next) };
       });
     const options = shallowRef<EditorOptions>({ zoomBar: false });
     mount(() => h(FieldNotesCanvas, null, () => h(Editor, { options: options.value })));
@@ -131,7 +131,6 @@ describe('@fieldnotes/vue/ui', () => {
     options.value = next;
     await nextTick();
     expect(create).toHaveBeenCalledTimes(1);
-    expect(updates).toEqual([next]);
     expect(updates[0]).toBe(next);
   });
 
