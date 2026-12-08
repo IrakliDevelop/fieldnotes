@@ -17,7 +17,7 @@ Entries are added when a pull request merges, newest first. A version is publish
   arrow, text and note tool options, and host sections (`FormatSection`). Sliders and the colour
   input apply on `change`, so one drag is one undo step.
 - `createLayersPanel` lists the layers top first; it adds, renames, deletes, reorders (drag,
-  buttons or Alt+ArrowUp and Alt+ArrowDown), hides, locks and fades them.
+  buttons or Alt+ArrowUp and Alt+ArrowDown), hides and locks them, and sets their opacity.
 - `createColorPicker`, with `DEFAULT_SWATCHES` and `DEFAULT_FILL_SWATCHES`: a swatch grid, a hex
   field and the browser's colour input, inside a panel or on its own.
 - `mountEditor` places the format and layers panels with a toggle for each. Below the wide layout
@@ -32,7 +32,7 @@ Entries are added when a pull request merges, newest first. A version is publish
 
 - `mountEditor` now shows a format panel, a layers panel and their toggles by default; pass
   `formatPanel: false` or `layersPanel: false` to leave one out. The theme switch sits inside
-  `.fieldnotes-ui-corner`. After a click on a button, focus returns to the board.
+  `.fieldnotes-ui-corner`. A pointer click on a button, or a pointer change on a slider, checkbox, radio or colour input, returns focus to the board.
 - An open panel's toggle shows as pressed.
 - A toolbar flyout opens toward the larger visible part of the board, above or below the toolbar,
   and sets `data-side` (`up` or `down`) on the flyout.
@@ -41,14 +41,18 @@ Entries are added when a pull request merges, newest first. A version is publish
 
 - The theme switch keeps focus on its radio when it is updated.
 - The editor layout follows a change of pointer type, not only a resize.
-- Pieces built for a container in another frame use that frame's document.
+- `mountEditor` builds its pieces in the container's own document.
 
 ### React 0.20.0 — panel components
 
 **Added**
 
 - `@fieldnotes/react/ui`: `FormatPanel`, `LayersPanel` and `ColorPicker`. `Editor` shows the
-  panels through `mountEditor`. The optional `@fieldnotes/ui` peer is now `>=0.2.0 <1.0.0`.
+  panels through `mountEditor`.
+
+**Changed**
+
+- The optional `@fieldnotes/ui` peer rises from `>=0.1.0` to `>=0.2.0 <1.0.0`.
 
 ### Vue 0.4.0 — editor components
 

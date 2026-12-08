@@ -23,8 +23,8 @@ npm install @fieldnotes/core @fieldnotes/ui
 
 - The layout follows the container's width. At 901px or more with a fine pointer, the toolbar sits top centre, the format panel on the left and the layers panel on the right. Below that, or with a coarse pointer, the toolbar moves to the bottom and both panels open as sheets above it, one at a time.
 - Each option takes a piece's options, or `false` to leave the piece out. `update(options)` replaces them, and `destroy()` removes the controls.
-- The format panel shows the style controls of the selection, or of the active tool when nothing is selected, followed by the tool's other options and the arrange buttons. `keys` limits which style controls appear. A slider applies when you let go, so one drag is one undo step.
-- The layers panel lists the [layers](/docs/layers/) top first. Each row can rename, hide, lock, fade, move or delete its layer, and dragging the handle reorders it.
+- The format panel shows the style controls of the selection, or of the active tool when nothing is selected, followed by the tool's other options and the arrange buttons. `keys` limits which style controls appear. A slider applies when you let go, so one drag is one [undo step](/docs/undo-and-history/).
+- The layers panel lists the [layers](/docs/layers/) top first. Each row can rename, hide, lock, move or delete its layer, or set its opacity, and dragging the handle reorders it.
 
 ## Place the pieces yourself
 
@@ -79,4 +79,4 @@ A new options object re-renders the piece, so keep the options in a constant or 
 
 ## What it leaves to your app
 
-There is no menu bar. Saving and loading the board ([Saving and loading](/docs/saving-and-loading/)), exporting it ([Export to PNG, SVG and PDF](/docs/export/)) and the people in a shared room ([Multiplayer](/docs/multiplayer/)) need your own buttons. `createIcon(id)` returns a toolbar glyph as an `<svg>` element, so those buttons can match the toolbar.
+There is no menu bar. Saving and loading the board ([Saving and loading](/docs/saving-and-loading/)), exporting it ([Export to PNG, SVG and PDF](/docs/export/)) and the people in a shared room ([Multiplayer](/docs/multiplayer/)) need your own buttons. `createIcon(id)` returns a toolbar glyph as an `<svg>` element, or `null` when no glyph has the id, so those buttons can match the toolbar.
