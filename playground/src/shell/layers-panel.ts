@@ -1,8 +1,7 @@
 import type { Layer, Viewport } from '@fieldnotes/core';
-import { icon } from './icons';
-import type { IconName } from './icons';
+import { icon } from '../icons';
 
-function button(label: string, name: IconName, run: () => void): HTMLButtonElement {
+function button(label: string, name: string, run: () => void): HTMLButtonElement {
   const el = document.createElement('button');
   el.type = 'button';
   el.className = 'icon-button';

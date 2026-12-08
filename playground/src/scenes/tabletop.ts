@@ -12,9 +12,10 @@ import {
 import type { FogManager, TemplateShape } from '@fieldnotes/vtt';
 import { createFogClientPlugin } from '@fieldnotes/vtt/sync';
 import { buildTabletopSample } from '../samples/tabletop';
-import type { FlyoutItem, Scene, StyleControl, ToolSpec } from '../scene';
+import type { ToolbarItem, ToolVariant } from '@fieldnotes/ui';
+import type { Scene, StyleControl } from '../scene';
 import { registerWidgets } from '../widgets';
-import { NAVIGATION_TOOLS, VIEWPORT_OPTIONS } from './whiteboard';
+import { NAVIGATION_KEYS, NAVIGATION_TOOLS, VIEWPORT_OPTIONS } from './whiteboard';
 
 // registerVttElementTypes throws if the default registry already has the VTT types.
 let registered = false;
@@ -30,12 +31,19 @@ export function fogClientPlugins(): ClientSyncPlugin[] {
   return fog ? [createFogClientPlugin({ manager: fog })] : [];
 }
 
-const SHAPES: readonly (readonly [TemplateShape, string, FlyoutItem['icon']])[] = [
-  ['circle', 'Circle', 'circle'],
-  ['cone', 'Cone', 'cone'],
-  ['line', 'Line', 'line'],
-  ['square', 'Square', 'square'],
+const SHAPES: readonly (readonly [TemplateShape, string])[] = [
+  ['circle', 'Circle'],
+  ['cone', 'Cone'],
+  ['line', 'Line'],
+  ['square', 'Square'],
 ];
+
+const TEMPLATE_VARIANTS: readonly ToolVariant[] = SHAPES.map(([templateShape, label]) => ({
+  id: templateShape,
+  label,
+  icon: templateShape,
+  options: { templateShape },
+}));
 
 const STYLE_CONTROLS: Readonly<Record<string, readonly StyleControl[]>> = {
   pencil: ['stroke-color', 'stroke-width'],
@@ -239,30 +247,28 @@ export const tabletop: Scene = {
         return el;
       };
 
-      const tools: readonly ToolSpec[] = [
+      const toolbar: readonly ToolbarItem[] = [
         ...NAVIGATION_TOOLS,
-        { name: 'pencil', label: 'Pencil', icon: 'pencil', key: '3' },
-        { name: 'measure', label: 'Measure', icon: 'measure', key: '4' },
-        {
-          name: 'template',
-          label: 'Template',
-          icon: 'template',
-          key: '5',
-          flyout: SHAPES.map(([templateShape, label, icon]) => ({
-            id: templateShape,
-            label,
-            icon,
-            select: () => templateTool.setOptions({ templateShape }),
-          })),
-        },
-        ...(isGuest ? [] : [{ name: 'fog', label: 'Fog', icon: 'fog', key: '6' } as const]),
-        { name: 'ping', label: 'Ping', icon: 'ping', key: '7' },
-        { name: 'laser', label: 'Laser', icon: 'laser', key: 'l' },
+        { tool: 'pencil' },
+        { tool: 'measure' },
+        { tool: 'template', variants: TEMPLATE_VARIANTS },
+        ...(isGuest ? [] : [{ tool: 'fog' }]),
+        { tool: 'ping' },
+        { tool: 'laser' },
       ];
 
       return {
         viewport,
-        tools,
+        toolbar,
+        keys: {
+          ...NAVIGATION_KEYS,
+          pencil: '3',
+          measure: '4',
+          template: '5',
+          // A guest has no fog button, so no key either.
+          ...(isGuest ? {} : { fog: '6' }),
+          ping: '7',
+        },
         styles: {
           controlsFor: (toolName) => STYLE_CONTROLS[toolName] ?? [],
           extraSection: (toolName) => {

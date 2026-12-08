@@ -28,9 +28,9 @@ test('loads the whiteboard with zero console errors', async ({ page }) => {
 test('keys switch tools', async ({ page }) => {
   await gotoBlank(page);
   for (const [key, name, label] of [
-    ['3', 'pencil', 'Pencil'],
-    ['7', 'shape', 'Shape'],
-    ['l', 'laser', 'Laser'],
+    ['3', 'pencil', 'Pencil tool'],
+    ['7', 'shape', 'Shape tool'],
+    ['l', 'laser', 'Laser tool'],
   ] as const) {
     await page.keyboard.press(key);
     await expect.poll(() => activeTool(page)).toBe(name);
@@ -38,6 +38,16 @@ test('keys switch tools', async ({ page }) => {
       page.locator('[data-chrome="tools"]').getByRole('button', { name: label, exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
   }
+});
+
+test('keys work after a press on the chrome', async ({ page }) => {
+  await gotoBlank(page);
+  // Exporting an empty board shows a toast, so the toast zone has something to press.
+  await page.locator('[data-chrome="menu"]').getByRole('button', { name: 'Menu' }).click();
+  await page.locator('[data-menu-item="export-png"]').click();
+  await page.locator('[data-chrome="toast"]').click();
+  await page.keyboard.press('3');
+  await expect.poll(() => activeTool(page)).toBe('pencil');
 });
 
 test('draw then undo', async ({ page }, testInfo) => {

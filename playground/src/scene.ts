@@ -1,27 +1,7 @@
 import type { Viewport } from '@fieldnotes/core';
-import type { IconName } from './shell/icons';
+import type { ToolbarItem } from '@fieldnotes/ui';
 
 export type SceneId = 'whiteboard' | 'tabletop' | 'embeds';
-
-export interface FlyoutItem {
-  readonly id: string;
-  readonly label: string;
-  readonly icon: IconName;
-  /** Called when picked; the shell then activates the owning tool. */
-  select(): void;
-}
-
-export interface ToolSpec {
-  /** Name the tool is registered under on the viewport (`viewport.setTool(name)`). */
-  readonly name: string;
-  readonly label: string;
-  readonly icon: IconName;
-  /** Single key that activates it: '1'..'9', '0', or a lowercase letter. */
-  readonly key: string;
-  readonly flyout?: readonly FlyoutItem[];
-  /** Runs before the tool is activated by click or key (e.g. open a file picker). */
-  beforeActivate?(): void;
-}
 
 export type StyleControl =
   | 'stroke-color'
@@ -68,7 +48,9 @@ export interface SceneContext {
 
 export interface SceneInstance {
   readonly viewport: Viewport;
-  readonly tools: readonly ToolSpec[];
+  readonly toolbar: readonly ToolbarItem[];
+  /** Digit or letter per tool name, put first in that tool's bindings. */
+  readonly keys: Readonly<Record<string, string>>;
   readonly styles: StyleSpec;
   /** Replaces the board with the scene's sample and fits the view. */
   loadSample(): void;

@@ -1,6 +1,6 @@
 import type { AlignEdge, DistributeAxis, ElementStyle, Tool, Viewport } from '@fieldnotes/core';
 import type { StyleControl, StyleSpec } from '../scene';
-import { icon } from './icons';
+import { icon } from '../icons';
 
 type Value = string | number;
 type ValueControl = Exclude<StyleControl, 'arrange'>;

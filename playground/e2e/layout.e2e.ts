@@ -130,16 +130,16 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await gotoBlank(page);
     await page.evaluate(() => {
-      const pill = document.querySelector('[data-chrome="tools"]');
-      const first = pill?.querySelector('button:not([data-style-toggle])');
-      if (!pill || !first) throw new Error('No tool pill');
-      for (let i = 0; i < 8; i++) pill.append(first.cloneNode(true));
+      const strip = document.querySelector('.fieldnotes-ui-toolbar-strip');
+      const first = strip?.querySelector('button');
+      if (!strip || !first) throw new Error('No tool strip');
+      for (let i = 0; i < 8; i++) strip.append(first.cloneNode(true));
     });
     await expectNoOverlap(page);
     expect(
       await page
-        .locator('[data-chrome="tools"]')
-        .evaluate((pill) => pill.scrollWidth > pill.clientWidth),
+        .locator('.fieldnotes-ui-toolbar-strip')
+        .evaluate((strip) => strip.scrollWidth > strip.clientWidth),
     ).toBe(true);
   });
 }

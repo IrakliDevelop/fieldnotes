@@ -82,19 +82,6 @@ body {
   outline-offset: 2px;
 }
 
-.key-badge {
-  position: absolute;
-  right: 3px;
-  bottom: 1px;
-  font-size: 9px;
-  color: var(--ink-2);
-}
-
-.flyout {
-  position: fixed;
-  z-index: 20;
-}
-
 .menu-popover {
   position: absolute;
   top: calc(100% + 8px);
@@ -260,16 +247,17 @@ body {
   left: 0;
   right: 0;
   bottom: calc(12px + env(safe-area-inset-bottom));
-  width: max-content;
-  max-width: calc(100vw - 24px);
-  margin: 0 auto;
-  overflow-x: auto;
-}
-
-.tool-strip {
   display: flex;
   align-items: center;
   gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  margin: 0 auto;
+}
+
+/* Lets the package's strip shrink and scroll inside the zone. */
+[data-chrome='tools'] > .fieldnotes-ui-toolbar {
+  min-width: 0;
 }
 
 [data-chrome='top-right'] {
@@ -289,7 +277,7 @@ body {
   left: calc(var(--gap) + 50px + var(--gap));
 }
 
-[data-chrome='zoom'] .wide-only {
+[data-chrome='zoom'] .fieldnotes-ui-zoom-step {
   display: none;
 }
 
@@ -321,6 +309,12 @@ body {
 @media not all and (min-width: 901px) and (pointer: fine) {
   [data-chrome='style']:not([data-open]) {
     display: none;
+  }
+
+  /* The pill sits at the bottom; the package measures against the zone, so it would open below. */
+  [data-chrome='tools'] .fieldnotes-ui-flyout {
+    top: auto !important;
+    bottom: calc(100% + 8px) !important;
   }
 
   /* Pinned while the tools scroll beneath it; the shadow covers the pill's left padding. */
@@ -494,7 +488,7 @@ body {
     left: var(--gap);
   }
 
-  [data-chrome='zoom'] .wide-only {
+  [data-chrome='zoom'] .fieldnotes-ui-zoom-step {
     display: inline-flex;
   }
 
