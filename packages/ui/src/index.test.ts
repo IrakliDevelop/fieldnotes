@@ -11,6 +11,7 @@ describe('@fieldnotes/ui exports', () => {
       'createColorPicker',
       'createFormatPanel',
       'createIcon',
+      'createLayersPanel',
       'createThemeSwitch',
       'createToolbar',
       'createZoomBar',

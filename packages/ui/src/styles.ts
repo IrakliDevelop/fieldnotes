@@ -162,6 +162,75 @@ export const UI_STYLES = `.fieldnotes-ui {
 .fieldnotes-ui-format-panel .fieldnotes-ui-button[hidden] {
   display: none;
 }
+.fieldnotes-ui-layers-panel {
+  width: 280px;
+}
+.fieldnotes-ui-layers-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 8px;
+  font-weight: 600;
+}
+.fieldnotes-ui-layers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fieldnotes-ui-layer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--fieldnotes-ui-control-radius, 8px);
+}
+.fieldnotes-ui-layer-row[aria-current='true'] {
+  background: var(--fieldnotes-ui-accent, var(--fieldnotes-ui-theme-accent, #e0e7ff));
+}
+.fieldnotes-ui-layer-row[data-drop='before'] {
+  box-shadow: inset 0 2px 0 var(--fieldnotes-ui-accent-ink, var(--fieldnotes-ui-theme-accent-ink, #3730a3));
+}
+.fieldnotes-ui-layer-row[data-drop='after'] {
+  box-shadow: inset 0 -2px 0 var(--fieldnotes-ui-accent-ink, var(--fieldnotes-ui-theme-accent-ink, #3730a3));
+}
+.fieldnotes-ui-layer-grip {
+  touch-action: none;
+  cursor: grab;
+}
+.fieldnotes-ui-layer-name,
+.fieldnotes-ui-layer-name-input {
+  flex: 1 0 calc(100% - 44px);
+  min-width: 0;
+  padding: 4px;
+  font: inherit;
+}
+.fieldnotes-ui-layer-name {
+  min-height: 32px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--fieldnotes-ui-control-radius, 8px);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fieldnotes-ui-layer-name-input {
+  border: 1px solid var(--fieldnotes-ui-border, var(--fieldnotes-ui-theme-border, #e4e4e7));
+  border-radius: var(--fieldnotes-ui-control-radius, 8px);
+  background: transparent;
+  color: inherit;
+}
+.fieldnotes-ui-layer-name:focus-visible,
+.fieldnotes-ui-layer-name-input:focus-visible {
+  outline: 2px solid var(--fieldnotes-ui-accent-ink, var(--fieldnotes-ui-theme-accent-ink, #3730a3));
+  outline-offset: 2px;
+}
 .fieldnotes-ui-field {
   display: flex;
   flex-wrap: wrap;
@@ -270,7 +339,9 @@ export const UI_STYLES = `.fieldnotes-ui {
     width: 40px;
     height: 40px;
   }
-  .fieldnotes-ui-hex {
+  .fieldnotes-ui-hex,
+  .fieldnotes-ui-layer-row,
+  .fieldnotes-ui-layer-name {
     min-height: 40px;
   }
 }
