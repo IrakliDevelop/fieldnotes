@@ -9,8 +9,8 @@ import { buildContextMenuItems } from '../actions/context-menu-items';
 import { createEditTextAction } from '../actions/edit-text-action';
 import { Background } from './background';
 import type { BackgroundOptions } from './background';
-import { resolveTheme } from './theme';
 import type { ResolvedTheme, Theme } from './theme';
+import { ThemeController } from './theme-controller';
 import { ElementStore } from '../elements/element-store';
 import { ElementRenderer } from '../elements/element-renderer';
 import { setElbowVisibleLayers } from '../elements/elbow-cache';
@@ -220,12 +220,8 @@ export class Viewport {
   private commandPalette: PaletteApi | null = null;
   private shortcutsHelpDialog: ShortcutsHelpApi | null = null;
   private readonly background: Background;
-  private theme: ResolvedTheme;
-  private themeSpec: Theme;
-  private systemMedia: MediaQueryList | null = null;
-  private systemThemeDispose: (() => void) | null = null;
+  private readonly themes: ThemeController;
   private destroyed = false;
-  private readonly themeListeners = new Set<(theme: ResolvedTheme) => void>();
   private readonly renderer: ElementRenderer;
   private readonly noteEditor: NoteEditor;
   readonly historyRecorder: HistoryRecorder;
@@ -270,14 +266,8 @@ export class Viewport {
     private readonly container: HTMLElement,
     options: ViewportOptions = {},
   ) {
-    this.themeSpec = options.theme ?? 'light';
-    this.systemMedia = this.createSystemMedia(this.themeSpec);
-    this.theme = resolveTheme(this.themeSpec, this.systemMedia?.matches ?? false);
-    this.listenToSystemTheme();
-    this.disposers.push(() => {
-      this.removeSystemThemeListener();
-      this.themeListeners.clear();
-    });
+    this.themes = new ThemeController(options.theme ?? 'light', (t) => this.applyTheme(t));
+    this.disposers.push(() => this.themes.dispose());
     this.camera = new Camera(options.camera);
     this.background = new Background(options.background);
     this.background.setTheme(this.theme);
@@ -915,16 +905,7 @@ export class Viewport {
   /** Sets the board theme. */
   setTheme(theme: Theme): void {
     if (this.destroyed) return;
-    const wasSystem = this.isSystemTheme(this.themeSpec);
-    const isSystem = this.isSystemTheme(theme);
-    this.themeSpec = theme;
-    if (!wasSystem && isSystem) {
-      this.systemMedia = this.createSystemMedia(theme);
-      this.listenToSystemTheme();
-    } else if (wasSystem && !isSystem) {
-      this.removeSystemThemeListener();
-    }
-    this.setResolvedTheme(resolveTheme(theme, this.systemMedia?.matches ?? false));
+    this.themes.set(theme);
   }
 
   /** Returns the active, resolved board theme. */
@@ -934,9 +915,7 @@ export class Viewport {
 
   /** Fires after the viewport resolves to a different theme. */
   onThemeChange(listener: (theme: ResolvedTheme) => void): () => void {
-    if (this.destroyed) return noop;
-    this.themeListeners.add(listener);
-    return () => this.themeListeners.delete(listener);
+    return this.destroyed ? noop : this.themes.onChange(listener);
   }
 
   requestRender(): void {
@@ -1523,42 +1502,11 @@ export class Viewport {
     for (const dispose of this.disposers.splice(0).reverse()) dispose();
   }
 
-  private createSystemMedia(theme: Theme): MediaQueryList | null {
-    if (!this.isSystemTheme(theme) || typeof matchMedia !== 'function') return null;
-    return matchMedia('(prefers-color-scheme: dark)');
+  private get theme(): ResolvedTheme {
+    return this.themes.resolved;
   }
 
-  private listenToSystemTheme(): void {
-    const media = this.systemMedia;
-    if (media === null) return;
-    const listener = (event: MediaQueryListEvent) => {
-      if (this.destroyed) return;
-      this.setResolvedTheme(resolveTheme(this.themeSpec, event.matches));
-    };
-    if (typeof media.addEventListener === 'function') {
-      media.addEventListener('change', listener);
-      this.systemThemeDispose = () => media.removeEventListener('change', listener);
-    } else {
-      media.addListener(listener);
-      this.systemThemeDispose = () => media.removeListener(listener);
-    }
-  }
-
-  private removeSystemThemeListener(): void {
-    this.systemThemeDispose?.();
-    this.systemMedia = null;
-    this.systemThemeDispose = null;
-  }
-
-  private isSystemTheme(theme: Theme): boolean {
-    return (
-      theme === 'system' || (theme !== null && typeof theme === 'object' && theme.base === 'system')
-    );
-  }
-
-  private setResolvedTheme(theme: ResolvedTheme): void {
-    if (this.themesEqual(this.theme, theme)) return;
-    this.theme = theme;
+  private applyTheme(theme: ResolvedTheme): void {
     this.wrapper.dataset.fieldnotesTheme = theme.base;
     this.background.setTheme(theme);
     this.renderer.setTheme(theme);
@@ -1568,21 +1516,6 @@ export class Viewport {
     this.noteEditor.setTheme(theme);
     this.renderLoop.markAllLayersDirty();
     this.requestRender();
-    for (const listener of [...this.themeListeners]) {
-      try {
-        listener(theme);
-      } catch {
-        // One theme listener must not prevent the others from observing a change.
-      }
-      if (this.theme !== theme) break;
-    }
-  }
-
-  private themesEqual(a: ResolvedTheme, b: ResolvedTheme): boolean {
-    const bTokens = Object.values(b.tokens);
-    return (
-      a.base === b.base && Object.values(a.tokens).every((token, index) => token === bTokens[index])
-    );
   }
 
   stopInteracting(): void {
