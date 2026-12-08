@@ -27,13 +27,15 @@ import { measureMove } from './movement-path';
 import { MOVEMENT_OVER_COLOR, buildMovementModel, drawMovement } from './movement-render';
 import type { MovementRenderModel } from './movement-render';
 import { PlaceTool } from './place-tool';
-import type { PlacementView } from './place-tool';
+import type { PlacementReach, PlacementView } from './place-tool';
 
 /** Cell size (world units) when no grid constrains the drag; matches `PathTool`. */
 const FALLBACK_CELL_SIZE = 24;
 /** A touch or pen pointer held this long within `DWELL_SLOP_PX` screen px drops a waypoint. */
 const DWELL_MS = 500;
 const DWELL_SLOP_PX = 6;
+/** Beyond this the outline is not worth its per-placement cost (~60 ms at 60 cells). */
+const MAX_OUTLINE_STEPS = 30;
 
 /** What the tracker needs from its viewport; `Viewport` satisfies it structurally. */
 export interface MovementTrackerHost {
@@ -145,6 +147,72 @@ function cellStep(grid: GridMetric): number {
   return grid.gridType === 'hex' ? Math.sqrt(3) * grid.gridSize : grid.gridSize;
 }
 
+type Edge = readonly [Point, Point];
+
+function pointKey(p: Point): string {
+  return `${Math.round(p.x * 1000)},${Math.round(p.y * 1000)}`;
+}
+
+// Offsets between neighbouring cell centres; null when cells have no known shape.
+function latticeBasis(grid: GridMetric): readonly [Point, Point] | null {
+  const g = grid.gridSize;
+  const w = Math.sqrt(3) * g;
+  if (grid.gridType === 'square') {
+    return [
+      { x: g, y: 0 },
+      { x: 0, y: g },
+    ];
+  }
+  if (grid.gridType !== 'hex') return null;
+  if (grid.hexOrientation === 'pointy') {
+    return [
+      { x: w, y: 0 },
+      { x: w / 2, y: 1.5 * g },
+    ];
+  }
+  if (grid.hexOrientation === 'flat') {
+    return [
+      { x: 1.5 * g, y: w / 2 },
+      { x: 0, y: w },
+    ];
+  }
+  return null;
+}
+
+function cellPolygon(center: Point, grid: GridMetric): Point[] {
+  const g = grid.gridSize;
+  if (grid.gridType !== 'hex') {
+    const h = g / 2;
+    return [
+      { x: center.x - h, y: center.y - h },
+      { x: center.x + h, y: center.y - h },
+      { x: center.x + h, y: center.y + h },
+      { x: center.x - h, y: center.y + h },
+    ];
+  }
+  const offset = grid.hexOrientation === 'pointy' ? Math.PI / 6 : 0;
+  return Array.from({ length: 6 }, (_, k) => {
+    const angle = offset + (Math.PI / 3) * k;
+    return { x: center.x + g * Math.cos(angle), y: center.y + g * Math.sin(angle) };
+  });
+}
+
+// An edge shared by two cells is interior; the rest form the outline.
+function boundaryEdges(polygons: readonly Point[][]): Edge[] {
+  const edges = new Map<string, { edge: Edge; count: number }>();
+  for (const polygon of polygons) {
+    polygon.forEach((a, i) => {
+      const b = polygon[(i + 1) % polygon.length];
+      if (!b) return;
+      const key = [pointKey(a), pointKey(b)].sort().join('|');
+      const seen = edges.get(key);
+      if (seen) seen.count++;
+      else edges.set(key, { edge: [a, b], count: 1 });
+    });
+  }
+  return [...edges.values()].filter((e) => e.count === 1).map((e) => e.edge);
+}
+
 /** Measures select drags of host-tracked elements into synced `vtt:movement` records. */
 export class MovementTracker {
   private readonly options: Required<MovementTrackerOptions>;
@@ -159,6 +227,7 @@ export class MovementTracker {
   private dwellAnchor: Point | null = null;
   private placeTool: PlaceTool | null = null;
   private placement: Placement | null = null;
+  private reachCache: { readonly key: string; readonly reach: PlacementReach } | null = null;
 
   // Starts and ends are not guaranteed to pair, so every boundary replaces the live state.
   private readonly observer: SelectDragObserver = {
@@ -482,13 +551,87 @@ export class MovementTracker {
     const placement = this.placement;
     const el = placement && this.host.store.getById(placement.elementId);
     if (!placement || !el) return null;
+    const center = centerOf(el, el.position);
     const { maxFeet } = placement.kind;
+    const reach = maxFeet === undefined ? null : this.reach(center, maxFeet, el, ctx);
+    return { center, reach, hint: placement.hint };
+  }
+
+  // Cached because the overlay asks on every render.
+  private reach(
+    start: Point,
+    maxFeet: number,
+    el: CanvasElement,
+    ctx: ToolContext,
+  ): PlacementReach {
     const grid = gridMetric(ctx, this.options.diagonalRule);
-    return {
-      center: centerOf(el, el.position),
-      radius: maxFeet === undefined ? null : (maxFeet / this.options.feetPerCell) * cellStep(grid),
-      hint: placement.hint,
-    };
+    const size = 'size' in el ? el.size : undefined;
+    const { gridSize, gridType, hexOrientation, diagonalRule } = grid;
+    const key = [
+      pointKey(start),
+      maxFeet,
+      gridSize,
+      gridType,
+      hexOrientation,
+      diagonalRule,
+      size?.w,
+      size?.h,
+      Boolean(ctx.smartGuides),
+    ].join('|');
+    if (this.reachCache?.key === key) return this.reachCache.reach;
+    const reach = this.computeReach(start, maxFeet, el, ctx, grid);
+    this.reachCache = { key, reach };
+    return reach;
+  }
+
+  // The outline bounds the token centre, so a large token's footprint may cross it.
+  private computeReach(
+    start: Point,
+    maxFeet: number,
+    el: CanvasElement,
+    ctx: ToolContext,
+    grid: GridMetric,
+  ): PlacementReach {
+    const cells = maxFeet / this.options.feetPerCell;
+    const n = Math.ceil(cells);
+    const basis = latticeBasis(grid);
+    if (!basis || n > MAX_OUTLINE_STEPS) {
+      return { kind: 'circle', radius: cells * cellStep(grid) };
+    }
+    const [u, v] = basis;
+    const seen = new Set<string>();
+    const polygons: Point[][] = [];
+    for (let i = -n - 1; i <= n + 1; i++) {
+      for (let j = -n - 1; j <= n + 1; j++) {
+        const candidate = { x: start.x + i * u.x + j * v.x, y: start.y + i * u.y + j * v.y };
+        // Mapping through placement's own snap keeps an unsnapped start on real cell centres.
+        const end = this.destination(candidate, el, ctx);
+        const key = pointKey(end);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (this.jumpFeet(start, end, grid) <= maxFeet) polygons.push(cellPolygon(end, grid));
+      }
+    }
+    return { kind: 'cells', edges: boundaryEdges(polygons) };
+  }
+
+  // Mirrors SelectTool: sized non-extensions snap their center unless smart guides are on.
+  private destination(world: Point, el: CanvasElement, ctx: ToolContext): Point {
+    const size = 'size' in el ? el.size : undefined;
+    const cs = ctx.constraintService;
+    const snapsCenter = size && !ctx.smartGuides && el.type !== 'extension';
+    return cs?.isActive
+      ? cs.constrainPoint(world, snapsCenter ? { elementSize: size } : undefined)
+      : world;
+  }
+
+  private jumpFeet(start: Point, end: Point, grid: GridMetric): number {
+    return measureMove({
+      path: [start, end],
+      grid,
+      feetPerCell: this.options.feetPerCell,
+      start: { feet: 0, diagonals: 0 },
+    }).feet;
   }
 
   // Runs inside the place tool's gesture transaction, so move and record are one undo step.
@@ -501,22 +644,11 @@ export class MovementTracker {
       return;
     }
     const size = 'size' in el ? el.size : undefined;
-    const cs = ctx.constraintService;
-    // Mirrors SelectTool: sized non-extensions snap their center unless smart guides are on.
-    const snapsCenter = size && !ctx.smartGuides && el.type !== 'extension';
-    const end = cs?.isActive
-      ? cs.constrainPoint(world, snapsCenter ? { elementSize: size } : undefined)
-      : world;
+    const end = this.destination(world, el, ctx);
     const start = centerOf(el, el.position);
     const grid = gridMetric(ctx, this.options.diagonalRule);
     const { maxFeet, counts } = placement.kind;
-    const jump = measureMove({
-      path: [start, end],
-      grid,
-      feetPerCell: this.options.feetPerCell,
-      start: { feet: 0, diagonals: 0 },
-    }).feet;
-    if (maxFeet !== undefined && jump > maxFeet) return;
+    if (maxFeet !== undefined && this.jumpFeet(start, end, grid) > maxFeet) return;
     const position = size ? { x: end.x - size.w / 2, y: end.y - size.h / 2 } : end;
     this.host.store.update(el.id, { position });
     const tracking = this.tracked.get(el.id);
@@ -532,6 +664,7 @@ export class MovementTracker {
     const placement = this.placement;
     if (!placement) return;
     this.placement = null;
+    this.reachCache = null;
     this.host.requestOverlayRender();
     if (restoreTool) {
       this.host.setTool(placement.previousTool);

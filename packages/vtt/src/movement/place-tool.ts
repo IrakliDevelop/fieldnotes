@@ -4,10 +4,15 @@ import { drawLabelPill, worldUnitsPerCssPx } from '../screen-scale';
 /** Matches the path and ruler default color. */
 const RING_COLOR = '#FF5722';
 
-/** What to draw: the element center, ring radius in world units (null: no limit), and hint. */
+/** Range to draw: a circle when gridless, else the boundary edges of the reachable cells. */
+export type PlacementReach =
+  | { readonly kind: 'circle'; readonly radius: number }
+  | { readonly kind: 'cells'; readonly edges: readonly (readonly [Point, Point])[] };
+
+/** What to draw: the element center, the range in world units (null: no limit), and hint. */
 export interface PlacementView {
   readonly center: Point;
-  readonly radius: number | null;
+  readonly reach: PlacementReach | null;
   readonly hint: string;
 }
 
@@ -68,11 +73,20 @@ export class PlaceTool implements Tool {
   renderOverlay(ctx: CanvasRenderingContext2D): void {
     const view = this.ctx && this.host.view(this.ctx);
     if (!view) return;
-    if (view.radius !== null) {
+    const { reach } = view;
+    if (reach) {
       ctx.strokeStyle = RING_COLOR;
       ctx.lineWidth = 2 * worldUnitsPerCssPx(ctx);
+      ctx.lineCap = 'round'; // Butt caps notch the corners where separate edges meet.
       ctx.beginPath();
-      ctx.arc(view.center.x, view.center.y, view.radius, 0, Math.PI * 2);
+      if (reach.kind === 'circle') {
+        ctx.arc(view.center.x, view.center.y, reach.radius, 0, Math.PI * 2);
+      } else {
+        for (const [a, b] of reach.edges) {
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+        }
+      }
       ctx.stroke();
     }
     // Touch has no hover, so before the first tap the hint sits over the element.

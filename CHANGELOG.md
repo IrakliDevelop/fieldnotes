@@ -8,6 +8,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### VTT 0.21.2 — placement range outline
+
+**Changed**
+
+- A placement with `maxFeet` outlines the cells the token can be placed in instead of drawing a
+  circle, on hex and square grids under every diagonal rule, so the drawn range is the range that
+  is enforced. Without an active grid, on a hex grid with no orientation, and beyond 30 cells
+  (150 ft at 5 ft per cell) the range is still a circle.
+
 ### VTT 0.21.1 — hex placement ring
 
 **Fixed**
