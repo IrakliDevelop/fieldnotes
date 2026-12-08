@@ -361,6 +361,78 @@ describe('createLayersPanel', () => {
     expect(document.activeElement).toBe(button(panel.element, 'Hide Ink'));
   });
 
+  it('keeps the Escape that cancels a drag from reaching the board', () => {
+    threeLayers();
+    const panel = mount();
+    layout(panel.element);
+    const handle = grip(panel.element, 'C');
+    pointer(handle, 'pointerdown', { clientY: 20 });
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(escape);
+    window.removeEventListener('keydown', heard);
+    expect(heard).not.toHaveBeenCalled();
+    expect(escape.defaultPrevented).toBe(true);
+  });
+
+  it('hands focus to the board after a drag', () => {
+    threeLayers();
+    const panel = mount();
+    layout(panel.element);
+    const handle = grip(panel.element, 'C');
+    handle.focus();
+    pointer(handle, 'pointerdown', { clientY: 20 });
+    pointer(handle, 'pointermove', { clientY: 130 });
+    pointer(handle, 'pointerup', { clientY: 130 });
+    expect(document.activeElement).toBe(viewport.domLayer.parentElement);
+  });
+
+  it('skips the move when a layer was added during the drag', () => {
+    threeLayers();
+    const panel = mount();
+    layout(panel.element);
+    const handle = grip(panel.element, 'C');
+    pointer(handle, 'pointerdown', { clientY: 20 });
+    pointer(handle, 'pointermove', { clientY: 130 });
+    viewport.layerManager.createLayer('X');
+    viewport.history.clear();
+    pointer(handle, 'pointerup', { clientY: 130 });
+    expect(names()).toEqual(['Layer 1', 'B', 'C', 'X']);
+    expect(viewport.history.canUndo).toBe(false);
+    expect(rowNames(panel.element)).toEqual(['X', 'C', 'B', 'Layer 1']);
+  });
+
+  it('moves focus to the name when a keyboard move disables the focused button', () => {
+    threeLayers();
+    const panel = mount();
+    const down = button(panel.element, 'Move B down');
+    down.focus();
+    click(down, 0);
+    expect(names()).toEqual(['B', 'Layer 1', 'C']);
+    expect(document.activeElement).toBe(nameButton(panel.element, 'B'));
+  });
+
+  it('moves focus to the nearest name when a keyboard delete removes the row', () => {
+    threeLayers();
+    const panel = mount();
+    const remove = button(panel.element, 'Delete C');
+    remove.focus();
+    click(remove, 0);
+    expect(names()).toEqual(['Layer 1', 'B']);
+    expect(document.activeElement).toBe(nameButton(panel.element, 'B'));
+  });
+
+  it('drops the name input when its layer is removed elsewhere', () => {
+    const { id } = viewport.layerManager.createLayer('B');
+    const panel = mount();
+    keydown(nameButton(panel.element, 'B'), 'F2');
+    viewport.removeLayer(id);
+    expect(panel.element.querySelector('input.fieldnotes-ui-layer-name-input')).toBeNull();
+    expect(rowNames(panel.element)).toEqual(['Layer 1']);
+    expect(document.activeElement).toBe(nameButton(panel.element, 'Layer 1'));
+  });
+
   it('adds a row for a layer created elsewhere', () => {
     const panel = mount();
     viewport.layerManager.createLayer('X');

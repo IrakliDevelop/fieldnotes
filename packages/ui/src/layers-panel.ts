@@ -12,8 +12,10 @@ export type LayersPanelOptions = PieceOptions;
 interface Drag {
   pointerId: number;
   id: string;
-  /** Insertion point in the top-first list, or null while over the start. */
+  /** Insertion point in the top-first list, null until the first move. */
   to: number | null;
+  /** Layer count at the start; a different count at the end skips the move. */
+  count: number;
 }
 
 /** Lists the layers top first and adds, renames, deletes, reorders, hides, locks and fades them. */
@@ -49,10 +51,14 @@ export function createLayersPanel(
   root.append(header, list);
 
   let destroyed = false;
-  let editing = false;
+  /** The id of the layer being renamed. */
+  let editing: string | null = null;
   let drag: Drag | null = null;
   let stale = false;
-  let rows = new Map<string, { row: HTMLLIElement; controls: HTMLElement[] }>();
+  let rows = new Map<
+    string,
+    { row: HTMLLIElement; name: HTMLButtonElement; controls: HTMLElement[] }
+  >();
 
   // A button the render replaced cannot keep focus for the piece base to hand on.
   const press = (button: HTMLButtonElement, run: () => void) => {
@@ -67,10 +73,10 @@ export function createLayersPanel(
     input.className = 'fieldnotes-ui-layer-name-input';
     input.setAttribute('aria-label', base.strings.layerName);
     input.value = layer.name;
-    editing = true;
+    editing = layer.id;
     const finish = (commit: boolean) => {
-      if (!editing) return;
-      editing = false;
+      if (editing !== layer.id) return;
+      editing = null;
       const name = input.value.trim();
       if (commit && name && name !== layer.name) layerManager.renameLayer(layer.id, name);
       else render();
@@ -92,26 +98,38 @@ export function createLayersPanel(
   };
   const endDrag = (commit: boolean) => {
     if (!drag) return;
-    const { id, to } = drag;
+    const { id, to, count } = drag;
     drag = null;
     doc.removeEventListener('keydown', escapeDrag, true);
     clearDrop();
-    const order = [...rows.keys()];
+    const order = layerManager
+      .getLayers()
+      .reverse()
+      .map((layer) => layer.id);
     const from = order.indexOf(id);
     // `to` counts the moving row itself, so a place below it shifts up by one.
     const place = to === null ? from : to > from ? to - 1 : to;
-    if (commit && place !== from) moveLayer(viewport, id, order.length - 1 - place);
-    else if (stale) render();
+    if (commit && place !== from && order.length === count) {
+      moveLayer(viewport, id, order.length - 1 - place);
+    } else if (stale) {
+      render();
+    }
+    // Space pans only while the board has focus.
+    if (commit) base.focusBoard();
   };
   const escapeDrag = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') endDrag(false);
+    if (event.key !== 'Escape') return;
+    // Core's select.none must not also run.
+    event.preventDefault();
+    event.stopPropagation();
+    endDrag(false);
   };
 
   const grip = (button: HTMLButtonElement, id: string) => {
     button.addEventListener('pointerdown', (event) => {
       if (drag || !event.isPrimary || event.button !== 0) return;
       button.setPointerCapture(event.pointerId);
-      drag = { pointerId: event.pointerId, id, to: null };
+      drag = { pointerId: event.pointerId, id, to: null, count: rows.size };
       doc.addEventListener('keydown', escapeDrag, true);
     });
     button.addEventListener('pointermove', (event) => {
@@ -215,11 +233,13 @@ export function createLayersPanel(
 
     const controls = [handle, label, visible, lock, opacity.element, up, down, remove];
     row.append(...controls);
-    return { row, controls };
+    return { row, name: label, controls };
   };
 
   const render = () => {
-    if (editing || drag) {
+    // A rename of a layer removed elsewhere ends with its input.
+    if (editing !== null && !layerManager.getLayer(editing)) editing = null;
+    if (editing !== null || drag) {
       stale = true;
       return;
     }
@@ -231,14 +251,21 @@ export function createLayersPanel(
     add.title = strings.layerAdd;
     // Remember the focused control by layer and position, to focus its replacement.
     const focused = doc.activeElement;
-    const kept = [...rows].find(([, { row }]) => focused && row.contains(focused));
+    const before = [...rows];
+    const keptIndex = before.findIndex(([, { row }]) => focused && row.contains(focused));
+    const kept = before[keptIndex];
     const slot = kept && focused ? [...kept[1].row.children].indexOf(focused) : -1;
     const layers = layerManager.getLayers().reverse();
     rows = new Map(
       layers.map((layer, index) => [layer.id, createRow(layer, index, layers.length)]),
     );
     list.replaceChildren(...[...rows.values()].map(({ row }) => row));
-    if (kept) rows.get(kept[0])?.controls[slot]?.focus();
+    if (!kept) return;
+    // A disabled control or a removed row falls back to a name, so focus never drops to the body.
+    const same = rows.get(kept[0]);
+    const control = same?.controls[slot];
+    if (control && !control.matches(':disabled')) control.focus();
+    else (same ?? [...rows.values()][Math.min(keptIndex, rows.size - 1)])?.name.focus();
   };
 
   base.onCleanup(layerManager.on('change', render));
