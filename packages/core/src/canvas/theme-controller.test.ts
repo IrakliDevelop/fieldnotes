@@ -113,6 +113,19 @@ describe('ThemeController', () => {
     expect(calls).toEqual(['spec:system', 'theme:dark', 'spec:dark']);
   });
 
+  it('delivers the newest spec last when a theme listener sets another theme', () => {
+    const specs: unknown[] = [];
+    const themes = new ThemeController('light', vi.fn());
+    themes.onChange((t) => {
+      if (t.base === 'dark') themes.set('light');
+    });
+    themes.onSpecChange((spec) => specs.push(spec));
+
+    themes.set('dark');
+
+    expect(specs.at(-1)).toBe('light');
+  });
+
   it('does not fire spec listeners on a system media change', () => {
     const listener = vi.fn();
     const themes = new ThemeController('system', vi.fn());

@@ -25,6 +25,7 @@ afterEach(() => {
   viewport.destroy();
   container.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('tool actions', () => {
@@ -174,7 +175,6 @@ describe('theme spec', () => {
     viewport.setTheme('system');
     expect(specs).toEqual(['system']);
     expect(themes).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
   });
 });
 

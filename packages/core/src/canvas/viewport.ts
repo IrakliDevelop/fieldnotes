@@ -1542,7 +1542,7 @@ export class Viewport {
 
   /** Called once, after every disposer including plugin disposal. Not called when added after destroy. */
   onDestroy(listener: () => void): () => void {
-    this.destroyListeners.add(listener);
+    if (!this.destroyed) this.destroyListeners.add(listener);
     return () => this.destroyListeners.delete(listener);
   }
 

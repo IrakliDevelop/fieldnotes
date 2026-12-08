@@ -172,6 +172,7 @@ export class KeyboardHandler {
     if (this.deps.scope === 'window') return true;
     const active = document.activeElement;
     if (active === this.deps.element || this.deps.element.contains(active)) return true;
-    return [...this.scopes].some((scope) => scope.contains(active));
+    for (const scope of this.scopes) if (scope.contains(active)) return true;
+    return false;
   }
 }

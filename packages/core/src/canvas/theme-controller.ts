@@ -1,3 +1,4 @@
+import { reportFailure } from '../core/report-failure';
 import { resolveTheme } from './theme';
 import type { ResolvedTheme, Theme } from './theme';
 
@@ -47,10 +48,11 @@ export class ThemeController {
     }
     this.setResolvedTheme(resolveTheme(theme, this.systemMedia?.matches ?? false));
     for (const listener of [...this.specListeners]) {
+      if (this.themeSpec !== theme) break;
       try {
         listener(theme);
-      } catch {
-        // Same containment as theme listeners: one failure must not hide the change from others.
+      } catch (error) {
+        reportFailure(error, 'onThemeSpecChange listener failed');
       }
     }
   }
