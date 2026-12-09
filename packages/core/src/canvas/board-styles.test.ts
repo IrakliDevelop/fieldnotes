@@ -35,6 +35,15 @@ describe('ensureBoardStyles', () => {
     expect(create).toHaveBeenCalledWith('style');
   });
 
+  it("puts the stylesheet in the head of the root's own document", () => {
+    const doc = document.implementation.createHTMLDocument();
+    const container = doc.createElement('div');
+    doc.body.append(container);
+    ensureBoardStyles(container.getRootNode());
+    expect(doc.head.querySelectorAll('style[data-fieldnotes-board]').length).toBe(1);
+    expect(document.head.querySelector('style[data-fieldnotes-board]')).toBeNull();
+  });
+
   it('gives every rule zero specificity so a host rule wins', () => {
     ensureBoardStyles(document);
     const style = document.head.querySelector<HTMLStyleElement>('style[data-fieldnotes-board]');
