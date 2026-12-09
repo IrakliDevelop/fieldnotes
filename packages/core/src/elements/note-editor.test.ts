@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { NoteEditor } from './note-editor';
 import { ElementStore } from './element-store';
 import { createNote } from './element-factory';
+import { resolveTheme } from '../canvas/theme';
 
 function makeNode(text = ''): HTMLDivElement {
   const node = document.createElement('div');
@@ -109,6 +110,23 @@ describe('NoteEditor', () => {
     expect(editor.isEditing).toBe(true);
     expect(editor.editingElementId).toBe(note.id);
     expect(node.contentEditable).toBe('true');
+  });
+
+  it('rings the edited node in the theme focus colour and clears it when the edit ends', async () => {
+    const editor = new NoteEditor({ toolbar: false });
+    const store = new ElementStore();
+    const note = createNote({ position: { x: 0, y: 0 } });
+    store.add(note);
+    const node = makeNode();
+
+    editor.startEditing(node, note.id, store);
+    await flushRAF();
+    expect(node.style.outline).toBe('2px solid #3730a3');
+    editor.setTheme(resolveTheme('dark'));
+    expect(node.style.outline).toBe('2px solid #a5b4fc');
+    editor.stopEditing(store);
+    expect(node.style.outline).toBe('');
+    expect(node.style.outlineOffset).toBe('');
   });
 
   it('saves text on stopEditing', async () => {

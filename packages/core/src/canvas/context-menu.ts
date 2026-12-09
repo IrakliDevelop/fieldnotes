@@ -130,6 +130,7 @@ function applyTheme(el: HTMLElement, { tokens }: ResolvedTheme): void {
     ['border', tokens.toolbarBorder],
     ['active', tokens.toolbarActive],
     ['fg', tokens.chromeText],
+    ['focus-ring', tokens.focusRing],
   ];
   for (const [name, value] of vars) {
     // An empty token (light chromeText) falls back to the stylesheet default.

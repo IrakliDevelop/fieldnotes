@@ -190,11 +190,7 @@ export class InputHandler {
       getCenteredWorld: options.getCenteredWorld ?? (() => ({ x: 0, y: 0 })),
     });
     this.element.style.touchAction = 'none';
-    if (this.scope === 'focus') {
-      this.element.tabIndex = 0;
-      // Suppressed like other canvas SDKs; consumers needing a focus ring style their container.
-      this.element.style.outline = 'none';
-    }
+    this.element.tabIndex = 0;
     this.bind();
   }
 
@@ -247,10 +243,7 @@ export class InputHandler {
     this.cancelLongPress();
     this.deferredDown = null;
     this.lastPointerEvent = null;
-    if (this.scope === 'focus') {
-      this.element.removeAttribute('tabindex');
-      this.element.style.outline = '';
-    }
+    this.element.removeAttribute('tabindex');
   }
 
   private bind(): void {

@@ -1,5 +1,11 @@
-export function createWrapper(): HTMLDivElement {
+import { ensureBoardStyles } from './board-styles';
+import type { ResolvedTheme } from './theme';
+
+/** Adds class `fieldnotes-board` and calls ensureBoardStyles(root); Viewport passes container.getRootNode(). */
+export function createWrapper(root: Node): HTMLDivElement {
   const el = document.createElement('div');
+  el.classList.add('fieldnotes-board');
+  ensureBoardStyles(root);
   Object.assign(el.style, {
     position: 'relative',
     width: '100%',
@@ -10,6 +16,27 @@ export function createWrapper(): HTMLDivElement {
     webkitUserSelect: 'none',
   });
   return el;
+}
+
+/** Sets data-fieldnotes-theme and --fieldnotes-theme-focus-ring. */
+export function applyBoardTheme(wrapper: HTMLElement, theme: ResolvedTheme): void {
+  wrapper.dataset.fieldnotesTheme = theme.base;
+  wrapper.style.setProperty('--fieldnotes-theme-focus-ring', theme.tokens.focusRing);
+}
+
+/** The palette status node's off-screen style, shared. */
+export function visuallyHidden(el: HTMLElement): void {
+  Object.assign(el.style, {
+    position: 'absolute',
+    width: '1px',
+    height: '1px',
+    padding: '0',
+    margin: '-1px',
+    overflow: 'hidden',
+    clip: 'rect(0, 0, 0, 0)',
+    whiteSpace: 'nowrap',
+    border: '0',
+  });
 }
 
 export function createCanvas(): HTMLCanvasElement {

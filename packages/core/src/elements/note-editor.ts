@@ -3,6 +3,7 @@ import { NoteToolbar } from './note-toolbar';
 import type { FontSizePreset } from './note-toolbar';
 import { sanitizeNoteHtml } from './note-sanitizer';
 import { toggleBold, toggleItalic, toggleUnderline } from './note-formatting';
+import { DEFAULT_THEME } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
 
 const FORMAT_SHORTCUTS: Record<string, () => void> = {
@@ -50,6 +51,7 @@ export class NoteEditor {
   private commitHistory: ((id: string) => void) | null = null;
   private onAbandonCallback: ((id: string) => void) | null = null;
   private focusReturnTarget: HTMLElement | null = null;
+  private theme: ResolvedTheme = DEFAULT_THEME;
   private toolbar: NoteToolbar | null;
   private readonly placeholder: string;
 
@@ -88,7 +90,9 @@ export class NoteEditor {
   }
 
   setTheme(theme: ResolvedTheme): void {
+    this.theme = theme;
     this.toolbar?.setTheme(theme);
+    if (this.editingNode) this.editingNode.style.outline = `2px solid ${theme.tokens.focusRing}`;
   }
 
   startEditing(
@@ -151,6 +155,8 @@ export class NoteEditor {
     Object.assign(this.editingNode.style, {
       userSelect: 'none',
       cursor: 'default',
+      outline: '',
+      outlineOffset: '',
     });
 
     this.toolbar?.hide();
@@ -197,7 +203,8 @@ export class NoteEditor {
     Object.assign(node.style, {
       userSelect: 'text',
       cursor: 'text',
-      outline: 'none',
+      outline: `2px solid ${this.theme.tokens.focusRing}`,
+      outlineOffset: '2px',
     });
     node.focus();
 

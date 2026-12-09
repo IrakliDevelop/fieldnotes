@@ -55,6 +55,9 @@ export function openDialogShell(options: DialogShellOptions): () => void {
   if (theme.tokens.paletteMuted !== LIGHT_THEME_TOKENS.paletteMuted) {
     root.style.setProperty('--fieldnotes-palette-theme-muted', theme.tokens.paletteMuted);
   }
+  if (theme.tokens.focusRing !== LIGHT_THEME_TOKENS.focusRing) {
+    root.style.setProperty('--fieldnotes-palette-theme-focus-ring', theme.tokens.focusRing);
+  }
   Object.assign(root.style, {
     position: 'fixed',
     top: '10vh',

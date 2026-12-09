@@ -2913,7 +2913,7 @@ describe('InputHandler', () => {
 
     it('makes the element focusable and focuses it on pointer down', () => {
       expect(element.tabIndex).toBe(0);
-      expect(element.style.outline).toBe('none');
+      expect(element.style.outline).toBe('');
       const outside = document.createElement('button');
       document.body.appendChild(outside);
       outside.focus();
@@ -3002,25 +3002,26 @@ describe('InputHandler', () => {
   });
 
   describe('destroy DOM cleanup', () => {
-    it('removes the tabindex and outline it set in focus scope', () => {
+    it('removes the tabindex it set', () => {
       const el = document.createElement('div');
       document.body.appendChild(el);
       const h = new InputHandler(el, new Camera(), { actions: stubActionRegistry() });
       expect(el.tabIndex).toBe(0);
+      expect(el.style.outline).toBe('');
       h.destroy();
       expect(el.hasAttribute('tabindex')).toBe(false);
       expect(el.style.outline).toBe('');
       document.body.removeChild(el);
     });
 
-    it('leaves the element untouched in window scope', () => {
+    it('makes the element a tab stop in window scope too', () => {
       const el = document.createElement('div');
       document.body.appendChild(el);
       const h = new InputHandler(el, new Camera(), {
         shortcuts: { scope: 'window' },
         actions: stubActionRegistry(),
       });
-      expect(el.hasAttribute('tabindex')).toBe(false);
+      expect(el.tabIndex).toBe(0);
       h.destroy();
       expect(el.hasAttribute('tabindex')).toBe(false);
       document.body.removeChild(el);

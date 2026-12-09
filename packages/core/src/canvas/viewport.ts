@@ -20,6 +20,7 @@ import type { Point, Bounds } from '../core/types';
 import { ContextMenu } from './context-menu';
 import type { Minimap } from './minimap';
 import { createWrapper, createCanvas, createDomLayer, createPaintStack } from './viewport-dom';
+import { applyBoardTheme } from './viewport-dom';
 import { HybridRenderSurface } from './hybrid-render-surface';
 import { getElementsBoundingBox } from '../elements/bounds';
 import { ToolManager } from '../tools/tool-manager';
@@ -293,8 +294,8 @@ export class Viewport {
       setSelection: (ids) => this.getSelectTool()?.setSelection(ids),
     });
 
-    this.wrapper = createWrapper();
-    this.wrapper.dataset.fieldnotesTheme = this.theme.base;
+    this.wrapper = createWrapper(container.getRootNode());
+    applyBoardTheme(this.wrapper, this.theme);
     this.motion = new MotionSource(options.motion ?? 'system', this.wrapper);
     this.disposers.push(() => this.motion.dispose());
     this.noteEditor.setFocusReturnTarget(this.wrapper);
@@ -1485,7 +1486,7 @@ export class Viewport {
   }
 
   private applyTheme(theme: ResolvedTheme): void {
-    this.wrapper.dataset.fieldnotesTheme = theme.base;
+    applyBoardTheme(this.wrapper, theme);
     this.background.setTheme(theme);
     this.renderer.setTheme(theme);
     this.toolContext.theme = theme;

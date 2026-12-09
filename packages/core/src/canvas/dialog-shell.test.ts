@@ -83,6 +83,7 @@ describe('dialog shell', () => {
     expect(root.style.getPropertyValue('--fieldnotes-palette-theme-fg')).toBe('#e8eaed');
     expect(root.style.getPropertyValue('--fieldnotes-palette-theme-active')).toBe('#1c3a5e');
     expect(root.style.getPropertyValue('--fieldnotes-palette-theme-muted')).toBe('#9aa0a6');
+    expect(root.style.getPropertyValue('--fieldnotes-palette-theme-focus-ring')).toBe('#a5b4fc');
   });
 
   it('supplies overridden light palette tokens without marking the shell dark', () => {
@@ -129,6 +130,7 @@ describe('dialog shell', () => {
       '--fieldnotes-palette-theme-muted',
       '--fieldnotes-palette-theme-active',
       '--fieldnotes-palette-theme-shadow',
+      '--fieldnotes-palette-theme-focus-ring',
     ]) {
       expect(root.style.getPropertyValue(property)).toBe('');
     }
@@ -157,6 +159,9 @@ describe('dialog shell', () => {
       'box-shadow: var(--fieldnotes-palette-shadow, var(--fieldnotes-palette-theme-shadow, 0 8px 24px rgba(0, 0, 0, 0.18)))',
     );
     expect(styles).toContain('font: var(--fieldnotes-palette-font, 14px system-ui, sans-serif)');
+    expect(styles).toContain(
+      'outline: 2px solid var(--fieldnotes-palette-focus-ring, var(--fieldnotes-palette-theme-focus-ring, #3730a3))',
+    );
     expect(styles).toContain('.fieldnotes-palette-option--active');
     expect(styles).not.toMatch(/--fieldnotes-palette-[\w-]+:/);
   });

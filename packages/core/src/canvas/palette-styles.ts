@@ -7,6 +7,7 @@ const PALETTE_STYLES = `.fieldnotes-dialog {
   padding: 16px;
 }
 .fieldnotes-dialog button, .fieldnotes-dialog input { font: inherit; }
+.fieldnotes-dialog :focus-visible { outline: 2px solid var(--fieldnotes-palette-focus-ring, var(--fieldnotes-palette-theme-focus-ring, #3730a3)); outline-offset: 2px; }
 .fieldnotes-dialog button:focus, .fieldnotes-dialog input:focus, .fieldnotes-palette-option--active { background: var(--fieldnotes-palette-active, var(--fieldnotes-palette-theme-active, #e8f0fe)); }
 .fieldnotes-palette-badge, .fieldnotes-palette-keys { color: var(--fieldnotes-palette-muted, var(--fieldnotes-palette-theme-muted, #6b7280)); }
 .fieldnotes-key { border: 1px solid var(--fieldnotes-palette-border, var(--fieldnotes-palette-theme-border, #d1d5db)); border-radius: 3px; padding: 2px 5px; }

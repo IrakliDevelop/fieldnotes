@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { ensureBoardStyles } from './board-styles';
+
+afterEach(() => {
+  document.head.querySelectorAll('style[data-fieldnotes-board]').forEach((s) => s.remove());
+  document.body.replaceChildren();
+});
+
+describe('ensureBoardStyles', () => {
+  it('appends one stylesheet to the document head however often it runs', () => {
+    ensureBoardStyles(document);
+    ensureBoardStyles(document);
+    expect(document.head.querySelectorAll('style[data-fieldnotes-board]').length).toBe(1);
+  });
+
+  it('puts the stylesheet in the shadow root that holds the container', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const container = document.createElement('div');
+    shadow.append(container);
+    ensureBoardStyles(container.getRootNode());
+    expect(shadow.querySelectorAll('style[data-fieldnotes-board]').length).toBe(1);
+    expect(document.head.querySelector('style[data-fieldnotes-board]')).toBeNull();
+  });
+
+  it('gives every rule zero specificity so a host rule wins', () => {
+    ensureBoardStyles(document);
+    const style = document.head.querySelector<HTMLStyleElement>('style[data-fieldnotes-board]');
+    const rules = [...(style?.sheet?.cssRules ?? [])];
+    expect(rules.length).toBe(2);
+    for (const rule of rules) {
+      expect((rule as CSSStyleRule).selectorText.startsWith(':where(')).toBe(true);
+    }
+  });
+
+  it('reads the ring colour and width from host, then theme, variables', () => {
+    ensureBoardStyles(document);
+    const text = document.head.querySelector('style[data-fieldnotes-board]')?.textContent;
+    expect(text).toContain(
+      'var(--fieldnotes-focus-ring,var(--fieldnotes-theme-focus-ring,#3730a3))',
+    );
+    expect(text).toContain('var(--fieldnotes-focus-ring-width,2px)');
+  });
+});

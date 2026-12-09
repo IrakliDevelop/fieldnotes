@@ -29,6 +29,8 @@ export interface ThemeTokens {
   readonly paletteMuted: string;
   readonly paletteActive: string;
   readonly paletteShadow: string;
+  /** Focus ring on the board and core chrome. */
+  readonly focusRing: string;
 }
 
 /** Light chrome token defaults. */
@@ -57,6 +59,7 @@ export const LIGHT_THEME_TOKENS: ThemeTokens = Object.freeze({
   paletteMuted: '#6b7280',
   paletteActive: '#e8f0fe',
   paletteShadow: '0 8px 24px rgba(0, 0, 0, 0.18)',
+  focusRing: '#3730a3',
 });
 
 /** Dark chrome token defaults. */
@@ -85,6 +88,7 @@ export const DARK_THEME_TOKENS: ThemeTokens = Object.freeze({
   paletteMuted: '#9aa0a6',
   paletteActive: '#1c3a5e',
   paletteShadow: '0 8px 24px rgba(0, 0, 0, 0.6)',
+  focusRing: '#a5b4fc',
 });
 
 /** A fixed base with token overrides. */

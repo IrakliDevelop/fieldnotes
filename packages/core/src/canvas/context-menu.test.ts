@@ -130,7 +130,7 @@ describe('ContextMenu', () => {
     menu.open([{ label: 'Copy', action: 'copy' }], { x: 0, y: 0 });
     const style = document.head.querySelector('style[data-fieldnotes-context-menu]');
     const rules = [...((style as HTMLStyleElement).sheet?.cssRules ?? [])];
-    expect(rules.length).toBe(3);
+    expect(rules.length).toBe(4);
     for (const rule of rules) {
       expect((rule as CSSStyleRule).selectorText.startsWith(':where(')).toBe(true);
     }
@@ -143,6 +143,7 @@ describe('ContextMenu', () => {
     const el = menuEl();
     expect(el.style.getPropertyValue('--fieldnotes-context-menu-theme-bg')).toBe('#2a2b30');
     expect(el.style.getPropertyValue('--fieldnotes-context-menu-theme-fg')).toBe('#e8eaed');
+    expect(el.style.getPropertyValue('--fieldnotes-context-menu-theme-focus-ring')).toBe('#a5b4fc');
     expect(el.style.color).toBe('');
     expect(el.style.background).toBe('');
     menu.dispose();

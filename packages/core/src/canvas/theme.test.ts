@@ -10,6 +10,11 @@ import {
 } from './theme';
 
 describe('themes', () => {
+  it('rings focus in the ui accent ink of each base', () => {
+    expect(LIGHT_THEME_TOKENS.focusRing).toBe('#3730a3');
+    expect(DARK_THEME_TOKENS.focusRing).toBe('#a5b4fc');
+  });
+
   it('keeps light identity and freezes resolved tokens', () => {
     const light = resolveTheme('light');
     expect(light.tokens).toEqual(LIGHT_THEME_TOKENS);
