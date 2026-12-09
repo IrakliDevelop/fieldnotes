@@ -26,12 +26,13 @@ describe('Integration: camera navigation', () => {
     expect(h.viewport.camera.position.y).not.toBe(startY);
   });
 
-  it('scroll wheel zooms', () => {
+  it('Ctrl+wheel zooms', () => {
     const startZoom = h.viewport.camera.zoom;
 
     h.wrapper.dispatchEvent(
       new WheelEvent('wheel', {
         deltaY: -100,
+        ctrlKey: true,
         clientX: 400,
         clientY: 300,
         bubbles: true,

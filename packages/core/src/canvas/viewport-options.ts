@@ -61,6 +61,8 @@ export interface ViewportOptions {
    * Not gated: `setActivation`, the minimap, `PingInput` and `CameraAnimator`. Default `false`.
    */
   embedded?: boolean;
+  /** Plain wheel pans (`'pan'`, default) or zooms (`'zoom'`). Ctrl/⌘+wheel and pinch always zoom. Read at construction. */
+  wheel?: 'pan' | 'zoom';
   /**
    * Colour of selection outlines, handles, marquee, lock badges, binding highlights and arrow
    * previews. Default `#2196F3`.

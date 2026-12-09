@@ -137,21 +137,94 @@ describe('InputHandler', () => {
 
   describe('zoom with wheel', () => {
     it('zooms in on wheel scroll up', () => {
-      wheel(element, { deltaY: -100, clientX: 0, clientY: 0 });
+      wheel(element, { deltaY: -100, clientX: 0, clientY: 0, ctrlKey: true });
       expect(camera.zoom).toBeGreaterThan(1);
     });
 
     it('zooms out on wheel scroll down', () => {
-      wheel(element, { deltaY: 100, clientX: 0, clientY: 0 });
+      wheel(element, { deltaY: 100, clientX: 0, clientY: 0, ctrlKey: true });
       expect(camera.zoom).toBeLessThan(1);
     });
 
     it('zooms at the cursor position', () => {
-      wheel(element, { deltaY: -100, clientX: 200, clientY: 200 });
+      wheel(element, { deltaY: -100, clientX: 200, clientY: 200, ctrlKey: true });
       const pos = camera.position;
       expect(pos.x).not.toBe(0);
       expect(pos.y).not.toBe(0);
     });
+  });
+
+  describe('wheel modes', () => {
+    function wheelEvent(opts: WheelEventInit): WheelEvent {
+      const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...opts });
+      element.dispatchEvent(e);
+      return e;
+    }
+
+    function rebuild(options: Partial<InputHandlerOptions>): void {
+      handler.destroy();
+      handler = new InputHandler(element, camera, { actions: stubActionRegistry(), ...options });
+    }
+
+    beforeEach(() => {
+      Object.defineProperty(element, 'clientHeight', { value: 600, configurable: true });
+    });
+
+    it('plain wheel pans by both deltas by default', () => {
+      const e = wheelEvent({ deltaX: 30, deltaY: 40 });
+      expect(camera.position).toEqual({ x: -30, y: -40 });
+      expect(camera.zoom).toBe(1);
+      expect(e.defaultPrevented).toBe(true);
+    });
+
+    it('Shift+wheel with only a vertical delta pans horizontally', () => {
+      wheelEvent({ shiftKey: true, deltaY: 40, deltaX: 0 });
+      expect(camera.position).toEqual({ x: -40, y: 0 });
+    });
+
+    it.each(['ctrlKey', 'metaKey'] as const)('%s+wheel zooms', (key) => {
+      wheelEvent({ deltaY: -100, [key]: true });
+      expect(camera.zoom).toBeGreaterThan(1);
+    });
+
+    it('line-mode deltas pan 16 px per line', () => {
+      wheelEvent({ deltaMode: 1, deltaY: 2 });
+      expect(camera.position).toEqual({ x: 0, y: -32 });
+    });
+
+    it('page-mode deltas pan by the element height', () => {
+      wheelEvent({ deltaMode: 2, deltaY: 1 });
+      expect(camera.position).toEqual({ x: 0, y: -600 });
+    });
+
+    it('page-mode Ctrl+wheel zoom is clamped to half', () => {
+      wheelEvent({ deltaMode: 2, deltaY: 1, ctrlKey: true });
+      expect(camera.zoom).toBe(0.5);
+    });
+
+    it("wheel: 'zoom' zooms on a plain wheel at the cursor", () => {
+      rebuild({ wheel: 'zoom' });
+      wheelEvent({ deltaY: -100, clientX: 0, clientY: 0 });
+      expect(camera.zoom).toBeCloseTo(1.1);
+      expect(camera.position.x).toBe(0);
+    });
+
+    it.each(['pan', 'zoom'] as const)(
+      "embedded plain wheel passes through with wheel: '%s'; Ctrl+wheel zooms",
+      (mode) => {
+        const onWheelPassThrough = vi.fn();
+        rebuild({ wheel: mode, embeddedWheel: true, onWheelPassThrough });
+
+        const e = wheelEvent({ deltaX: 10, deltaY: 40 });
+        expect(camera.position).toEqual({ x: 0, y: 0 });
+        expect(camera.zoom).toBe(1);
+        expect(e.defaultPrevented).toBe(false);
+        expect(onWheelPassThrough).toHaveBeenCalledTimes(1);
+
+        wheelEvent({ deltaY: -100, ctrlKey: true });
+        expect(camera.zoom).toBeGreaterThan(1);
+      },
+    );
   });
 
   describe('pan with middle mouse', () => {
@@ -1338,12 +1411,13 @@ describe('InputHandler', () => {
         actions: stubActionRegistry(),
       });
       handler.destroy();
-      wheel(element, { deltaY: -100, clientX: 0, clientY: 0 });
+      wheel(element, { deltaY: -100, clientX: 0, clientY: 0, ctrlKey: true });
       pointerDown(element, { pointerId: 1, button: 0, clientX: 20, clientY: 20 });
       window.dispatchEvent(new Event('blur'));
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       expect(camera.zoom).toBe(1);
+      expect(camera.position).toEqual({ x: 0, y: 0 });
       expect(tm.handlePointerDown).not.toHaveBeenCalled();
       expect(recorder.begin).not.toHaveBeenCalled();
       expect(recorder.commit).not.toHaveBeenCalled();
@@ -3039,6 +3113,19 @@ describe('InputHandler', () => {
 
       expect(afterOneFrame).toBeGreaterThan(2);
       expect(panSpy.mock.calls.length).toBe(afterOneFrame);
+    });
+
+    it('a plain wheel during a coast stops the coast and pans', () => {
+      handler.destroy();
+      handler = new InputHandler(element, camera, { actions: stubActionRegistry() });
+
+      flickMousePan();
+      flushFrames(1);
+      const atWheel = camera.position;
+      wheel(element, { deltaY: 40 });
+      flushFrames();
+
+      expect(camera.position).toEqual({ x: atWheel.x, y: atWheel.y - 40 });
     });
 
     it('stopPanInertia cancels a coast', () => {

@@ -413,6 +413,7 @@ export class Viewport {
       },
       actions: this.actionRegistry,
       embeddedWheel: options.embedded,
+      wheel: options.wheel,
       onWheelPassThrough: (e) => {
         for (const listener of [...this.wheelPassThroughListeners]) listener(e);
       },
