@@ -10,7 +10,7 @@ describe('renderPingPulse', () => {
     const alphas: number[] = [];
     renderPingPulse(makeMockCtx(arcs, alphas), 0, 0, age, { ...STYLE, still: true });
     expect(arcs).toEqual([48, 6]);
-    expect(alphas.every((alpha) => alpha === 1)).toBe(true);
+    expect(alphas).toEqual([1]);
   });
 
   it('still draws nothing once the duration has passed', () => {

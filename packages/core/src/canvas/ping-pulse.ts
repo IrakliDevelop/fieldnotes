@@ -40,6 +40,7 @@ export function renderPingPulse(
   ctx.fillStyle = style.color;
 
   if (style.still === true) {
+    ctx.globalAlpha = 1;
     ctx.lineWidth = Math.max(1.5, style.radius / 12);
     ctx.beginPath();
     ctx.arc(x, y, style.radius, 0, Math.PI * 2);
