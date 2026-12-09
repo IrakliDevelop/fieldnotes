@@ -419,6 +419,8 @@ export class Viewport {
       acceptsPointer,
       onToolGestureChange: () => this.actionRegistry.notifyStateChange(),
       onBoardPaste: () => this.features.boardPasted(),
+      isKeyboardNavigationBlocked: () =>
+        this.presentation.getState().active || this.features.hasOpenOverlay(),
     });
     this.disposers.push(() => this.inputHandler.destroy());
     this.inserter = new ContentInserter({

@@ -13,6 +13,8 @@ export interface BuiltinActionDeps {
   zoomToLevel: (level: number) => void;
   canPaste: () => boolean;
   clipboard: { copy(): void; cut(): void };
+  /** Returns false when nothing happened, so a keyboard Tab keeps its default. */
+  cycleSelection(direction: 1 | -1, requireFocus: boolean): boolean;
 }
 
 /** Context-menu groups emitted by the built-in table, in display order. */
@@ -133,7 +135,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       keywords: ['next', 'cycle'],
       icon: 'cycle',
       shortcut: ['tab'],
-      perform: () => ka.cycleSelection(1),
+      perform: (_ctx, inv) => deps.cycleSelection(1, inv.source === 'keyboard'),
     },
     // --- select.cycle-reverse ---
     {
@@ -142,7 +144,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       keywords: ['previous', 'cycle back'],
       icon: 'cycle-reverse',
       shortcut: ['shift+tab'],
-      perform: () => ka.cycleSelection(-1),
+      perform: (_ctx, inv) => deps.cycleSelection(-1, inv.source === 'keyboard'),
     },
     // --- edit.copy ---
     {

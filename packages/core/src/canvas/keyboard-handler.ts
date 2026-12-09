@@ -7,6 +7,7 @@ import type { ActionRegistry } from '../actions/action-registry';
 import type { ClipboardBridge } from './clipboard-bridge';
 import { createBuiltinActions } from '../actions/builtin-actions';
 import { isLiveControlTarget } from './live-control';
+import type { KeyboardNavigation } from './keyboard-navigation';
 
 export interface KeyboardHandlerDeps {
   element: HTMLElement;
@@ -26,6 +27,7 @@ export interface KeyboardHandlerDeps {
   getLastPointerWorld: () => { x: number; y: number } | null;
   getCenteredWorld: () => { x: number; y: number };
   onBoardPaste?: () => void;
+  navigation?: Pick<KeyboardNavigation, 'handleKey' | 'cycle'>;
 }
 
 export class KeyboardHandler {
@@ -43,6 +45,7 @@ export class KeyboardHandler {
       zoomToLevel: (l) => this.zoomToLevel(l),
       canPaste: () => ka.hasClipboard(),
       clipboard: deps.clipboard,
+      cycleSelection: (d, focus) => this.deps.navigation?.cycle(d, focus) ?? false,
     })) {
       deps.actions.register(def);
     }
@@ -120,6 +123,10 @@ export class KeyboardHandler {
     const tool = this.deps.getActiveTool();
     const ctx = this.deps.getToolContext();
     if (tool?.onKeyDown && ctx && tool.onKeyDown(e, ctx)) {
+      e.preventDefault();
+      return;
+    }
+    if (this.deps.navigation?.handleKey(e)) {
       e.preventDefault();
       return;
     }

@@ -266,34 +266,6 @@ export class KeyboardActions {
     sel.ctx.requestRender();
   }
 
-  cycleSelection(direction: 1 | -1): void {
-    if (this.deps.isToolActive()) return;
-    const tm = this.deps.getToolManager();
-    const ctx = this.deps.getToolContext();
-    if (!tm || !ctx) return;
-    if (tm.activeTool?.name !== 'select') ctx.switchTool?.('select');
-    const sel = this.selectTool();
-    if (!sel) return;
-    const eligible = this.selectableElements(sel.ctx);
-    if (eligible.length === 0) return;
-    const idxs = sel.tool.selectedIds
-      .map((id) => eligible.findIndex((e) => e.id === id))
-      .filter((i) => i >= 0);
-    const anchor =
-      idxs.length === 0
-        ? direction > 0
-          ? -1
-          : 0
-        : direction > 0
-          ? Math.max(...idxs)
-          : Math.min(...idxs);
-    const next = (anchor + direction + eligible.length) % eligible.length;
-    const target = eligible[next];
-    if (!target) return;
-    sel.tool.setSelection([target.id]);
-    sel.ctx.requestRender();
-  }
-
   zoomToFit(): void {
     if (this.deps.isToolActive()) return;
     this.deps.fitToContent?.();
