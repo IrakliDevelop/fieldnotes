@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SelectTool, createNote } from '@fieldnotes/core';
+import { SelectTool, createNote, createShape } from '@fieldnotes/core';
 import { createTestViewport, destroyTestViewports } from '../test-utils/create-test-viewport';
 import { mountHelper } from '../test-utils/mount-helper';
 import { injectSelectionOps } from './inject-selection-ops';
@@ -106,5 +106,59 @@ describe('injectSelectionOps', () => {
     result.rotateCW();
     result.rotateCCW();
     expect(spy.mock.calls).toEqual([['cw'], ['ccw']]);
+  });
+
+  describe('set, clear and flip', () => {
+    async function setupShapes(positions: [number, number][]) {
+      const ctx = await setup([]);
+      const ids = positions.map(([x, y]) => {
+        const shape = createShape({ position: { x, y }, size: { w: 100, h: 50 } });
+        ctx.viewport.store.add(shape);
+        return shape.id;
+      });
+      return { ...ctx, ids };
+    }
+
+    it('setSelection selects a shape and enables canFlip', async () => {
+      const { result, ids } = await setupShapes([[0, 0]]);
+      expect(result.canFlip()).toBe(false);
+      result.setSelection(ids);
+      expect(result.selectedIds()).toEqual(ids);
+      expect(result.canFlip()).toBe(true);
+    });
+
+    it('flipHorizontal swaps the x positions of two shapes', async () => {
+      const { result, viewport, ids } = await setupShapes([
+        [0, 0],
+        [200, 0],
+      ]);
+      result.setSelection(ids);
+      result.flipHorizontal();
+      expect(ids.map((id) => viewport.store.getById(id)?.position)).toEqual([
+        { x: 200, y: 0 },
+        { x: 0, y: 0 },
+      ]);
+    });
+
+    it('flipVertical mirrors y and keeps x', async () => {
+      const { result, viewport, ids } = await setupShapes([
+        [0, 0],
+        [200, 100],
+      ]);
+      result.setSelection(ids);
+      result.flipVertical();
+      expect(ids.map((id) => viewport.store.getById(id)?.position)).toEqual([
+        { x: 0, y: 100 },
+        { x: 200, y: 0 },
+      ]);
+    });
+
+    it('clearSelection empties the selection', async () => {
+      const { result, ids } = await setupShapes([[0, 0]]);
+      result.setSelection(ids);
+      result.clearSelection();
+      expect(result.selectedIds()).toEqual([]);
+      expect(result.canFlip()).toBe(false);
+    });
   });
 });

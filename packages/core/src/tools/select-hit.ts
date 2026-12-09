@@ -1,7 +1,15 @@
 import type { Bounds, Point } from '../core/types';
 import { normalizeConstraintStep } from '../core/constraint-service';
 import type { ToolContext } from './types';
-import { distSqToSegment, rotatePoint, rotatedAABB } from '../core/geometry';
+import {
+  distSqToSegment,
+  pointInPolygon,
+  pointsBounds,
+  rotatePoint,
+  rotatedAABB,
+  rotatedCorners,
+  segmentsIntersect,
+} from '../core/geometry';
 import type { CanvasElement } from '../elements/types';
 import { isNearArrowCurve, isNearPolyline } from '../elements/arrow-geometry';
 import { getElbowRoute } from '../elements/elbow-cache';
@@ -12,6 +20,7 @@ import { lineEndpoints } from '../elements/shape-geometry';
 import type { HandlePosition } from './select-overlay';
 import { getDefaultElementRegistry } from '../elements/default-registry';
 import { getBoundText } from '../elements/bound-text';
+import { expandToGroups } from '../elements/group';
 import {
   HANDLE_SIZE,
   HANDLE_HIT_PADDING,
@@ -250,34 +259,75 @@ export function hitTestLineHandles(
   return null;
 }
 
+/** Bound text, hidden or locked layers and full-canvas extensions are not selectable. */
+export function isSelectable(el: CanvasElement, ctx: ToolContext): boolean {
+  const boundContainer =
+    el.type === 'text' && el.parentId === el.containerId && el.parentId
+      ? ctx.store.getById(el.parentId)
+      : undefined;
+  if (boundContainer && getBoundText(boundContainer, ctx.store)?.id === el.id) return false;
+  if (ctx.isLayerVisible && !ctx.isLayerVisible(el.layerId)) return false;
+  if (ctx.isLayerLocked && ctx.isLayerLocked(el.layerId)) return false;
+  return !(
+    el.type === 'extension' &&
+    (ctx.elementRegistry ?? getDefaultElementRegistry()).getAdapter(el.extensionType)?.fullCanvas
+  );
+}
+
+/** Known, selectable ids expanded to their groups; a group may reach a hidden or locked layer. */
+export function selectableIds(ids: readonly string[], ctx: ToolContext): string[] {
+  const keep = (id: string): boolean => {
+    const el = ctx.store.getById(id);
+    return el !== undefined && isSelectable(el, ctx);
+  };
+  return expandToGroups([...new Set(ids)].filter(keep), ctx.store.getAll()).filter(keep);
+}
+
+function selectionBounds(el: CanvasElement, ctx: ToolContext): Bounds | null | undefined {
+  return el.type === 'extension'
+    ? (ctx.elementRegistry ?? getDefaultElementRegistry()).getAdapter(el.extensionType)?.bounds(el)
+    : getElementBounds(el);
+}
+
 export function findElementsInRect(marquee: Bounds, ctx: ToolContext): string[] {
   const candidates = ctx.store.queryRect(marquee);
   const ids: string[] = [];
   for (const el of candidates) {
-    const boundContainer =
-      el.type === 'text' && el.parentId === el.containerId && el.parentId
-        ? ctx.store.getById(el.parentId)
-        : undefined;
-    if (boundContainer && getBoundText(boundContainer, ctx.store)?.id === el.id) continue;
-    if (ctx.isLayerVisible && !ctx.isLayerVisible(el.layerId)) continue;
-    if (ctx.isLayerLocked && ctx.isLayerLocked(el.layerId)) continue;
-    if (
-      el.type === 'extension' &&
-      (ctx.elementRegistry ?? getDefaultElementRegistry()).getAdapter(el.extensionType)?.fullCanvas
-    ) {
-      continue;
-    }
-    const bounds =
-      el.type === 'extension'
-        ? (ctx.elementRegistry ?? getDefaultElementRegistry())
-            .getAdapter(el.extensionType)
-            ?.bounds(el)
-        : getElementBounds(el);
+    if (!isSelectable(el, ctx)) continue;
+    const bounds = selectionBounds(el, ctx);
     if (bounds && rectsOverlap(marquee, rotatedAABB(bounds, el.rotation ?? 0))) {
       ids.push(el.id);
     }
   }
   return ids;
+}
+
+/** Ids whose bounds centre is inside the closed path or whose rotated bounds the path crosses. */
+export function findElementsInLasso(path: readonly Point[], ctx: ToolContext): string[] {
+  if (path.length < 3) return [];
+  const ids: string[] = [];
+  for (const el of ctx.store.queryRect(pointsBounds(path))) {
+    if (!isSelectable(el, ctx)) continue;
+    const b = selectionBounds(el, ctx);
+    if (!b) continue;
+    const center = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    const quad = rotatedCorners(b, el.rotation ?? 0);
+    if (pointInPolygon(center, path) || polygonsCross(path, quad)) ids.push(el.id);
+  }
+  return ids;
+}
+
+function polygonsCross(a: readonly Point[], b: readonly Point[]): boolean {
+  let a0 = a[a.length - 1];
+  for (const a1 of a) {
+    let b0 = b[b.length - 1];
+    for (const b1 of b) {
+      if (a0 && b0 && segmentsIntersect(a0, a1, b0, b1)) return true;
+      b0 = b1;
+    }
+    a0 = a1;
+  }
+  return false;
 }
 
 export function rectsOverlap(a: Bounds, b: Bounds): boolean {

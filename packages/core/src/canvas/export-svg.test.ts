@@ -2723,3 +2723,60 @@ describe('exportSvg — embedded scene', () => {
     expect(scene.state.elements.map((el) => el.layerId)).toEqual(['default-layer']);
   });
 });
+
+describe('exportSvg image flip', () => {
+  const src = 'data:image/png;base64,iVBORw0KGgo=';
+  const mirror = 'transform="translate(60 45) scale(-1 1) translate(-60 -45)"';
+
+  it('mirrors a flipX image about its centre', async () => {
+    const store = new ElementStore();
+    const image = createImage({ position: { x: 10, y: 20 }, size: { w: 100, h: 50 }, src });
+    store.add({ ...image, flipX: true });
+    const svg = await exportSvg(store);
+    expect(svg).toContain(
+      `<image href="${src}" x="10" y="20" width="100" height="50" ${mirror} />`,
+    );
+  });
+
+  it('mirrors a flipY image top to bottom', async () => {
+    const store = new ElementStore();
+    const image = createImage({ position: { x: 10, y: 20 }, size: { w: 100, h: 50 }, src });
+    store.add({ ...image, flipY: true });
+    const svg = await exportSvg(store);
+    expect(svg).toContain('transform="translate(60 45) scale(1 -1) translate(-60 -45)"');
+  });
+
+  it('keeps rotation outside the mirror', async () => {
+    const store = new ElementStore();
+    const image = createImage({ position: { x: 10, y: 20 }, size: { w: 100, h: 50 }, src });
+    store.add({ ...image, flipX: true, rotation: Math.PI / 2 });
+    const svg = await exportSvg(store);
+    expect(svg).toContain(`<g transform="rotate(90 60 45)"><image href="${src}"`);
+    expect(svg).toContain(`${mirror} /></g>`);
+  });
+
+  it('never mirrors an html element', async () => {
+    const store = new ElementStore();
+    const html = { ...htmlEl(), flipX: true };
+    store.add(html);
+    const source = document.createElement('canvas');
+    const originalCreate = document.createElement.bind(document);
+    const ctx = { drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      const node = originalCreate(tag);
+      if (tag === 'canvas') {
+        vi.spyOn(node as HTMLCanvasElement, 'getContext').mockReturnValue(ctx as never);
+        vi.spyOn(node as HTMLCanvasElement, 'toDataURL').mockReturnValue(
+          'data:image/png;base64,HTML',
+        );
+      }
+      return node;
+    });
+
+    const svg = await exportSvg(store, { renderHtml: () => source });
+    vi.restoreAllMocks();
+
+    expect(svg).toContain('data:image/png;base64,HTML');
+    expect(svg).not.toContain('scale(');
+  });
+});

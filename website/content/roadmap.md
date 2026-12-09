@@ -44,10 +44,11 @@
 - A render loop that skips the pass over every element when nothing was added, removed or reordered, and hides off-screen sticky notes, text and HTML elements once instead of every frame
 - Sync server limits for connections that stop reading and for elements per room, plus events, a health check, a deployment guide and a Dockerfile
 - A ready-made editor interface in @fieldnotes/ui: toolbar, zoom bar, theme switch, format panel and layers panel, with components for React, Vue, Svelte and Angular
+- Lasso selection, flipping the selection, setting the selection from code in every binding, a plain wheel that pans (Ctrl or ⌘ and the wheel zooms), and boards that stay sharp when the pixel density changes
 
 ## Next
 
-- I'm working on selection and input polish: lasso selection, flipping, `setSelection`, wheel zoom and pan, and following the display's pixel density.
+- I'm working on accessibility for the editor interface: keyboard navigation of the selection, focus rings and reduced motion.
 
 ## Not built yet
 

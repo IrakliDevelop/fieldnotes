@@ -310,9 +310,22 @@ describe('createSelectionOpsSource', () => {
       canUngroup: false,
       canAlign: false,
       canDistribute: false,
+      canFlip: false,
       isLocked: null,
     });
     expect(source.getSnapshot()).toBe(snap);
+  });
+
+  it('can flip an unlocked selection until it is locked', () => {
+    const source = createSelectionOpsSource(vp);
+    expect(source.getSnapshot().canFlip).toBe(false);
+    const a = addNote(0);
+    select([a]);
+    const unlocked = source.getSnapshot();
+    expect(unlocked.canFlip).toBe(true);
+    expect(source.getSnapshot()).toBe(unlocked);
+    vp.store.update(a, { locked: true });
+    expect(source.getSnapshot().canFlip).toBe(false);
   });
 
   it('allows distribute only at three or more', () => {

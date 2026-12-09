@@ -5,6 +5,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Viewport } from './viewport';
 import { SelectTool } from '../tools/select-tool';
 import { createShape } from '../elements/element-factory';
+import { createBoundText } from '../elements/bound-text';
+import { createDefaultTools } from '../tools/default-tools';
 
 function seedRect(viewport: Viewport, x = 0, y = 0): string {
   const el = createShape({ position: { x, y }, size: { w: 40, h: 30 } });
@@ -241,5 +243,216 @@ describe('viewport selection emitter', () => {
       expect(viewport.redo()).toBe(true);
       expect(viewport.store.getById(a)).toBeUndefined();
     });
+  });
+});
+
+function pointer(target: Element, type: string, x: number, y: number): void {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+    }),
+  );
+}
+
+describe('setSelection', () => {
+  let container: HTMLDivElement;
+  let viewport: Viewport;
+  let a: string;
+  let b: string;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    viewport = new Viewport(container, { tools: createDefaultTools() });
+    a = seedRect(viewport, 0, 0);
+    b = seedRect(viewport, 100, 0);
+  });
+
+  afterEach(() => {
+    viewport.destroy();
+    container.remove();
+  });
+
+  function seedOnLayer(change: (layerId: string) => void): string {
+    const layer = viewport.layerManager.createLayer();
+    const el = createShape({
+      position: { x: 200, y: 0 },
+      size: { w: 40, h: 30 },
+      layerId: layer.id,
+    });
+    viewport.store.add(el);
+    change(layer.id);
+    return el.id;
+  }
+
+  it('drops unknown ids', () => {
+    viewport.setSelection(['missing', a]);
+    expect(viewport.getSelectedIds()).toEqual([a]);
+  });
+
+  it('selects a repeated id once', () => {
+    viewport.setSelection([a, a]);
+    expect(viewport.getSelectedIds()).toEqual([a]);
+  });
+
+  it('drops shapes on hidden or locked layers', () => {
+    const hidden = seedOnLayer((id) => viewport.layerManager.setLayerVisible(id, false));
+    const locked = seedOnLayer((id) => viewport.layerManager.setLayerLocked(id, true));
+    viewport.setSelection([hidden, locked, a]);
+    expect(viewport.getSelectedIds()).toEqual([a]);
+  });
+
+  it('never selects bound text, only its container', () => {
+    const rect = createShape({ position: { x: 300, y: 0 }, size: { w: 160, h: 100 } });
+    const text = createBoundText(rect, { text: 'Bound' });
+    viewport.store.add(rect);
+    viewport.store.add(text);
+    viewport.setSelection([text.id]);
+    expect(viewport.getSelectedIds()).toEqual([]);
+    viewport.setSelection([rect.id]);
+    expect(viewport.getSelectedIds()).toEqual([rect.id]);
+  });
+
+  it('expands to group members, then drops members on a locked layer', () => {
+    viewport.store.update(a, { groupId: 'g' });
+    viewport.store.update(b, { groupId: 'g' });
+    viewport.setSelection([a]);
+    expect(viewport.getSelectedIds()).toEqual([a, b]);
+
+    viewport.setSelection([]);
+    const layer = viewport.layerManager.createLayer();
+    viewport.layerManager.moveElementToLayer(b, layer.id);
+    viewport.layerManager.setLayerLocked(layer.id, true);
+    viewport.setSelection([a]);
+    expect(viewport.getSelectedIds()).toEqual([a]);
+  });
+
+  it('is ignored during a pointer gesture and works after it ends', () => {
+    viewport.setTool('select');
+    const wrapper = container.firstElementChild;
+    if (!wrapper) throw new Error('wrapper not found');
+    pointer(wrapper, 'pointerdown', 10, 10);
+    pointer(wrapper, 'pointermove', 20, 20);
+    const during = [...viewport.getSelectedIds()];
+    expect(during).toEqual([a]);
+
+    viewport.setSelection([b]);
+    expect(viewport.getSelectedIds()).toEqual(during);
+    viewport.clearSelection();
+    expect(viewport.getSelectedIds()).toEqual(during);
+
+    pointer(wrapper, 'pointerup', 20, 20);
+    viewport.setSelection([b]);
+    expect(viewport.getSelectedIds()).toEqual([b]);
+    viewport.clearSelection();
+    expect(viewport.getSelectedIds()).toEqual([]);
+  });
+
+  it('activates the select tool from another tool', () => {
+    viewport.setTool('pencil');
+    viewport.setSelection([a]);
+    expect(viewport.toolManager.activeTool?.name).toBe('select');
+    expect(viewport.getSelectedIds()).toEqual([a]);
+  });
+
+  it('keeps another tool active when nothing is selectable', () => {
+    viewport.setTool('pencil');
+    let fired = 0;
+    viewport.onSelectionChange(() => fired++);
+    viewport.setSelection(['missing']);
+    expect(viewport.toolManager.activeTool?.name).toBe('pencil');
+    expect(fired).toBe(0);
+  });
+
+  it.each(['select', 'pencil'])('notifies once per change with %s active', (tool) => {
+    viewport.setTool(tool);
+    let fired = 0;
+    viewport.onSelectionChange(() => fired++);
+    viewport.setSelection([a]);
+    expect(fired).toBe(1);
+    viewport.setSelection([a]);
+    expect(fired).toBe(1);
+  });
+
+  it('clearSelection keeps the active tool', () => {
+    viewport.setTool('pencil');
+    viewport.clearSelection();
+    expect(viewport.toolManager.activeTool?.name).toBe('pencil');
+  });
+
+  it('does nothing without a select tool', () => {
+    const bare = new Viewport(document.createElement('div'));
+    bare.setSelection([a]);
+    bare.clearSelection();
+    expect(bare.toolManager.activeTool).toBeNull();
+    expect(bare.getSelectedIds()).toEqual([]);
+    bare.destroy();
+  });
+});
+
+describe('flip shortcuts', () => {
+  let container: HTMLDivElement;
+  let viewport: Viewport;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    viewport = new Viewport(container, { tools: createDefaultTools() });
+    viewport.setTool('select');
+  });
+
+  afterEach(() => {
+    viewport.destroy();
+    container.remove();
+  });
+
+  it.each([
+    ['H', { x: 100, y: 0 }],
+    ['V', { x: 0, y: 0 }],
+  ])('Shift+%s flips the selection and keeps the select tool', (key, expected) => {
+    const a = seedRect(viewport, 0, 0);
+    const b = seedRect(viewport, 100, 0);
+    const c = seedRect(viewport, 0, 100);
+    viewport.setSelection([a, b, c]);
+    const wrapper = container.firstElementChild;
+    if (!(wrapper instanceof HTMLElement)) throw new Error('wrapper missing');
+    wrapper.focus();
+
+    wrapper.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: true, bubbles: true }));
+
+    const flipped = key === 'H' ? a : c;
+    expect(viewport.store.getById(flipped)?.position).toEqual(expected);
+    expect(viewport.toolManager.activeTool?.name).toBe('select');
+  });
+});
+
+describe('viewport select pointer cancel', () => {
+  it('restores a dragged rectangle with bound text and records no history', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const viewport = new Viewport(container, { tools: createDefaultTools() });
+    const rect = createShape({ position: { x: 0, y: 0 }, size: { w: 160, h: 100 } });
+    viewport.store.add(rect);
+    viewport.store.add(createBoundText(rect, { text: 'Bound' }));
+    viewport.setTool('select');
+    const wrapper = container.firstElementChild;
+    if (!wrapper) throw new Error('wrapper not found');
+    const undo = viewport.history.undoCount;
+
+    pointer(wrapper, 'pointerdown', 20, 20);
+    pointer(wrapper, 'pointermove', 80, 60);
+    expect(viewport.store.getById(rect.id)?.position).not.toEqual({ x: 0, y: 0 });
+    pointer(wrapper, 'pointercancel', 80, 60);
+
+    expect(viewport.store.getById(rect.id)?.position).toEqual({ x: 0, y: 0 });
+    expect(viewport.history.undoCount).toBe(undo);
+    viewport.destroy();
+    container.remove();
   });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { SelectTool } from './select-tool';
 import {
   hitTestResizeHandle,
@@ -39,6 +39,10 @@ import { createBoundText } from '../elements/bound-text';
 import { setTextMeasurer } from '../elements/text-measure';
 import { KeyboardActions } from '../canvas/keyboard-actions';
 import type { ToolManager } from './tool-manager';
+import { ToolManager as RealToolManager } from './tool-manager';
+import { InputHandler } from '../canvas/input-handler';
+import { ActionRegistry } from '../actions/action-registry';
+import type { Viewport } from '../canvas/viewport';
 import { resolveTheme } from '../canvas/theme';
 
 function makeSnapProxy(
@@ -1622,6 +1626,184 @@ describe('SelectTool', () => {
 
       const strokeRectCalls = (canvas.strokeRect as ReturnType<typeof vi.fn>).mock.calls.length;
       expect(strokeRectCalls).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe('Shift+drag adds', () => {
+    function setup() {
+      const tool = new SelectTool();
+      const ctx = makeCtx();
+      const a = createShape({
+        shape: 'rectangle',
+        position: { x: 0, y: 0 },
+        size: { w: 20, h: 20 },
+      });
+      const b = createShape({
+        shape: 'rectangle',
+        position: { x: 100, y: 100 },
+        size: { w: 20, h: 20 },
+      });
+      ctx.store.add(a);
+      ctx.store.add(b);
+      tool.onPointerDown(pt(10, 10), ctx);
+      tool.onPointerUp(pt(10, 10), ctx);
+      return { tool, ctx, a, b };
+    }
+
+    it('adds what a Shift marquee hits to the selection', () => {
+      const { tool, ctx, a, b } = setup();
+      tool.onPointerDown(shiftPt(90, 90), ctx);
+      tool.onPointerMove(shiftPt(130, 130), ctx);
+      tool.onPointerUp(shiftPt(130, 130), ctx);
+      expect(tool.selectedIds).toEqual([a.id, b.id]);
+    });
+
+    it('replaces the selection with a plain marquee', () => {
+      const { tool, ctx, b } = setup();
+      tool.onPointerDown(pt(90, 90), ctx);
+      tool.onPointerMove(pt(130, 130), ctx);
+      tool.onPointerUp(pt(130, 130), ctx);
+      expect(tool.selectedIds).toEqual([b.id]);
+    });
+
+    it('keeps the selection when a Shift marquee hits nothing', () => {
+      const { tool, ctx, a } = setup();
+      tool.onPointerDown(shiftPt(300, 300), ctx);
+      tool.onPointerMove(shiftPt(400, 400), ctx);
+      tool.onPointerUp(shiftPt(400, 400), ctx);
+      expect(tool.selectedIds).toEqual([a.id]);
+    });
+
+    it('does not repeat an id the Shift marquee hits again', () => {
+      const { tool, ctx, a, b } = setup();
+      tool.onPointerDown(shiftPt(-30, -30), ctx);
+      tool.onPointerMove(shiftPt(130, 130), ctx);
+      tool.onPointerUp(shiftPt(130, 130), ctx);
+      expect(tool.selectedIds).toEqual([a.id, b.id]);
+    });
+  });
+
+  describe('lasso', () => {
+    function altPt(x: number, y: number): PointerState {
+      return { ...pt(x, y), altKey: true };
+    }
+
+    function drag(
+      tool: SelectTool,
+      ctx: ToolContext,
+      make: (x: number, y: number) => PointerState,
+      path: [number, number][],
+    ): void {
+      const [first, ...rest] = path;
+      if (!first) return;
+      tool.onPointerDown(make(...first), ctx);
+      for (const p of rest) tool.onPointerMove(make(...p), ctx);
+      const last = rest[rest.length - 1] ?? first;
+      tool.onPointerUp(make(...last), ctx);
+    }
+
+    const triangle: [number, number][] = [
+      [120, 0],
+      [120, 120],
+      [0, 120],
+    ];
+
+    function cornerSetup() {
+      const ctx = makeCtx();
+      const el = createShape({
+        shape: 'rectangle',
+        position: { x: 0, y: 0 },
+        size: { w: 20, h: 20 },
+      });
+      ctx.store.add(el);
+      return { ctx, el };
+    }
+
+    it('Alt+drag selects an element whose centre the lasso encloses', () => {
+      const tool = new SelectTool();
+      const ctx = makeCtx();
+      const el = createShape({
+        shape: 'rectangle',
+        position: { x: 60, y: 0 },
+        size: { w: 20, h: 20 },
+      });
+      ctx.store.add(el);
+      drag(tool, ctx, altPt, [
+        [0, 0],
+        [200, 0],
+        [0, 200],
+      ]);
+      expect(tool.selectedIds).toEqual([el.id]);
+    });
+
+    it('a plain drag is a rectangle and Alt+drag a lasso by default', () => {
+      const rectTool = new SelectTool();
+      const r = cornerSetup();
+      drag(rectTool, r.ctx, pt, triangle);
+      expect(rectTool.selectedIds).toEqual([r.el.id]);
+
+      const lassoTool = new SelectTool();
+      const l = cornerSetup();
+      drag(lassoTool, l.ctx, altPt, triangle);
+      expect(lassoTool.selectedIds).toEqual([]);
+    });
+
+    it("with marquee 'lasso' a plain drag is a lasso and Alt+drag a rectangle", () => {
+      const lassoTool = new SelectTool({ marquee: 'lasso' });
+      const l = cornerSetup();
+      drag(lassoTool, l.ctx, pt, triangle);
+      expect(lassoTool.selectedIds).toEqual([]);
+
+      const rectTool = new SelectTool({ marquee: 'lasso' });
+      const r = cornerSetup();
+      drag(rectTool, r.ctx, altPt, triangle);
+      expect(rectTool.selectedIds).toEqual([r.el.id]);
+    });
+
+    it('setMarquee notifies once per real change until unsubscribed', () => {
+      const tool = new SelectTool();
+      const listener = vi.fn();
+      const off = tool.onOptionsChange(listener);
+      tool.setMarquee('lasso');
+      expect(tool.getOptions().marquee).toBe('lasso');
+      expect(listener).toHaveBeenCalledTimes(1);
+      tool.setMarquee('lasso');
+      expect(listener).toHaveBeenCalledTimes(1);
+      off();
+      tool.setMarquee('rect');
+      expect(tool.getOptions().marquee).toBe('rect');
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it('renderOverlay draws the lasso dashed with one stroke and an 8 % fill', () => {
+      const tool = new SelectTool();
+      const ctx = makeCtx();
+      tool.onPointerDown(altPt(0, 0), ctx);
+      tool.onPointerMove(altPt(200, 0), ctx);
+      tool.onPointerMove(altPt(0, 200), ctx);
+      const fillAlphas: number[] = [];
+      const canvas = {
+        save: vi.fn(),
+        restore: vi.fn(),
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        closePath: vi.fn(),
+        stroke: vi.fn(),
+        fill: vi.fn(() => fillAlphas.push(canvas.globalAlpha)),
+        strokeRect: vi.fn(),
+        fillRect: vi.fn(),
+        setLineDash: vi.fn(),
+        strokeStyle: '',
+        fillStyle: '',
+        lineWidth: 0,
+        globalAlpha: 1,
+      };
+      tool.renderOverlay(canvas as unknown as CanvasRenderingContext2D);
+      expect(canvas.setLineDash).toHaveBeenCalledWith([4, 4]);
+      expect(canvas.stroke).toHaveBeenCalledTimes(1);
+      expect(fillAlphas).toEqual([0.08]);
+      expect(canvas.strokeRect).not.toHaveBeenCalled();
     });
   });
 
@@ -3316,5 +3498,421 @@ describe('SelectTool link badge', () => {
     const { tool, ctx, setCursor } = setup();
     tool.onHover?.(pt(122, -22), ctx);
     expect(setCursor).toHaveBeenCalledWith('pointer');
+  });
+});
+
+describe('SelectTool pointer cancel', () => {
+  const cleanups: (() => void)[] = [];
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+  });
+
+  function setup(registry?: ElementRegistry) {
+    const store = new ElementStore(registry);
+    const stack = new HistoryStack();
+    const recorder = new HistoryRecorder(store, stack);
+    const ctx = makeCtx({ store, elementRegistry: registry });
+    const tool = new SelectTool();
+    const manager = new RealToolManager();
+    manager.register(tool);
+    manager.setTool('select', ctx);
+    const element = document.createElement('div');
+    document.body.appendChild(element);
+    const handler = new InputHandler(element, ctx.camera, {
+      toolManager: manager,
+      toolContext: ctx,
+      historyRecorder: recorder,
+      actions: new ActionRegistry(() => ({
+        viewport: null as unknown as Viewport,
+        store,
+        selectedIds: [],
+      })),
+    });
+    cleanups.push(() => {
+      handler.destroy();
+      element.remove();
+    });
+    const fire = (type: string, x: number, y: number, init: PointerEventInit = {}) =>
+      element.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerId: 1,
+          button: 0,
+          pointerType: 'mouse',
+          clientX: x,
+          clientY: y,
+          ...init,
+        }),
+      );
+    // Down at the first point, move through the rest, then cancel at the last.
+    const cancelledDrag = (path: Point[], init: PointerEventInit = {}) => {
+      const [first, ...rest] = path;
+      if (!first) return;
+      fire('pointerdown', first.x, first.y, init);
+      for (const p of rest) fire('pointermove', p.x, p.y, init);
+      const last = rest[rest.length - 1] ?? first;
+      fire('pointercancel', last.x, last.y, init);
+    };
+    return { store, stack, ctx, tool, cancelledDrag };
+  }
+
+  function updatedIds(store: ElementStore): string[] {
+    const ids: string[] = [];
+    store.on('update', ({ current }) => ids.push(current.id));
+    return ids;
+  }
+
+  function rect(x: number, y: number, w: number, h: number) {
+    return createShape({ shape: 'rectangle', position: { x, y }, size: { w, h } });
+  }
+
+  function snapshot(store: ElementStore, id: string) {
+    return structuredClone(store.getById(id));
+  }
+
+  function expectRestored(store: ElementStore, id: string, before: unknown) {
+    const after = store.getById(id);
+    expect(after).toEqual({ ...(before as object), version: expect.any(Number) });
+    expect(after?.rotation).toBeUndefined();
+    expect(after?.type === 'shape' ? after.flip : undefined).toBeUndefined();
+  }
+
+  it('a cancelled move returns the element, records nothing and tells observers', () => {
+    const { store, stack, tool, cancelledDrag } = setup();
+    const shape = rect(100, 100, 50, 50);
+    store.add(shape);
+    const observer = { onDragEnd: vi.fn(), onDragCancel: vi.fn() };
+    tool.addDragObserver(observer);
+
+    const undo = stack.undoCount;
+
+    cancelledDrag([
+      { x: 120, y: 120 },
+      { x: 180, y: 150 },
+    ]);
+
+    expect(store.getById(shape.id)?.position).toEqual({ x: 100, y: 100 });
+    expect(stack.undoCount).toBe(undo);
+    expect(observer.onDragCancel).toHaveBeenCalledTimes(1);
+    expect(observer.onDragEnd).not.toHaveBeenCalled();
+  });
+
+  it('a store update listener sees the restore of a cancelled move', () => {
+    const { store, cancelledDrag } = setup();
+    const shape = rect(100, 100, 50, 50);
+    store.add(shape);
+    const positions: Point[] = [];
+    store.on('update', ({ current }) => positions.push(current.position));
+
+    cancelledDrag([
+      { x: 120, y: 120 },
+      { x: 180, y: 150 },
+    ]);
+
+    expect(positions.at(-1)).toEqual({ x: 100, y: 100 });
+  });
+
+  it('a cancel right after pointer down changes nothing', () => {
+    const { store, stack, tool, cancelledDrag } = setup();
+    const shape = rect(100, 100, 50, 50);
+    store.add(shape);
+    const before = snapshot(store, shape.id);
+    const onDragCancel = vi.fn();
+    tool.addDragObserver({ onDragCancel });
+    const updates = updatedIds(store);
+
+    const undo = stack.undoCount;
+
+    expect(() => cancelledDrag([{ x: 120, y: 120 }])).not.toThrow();
+
+    expect(store.getById(shape.id)).toEqual(before);
+    expect(updates).toEqual([]);
+    expect(onDragCancel).not.toHaveBeenCalled();
+    expect(stack.undoCount).toBe(undo);
+  });
+
+  it('a cancelled resize restores the element and its bound arrow', () => {
+    const { store, stack, tool, cancelledDrag } = setup();
+    const shape = rect(100, 100, 100, 80);
+    const arrow = createArrow({
+      from: { x: 150, y: 140 },
+      to: { x: 400, y: 400 },
+      fromBinding: { elementId: shape.id },
+    });
+    store.add(shape);
+    store.add(arrow);
+    tool.setSelection([shape.id]);
+    const before = snapshot(store, shape.id);
+    const arrowBefore = snapshot(store, arrow.id);
+
+    const undo = stack.undoCount;
+
+    cancelledDrag([
+      { x: 200, y: 180 },
+      { x: 260, y: 240 },
+    ]);
+
+    expectRestored(store, shape.id, before);
+    const restoredArrow = store.getById(arrow.id);
+    expect(restoredArrow?.type === 'arrow' && restoredArrow.from).toEqual({ x: 150, y: 140 });
+    expect(restoredArrow?.type === 'arrow' && restoredArrow.to).toEqual(
+      arrowBefore?.type === 'arrow' && arrowBefore.to,
+    );
+    expect(stack.undoCount).toBe(undo);
+  });
+
+  it('a cancelled rotate removes the rotation it added', () => {
+    const { store, stack, tool, cancelledDrag } = setup();
+    const shape = rect(100, 100, 100, 80);
+    store.add(shape);
+    tool.setSelection([shape.id]);
+    const before = snapshot(store, shape.id);
+    const handle = getOverlayLayout(shape, 1)?.rotateHandle;
+    if (!handle) throw new Error('Missing rotate handle');
+
+    const undo = stack.undoCount;
+
+    cancelledDrag([handle, { x: handle.x + 80, y: handle.y + 60 }]);
+
+    expectRestored(store, shape.id, before);
+    expect(stack.undoCount).toBe(undo);
+  });
+
+  it('a cancel on a resize handle before the first move writes nothing', () => {
+    const { store, tool, cancelledDrag } = setup();
+    const shape = rect(100, 100, 100, 80);
+    store.add(shape);
+    store.add(
+      createArrow({
+        from: { x: 150, y: 140 },
+        to: { x: 400, y: 400 },
+        fromBinding: { elementId: shape.id },
+      }),
+    );
+    tool.setSelection([shape.id]);
+    const updates = updatedIds(store);
+
+    cancelledDrag([{ x: 200, y: 180 }]);
+
+    expect(updates).toEqual([]);
+  });
+
+  it('a cancelled line handle drag leaves an untouched bound arrow alone', () => {
+    const { store, tool, cancelledDrag } = setup();
+    const line = createShape({ shape: 'line', position: { x: 0, y: 0 }, size: { w: 100, h: 100 } });
+    const arrow = createArrow({
+      from: { x: 50, y: 50 },
+      to: { x: 400, y: 400 },
+      fromBinding: { elementId: line.id },
+    });
+    store.add(line);
+    store.add(arrow);
+    tool.setSelection([line.id]);
+    const updates = updatedIds(store);
+
+    cancelledDrag([
+      { x: 0, y: 0 },
+      { x: 200, y: 0 },
+    ]);
+
+    expect(updates).toContain(line.id);
+    expect(updates).not.toContain(arrow.id);
+  });
+
+  it('a cancelled note resize does not fit the note height', () => {
+    const { store, ctx, tool, cancelledDrag } = setup();
+    const fitNoteHeight = vi.fn();
+    ctx.fitNoteHeight = fitNoteHeight;
+    const note = createNote({ position: { x: 100, y: 100 }, size: { w: 100, h: 100 } });
+    store.add(note);
+    tool.setSelection([note.id]);
+
+    cancelledDrag([
+      { x: 200, y: 200 },
+      { x: 240, y: 240 },
+    ]);
+
+    expect(store.getById(note.id)).toMatchObject({
+      size: { w: 100, h: 100 },
+    });
+    expect(fitNoteHeight).not.toHaveBeenCalled();
+  });
+
+  it('a cancelled line handle drag removes the flip it added', () => {
+    const { store, stack, tool, cancelledDrag } = setup();
+    const line = createShape({ shape: 'line', position: { x: 0, y: 0 }, size: { w: 100, h: 100 } });
+    store.add(line);
+    tool.setSelection([line.id]);
+    const before = snapshot(store, line.id);
+
+    const undo = stack.undoCount;
+
+    cancelledDrag([
+      { x: 0, y: 0 },
+      { x: 200, y: 0 },
+    ]);
+
+    expectRestored(store, line.id, before);
+    expect(stack.undoCount).toBe(undo);
+  });
+
+  it('a cancelled extension handle drag restores the element', () => {
+    const registry = new ElementRegistry();
+    registry.register<ExtensionElementEnvelope>({
+      type: 'test:grip',
+      legacyTypes: [],
+      decodeLegacy: (raw) => raw as unknown as ExtensionElementEnvelope,
+      validateData: () => true,
+      unwrap: (element) => element,
+      wrap: (element) => element,
+      bounds: (el) => ({ x: el.position.x, y: el.position.y, w: 100, h: 100 }),
+      interaction: {
+        hitTestHandle: (_el, point) =>
+          point.x === 10 && point.y === 10 ? { id: 'grip', cursor: 'move' } : null,
+        updateHandle: (el, _id, point) => ({ ...el, position: point, rotation: 1 }),
+      },
+      renderMode: 'canvas',
+    });
+    const { store, stack, tool, cancelledDrag } = setup(registry);
+    const element: ExtensionElementEnvelope = {
+      id: 'ext',
+      type: 'extension',
+      extensionType: 'test:grip',
+      position: { x: 0, y: 0 },
+      index: 'a0',
+      version: 1,
+      locked: false,
+      layerId: '',
+      data: {},
+    };
+    store.add(element);
+    tool.setSelection([element.id]);
+    const before = snapshot(store, element.id);
+
+    const undo = stack.undoCount;
+
+    cancelledDrag([
+      { x: 10, y: 10 },
+      { x: 60, y: 40 },
+    ]);
+
+    expectRestored(store, element.id, before);
+    expect(stack.undoCount).toBe(undo);
+  });
+
+  it('a cancelled arrow handle drag restores the arrow and records nothing', () => {
+    const { store, stack, tool, cancelledDrag } = setup();
+    const arrow = createArrow({ from: { x: 0, y: 0 }, to: { x: 200, y: 0 } });
+    store.add(arrow);
+    tool.setSelection([arrow.id]);
+    const before = snapshot(store, arrow.id);
+
+    const undo = stack.undoCount;
+
+    cancelledDrag([
+      { x: 200, y: 0 },
+      { x: 200, y: 100 },
+    ]);
+
+    const after = store.getById(arrow.id);
+    expect(after?.type === 'arrow' && after.to).toEqual({ x: 200, y: 0 });
+    expect(after).toEqual({
+      ...before,
+      version: expect.any(Number),
+      cachedControlPoint: expect.anything(),
+    });
+    expect(stack.undoCount).toBe(undo);
+  });
+
+  describe('marquee', () => {
+    function marqueeSetup() {
+      const s = setup();
+      const a = rect(0, 0, 40, 40);
+      const b = rect(200, 200, 40, 40);
+      s.store.add(a);
+      s.store.add(b);
+      s.tool.setSelection([a.id]);
+      const seen: string[][] = [];
+      s.tool.onSelectionChange(() => seen.push(s.tool.selectedIds));
+      return { ...s, a, b, seen };
+    }
+
+    it('a cancelled plain marquee restores the selection and notifies listeners', () => {
+      const { tool, cancelledDrag, a, seen } = marqueeSetup();
+
+      cancelledDrag([
+        { x: 150, y: 150 },
+        { x: 260, y: 260 },
+      ]);
+
+      expect(tool.selectedIds).toEqual([a.id]);
+      expect(seen.at(-1)).toEqual([a.id]);
+    });
+
+    it('a cancelled Shift lasso keeps the selection', () => {
+      const { tool, cancelledDrag, a } = marqueeSetup();
+
+      cancelledDrag(
+        [
+          { x: 180, y: 180 },
+          { x: 260, y: 180 },
+          { x: 260, y: 260 },
+          { x: 180, y: 260 },
+        ],
+        { shiftKey: true, altKey: true },
+      );
+
+      expect(tool.selectedIds).toEqual([a.id]);
+    });
+  });
+});
+
+describe('SelectTool lasso pointer up', () => {
+  function lassoPt(x: number, y: number, shiftKey = false): PointerState {
+    return { ...pt(x, y), shiftKey, altKey: true };
+  }
+
+  it('closes a one-move lasso with the pointer-up point', () => {
+    const tool = new SelectTool();
+    const ctx = makeCtx();
+    const b = createShape({
+      shape: 'rectangle',
+      position: { x: 235, y: 195 },
+      size: { w: 10, h: 10 },
+    });
+    ctx.store.add(b);
+
+    tool.onPointerDown(lassoPt(180, 180), ctx);
+    tool.onPointerMove(lassoPt(260, 180), ctx);
+    tool.onPointerUp(lassoPt(260, 260), ctx);
+
+    expect(tool.selectedIds).toEqual([b.id]);
+  });
+
+  it('a Shift lasso too short to close keeps the selection', () => {
+    const tool = new SelectTool();
+    const ctx = makeCtx();
+    const a = createShape({ shape: 'rectangle', position: { x: 0, y: 0 }, size: { w: 20, h: 20 } });
+    ctx.store.add(a);
+    tool.setSelection([a.id]);
+
+    tool.onPointerDown(lassoPt(180, 180, true), ctx);
+    tool.onPointerMove(lassoPt(200, 180, true), ctx);
+    tool.onPointerUp(lassoPt(200, 180, true), ctx);
+
+    expect(tool.selectedIds).toEqual([a.id]);
+  });
+
+  it('a Shift click with the lasso still clears the selection', () => {
+    const tool = new SelectTool({ marquee: 'lasso' });
+    const ctx = makeCtx();
+    const a = createShape({ shape: 'rectangle', position: { x: 0, y: 0 }, size: { w: 20, h: 20 } });
+    ctx.store.add(a);
+    tool.setSelection([a.id]);
+
+    tool.onPointerDown(shiftPt(180, 180), ctx);
+    tool.onPointerUp(shiftPt(180, 180), ctx);
+
+    expect(tool.selectedIds).toEqual([]);
   });
 });

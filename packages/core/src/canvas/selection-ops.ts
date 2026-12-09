@@ -2,6 +2,7 @@ import type { ElementStore } from '../elements/element-store';
 import type { HistoryRecorder } from '../history/history-recorder';
 import { updateArrowsBoundToElements } from '../elements/arrow-binding';
 import {
+  getHierarchyClosure,
   getHierarchyMove,
   moveHierarchyByRoot,
   updateExternalBoundArrows,
@@ -10,8 +11,11 @@ import { getElementBounds } from '../elements/element-bounds';
 import { createId } from '../elements/create-id';
 import { styleToPatch, getElementStyle, styleKeysOf } from '../elements/element-style';
 import type { ElementStyle } from '../elements/element-style';
-import type { CanvasElement } from '../elements/types';
+import type { CanvasElement, FlipAxis } from '../elements/types';
 import type { Bounds } from '../core/types';
+import { rotatedAABB } from '../core/geometry';
+import { getBoundTextContainerId } from '../elements/bound-text';
+import { flipElementPatch } from './selection-flip';
 import { rotationPivot, rotateElementPatch, unionBounds } from './selection-rotate';
 import type { RotateDirection } from './selection-rotate';
 import type { ElementRegistry } from '../elements/element-registry';
@@ -274,6 +278,41 @@ export class SelectionOps {
       updateArrowsBoundToElements(moved, this.deps.store);
     });
     this.deps.requestRender();
+  }
+
+  canFlip(): boolean {
+    return this.flipRoots().length > 0;
+  }
+
+  flip(axis: FlipAxis): void {
+    const { store, elementRegistry } = this.deps;
+    const rootIds = new Set(this.flipRoots().map((el) => el.id));
+    const items = getHierarchyClosure([...rootIds], store).elements.flatMap((el) => {
+      const bounds = getElementBounds(el, elementRegistry);
+      return bounds ? [{ id: el.id, el, bounds }] : [];
+    });
+    const rootItems = items.filter(({ id }) => rootIds.has(id));
+    if (rootItems.length === 0) return;
+    const u = unionBounds(rootItems.map(({ el, bounds }) => rotatedAABB(bounds, el.rotation ?? 0)));
+    const line = axis === 'horizontal' ? u.x + u.w / 2 : u.y + u.h / 2;
+    this.deps.recorder.run(() => {
+      for (const { id, el, bounds } of items) {
+        // The store re-lays out bound text when its container moves, so labels stay unmirrored.
+        if (getBoundTextContainerId(el) !== undefined) continue;
+        store.update(id, flipElementPatch(el, bounds, axis, line, elementRegistry));
+      }
+      updateArrowsBoundToElements(
+        items.map(({ id }) => id),
+        store,
+      );
+    });
+    this.deps.requestRender();
+  }
+
+  private flipRoots(): CanvasElement[] {
+    return getHierarchyClosure(this.deps.getSelectedIds(), this.deps.store).roots.filter(
+      (el) => !el.locked,
+    );
   }
 
   private boundedSelection(): { id: string; el: CanvasElement; bounds: Bounds }[] {

@@ -16,8 +16,8 @@ import { KeyboardActions } from './keyboard-actions';
 import { KeyboardHandler } from './keyboard-handler';
 import { PanInertia } from './pan-inertia';
 import { isLiveControlTarget } from './live-control';
+import { normalizeWheel, wheelZoomFactor } from './wheel';
 
-const ZOOM_SENSITIVITY = 0.001;
 const MIDDLE_BUTTON = 1;
 const LONG_PRESS_MS = 500;
 
@@ -58,6 +58,8 @@ export interface InputHandlerOptions {
   isOnSelectionHandle?: (clientX: number, clientY: number) => boolean;
   /** Plain wheel scrolls the page and calls `onWheelPassThrough`; Ctrl/⌘+wheel and Safari gestures zoom. */
   embeddedWheel?: boolean;
+  /** Plain wheel pans (`'pan'`, default) or zooms (`'zoom'`); Ctrl/⌘+wheel always zooms. */
+  wheel?: 'pan' | 'zoom';
   onWheelPassThrough?: (e: WheelEvent) => void;
   /** A rejected pointerdown is ignored with all its later events. */
   acceptsPointer?: (e: PointerEvent) => boolean;
@@ -100,6 +102,7 @@ export class InputHandler {
   private readonly isOnSelectionHandle?: (clientX: number, clientY: number) => boolean;
   private coastStoppedByPointer = false;
   private readonly embeddedWheel: boolean;
+  private readonly wheel: 'pan' | 'zoom';
   private readonly onWheelPassThrough?: (e: WheelEvent) => void;
   private readonly acceptsPointer?: (e: PointerEvent) => boolean;
   private readonly onToolGestureChange?: () => void;
@@ -132,6 +135,7 @@ export class InputHandler {
     this.openContextMenu = options.openContextMenu;
     this.isOnSelectionHandle = options.isOnSelectionHandle;
     this.embeddedWheel = options.embeddedWheel ?? false;
+    this.wheel = options.wheel ?? 'pan';
     this.onWheelPassThrough = options.onWheelPassThrough;
     this.acceptsPointer = options.acceptsPointer;
     this.onToolGestureChange = options.onToolGestureChange;
@@ -283,13 +287,18 @@ export class InputHandler {
     }
     e.preventDefault();
     this.panInertia.cancel();
-    const rect = this.element.getBoundingClientRect();
-    const zoomFactor = 1 - e.deltaY * ZOOM_SENSITIVITY;
-    const newZoom = this.camera.zoom * zoomFactor;
-    this.camera.zoomAt(newZoom, {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    });
+    const { dx, dy } = normalizeWheel(e, this.element.clientHeight);
+    if (e.ctrlKey || e.metaKey || this.wheel === 'zoom') {
+      const rect = this.element.getBoundingClientRect();
+      this.camera.zoomAt(this.camera.zoom * wheelZoomFactor(dy), {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+      });
+      return;
+    }
+    // Some browsers leave Shift+wheel as a vertical delta; treat it as horizontal.
+    if (e.shiftKey && dx === 0) this.camera.pan(-dy, 0);
+    else this.camera.pan(-dx, -dy);
   };
 
   private onTouchCount = (e: TouchEvent): void => {
@@ -313,6 +322,14 @@ export class InputHandler {
   };
 
   private onPointerDown = (e: PointerEvent): void => {
+    // Palm rejection: a touch while a pen is down would otherwise pinch and cancel the pen.
+    if (
+      e.pointerType === 'touch' &&
+      [...this.activePointers.values()].some((p) => p.type === 'pen')
+    ) {
+      this.ignoredPointers.add(e.pointerId);
+      return;
+    }
     if (this.acceptsPointer?.(e) === false) {
       this.ignoredPointers.add(e.pointerId);
       return;
@@ -649,6 +666,7 @@ export class InputHandler {
       pressure: e.pressure,
       pointerType: e.pointerType === 'touch' || e.pointerType === 'pen' ? e.pointerType : 'mouse',
       shiftKey: e.shiftKey,
+      altKey: e.altKey,
     };
   }
 

@@ -6,10 +6,21 @@ import { createViewport, destroyViewports } from './test-utils/create-viewport';
 afterEach(() => destroyViewports());
 
 describe('defaultToolbarItems', () => {
-  it('lists the registered tools in toolbar order with the shape variants', () => {
+  it('lists the registered tools in toolbar order with the select and shape variants', () => {
     const viewport = createViewport({ tools: [...createDefaultTools(), new LaserTool()] });
     expect(defaultToolbarItems(viewport)).toEqual([
-      { tool: 'select' },
+      {
+        tool: 'select',
+        variants: [
+          {
+            id: 'rect',
+            label: 'Rectangle selection',
+            icon: 'select',
+            options: { marquee: 'rect' },
+          },
+          { id: 'lasso', label: 'Lasso selection', icon: 'lasso', options: { marquee: 'lasso' } },
+        ],
+      },
       { tool: 'hand' },
       { tool: 'pencil' },
       { tool: 'eraser' },

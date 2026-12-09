@@ -1,4 +1,4 @@
-export const VERSION = '0.112.0';
+export const VERSION = '0.113.0';
 
 export { resolveTheme, DEFAULT_THEME, LIGHT_THEME_TOKENS, DARK_THEME_TOKENS } from './canvas/theme';
 export type {
@@ -342,6 +342,7 @@ export type {
   TextElement,
   ShapeElement,
   ShapeKind,
+  FlipAxis,
   ExtensionElementEnvelope,
   ExtensionInteractionHandle,
   ExtensionInteractionContext,
@@ -400,6 +401,7 @@ export type { PencilToolOptions, StrokePreview } from './tools/pencil-tool';
 export { EraserTool } from './tools/eraser-tool';
 export type { EraserToolOptions } from './tools/eraser-tool';
 export { SelectTool } from './tools/select-tool';
+export type { SelectToolOptions } from './tools/select-tool';
 export type { SelectDragInfo, SelectDragObserver } from './tools/select-drag';
 // Selection-handle metrics, so extension adapters hit-test and draw handles
 // at the same size as core's selection overlay.

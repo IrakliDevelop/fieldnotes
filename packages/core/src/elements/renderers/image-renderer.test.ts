@@ -187,3 +187,75 @@ describe('renderImagePlaceholder theme', () => {
     ]);
   });
 });
+
+describe('renderImage flip', () => {
+  function recordingCtx() {
+    const calls: unknown[][] = [];
+    const record =
+      (name: string) =>
+      (...args: unknown[]) =>
+        calls.push([name, ...args]);
+    const ctx = {
+      save: record('save'),
+      restore: record('restore'),
+      translate: record('translate'),
+      scale: record('scale'),
+      drawImage: (_img: unknown, ...rest: unknown[]) => calls.push(['drawImage', ...rest]),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 0,
+    } as unknown as CanvasRenderingContext2D;
+    return { ctx, calls };
+  }
+
+  function flipped(flags: { flipX?: boolean; flipY?: boolean }) {
+    return {
+      ...createImage({ position: { x: 10, y: 20 }, size: { w: 100, h: 50 }, src: 'loaded.png' }),
+      ...flags,
+    };
+  }
+
+  function loadedCache() {
+    const bitmap = {} as ImageBitmap;
+    return new Map<string, ImageBitmap | HTMLImageElement | 'failed'>([['loaded.png', bitmap]]);
+  }
+
+  it.each([
+    [{ flipX: true }, [-1, 1]],
+    [{ flipY: true }, [1, -1]],
+    [{ flipX: true, flipY: true }, [-1, -1]],
+  ])('mirrors %o about the image centre', (flags, scale) => {
+    const { ctx, calls } = recordingCtx();
+    renderImage(ctx, flipped(flags), loadedCache(), null, null);
+    expect(calls).toEqual([
+      ['save'],
+      ['translate', 60, 45],
+      ['scale', ...scale],
+      ['translate', -60, -45],
+      ['drawImage', 10, 20, 100, 50],
+      ['restore'],
+    ]);
+  });
+
+  it('draws an unflipped image without a transform', () => {
+    const { ctx, calls } = recordingCtx();
+    renderImage(ctx, flipped({ flipX: false }), loadedCache(), null, null);
+    expect(calls).toEqual([['drawImage', 10, 20, 100, 50]]);
+  });
+
+  it('never mirrors the failed-load placeholder', () => {
+    const { ctx, calls } = recordingCtx();
+    const cache = new Map<string, ImageBitmap | HTMLImageElement | 'failed'>([
+      ['loaded.png', 'failed'],
+    ]);
+    renderImage(ctx, flipped({ flipX: true, flipY: true }), cache, null, null);
+    expect(calls.some(([name]) => name === 'scale' || name === 'translate')).toBe(false);
+  });
+});

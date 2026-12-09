@@ -203,6 +203,8 @@ describe('presentationFeature', () => {
       'arrange.align-bottom',
       'arrange.distribute-horizontal',
       'arrange.distribute-vertical',
+      'arrange.flip-horizontal',
+      'arrange.flip-vertical',
       'tool.select',
     ]);
     expect(

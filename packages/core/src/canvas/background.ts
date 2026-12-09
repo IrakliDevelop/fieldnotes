@@ -38,6 +38,7 @@ export class Background {
   private lastOffsetY = -Infinity;
   private lastWidth = 0;
   private lastHeight = 0;
+  private lastDpr = 0;
   private watchDispose: (() => void) | null = null;
 
   setCanvasWatcher(watch: CanvasWatch): void {
@@ -111,7 +112,8 @@ export class Background {
       keyX === this.lastOffsetX &&
       keyY === this.lastOffsetY &&
       cssWidth === this.lastWidth &&
-      cssHeight === this.lastHeight
+      cssHeight === this.lastHeight &&
+      dpr === this.lastDpr
     ) {
       ctx.drawImage(this.cachedCanvas as CanvasImageSource, 0, 0, cssWidth, cssHeight);
       ctx.restore();
@@ -144,6 +146,7 @@ export class Background {
     this.lastOffsetY = keyY;
     this.lastWidth = cssWidth;
     this.lastHeight = cssHeight;
+    this.lastDpr = dpr;
 
     ctx.drawImage(this.cachedCanvas as CanvasImageSource, 0, 0, cssWidth, cssHeight);
     ctx.restore();
@@ -153,7 +156,8 @@ export class Background {
     if (
       this.cachedCanvas !== null &&
       this.lastWidth === cssWidth &&
-      this.lastHeight === cssHeight
+      this.lastHeight === cssHeight &&
+      this.lastDpr === dpr
     ) {
       return;
     }
@@ -202,6 +206,7 @@ export class Background {
     this.lastOffsetY = -Infinity;
     this.lastWidth = 0;
     this.lastHeight = 0;
+    this.lastDpr = 0;
   }
 
   private adaptSpacing(baseSpacing: number, zoom: number): number {

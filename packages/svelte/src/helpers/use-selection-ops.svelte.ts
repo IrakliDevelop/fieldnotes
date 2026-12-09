@@ -14,6 +14,10 @@ export type UseSelectionOpsResult = Readable<SelectionOpsState & { selectedCount
   distribute: (axis: DistributeAxis) => void;
   rotateCW: () => void;
   rotateCCW: () => void;
+  setSelection: (ids: readonly string[]) => void;
+  clearSelection: () => void;
+  flipHorizontal: () => void;
+  flipVertical: () => void;
 };
 
 /**
@@ -37,5 +41,9 @@ export function useSelectionOps(): UseSelectionOpsResult {
     distribute: (axis) => viewport.distributeSelection(axis),
     rotateCW: () => viewport.rotateSelection('cw'),
     rotateCCW: () => viewport.rotateSelection('ccw'),
+    setSelection: (ids) => viewport.setSelection(ids),
+    clearSelection: () => viewport.clearSelection(),
+    flipHorizontal: () => viewport.flipSelection('horizontal'),
+    flipVertical: () => viewport.flipSelection('vertical'),
   };
 }

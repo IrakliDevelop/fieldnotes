@@ -16,7 +16,7 @@ import { createColorPicker, DEFAULT_FILL_SWATCHES } from '@fieldnotes/ui';
 import type { ColorPickerOptions, FormatSection, ToolbarItem, ToolVariant } from '@fieldnotes/ui';
 import type { Scene } from '../scene';
 import { registerWidgets } from '../widgets';
-import { NAVIGATION_KEYS, NAVIGATION_TOOLS, VIEWPORT_OPTIONS } from './whiteboard';
+import { NAVIGATION_KEYS, navigationTools, VIEWPORT_OPTIONS } from './whiteboard';
 
 // registerVttElementTypes throws if the default registry already has the VTT types.
 let registered = false;
@@ -113,6 +113,7 @@ export const tabletop: Scene = {
     const fogTool = new FogTool(manager, { operation: 'reveal', radius: 40 });
     const viewport = new Viewport(stage, {
       ...VIEWPORT_OPTIONS,
+      wheel: 'zoom',
       plugins: [...VIEWPORT_OPTIONS.plugins, fogPlugin],
       tools: [
         new SelectTool(),
@@ -287,7 +288,7 @@ export const tabletop: Scene = {
       ];
 
       const toolbar: readonly ToolbarItem[] = [
-        ...NAVIGATION_TOOLS,
+        ...navigationTools(viewport),
         { tool: 'pencil' },
         { tool: 'measure' },
         { tool: 'template', variants: TEMPLATE_VARIANTS },

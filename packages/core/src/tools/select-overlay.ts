@@ -159,6 +159,29 @@ export function renderMarquee(
   ctx.restore();
 }
 
+/** Draws a closed lasso path like the marquee: dashed outline and a faint fill. */
+export function renderLasso(
+  ctx: CanvasRenderingContext2D,
+  path: readonly Point[],
+  color = DEFAULT_SELECTION_COLOR,
+): void {
+  const [first, ...rest] = path;
+  if (!first) return;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(first.x, first.y);
+  for (const p of rest) ctx.lineTo(p.x, p.y);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.globalAlpha = 0.08;
+  ctx.fill();
+  ctx.restore();
+}
+
 export function renderBindingHighlights(
   ctx: CanvasRenderingContext2D,
   arrow: ArrowElement,

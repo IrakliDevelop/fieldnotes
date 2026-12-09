@@ -8,7 +8,7 @@ Svelte bindings for the [Field Notes](https://github.com/IrakliDevelop/fieldnote
 npm install @fieldnotes/core @fieldnotes/svelte
 ```
 
-Requires Svelte 5 (`svelte >=5 <6`, runes) and `@fieldnotes/core >=0.111.0 <1.0.0`. The package ships
+Requires Svelte 5 (`svelte >=5 <6`, runes) and `@fieldnotes/core >=0.113.0 <1.0.0`. The package ships
 `.svelte` sources, so your bundler compiles them with your Svelte version (Vite with
 `@sveltejs/vite-plugin-svelte`, or SvelteKit).
 
@@ -156,7 +156,7 @@ zero rendering. Works inside `<FieldNotesCanvas>` or under `setViewportContext(v
 npm install @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.112.0`.
+`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.113.0`.
 Render the components inside `<FieldNotesCanvas>`:
 
 ```svelte
@@ -200,22 +200,22 @@ template is all you need. Single values are `Readable`s; tuples hold a store and
 objects are a `Readable` of the state that also carries the action functions (`$history.canUndo`,
 `history.undo()`).
 
-| Helper                            | Returns                                                                                                                                                                            |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useViewport()`                   | The `Viewport`; throws outside a canvas                                                                                                                                            |
-| `setViewportContext(viewport)`    | Provides a host-created viewport to descendants (call during init)                                                                                                                 |
-| `useCamera()`                     | `Readable<{ x, y, zoom }>`                                                                                                                                                         |
-| `useElements(type?)`              | `Readable<CanvasElement[]>`, all or one type; `type` is fixed at init                                                                                                              |
-| `useElements(selector, isEqual?)` | `Readable<R>`; updates only when the selected value changes (default: one-level shallow compare)                                                                                   |
-| `useSelection()`                  | `Readable<string[]>`, a stable array that changes only with the selection                                                                                                          |
-| `useSelectionStyle()`             | `[style, applyStyle]` — `style` is `Readable<ElementStyle \| null>`; `applyStyle(patch)` is one undo step                                                                          |
-| `useSelectionStyleDetails()`      | `[details, applyStyle]` — per-field applicability, mixed state and common style                                                                                                    |
-| `useSelectionOps()`               | `$ops`: `selectedIds`, `selectedCount`, `canGroup`, `canUngroup`, `canAlign`, `canDistribute`, `isLocked`; `ops.group`, `ungroup`, `toggleLock`, `align`, `distribute`             |
-| `useHistory()`                    | `$history`: `canUndo`, `canRedo`; `history.undo`, `redo`                                                                                                                           |
-| `useLayers()`                     | `$layers`: `layers`, `activeLayerId`; `layers.createLayer`, `removeLayer`, `renameLayer`, `reorderLayer`, `setVisible`, `setLocked`, `setOpacity`, `setActiveLayer`, `moveElement` |
-| `useActiveTool()`                 | `[name, setTool]`; `$name` is `''` with no active tool                                                                                                                             |
-| `useToolOptions(name)`            | `[options, setOptions]`; `$options` is `null` for an unknown tool or one without options. A getter `() => name` is tracked                                                         |
-| `useElementRects(match)`          | `Readable<readonly ElementRect[]>`; ignores camera motion. `match` is fixed at init                                                                                                |
+| Helper                            | Returns                                                                                                                                                                                                                                               |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useViewport()`                   | The `Viewport`; throws outside a canvas                                                                                                                                                                                                               |
+| `setViewportContext(viewport)`    | Provides a host-created viewport to descendants (call during init)                                                                                                                                                                                    |
+| `useCamera()`                     | `Readable<{ x, y, zoom }>`                                                                                                                                                                                                                            |
+| `useElements(type?)`              | `Readable<CanvasElement[]>`, all or one type; `type` is fixed at init                                                                                                                                                                                 |
+| `useElements(selector, isEqual?)` | `Readable<R>`; updates only when the selected value changes (default: one-level shallow compare)                                                                                                                                                      |
+| `useSelection()`                  | `Readable<string[]>`, a stable array that changes only with the selection                                                                                                                                                                             |
+| `useSelectionStyle()`             | `[style, applyStyle]` — `style` is `Readable<ElementStyle \| null>`; `applyStyle(patch)` is one undo step                                                                                                                                             |
+| `useSelectionStyleDetails()`      | `[details, applyStyle]` — per-field applicability, mixed state and common style                                                                                                                                                                       |
+| `useSelectionOps()`               | `$ops`: `selectedIds`, `selectedCount`, `canGroup`, `canUngroup`, `canAlign`, `canDistribute`, `canFlip`, `isLocked`; `ops.group`, `ungroup`, `toggleLock`, `align`, `distribute`, `setSelection`, `clearSelection`, `flipHorizontal`, `flipVertical` |
+| `useHistory()`                    | `$history`: `canUndo`, `canRedo`; `history.undo`, `redo`                                                                                                                                                                                              |
+| `useLayers()`                     | `$layers`: `layers`, `activeLayerId`; `layers.createLayer`, `removeLayer`, `renameLayer`, `reorderLayer`, `setVisible`, `setLocked`, `setOpacity`, `setActiveLayer`, `moveElement`                                                                    |
+| `useActiveTool()`                 | `[name, setTool]`; `$name` is `''` with no active tool                                                                                                                                                                                                |
+| `useToolOptions(name)`            | `[options, setOptions]`; `$options` is `null` for an unknown tool or one without options. A getter `() => name` is tracked                                                                                                                            |
+| `useElementRects(match)`          | `Readable<readonly ElementRect[]>`; ignores camera motion. `match` is fixed at init                                                                                                                                                                   |
 
 ```svelte
 <script lang="ts">
@@ -259,7 +259,7 @@ their children unmount.
 ## Versioning
 
 `@fieldnotes/core` and `@fieldnotes/svelte` are versioned independently. The package's
-`peerDependencies` declare the compatible core range (`@fieldnotes/core >=0.111.0 <1.0.0`). Pre-1.0, minor versions
+`peerDependencies` declare the compatible core range (`@fieldnotes/core >=0.113.0 <1.0.0`). Pre-1.0, minor versions
 may contain breaking changes; if a core minor ever breaks the wrapper, a coordinated release raises
 the lower bound.
 

@@ -96,7 +96,9 @@ test.describe('sample board', () => {
     const sampleBox = await samplePage.wrapper().boundingBox();
     if (!sampleBox) throw new Error('Wrapper not found');
     await page.mouse.move(sampleBox.x + sampleBox.width / 2, sampleBox.y + sampleBox.height / 2);
+    await page.keyboard.down('Control');
     await page.mouse.wheel(0, 200);
+    await page.keyboard.up('Control');
     await page.clock.runFor(2000);
     expect(await savedBoard(page)).toContain(original[0]);
 

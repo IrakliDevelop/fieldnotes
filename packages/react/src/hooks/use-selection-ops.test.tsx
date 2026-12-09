@@ -4,7 +4,7 @@ import { render, cleanup, act } from '@testing-library/react';
 import { FieldNotesCanvas } from '../field-notes-canvas';
 import { useSelectionOps } from './use-selection-ops';
 import type { UseSelectionOpsResult } from './use-selection-ops';
-import { SelectTool, createNote } from '@fieldnotes/core';
+import { SelectTool, createNote, createShape } from '@fieldnotes/core';
 import type { Viewport } from '@fieldnotes/core';
 
 function setup(): { getResult: () => UseSelectionOpsResult; getVp: () => Viewport | null } {
@@ -215,5 +215,67 @@ describe('useSelectionOps', () => {
       getResult().rotateCCW();
     });
     expect(spy).toHaveBeenCalledWith('ccw');
+  });
+
+  describe('set, clear and flip', () => {
+    function addShapes(vp: Viewport | null, positions: [number, number][]): string[] {
+      const ids: string[] = [];
+      act(() => {
+        for (const [x, y] of positions) {
+          const shape = createShape({ position: { x, y }, size: { w: 100, h: 50 } });
+          vp?.store.add(shape);
+          ids.push(shape.id);
+        }
+      });
+      return ids;
+    }
+
+    it('setSelection selects a shape and enables canFlip', () => {
+      const { getResult, getVp } = setup();
+      const ids = addShapes(getVp(), [[0, 0]]);
+      expect(getResult().canFlip).toBe(false);
+      act(() => getResult().setSelection(ids));
+      expect(getResult().selectedIds).toEqual(ids);
+      expect(getResult().canFlip).toBe(true);
+    });
+
+    it('flipHorizontal swaps the x positions of two shapes', () => {
+      const { getResult, getVp } = setup();
+      const vp = getVp();
+      const ids = addShapes(vp, [
+        [0, 0],
+        [200, 0],
+      ]);
+      act(() => getResult().setSelection(ids));
+      act(() => getResult().flipHorizontal());
+      expect(ids.map((id) => vp?.store.getById(id)?.position)).toEqual([
+        { x: 200, y: 0 },
+        { x: 0, y: 0 },
+      ]);
+    });
+
+    it('flipVertical mirrors y and keeps x', () => {
+      const { getResult, getVp } = setup();
+      const vp = getVp();
+      const ids = addShapes(vp, [
+        [0, 0],
+        [200, 100],
+      ]);
+      act(() => getResult().setSelection(ids));
+      act(() => getResult().flipVertical());
+      expect(ids.map((id) => vp?.store.getById(id)?.position)).toEqual([
+        { x: 0, y: 100 },
+        { x: 200, y: 0 },
+      ]);
+    });
+
+    it('clearSelection empties the selection', () => {
+      const { getResult, getVp } = setup();
+      const ids = addShapes(getVp(), [[0, 0]]);
+      act(() => getResult().setSelection(ids));
+      act(() => getResult().clearSelection());
+      expect(getResult().selectedIds).toEqual([]);
+      expect(getResult().canFlip).toBe(false);
+    });
   });
 });

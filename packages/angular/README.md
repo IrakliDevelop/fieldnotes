@@ -8,7 +8,7 @@ Angular bindings for the [Field Notes](https://github.com/IrakliDevelop/fieldnot
 npm install @fieldnotes/core @fieldnotes/angular
 ```
 
-Requires Angular 20 to 22 (`@angular/core >=20.0.0 <23.0.0`) and `@fieldnotes/core >=0.111.0 <1.0.0`.
+Requires Angular 20 to 22 (`@angular/core >=20.0.0 <23.0.0`) and `@fieldnotes/core >=0.113.0 <1.0.0`.
 Every component is standalone; there is no NgModule.
 
 ## Quick start
@@ -237,7 +237,7 @@ components.
 npm install @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.112.0`.
+`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.113.0`.
 Place the components inside `<fn-canvas>`:
 
 ```ts
@@ -283,21 +283,21 @@ a host-provided `FIELDNOTES_VIEWPORT`. Subscriptions are released when the calli
 destroyed. Single values are `Signal`s; tuples hold a signal and a setter; result objects hold
 signals and plain action functions, so they destructure safely.
 
-| Helper                               | Returns                                                                                                                                                                             |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `injectViewport()`                   | `Signal<Viewport \| null>`; throws outside a canvas                                                                                                                                 |
-| `injectCamera()`                     | `Signal<CameraState>` (`{ x, y, zoom }`)                                                                                                                                            |
-| `injectElements(type?)`              | `Signal<CanvasElement[]>`, all or one type; a `Signal` type is followed                                                                                                             |
-| `injectElements(selector, isEqual?)` | `Signal<R>`; updates only when the selected value changes (default: one-level shallow compare)                                                                                      |
-| `injectSelection()`                  | `Signal<string[]>`, a stable array that changes only with the selection                                                                                                             |
-| `injectSelectionStyle()`             | `[style, applyStyle]`: `style` is `Signal<ElementStyle \| null>`; `applyStyle(patch)` is one undo step                                                                              |
-| `injectSelectionStyleDetails()`      | `[details, applyStyle]`: per-field applicability, mixed state and common style                                                                                                      |
-| `injectSelectionOps()`               | `selectedIds`, `selectedCount`, `canGroup`, `canUngroup`, `canAlign`, `canDistribute`, `isLocked`; `group`, `ungroup`, `toggleLock`, `align`, `distribute`, `rotateCW`, `rotateCCW` |
-| `injectHistory()`                    | `canUndo`, `canRedo`; `undo`, `redo`                                                                                                                                                |
-| `injectLayers()`                     | `layers`, `activeLayerId`; `createLayer`, `removeLayer`, `renameLayer`, `reorderLayer`, `setVisible`, `setLocked`, `setOpacity`, `setActiveLayer`, `moveElement`                    |
-| `injectActiveTool()`                 | `[name, setTool]`; `name` is `''` with no active tool                                                                                                                               |
-| `injectToolOptions(name)`            | `[options, setOptions]`; `options` is `null` for an unknown tool or one without options. A `Signal` name is followed                                                                |
-| `injectElementRects(match)`          | `Signal<readonly ElementRect[]>`; ignores camera motion. A `Signal` match is followed                                                                                               |
+| Helper                               | Returns                                                                                                                                                                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `injectViewport()`                   | `Signal<Viewport \| null>`; throws outside a canvas                                                                                                                                                                                                                |
+| `injectCamera()`                     | `Signal<CameraState>` (`{ x, y, zoom }`)                                                                                                                                                                                                                           |
+| `injectElements(type?)`              | `Signal<CanvasElement[]>`, all or one type; a `Signal` type is followed                                                                                                                                                                                            |
+| `injectElements(selector, isEqual?)` | `Signal<R>`; updates only when the selected value changes (default: one-level shallow compare)                                                                                                                                                                     |
+| `injectSelection()`                  | `Signal<string[]>`, a stable array that changes only with the selection                                                                                                                                                                                            |
+| `injectSelectionStyle()`             | `[style, applyStyle]`: `style` is `Signal<ElementStyle \| null>`; `applyStyle(patch)` is one undo step                                                                                                                                                             |
+| `injectSelectionStyleDetails()`      | `[details, applyStyle]`: per-field applicability, mixed state and common style                                                                                                                                                                                     |
+| `injectSelectionOps()`               | `selectedIds`, `selectedCount`, `canGroup`, `canUngroup`, `canAlign`, `canDistribute`, `canFlip`, `isLocked`; `group`, `ungroup`, `toggleLock`, `align`, `distribute`, `rotateCW`, `rotateCCW`, `setSelection`, `clearSelection`, `flipHorizontal`, `flipVertical` |
+| `injectHistory()`                    | `canUndo`, `canRedo`; `undo`, `redo`                                                                                                                                                                                                                               |
+| `injectLayers()`                     | `layers`, `activeLayerId`; `createLayer`, `removeLayer`, `renameLayer`, `reorderLayer`, `setVisible`, `setLocked`, `setOpacity`, `setActiveLayer`, `moveElement`                                                                                                   |
+| `injectActiveTool()`                 | `[name, setTool]`; `name` is `''` with no active tool                                                                                                                                                                                                              |
+| `injectToolOptions(name)`            | `[options, setOptions]`; `options` is `null` for an unknown tool or one without options. A `Signal` name is followed                                                                                                                                               |
+| `injectElementRects(match)`          | `Signal<readonly ElementRect[]>`; ignores camera motion. A `Signal` match is followed                                                                                                                                                                              |
 
 ```ts
 import { Component } from '@angular/core';
@@ -371,7 +371,7 @@ helpers tolerate that order.
 
 `@fieldnotes/core` and `@fieldnotes/angular` are versioned independently. The package's
 `peerDependencies` declare the compatible ranges (`@angular/core >=20.0.0 <23.0.0`,
-`@fieldnotes/core >=0.111.0 <1.0.0`). Each new Angular major needs a peer-range check before the
+`@fieldnotes/core >=0.113.0 <1.0.0`). Each new Angular major needs a peer-range check before the
 upper bound moves. Pre-1.0, minor versions may contain breaking changes; if a core minor ever breaks
 the wrapper, a coordinated release raises the lower bound.
 

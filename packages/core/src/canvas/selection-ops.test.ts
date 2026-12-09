@@ -4,7 +4,11 @@ import { SelectionOps } from './selection-ops';
 import { ElementStore } from '../elements/element-store';
 import { HistoryStack } from '../history/history-stack';
 import { HistoryRecorder } from '../history/history-recorder';
-import type { ExtensionElementEnvelope } from '../elements/types';
+import type { ExtensionElementEnvelope, ShapeElement } from '../elements/types';
+import { Viewport } from './viewport';
+import type { SelectTool } from '../tools/select-tool';
+import { createDefaultTools } from '../tools/default-tools';
+import { createBoundText } from '../elements/bound-text';
 import {
   createShape,
   createArrow,
@@ -865,5 +869,176 @@ describe('rotateSelection', () => {
     const baseline = stack.undoCount;
     ops.rotateSelection('cw');
     expect(stack.undoCount).toBe(baseline);
+  });
+});
+
+describe('flip', () => {
+  function flipSetup() {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const viewport = new Viewport(container, { tools: createDefaultTools() });
+    const select = (ids: string[]) =>
+      viewport.toolManager.getTool<SelectTool>('select')?.setSelection(ids);
+    const rect = (x: number, extra: Partial<ShapeElement> = {}) => {
+      const el = { ...createShape({ position: { x, y: 0 }, size: { w: 100, h: 50 } }), ...extra };
+      viewport.store.add(el);
+      return el.id;
+    };
+    const destroy = () => {
+      viewport.destroy();
+      container.remove();
+    };
+    return { viewport, select, rect, destroy };
+  }
+
+  it('mirrors two rectangles about the selection centre in one undo step', () => {
+    const { viewport, select, rect, destroy } = flipSetup();
+    const a = rect(0);
+    const b = rect(200);
+    select([a, b]);
+    const baseline = viewport.history.undoCount;
+
+    viewport.flipSelection('horizontal');
+
+    expect(viewport.store.getById(a)?.position).toEqual({ x: 200, y: 0 });
+    expect(viewport.store.getById(b)?.position).toEqual({ x: 0, y: 0 });
+    expect(viewport.history.undoCount).toBe(baseline + 1);
+    viewport.undo();
+    expect(viewport.store.getById(a)?.position).toEqual({ x: 0, y: 0 });
+    expect(viewport.store.getById(b)?.position).toEqual({ x: 200, y: 0 });
+    destroy();
+  });
+
+  it('restores every field after flipping twice', () => {
+    const { viewport, select, rect, destroy } = flipSetup();
+    const shape = rect(0, { rotation: 0.4 });
+    const image = createImage({
+      position: { x: 150, y: 30 },
+      size: { w: 60, h: 40 },
+      src: 'a.png',
+    });
+    const stroke = createStroke({
+      position: { x: 40, y: 90 },
+      points: [
+        { x: 0, y: 0, pressure: 0.5 },
+        { x: 30, y: 5, pressure: 0.7 },
+      ],
+    });
+    const arrow = createArrow({ from: { x: 10, y: 200 }, to: { x: 260, y: 150 }, bend: 15 });
+    for (const el of [image, stroke, arrow]) viewport.store.add(el);
+    const ids = [shape, image.id, stroke.id, arrow.id];
+    const snapshot = () =>
+      ids.map((id) => {
+        const el = viewport.store.getById(id);
+        if (!el) throw new Error('missing element');
+        return el.type === 'image'
+          ? { ...el, version: 0, flipX: el.flipX ?? false }
+          : { ...el, version: 0 };
+      });
+    select(ids);
+    const before = snapshot();
+
+    viewport.flipSelection('horizontal');
+    viewport.flipSelection('horizontal');
+
+    expect(snapshot()).toEqual(before);
+    destroy();
+  });
+
+  it('leaves a locked selected rectangle in place', () => {
+    const { viewport, select, rect, destroy } = flipSetup();
+    const a = rect(0);
+    const locked = rect(200, { locked: true });
+    select([a, locked]);
+
+    viewport.flipSelection('horizontal');
+
+    expect(viewport.store.getById(locked)?.position).toEqual({ x: 200, y: 0 });
+    destroy();
+  });
+
+  it('keeps an arrow bound to both flipped rectangles attached', () => {
+    const { viewport, select, rect, destroy } = flipSetup();
+    const a = rect(0);
+    const b = rect(200);
+    const arrow = createArrow({
+      from: { x: 100, y: 25 },
+      to: { x: 200, y: 25 },
+      fromBinding: { elementId: a },
+      toBinding: { elementId: b },
+    });
+    viewport.store.add(arrow);
+    select([a, b, arrow.id]);
+
+    viewport.flipSelection('horizontal');
+
+    const flipped = viewport.store.getById(arrow.id);
+    if (flipped?.type !== 'arrow') throw new Error('arrow missing');
+    expect([flipped.fromBinding?.elementId, flipped.toBinding?.elementId]).toEqual([a, b]);
+    expect(flipped.from.x).toBeGreaterThanOrEqual(199);
+    expect(flipped.from.x).toBeLessThanOrEqual(301);
+    expect(flipped.to.x).toBeGreaterThanOrEqual(-1);
+    expect(flipped.to.x).toBeLessThanOrEqual(101);
+    for (const end of [flipped.from, flipped.to]) {
+      expect(end.y).toBeGreaterThanOrEqual(-1);
+      expect(end.y).toBeLessThanOrEqual(51);
+    }
+    destroy();
+  });
+
+  it('mirrors a frame child about the same line as the frame', () => {
+    const { viewport, select, destroy } = flipSetup();
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 100 } });
+    const child = {
+      ...createShape({ position: { x: 10, y: 10 }, size: { w: 20, h: 20 } }),
+      parentId: frame.id,
+    };
+    viewport.store.add(frame);
+    viewport.store.add(child);
+    select([frame.id]);
+
+    viewport.flipSelection('horizontal');
+
+    expect(viewport.store.getById(frame.id)?.position).toEqual({ x: 0, y: 0 });
+    expect(viewport.store.getById(child.id)?.position).toEqual({ x: 170, y: 10 });
+    destroy();
+  });
+
+  it('keeps a bound label centred on its flipped container without mirroring it', () => {
+    const { viewport, select, rect, destroy } = flipSetup();
+    const container = createShape({ position: { x: 0, y: 0 }, size: { w: 100, h: 50 } });
+    viewport.store.add(container);
+    const a = container.id;
+    const b = rect(200);
+    const label = createBoundText(container, { text: 'Label' });
+    viewport.store.add(label);
+    select([a, b]);
+
+    viewport.flipSelection('horizontal');
+
+    const moved = viewport.store.getById(label.id);
+    if (moved?.type !== 'text') throw new Error('label missing');
+    expect(moved.position.x + moved.size.w / 2).toBeCloseTo(250, 0);
+    expect(moved.position.y + moved.size.h / 2).toBeCloseTo(25, 0);
+    expect([moved.text, moved.rotation]).toEqual([label.text, label.rotation]);
+    viewport.undo();
+    expect(viewport.store.getById(label.id)?.position).toEqual(label.position);
+    expect(viewport.store.getById(a)?.position).toEqual({ x: 0, y: 0 });
+    destroy();
+  });
+
+  it('cannot flip an empty or all-locked selection', () => {
+    const locked = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, locked: true });
+    const empty = setup([]);
+    const allLocked = setup([locked.id]);
+    allLocked.store.add(locked);
+    const open = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
+    const unlocked = setup([open.id]);
+    unlocked.store.add(open);
+    expect([empty.ops.canFlip(), allLocked.ops.canFlip(), unlocked.ops.canFlip()]).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 });

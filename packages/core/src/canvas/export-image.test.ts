@@ -1753,6 +1753,48 @@ describe('exportImage — rendering paths', () => {
     vi.restoreAllMocks();
   });
 
+  it('mirrors a flipX image about its centre before drawing it', async () => {
+    const ctx = mockGetContext();
+    const store = new ElementStore();
+    const img = createImage({
+      position: { x: 10, y: 20 },
+      size: { w: 100, h: 50 },
+      src: 'data:image/png;base64,abc',
+    });
+    store.add({ ...img, flipX: true });
+
+    const OrigImage = globalThis.Image;
+    globalThis.Image = class MockImage {
+      crossOrigin = '';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      complete = true;
+      set src(_val: string) {
+        setTimeout(() => this.onload?.(), 0);
+      }
+    } as unknown as typeof Image;
+
+    try {
+      await exportImage(store, { scale: 2 });
+      const order = (fn: unknown, ...args: unknown[]) => {
+        const mock = vi.mocked(fn as (...a: unknown[]) => unknown).mock;
+        const at = mock.calls.findIndex((call) => JSON.stringify(call) === JSON.stringify(args));
+        return mock.invocationCallOrder[at] ?? -1;
+      };
+      const translate = order(ctx.translate, 60, 45);
+      const mirror = order(ctx.scale, -1, 1);
+      const back = order(ctx.translate, -60, -45);
+      const draws = vi.mocked(ctx.drawImage).mock;
+      const drawAt = draws.calls.findIndex((call) => call[1] === 10 && call[2] === 20);
+      const draw = draws.invocationCallOrder[drawAt] ?? -1;
+      expect(translate).toBeGreaterThan(0);
+      expect([translate < mirror, mirror < back, back < draw]).toEqual([true, true, true]);
+    } finally {
+      globalThis.Image = OrigImage;
+      vi.restoreAllMocks();
+    }
+  });
+
   it('produces a background-only image for a region with no elements', async () => {
     mockGetContext();
     const store = new ElementStore();

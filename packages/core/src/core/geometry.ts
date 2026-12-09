@@ -24,20 +24,28 @@ export function rotatePoint(p: Point, center: Point, angle: number): Point {
   return { x: center.x + dx * cos - dy * sin, y: center.y + dx * sin + dy * cos };
 }
 
-export function rotatedAABB(bounds: Bounds, angle: number): Bounds {
-  if (angle === 0) return bounds;
-  const c = { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 };
-  const corners = [
-    { x: bounds.x, y: bounds.y },
-    { x: bounds.x + bounds.w, y: bounds.y },
-    { x: bounds.x + bounds.w, y: bounds.y + bounds.h },
-    { x: bounds.x, y: bounds.y + bounds.h },
+/** The four corners of `bounds` rotated by `angle` about its centre, clockwise from top-left. */
+export function rotatedCorners(bounds: Bounds, angle: number): Point[] {
+  const { x, y, w, h } = bounds;
+  const c = { x: x + w / 2, y: y + h / 2 };
+  return [
+    { x, y },
+    { x: x + w, y },
+    { x: x + w, y: y + h },
+    { x, y: y + h },
   ].map((p) => rotatePoint(p, c, angle));
-  const xs = corners.map((p) => p.x);
-  const ys = corners.map((p) => p.y);
+}
+
+export function pointsBounds(points: readonly Point[]): Bounds {
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
   const minX = Math.min(...xs);
   const minY = Math.min(...ys);
   return { x: minX, y: minY, w: Math.max(...xs) - minX, h: Math.max(...ys) - minY };
+}
+
+export function rotatedAABB(bounds: Bounds, angle: number): Bounds {
+  return angle === 0 ? bounds : pointsBounds(rotatedCorners(bounds, angle));
 }
 
 export function normalizeAngle(angle: number): number {
@@ -46,4 +54,46 @@ export function normalizeAngle(angle: number): number {
   if (a <= -Math.PI) a += twoPi;
   else if (a > Math.PI) a -= twoPi;
   return a;
+}
+
+/** Even-odd rule; the polygon closes from its last point back to its first. */
+export function pointInPolygon(p: Point, polygon: readonly Point[]): boolean {
+  let inside = false;
+  let prev = polygon[polygon.length - 1];
+  for (const cur of polygon) {
+    if (prev && cur.y > p.y !== prev.y > p.y) {
+      const x = cur.x + ((p.y - cur.y) * (prev.x - cur.x)) / (prev.y - cur.y);
+      if (p.x < x) inside = !inside;
+    }
+    prev = cur;
+  }
+  return inside;
+}
+
+function cross(o: Point, p: Point, q: Point): number {
+  return (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+}
+
+function onSegment(p: Point, q: Point, r: Point): boolean {
+  return (
+    Math.min(p.x, q.x) <= r.x &&
+    r.x <= Math.max(p.x, q.x) &&
+    Math.min(p.y, q.y) <= r.y &&
+    r.y <= Math.max(p.y, q.y)
+  );
+}
+
+/** Whether segment ab meets segment cd; touching counts. */
+export function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
+  const d1 = cross(c, d, a);
+  const d2 = cross(c, d, b);
+  const d3 = cross(a, b, c);
+  const d4 = cross(a, b, d);
+  if (d1 * d2 < 0 && d3 * d4 < 0) return true;
+  return (
+    (d1 === 0 && onSegment(c, d, a)) ||
+    (d2 === 0 && onSegment(c, d, b)) ||
+    (d3 === 0 && onSegment(a, b, c)) ||
+    (d4 === 0 && onSegment(a, b, d))
+  );
 }

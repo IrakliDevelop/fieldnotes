@@ -204,7 +204,12 @@ export function isValidElement(el: unknown): el is SyncElement {
         isOptional(el['fixedSegments'], isFixedSegments)
       );
     case 'image':
-      return isSize(el['size']) && typeof el['src'] === 'string';
+      return (
+        isSize(el['size']) &&
+        typeof el['src'] === 'string' &&
+        isOptional(el['flipX'], isBoolean) &&
+        isOptional(el['flipY'], isBoolean)
+      );
     case 'html':
       return (
         isSize(el['size']) &&

@@ -21,13 +21,13 @@ import type { Viewport } from './viewport';
 import { createToolAction, DEFAULT_TOOL_SHORTCUTS } from '../actions/builtin-actions';
 import { FrameTool } from '../tools/frame-tool';
 import { ArrowTool } from '../tools/arrow-tool';
+import { SelectTool } from '../tools/select-tool';
 import { getDefaultElementRegistry } from '../elements/default-registry';
 
-function wheel(
-  el: HTMLElement,
-  opts: Partial<WheelEventInit> & { clientX?: number; clientY?: number } = {},
-) {
-  el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, ...opts }));
+function wheel(el: HTMLElement, opts: WheelEventInit = {}): WheelEvent {
+  const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...opts });
+  el.dispatchEvent(e);
+  return e;
 }
 
 function pointerDown(el: HTMLElement, opts: PointerEventInit = {}) {
@@ -137,21 +137,88 @@ describe('InputHandler', () => {
 
   describe('zoom with wheel', () => {
     it('zooms in on wheel scroll up', () => {
-      wheel(element, { deltaY: -100, clientX: 0, clientY: 0 });
+      wheel(element, { deltaY: -100, clientX: 0, clientY: 0, ctrlKey: true });
       expect(camera.zoom).toBeGreaterThan(1);
     });
 
     it('zooms out on wheel scroll down', () => {
-      wheel(element, { deltaY: 100, clientX: 0, clientY: 0 });
+      wheel(element, { deltaY: 100, clientX: 0, clientY: 0, ctrlKey: true });
       expect(camera.zoom).toBeLessThan(1);
     });
 
     it('zooms at the cursor position', () => {
-      wheel(element, { deltaY: -100, clientX: 200, clientY: 200 });
+      wheel(element, { deltaY: -100, clientX: 200, clientY: 200, ctrlKey: true });
       const pos = camera.position;
       expect(pos.x).not.toBe(0);
       expect(pos.y).not.toBe(0);
     });
+  });
+
+  describe('wheel modes', () => {
+    function rebuild(options: Partial<InputHandlerOptions>): void {
+      handler.destroy();
+      handler = new InputHandler(element, camera, { actions: stubActionRegistry(), ...options });
+    }
+
+    beforeEach(() => {
+      Object.defineProperty(element, 'clientHeight', { value: 600, configurable: true });
+    });
+
+    it('plain wheel pans by both deltas by default', () => {
+      const e = wheel(element, { deltaX: 30, deltaY: 40 });
+      expect(camera.position).toEqual({ x: -30, y: -40 });
+      expect(camera.zoom).toBe(1);
+      expect(e.defaultPrevented).toBe(true);
+    });
+
+    it('Shift+wheel with only a vertical delta pans horizontally', () => {
+      wheel(element, { shiftKey: true, deltaY: 40, deltaX: 0 });
+      expect(camera.position).toEqual({ x: -40, y: 0 });
+    });
+
+    it.each(['ctrlKey', 'metaKey'] as const)('%s+wheel zooms', (key) => {
+      wheel(element, { deltaY: -100, [key]: true });
+      expect(camera.zoom).toBeGreaterThan(1);
+    });
+
+    it('line-mode deltas pan 16 px per line', () => {
+      wheel(element, { deltaMode: 1, deltaY: 2 });
+      expect(camera.position).toEqual({ x: 0, y: -32 });
+    });
+
+    it('page-mode deltas pan by the element height', () => {
+      wheel(element, { deltaMode: 2, deltaY: 1 });
+      expect(camera.position).toEqual({ x: 0, y: -600 });
+    });
+
+    it('page-mode Ctrl+wheel zoom is clamped to half', () => {
+      wheel(element, { deltaMode: 2, deltaY: 1, ctrlKey: true });
+      expect(camera.zoom).toBe(0.5);
+    });
+
+    it("wheel: 'zoom' zooms on a plain wheel at the cursor", () => {
+      rebuild({ wheel: 'zoom' });
+      wheel(element, { deltaY: -100, clientX: 0, clientY: 0 });
+      expect(camera.zoom).toBeCloseTo(1.1);
+      expect(camera.position.x).toBe(0);
+    });
+
+    it.each(['pan', 'zoom'] as const)(
+      "embedded plain wheel passes through with wheel: '%s'; Ctrl+wheel zooms",
+      (mode) => {
+        const onWheelPassThrough = vi.fn();
+        rebuild({ wheel: mode, embeddedWheel: true, onWheelPassThrough });
+
+        const e = wheel(element, { deltaX: 10, deltaY: 40 });
+        expect(camera.position).toEqual({ x: 0, y: 0 });
+        expect(camera.zoom).toBe(1);
+        expect(e.defaultPrevented).toBe(false);
+        expect(onWheelPassThrough).toHaveBeenCalledTimes(1);
+
+        wheel(element, { deltaY: -100, ctrlKey: true });
+        expect(camera.zoom).toBeGreaterThan(1);
+      },
+    );
   });
 
   describe('pan with middle mouse', () => {
@@ -383,6 +450,36 @@ describe('InputHandler', () => {
       pointerUp(element, { pointerId: 1 });
       pointerUp(element, { pointerId: 2 });
       expect(tm.handlePointerUp).not.toHaveBeenCalled();
+    });
+
+    it('a second touch during a select drag reverts the move', () => {
+      const store = new ElementStore();
+      const stack = new RealHistoryStack();
+      const recorder = new RealHistoryRecorder(store, stack);
+      const note = createNote({ position: { x: 100, y: 100 }, size: { w: 50, h: 50 } });
+      store.add(note);
+      const undo = stack.undoCount;
+      const manager = new RealToolManager();
+      const ctx: ToolContext = { ...stubToolContext(), camera, store };
+      manager.register(new SelectTool());
+      manager.setTool('select', ctx);
+      handler.destroy();
+      handler = new InputHandler(element, camera, {
+        toolManager: manager,
+        toolContext: ctx,
+        historyRecorder: recorder,
+        actions: stubActionRegistry(),
+      });
+
+      pointerDown(element, { pointerId: 1, pointerType: 'touch', clientX: 120, clientY: 120 });
+      pointerMove(element, { pointerId: 1, pointerType: 'touch', clientX: 180, clientY: 150 });
+      expect(store.getById(note.id)?.position).not.toEqual({ x: 100, y: 100 });
+      pointerDown(element, { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 300 });
+
+      expect(store.getById(note.id)?.position).toEqual({ x: 100, y: 100 });
+      expect(stack.undoCount).toBe(undo);
+      pointerUp(element, { pointerId: 1, pointerType: 'touch' });
+      pointerUp(element, { pointerId: 2, pointerType: 'touch' });
     });
 
     it('pointercancel routes the active tool through handlePointerCancel', () => {
@@ -1338,12 +1435,13 @@ describe('InputHandler', () => {
         actions: stubActionRegistry(),
       });
       handler.destroy();
-      wheel(element, { deltaY: -100, clientX: 0, clientY: 0 });
+      wheel(element, { deltaY: -100, clientX: 0, clientY: 0, ctrlKey: true });
       pointerDown(element, { pointerId: 1, button: 0, clientX: 20, clientY: 20 });
       window.dispatchEvent(new Event('blur'));
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       expect(camera.zoom).toBe(1);
+      expect(camera.position).toEqual({ x: 0, y: 0 });
       expect(tm.handlePointerDown).not.toHaveBeenCalled();
       expect(recorder.begin).not.toHaveBeenCalled();
       expect(recorder.commit).not.toHaveBeenCalled();
@@ -1514,6 +1612,55 @@ describe('InputHandler', () => {
   });
 
   describe('input filtering', () => {
+    it('ignores a touch that lands while a pen is down', () => {
+      const tm = stubToolManager();
+      const tc = stubToolContext();
+      handler.setToolManager(tm, tc);
+      const pen = { pointerId: 10, pointerType: 'pen' };
+      const palm = { pointerId: 11, pointerType: 'touch' };
+
+      pointerDown(element, { ...pen, button: 0, clientX: 50, clientY: 50 });
+      pointerDown(element, { ...palm, button: 0, clientX: 300, clientY: 300 });
+      pointerMove(element, { ...palm, clientX: 340, clientY: 360 });
+      pointerMove(element, { ...pen, clientX: 80, clientY: 50 });
+      pointerUp(element, { ...pen, clientX: 80, clientY: 50 });
+      pointerUp(element, { ...palm, clientX: 340, clientY: 360 });
+
+      expect(tm.handlePointerDown).toHaveBeenCalledOnce();
+      expect(tm.handlePointerMove).toHaveBeenCalledOnce();
+      expect(tm.handlePointerMove).toHaveBeenCalledWith(
+        expect.objectContaining({ x: 80, y: 50, pointerType: 'pen' }),
+        tc,
+      );
+      expect(tm.handlePointerUp).toHaveBeenCalledOnce();
+      expect(tm.handlePointerCancel).not.toHaveBeenCalled();
+      expect(camera.position).toEqual({ x: 0, y: 0 });
+      expect(camera.zoom).toBe(1);
+    });
+
+    it('pinches with two fingers after a pen gesture that a palm touched', () => {
+      pointerDown(element, {
+        pointerId: 10,
+        pointerType: 'pen',
+        button: 0,
+        clientX: 50,
+        clientY: 50,
+      });
+      pointerDown(element, { pointerId: 11, pointerType: 'touch', clientX: 300, clientY: 300 });
+      pointerUp(element, { pointerId: 10, pointerType: 'pen' });
+      pointerUp(element, { pointerId: 11, pointerType: 'touch' });
+
+      pointerDown(element, { pointerId: 11, pointerType: 'touch', clientX: 100, clientY: 100 });
+      pointerDown(element, { pointerId: 13, pointerType: 'touch', clientX: 200, clientY: 200 });
+      pointerMove(element, { pointerId: 11, pointerType: 'touch', clientX: 110, clientY: 110 });
+      pointerMove(element, { pointerId: 13, pointerType: 'touch', clientX: 210, clientY: 210 });
+      pointerUp(element, { pointerId: 11, pointerType: 'touch' });
+      pointerUp(element, { pointerId: 13, pointerType: 'touch' });
+
+      expect(camera.position.x).toBeCloseTo(10);
+      expect(camera.position.y).toBeCloseTo(10);
+    });
+
     it('dispatches pen pointerdown to tool immediately', () => {
       const tm = stubToolManager();
       const tc = stubToolContext();
@@ -3039,6 +3186,19 @@ describe('InputHandler', () => {
 
       expect(afterOneFrame).toBeGreaterThan(2);
       expect(panSpy.mock.calls.length).toBe(afterOneFrame);
+    });
+
+    it('a plain wheel during a coast stops the coast and pans', () => {
+      handler.destroy();
+      handler = new InputHandler(element, camera, { actions: stubActionRegistry() });
+
+      flickMousePan();
+      flushFrames(1);
+      const atWheel = camera.position;
+      wheel(element, { deltaY: 40 });
+      flushFrames();
+
+      expect(camera.position).toEqual({ x: atWheel.x, y: atWheel.y - 40 });
     });
 
     it('stopPanInertia cancels a coast', () => {

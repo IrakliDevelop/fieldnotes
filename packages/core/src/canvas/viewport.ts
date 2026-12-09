@@ -1,8 +1,7 @@
 import { Camera } from './camera';
-import type { CameraOptions } from './camera';
 import { InputHandler } from './input-handler';
 import { bindActionState } from './action-state-bindings';
-import type { ShortcutOptions, ShortcutsApi } from './shortcut-map';
+import type { ShortcutsApi } from './shortcut-map';
 import { ActionRegistry } from '../actions/action-registry';
 import type { ActionContext, ActionsApi } from '../actions/types';
 import { createLinkActions, createToolAction } from '../actions/builtin-actions';
@@ -10,15 +9,13 @@ import { buildContextMenuItems } from '../actions/context-menu-items';
 import { createEditTextAction } from '../actions/edit-text-action';
 import { createArrangeActions } from '../actions/arrange-actions';
 import { Background } from './background';
-import type { BackgroundOptions } from './background';
 import type { ResolvedTheme, Theme } from './theme';
 import { ThemeController } from './theme-controller';
 import { ElementStore } from '../elements/element-store';
 import { ElementRenderer } from '../elements/element-renderer';
 import { setElbowVisibleLayers } from '../elements/elbow-cache';
 import { NoteEditor } from '../elements/note-editor';
-import type { FontSizePreset } from '../elements/note-toolbar';
-import type { CanvasElement, HtmlElement, ShapeKind } from '../elements/types';
+import type { CanvasElement, FlipAxis, HtmlElement, ShapeKind } from '../elements/types';
 import type { Point, Bounds } from '../core/types';
 import { ContextMenu } from './context-menu';
 import type { Minimap } from './minimap';
@@ -26,13 +23,17 @@ import { createWrapper, createCanvas, createDomLayer, createPaintStack } from '.
 import { HybridRenderSurface } from './hybrid-render-surface';
 import { getElementsBoundingBox } from '../elements/bounds';
 import { ToolManager } from '../tools/tool-manager';
-import type { ToolContext, Tool } from '../tools/types';
+import type { ToolContext } from '../tools/types';
 import type { SelectTool } from '../tools/select-tool';
-import { hitTest, hitTestResizeHandle, hitTestRotateHandle } from '../tools/select-hit';
+import {
+  hitTest,
+  hitTestResizeHandle,
+  hitTestRotateHandle,
+  selectableIds,
+} from '../tools/select-hit';
 import { HistoryStack } from '../history/history-stack';
 import { HistoryRecorder } from '../history/history-recorder';
 import { InsertQueue } from './insert-queue';
-import type { AssetResolver, ImageErrorInfo } from './content-inserter';
 import { ContentInserter } from './content-inserter';
 import { createImage, createHtmlElement, createShape } from '../elements/element-factory';
 import {
@@ -81,13 +82,14 @@ import { bindStoreListeners } from './store-bindings';
 import { PluginStateManager } from '../core/plugin-state-manager';
 import type { NotificationController } from '../core/plugin-state-manager';
 import { PluginHost } from './plugin-host';
-import type { RequiredCapabilities, ViewportPlugin } from './viewport-plugin';
+import type { HitTestOptions, ViewportOptions } from './viewport-options';
 import type { ServiceKey } from '../core/service-key';
 import { reportFailure } from '../core/report-failure';
 import { ContextLossGuard } from './context-loss-guard';
 import { getHierarchyClosure } from '../elements/hierarchy-ops';
 import { normalizeLink } from '../elements/link';
 import { LinkController } from './link-controller';
+import { watchPixelDensity } from './pixel-density';
 import type { PresentationApi } from './presentation';
 import { coreActionsPlugin, createFeatureHost, INERT_PRESENTATION } from './feature-host';
 import type { PaletteApi } from './command-palette';
@@ -101,6 +103,7 @@ export type {
 
 export type { AlignEdge, DistributeAxis } from './selection-ops';
 export type { RotateDirection } from './selection-rotate';
+export type { ViewportOptions, HitTestOptions } from './viewport-options';
 
 /** What `exportImage`/`exportSvg`/`exportPdf` read from a viewport. */
 export interface ExportDefaults {
@@ -129,79 +132,6 @@ const INERT_SHORTCUTS_HELP: ShortcutsHelpApi = {
   close: noop,
   isOpen: () => false,
 };
-
-export interface ViewportOptions {
-  camera?: CameraOptions;
-  background?: BackgroundOptions;
-  /** Board theme. Default `'light'`; `'system'` follows the system preference. */
-  theme?: Theme;
-  fontSizePresets?: FontSizePreset[];
-  toolbar?: boolean;
-  placeholder?: string;
-  shortcuts?: ShortcutOptions;
-  onHtmlElementMount?: (
-    elementId: string,
-    domId: string | undefined,
-    container: HTMLDivElement,
-  ) => void;
-  /**
-   * Called for every drop before core acts; return `false` to let core handle the drop.
-   * `true` or nothing means the host owns it.
-   */
-  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- returning nothing keeps the host-owns-it contract
-  onDrop?: (event: DragEvent, worldPosition: { x: number; y: number }) => boolean | void;
-  /**
-   * Called for every paste core would handle, before core acts; return `false` to let core
-   * handle it. `true` or nothing means the host owns the paste.
-   */
-  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- returning nothing keeps the host-owns-it contract
-  onPaste?: (event: ClipboardEvent, worldPosition: { x: number; y: number }) => boolean | void;
-  onImageError?: (info: ImageErrorInfo) => void;
-  /** Host upload for dropped, pasted and imported images; without it images inline as base64. */
-  assets?: AssetResolver;
-  /** CSS-pixel margin cached beyond the viewport. Default `256`. Set `0` to disable. */
-  panBufferMargin?: number;
-  /** Enable the built-in context menu. Default `true`. */
-  contextMenu?: boolean;
-  /** Coast (inertial glide) after a pan flick. Default `true`. */
-  panInertia?: boolean;
-  /** Element type registry; defaults to a per-viewport registry layered over the global default. */
-  elementRegistry?: ElementRegistry;
-  /** Domain plugins to install. Each plugin self-wires via the host API. */
-  plugins?: ViewportPlugin[];
-  /** Render capabilities that must remain installed after optional-plugin rollback. */
-  requiredCapabilities?: RequiredCapabilities;
-  /**
-   * Tools registered after plugins start, replacing same-named plugin tools; activates `select` when present.
-   * If a plugin activated a tool that an option tool replaces, the plugin's instance stays active.
-   */
-  tools?: Tool[];
-  /**
-   * Board inside a scrolling page: plain wheel and, until `setEmbeddedEngaged(true)`, touch scroll
-   * the page; Ctrl/⌘+wheel zooms; mouse and pen work as usual. Input only, read at construction.
-   * Not gated: `setActivation`, the minimap, `PingInput` and `CameraAnimator`. Default `false`.
-   */
-  embedded?: boolean;
-  /**
-   * Colour of selection outlines, handles, marquee, lock badges, binding highlights and arrow
-   * previews. Default `#2196F3`.
-   */
-  selectionColor?: string;
-  /**
-   * Called before every link open; return `true` to handle it yourself, for example
-   * cross-board navigation. `event` is the last pointer event seen (it may be a pointermove),
-   * or `null` for keyboard, menu and command palette opens.
-   */
-  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- returning nothing lets core open the link
-  onOpenLink?: (link: string, event: PointerEvent | null) => boolean | void;
-}
-
-export interface HitTestOptions {
-  /** Skip elements on locked layers. Default `true` (selection semantics). */
-  respectLayerLock?: boolean;
-  /** Applied inside the candidate walk; the topmost passing element wins. */
-  match?: (element: CanvasElement) => boolean;
-}
 
 export class Viewport {
   readonly camera: Camera;
@@ -489,6 +419,7 @@ export class Viewport {
       },
       actions: this.actionRegistry,
       embeddedWheel: options.embedded,
+      wheel: options.wheel,
       onWheelPassThrough: (e) => {
         for (const listener of [...this.wheelPassThroughListeners]) listener(e);
       },
@@ -558,6 +489,8 @@ export class Viewport {
         distribute: (axis) => this.distributeSelection(axis),
         canAlign: () => this.selectionOps.canAlign(),
         canDistribute: () => this.selectionOps.canDistribute(),
+        flip: (axis) => this.flipSelection(axis),
+        canFlip: () => this.selectionOps.canFlip(),
       }),
     ];
     this.disposers.push(() => this.links.closePrompt());
@@ -806,6 +739,7 @@ export class Viewport {
       }),
     );
     this.observeResize();
+    this.disposers.push(watchPixelDensity(() => this.syncCanvasSize()));
     this.syncCanvasSize();
     this.renderLoop.start();
   }
@@ -1403,6 +1337,20 @@ export class Viewport {
     return this.getSelectTool()?.selectedIds ?? EMPTY_IDS;
   }
 
+  /** Ignored while a pointer gesture is active on any tool. */
+  setSelection(ids: readonly string[]): void {
+    const tool = this.getSelectTool();
+    if (!tool || this.inputHandler.isToolGestureActive) return;
+    const selectable = selectableIds(ids, this.toolContext);
+    if (this.toolManager.activeTool !== tool && selectable.length > 0) this.setTool('select');
+    if (this.toolManager.activeTool === tool) tool.setSelection(selectable);
+  }
+
+  /** Ignored while a pointer gesture is active on any tool. */
+  clearSelection(): void {
+    if (!this.inputHandler.isToolGestureActive) this.getSelectTool()?.setSelection([]);
+  }
+
   /** Returns whether the action ran. */
   runAction(action: string): boolean {
     return this.actionRegistry.run(action, { source: 'api' });
@@ -1473,6 +1421,10 @@ export class Viewport {
 
   rotateSelection(direction: RotateDirection): void {
     this.transaction(() => this.selectionOps.rotateSelection(direction));
+  }
+
+  flipSelection(axis: FlipAxis): void {
+    this.transaction(() => this.selectionOps.flip(axis));
   }
 
   /** Clears authored elbow route axes and returns whether an arrow changed. */

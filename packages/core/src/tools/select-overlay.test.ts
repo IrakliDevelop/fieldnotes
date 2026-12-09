@@ -4,6 +4,7 @@ import {
   getOverlayLayout,
   getHandlePositions,
   renderMarquee,
+  renderLasso,
   renderSelectionBoxes,
   renderGuideLines,
   drawLockBadge,
@@ -15,6 +16,41 @@ import { recordingCanvas } from '../test-helpers/recording-canvas';
 import { resolveTheme } from '../canvas/theme';
 
 describe('select-overlay', () => {
+  it('renderLasso closes a three-point path and restores the context', () => {
+    const calls: string[] = [];
+    const ctx = {
+      save: () => calls.push('save'),
+      restore: () => calls.push('restore'),
+      beginPath: () => calls.push('beginPath'),
+      moveTo: (x: number, y: number) => calls.push(`moveTo ${x},${y}`),
+      lineTo: (x: number, y: number) => calls.push(`lineTo ${x},${y}`),
+      closePath: () => calls.push('closePath'),
+      stroke: () => calls.push('stroke'),
+      fill: () => calls.push('fill'),
+      setLineDash: () => undefined,
+      strokeStyle: '',
+      fillStyle: '',
+      lineWidth: 0,
+      globalAlpha: 1,
+    } as unknown as CanvasRenderingContext2D;
+    renderLasso(ctx, [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 0, y: 10 },
+    ]);
+    expect(calls).toEqual([
+      'save',
+      'beginPath',
+      'moveTo 0,0',
+      'lineTo 10,0',
+      'lineTo 0,10',
+      'closePath',
+      'stroke',
+      'fill',
+      'restore',
+    ]);
+  });
+
   it('getOverlayLayout centers and rotates corners', () => {
     const note = createNote({ position: { x: 0, y: 0 }, size: { w: 100, h: 100 } });
     note.rotation = Math.PI / 2;

@@ -145,12 +145,21 @@ describe('InputHandler embedded wheel', () => {
     },
   );
 
-  it('non-embedded plain wheel still zooms', () => {
+  it('non-embedded plain wheel pans', () => {
     const { element, camera } = setup();
 
     const e = wheel(element, { deltaY: 100 });
 
     expect(e.defaultPrevented).toBe(true);
+    expect(camera.zoom).toBe(1);
+    expect(camera.position.y).toBe(-100);
+  });
+
+  it('non-embedded Ctrl+wheel zooms', () => {
+    const { element, camera } = setup();
+
+    wheel(element, { deltaY: 100, ctrlKey: true });
+
     expect(camera.zoom).toBeCloseTo(0.9);
   });
 });

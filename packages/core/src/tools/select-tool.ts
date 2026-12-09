@@ -4,7 +4,7 @@ import type { Tool, ToolContext, PointerState } from './types';
 import type { SelectDragInfo, SelectDragObserver } from './select-drag';
 import { normalizeAngle } from '../core/geometry';
 import type { CanvasElement } from '../elements/types';
-import { updateArrowsBoundToElements } from '../elements/arrow-binding';
+import { findBoundArrows, updateArrowsBoundToElements } from '../elements/arrow-binding';
 import { getBoundText, getBoundTextMinHeight, isBoundTextContainer } from '../elements/bound-text';
 import { getElementBounds } from '../elements/element-bounds';
 import { hasSize } from '../elements/element-size';
@@ -40,6 +40,7 @@ import {
   hitTestExtensionHandle,
   hitTestLinkBadge,
   findElementsInRect,
+  findElementsInLasso,
   LINK_BADGE_HIT_RADIUS,
 } from './select-hit';
 import type { HandlePosition, OverlayLayout } from './select-overlay';
@@ -49,6 +50,7 @@ import {
   getOverlayLayout,
   linkBadgeCenter,
   renderMarquee,
+  renderLasso,
   renderSelectionBoxes,
   renderGuideLines,
 } from './select-overlay';
@@ -57,6 +59,15 @@ import { computeResize, computeRotatedResize } from './select-resize';
 
 const SNAP_PX = 6;
 const ROTATE_SNAP = Math.PI / 12; // 15°
+const LASSO_STEP_PX = 4;
+const LASSO_MAX_POINTS = 1024;
+// Never cleared on restore: identity, and the keys every local update rewrites.
+const RESTORE_KEEP: ReadonlySet<string> = new Set(['id', 'type', 'version', 'editor']);
+
+export interface SelectToolOptions {
+  /** Shape of a plain drag on empty space; Alt+drag gives the other. Default `'rect'`. */
+  marquee?: 'rect' | 'lasso';
+}
 
 function badgeCandidates(selected: readonly string[], hovered: string | null): readonly string[] {
   return hovered === null ? selected : [...selected, hovered];
@@ -65,11 +76,25 @@ function badgeCandidates(selected: readonly string[], hovered: string | null): r
 type Mode =
   | { type: 'idle' }
   | { type: 'dragging' }
-  | { type: 'marquee'; start: Point }
-  | { type: 'resizing'; elementId: string; handle: HandlePosition }
-  | { type: 'extension-handle'; elementId: string; handleId: string; cursor: string }
+  | {
+      type: 'marquee';
+      start: Point;
+      shape: 'rect' | 'lasso';
+      path: Point[];
+      before: string[];
+      additive: boolean;
+    }
+  // `origin` holds the target, its bound text and its bound arrows as they were at pointer down.
+  | { type: 'resizing'; elementId: string; handle: HandlePosition; origin: Origin[] }
+  | {
+      type: 'extension-handle';
+      elementId: string;
+      handleId: string;
+      cursor: string;
+      origin: Origin[];
+    }
   | { type: 'arrow-handle'; elementId: string; handle: ArrowHandle; drag: ArrowHandleDrag | null }
-  | { type: 'line-handle'; elementId: string; fixed: Point }
+  | { type: 'line-handle'; elementId: string; fixed: Point; origin: Origin[] }
   // `start` is in screen px.
   | { type: 'link'; elementId: string; start: Point }
   | {
@@ -78,6 +103,7 @@ type Mode =
       center: Point;
       startPointerAngle: number;
       startRotation: number;
+      origin: Origin[];
     }
   // Escape restored the drag; input is ignored until the pointer lifts.
   | { type: 'cancelled' };
@@ -87,6 +113,12 @@ interface LiveDrag {
   origins: Map<string, Point>;
   allOrigins: HierarchyOrigins;
   pointerType: PointerState['pointerType'];
+}
+
+// `update` replaces the stored object, so `live` still stored means the gesture never wrote it.
+interface Origin {
+  live: CanvasElement;
+  saved: CanvasElement;
 }
 
 type DragHook = 'onDragStart' | 'onDragMove' | 'onDragEnd' | 'onDragCancel';
@@ -110,6 +142,33 @@ export class SelectTool implements Tool {
   private hoveredId: string | null = null;
   private drag: LiveDrag | null = null;
   private dragObservers = new Set<SelectDragObserver>();
+  private marquee: 'rect' | 'lasso';
+  private optionListeners = new Set<() => void>();
+
+  constructor(options: SelectToolOptions = {}) {
+    this.marquee = options.marquee ?? 'rect';
+  }
+
+  getOptions(): { marquee: 'rect' | 'lasso' } {
+    return { marquee: this.marquee };
+  }
+
+  setOptions(options: SelectToolOptions): void {
+    if (options.marquee === undefined || options.marquee === this.marquee) return;
+    this.marquee = options.marquee;
+    for (const listener of this.optionListeners) listener();
+  }
+
+  onOptionsChange(listener: () => void): () => void {
+    this.optionListeners.add(listener);
+    return () => {
+      this.optionListeners.delete(listener);
+    };
+  }
+
+  setMarquee(shape: 'rect' | 'lasso'): void {
+    this.setOptions({ marquee: shape });
+  }
 
   get selectedIds(): string[] {
     return this._selectedIds;
@@ -209,14 +268,23 @@ export class SelectTool implements Tool {
 
     const lineHit = hitTestLineHandles(world, ctx, this._selectedIds);
     if (lineHit) {
-      this.mode = { type: 'line-handle', elementId: lineHit.elementId, fixed: lineHit.fixed };
+      this.mode = {
+        type: 'line-handle',
+        elementId: lineHit.elementId,
+        fixed: lineHit.fixed,
+        origin: this.captureOrigin(lineHit.elementId, ctx),
+      };
       ctx.requestRender();
       return;
     }
 
     const extensionHandle = hitTestExtensionHandle(world, ctx, this._selectedIds, state.shiftKey);
     if (extensionHandle) {
-      this.mode = { type: 'extension-handle', ...extensionHandle };
+      this.mode = {
+        type: 'extension-handle',
+        ...extensionHandle,
+        origin: this.captureOrigin(extensionHandle.elementId, ctx),
+      };
       ctx.requestRender();
       return;
     }
@@ -232,6 +300,7 @@ export class SelectTool implements Tool {
           center: layout.center,
           startPointerAngle: Math.atan2(world.y - layout.center.y, world.x - layout.center.x),
           startRotation: el.rotation ?? 0,
+          origin: this.captureOrigin(el.id, ctx),
         };
         ctx.requestRender();
         return;
@@ -247,6 +316,7 @@ export class SelectTool implements Tool {
           type: 'resizing',
           elementId: resizeHit.elementId,
           handle: resizeHit.handle,
+          origin: this.captureOrigin(el.id, ctx),
         };
         ctx.requestRender();
         return;
@@ -283,8 +353,17 @@ export class SelectTool implements Tool {
         this.mode = hit.locked ? { type: 'idle' } : { type: 'dragging' };
       }
     } else {
-      this.setSelectedIds([]);
-      this.mode = { type: 'marquee', start: world };
+      // Captured before the clear: a Shift marquee adds to it and a cancel restores it.
+      const before = this._selectedIds;
+      if (!state.shiftKey) this.setSelectedIds([]);
+      this.mode = {
+        type: 'marquee',
+        start: world,
+        shape: (this.marquee === 'lasso') !== (state.altKey === true) ? 'lasso' : 'rect',
+        path: [world],
+        before,
+        additive: state.shiftKey,
+      };
     }
 
     ctx.requestRender();
@@ -445,6 +524,7 @@ export class SelectTool implements Tool {
 
     if (this.mode.type === 'marquee') {
       ctx.setCursor?.('crosshair');
+      if (this.mode.shape === 'lasso') this.extendLasso(this.mode.path, world, ctx.camera.zoom);
       ctx.requestOverlayRender();
       return;
     }
@@ -452,7 +532,7 @@ export class SelectTool implements Tool {
     this.updateHoverCursor(world, ctx, state.shiftKey);
   }
 
-  onPointerUp(_state: PointerState, ctx: ToolContext): void {
+  onPointerUp(state: PointerState, ctx: ToolContext): void {
     if (this.mode.type === 'link') {
       const id = this.mode.elementId;
       this.mode = { type: 'idle' };
@@ -463,27 +543,28 @@ export class SelectTool implements Tool {
     this.drag = null;
 
     if (this.mode.type === 'marquee') {
+      const { shape, path, before, additive } = this.mode;
       const rect = this.getMarqueeRect();
-      if (rect) {
-        this.setSelectedIds(expandToGroups(findElementsInRect(rect, ctx), ctx.store.getAll()));
-      }
+      const base = additive ? before : [];
+      if (shape === 'lasso')
+        this.extendLasso(
+          path,
+          ctx.camera.screenToWorld({ x: state.x, y: state.y }),
+          ctx.camera.zoom,
+        );
+      // A zero-size gesture is a click on empty space: it clears, with or without Shift.
+      let ids: string[] = [];
+      if (shape === 'lasso' && path.length > 1) ids = [...base, ...findElementsInLasso(path, ctx)];
+      if (shape === 'rect' && rect) ids = [...base, ...findElementsInRect(rect, ctx)];
+      this.setSelectedIds([...new Set(expandToGroups(ids, ctx.store.getAll()))]);
       ctx.requestRender();
     }
 
     if (!this.hasDragged && this.pendingSingleSelectId !== null) {
       this.setSelectedIds(expandToGroups([this.pendingSingleSelectId], ctx.store.getAll()));
     }
-    this.pendingSingleSelectId = null;
-    this.hasDragged = false;
-
     const resizedNoteId = this.mode.type === 'resizing' ? this.mode.elementId : null;
-
-    this.mode = { type: 'idle' };
-    this.activeGuides = [];
-    this.dragSnapTargets = null;
-    this.dragVisibleRect = null;
-    ctx.requestRender();
-    ctx.setCursor?.('default');
+    this.endGesture(ctx);
 
     if (resizedNoteId !== null) {
       const el = ctx.store.getById(resizedNoteId);
@@ -493,14 +574,67 @@ export class SelectTool implements Tool {
     }
   }
 
-  onPointerCancel(state: PointerState, ctx: ToolContext): void {
-    if (this.mode.type === 'link') {
+  onPointerCancel(_state: PointerState, ctx: ToolContext): void {
+    const mode = this.mode;
+    if (mode.type === 'link') {
       this.mode = { type: 'idle' };
       return;
     }
-    if (this.mode.type === 'arrow-handle' && this.mode.drag)
-      restoreArrowHandleDrag(this.mode.elementId, this.mode.drag, ctx);
-    this.onPointerUp(state, ctx);
+    if (mode.type === 'arrow-handle' && mode.drag)
+      restoreArrowHandleDrag(mode.elementId, mode.drag, ctx);
+    if (mode.type === 'dragging') this.revertDrag(ctx);
+    if (mode.type === 'marquee') this.setSelectedIds(mode.before);
+    if (
+      mode.type === 'resizing' ||
+      mode.type === 'rotating' ||
+      mode.type === 'line-handle' ||
+      mode.type === 'extension-handle'
+    )
+      this.restoreOrigin(mode.origin, ctx);
+    this.endGesture(ctx);
+  }
+
+  private endGesture(ctx: ToolContext): void {
+    this.pendingSingleSelectId = null;
+    this.hasDragged = false;
+    this.mode = { type: 'idle' };
+    this.activeGuides = [];
+    this.dragSnapTargets = null;
+    this.dragVisibleRect = null;
+    ctx.requestRender();
+    ctx.setCursor?.('default');
+  }
+
+  private captureOrigin(id: string, ctx: ToolContext): Origin[] {
+    const el = ctx.store.getById(id);
+    if (!el) return [];
+    const text = isBoundTextContainer(el, ctx.store.elementRegistry)
+      ? getBoundText(el, ctx.store)
+      : undefined;
+    const related = [el, ...(text ? [text] : []), ...findBoundArrows(id, ctx.store)];
+    return related.map((live) => ({ live, saved: structuredClone(live) }));
+  }
+
+  private restoreOrigin(origin: readonly Origin[], ctx: ToolContext): void {
+    for (const { live, saved } of origin) {
+      const current = ctx.store.getById(saved.id);
+      if (!current || current === live) continue;
+      // `update` merges, so a key the gesture added must be cleared explicitly.
+      const added = Object.keys(current).filter((key) => !(key in saved) && !RESTORE_KEEP.has(key));
+      ctx.store.update(saved.id, {
+        ...saved,
+        ...Object.fromEntries(added.map((key) => [key, undefined])),
+      });
+    }
+  }
+
+  private revertDrag(ctx: ToolContext): void {
+    const drag = this.drag;
+    if (!drag) return;
+    restoreHierarchyOrigins(drag.allOrigins, ctx.store);
+    updateExternalBoundArrows(drag.allOrigins.positions.keys(), ctx.store);
+    this.emitDrag('onDragCancel', ctx);
+    this.drag = null;
   }
 
   onKeyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
@@ -517,10 +651,7 @@ export class SelectTool implements Tool {
     }
     if (e.key !== 'Escape') return false;
 
-    restoreHierarchyOrigins(drag.allOrigins, ctx.store);
-    updateExternalBoundArrows(drag.allOrigins.positions.keys(), ctx.store);
-    this.emitDrag('onDragCancel', ctx);
-    this.drag = null;
+    this.revertDrag(ctx);
     this.mode = { type: 'cancelled' };
     this.activeGuides = [];
     ctx.requestRender();
@@ -536,8 +667,10 @@ export class SelectTool implements Tool {
   renderOverlay(canvasCtx: CanvasRenderingContext2D): void {
     const theme = this.ctx?.theme ?? DEFAULT_THEME;
     if (this.mode.type === 'marquee') {
+      const color = this.ctx?.selectionColor ?? theme.tokens.selection;
       const rect = this.getMarqueeRect();
-      if (rect) renderMarquee(canvasCtx, rect, this.ctx?.selectionColor ?? theme.tokens.selection);
+      if (this.mode.shape === 'lasso') renderLasso(canvasCtx, this.mode.path, color);
+      else if (rect) renderMarquee(canvasCtx, rect, color);
     }
     if (this.ctx)
       renderSelectionBoxes(canvasCtx, {
@@ -795,6 +928,17 @@ export class SelectTool implements Tool {
 
   private getOverlayLayout(el: CanvasElement, zoom: number): OverlayLayout | null {
     return getOverlayLayout(el, zoom);
+  }
+
+  private extendLasso(path: Point[], world: Point, zoom: number): void {
+    const last = path[path.length - 1];
+    if (last && Math.hypot(world.x - last.x, world.y - last.y) < LASSO_STEP_PX / zoom) return;
+    path.push(world);
+    // Halving keeps a very long drag bounded at little cost to the shape.
+    if (path.length > LASSO_MAX_POINTS) {
+      const kept = path.filter((_, i) => i % 2 === 0 || i === path.length - 1);
+      path.splice(0, path.length, ...kept);
+    }
   }
 
   private getMarqueeRect(): Bounds | null {

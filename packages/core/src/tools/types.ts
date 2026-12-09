@@ -40,6 +40,8 @@ export interface PointerState {
   pressure: number;
   pointerType: 'mouse' | 'touch' | 'pen';
   shiftKey: boolean;
+  /** Absent means false. */
+  altKey?: boolean;
 }
 
 export interface Tool {

@@ -8,7 +8,7 @@ Vue bindings for the [Field Notes](https://github.com/IrakliDevelop/fieldnotes) 
 npm install @fieldnotes/core @fieldnotes/vue
 ```
 
-Requires Vue 3.5+ (`vue >=3.5 <4`) and `@fieldnotes/core >=0.111.0 <1.0.0`.
+Requires Vue 3.5+ (`vue >=3.5 <4`) and `@fieldnotes/core >=0.113.0 <1.0.0`.
 
 ## Quick Start
 
@@ -182,7 +182,7 @@ zero listeners, zero rendering. Works inside `<FieldNotesCanvas>` or under a hos
 npm install @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.112.0`.
+`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.113.0`.
 Render the components inside `<FieldNotesCanvas>`:
 
 ```vue
@@ -222,21 +222,21 @@ inside `<FieldNotesCanvas>` (or under `ViewportKey`). Subscriptions are released
 scope is disposed. Single values are `Readonly<ShallowRef>`s; tuples hold a ref and a setter;
 result objects hold `ComputedRef` state and plain action functions, so they destructure safely.
 
-| Composable                        | Returns                                                                                                                                                          |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useViewport()`                   | The `Viewport`; throws outside a canvas                                                                                                                          |
-| `useCamera()`                     | `ShallowRef<{ x, y, zoom }>`                                                                                                                                     |
-| `useElements(type?)`              | `ShallowRef<CanvasElement[]>`, all or one type; a ref `type` is followed                                                                                         |
-| `useElements(selector, isEqual?)` | `ShallowRef<R>`; updates only when the selected value changes (default: one-level shallow compare)                                                               |
-| `useSelection()`                  | `ShallowRef<string[]>`, a stable array that changes only with the selection                                                                                      |
-| `useSelectionStyle()`             | `[style, applyStyle]` — `style` is `ShallowRef<ElementStyle \| null>`; `applyStyle(patch)` is one undo step                                                      |
-| `useSelectionStyleDetails()`      | `[details, applyStyle]` — per-field applicability, mixed state and common style                                                                                  |
-| `useSelectionOps()`               | `selectedIds`, `selectedCount`, `canGroup`, `canUngroup`, `canAlign`, `canDistribute`, `isLocked`; `group`, `ungroup`, `toggleLock`, `align`, `distribute`       |
-| `useHistory()`                    | `canUndo`, `canRedo`; `undo`, `redo`                                                                                                                             |
-| `useLayers()`                     | `layers`, `activeLayerId`; `createLayer`, `removeLayer`, `renameLayer`, `reorderLayer`, `setVisible`, `setLocked`, `setOpacity`, `setActiveLayer`, `moveElement` |
-| `useActiveTool()`                 | `[name, setTool]`; `name` is `''` with no active tool                                                                                                            |
-| `useToolOptions(name)`            | `[options, setOptions]`; `options` is `null` for an unknown tool or one without options. A ref or getter `name` is followed                                      |
-| `useElementRects(match)`          | `ShallowRef<readonly ElementRect[]>`; ignores camera motion. A ref `match` is followed                                                                           |
+| Composable                        | Returns                                                                                                                                                                                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useViewport()`                   | The `Viewport`; throws outside a canvas                                                                                                                                                                                                   |
+| `useCamera()`                     | `ShallowRef<{ x, y, zoom }>`                                                                                                                                                                                                              |
+| `useElements(type?)`              | `ShallowRef<CanvasElement[]>`, all or one type; a ref `type` is followed                                                                                                                                                                  |
+| `useElements(selector, isEqual?)` | `ShallowRef<R>`; updates only when the selected value changes (default: one-level shallow compare)                                                                                                                                        |
+| `useSelection()`                  | `ShallowRef<string[]>`, a stable array that changes only with the selection                                                                                                                                                               |
+| `useSelectionStyle()`             | `[style, applyStyle]` — `style` is `ShallowRef<ElementStyle \| null>`; `applyStyle(patch)` is one undo step                                                                                                                               |
+| `useSelectionStyleDetails()`      | `[details, applyStyle]` — per-field applicability, mixed state and common style                                                                                                                                                           |
+| `useSelectionOps()`               | `selectedIds`, `selectedCount`, `canGroup`, `canUngroup`, `canAlign`, `canDistribute`, `canFlip`, `isLocked`; `group`, `ungroup`, `toggleLock`, `align`, `distribute`, `setSelection`, `clearSelection`, `flipHorizontal`, `flipVertical` |
+| `useHistory()`                    | `canUndo`, `canRedo`; `undo`, `redo`                                                                                                                                                                                                      |
+| `useLayers()`                     | `layers`, `activeLayerId`; `createLayer`, `removeLayer`, `renameLayer`, `reorderLayer`, `setVisible`, `setLocked`, `setOpacity`, `setActiveLayer`, `moveElement`                                                                          |
+| `useActiveTool()`                 | `[name, setTool]`; `name` is `''` with no active tool                                                                                                                                                                                     |
+| `useToolOptions(name)`            | `[options, setOptions]`; `options` is `null` for an unknown tool or one without options. A ref or getter `name` is followed                                                                                                               |
+| `useElementRects(match)`          | `ShallowRef<readonly ElementRect[]>`; ignores camera motion. A ref `match` is followed                                                                                                                                                    |
 
 ```vue
 <script setup lang="ts">
@@ -297,7 +297,7 @@ under `<KeepAlive>`, where deactivation keeps it and the final unmount destroys 
 ## Versioning
 
 `@fieldnotes/core` and `@fieldnotes/vue` are versioned independently. The package's
-`peerDependencies` declare the compatible core range (`@fieldnotes/core >=0.111.0 <1.0.0`). Pre-1.0, minor versions
+`peerDependencies` declare the compatible core range (`@fieldnotes/core >=0.113.0 <1.0.0`). Pre-1.0, minor versions
 may contain breaking changes; if a core minor ever breaks the wrapper, a coordinated release raises
 the lower bound.
 

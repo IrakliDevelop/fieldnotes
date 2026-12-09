@@ -217,6 +217,21 @@ describe('isValidElement', () => {
     ).toBe(expected);
   });
 
+  it.each([
+    ['without flip fields is valid', {}, true],
+    ['with boolean flip fields is valid', { flipX: true, flipY: false }, true],
+    ['with a string flipX is invalid', { flipX: 'yes' }, false],
+    ['with a numeric flipY is invalid', { flipY: 1 }, false],
+  ])('image %s', (_name, fields, expected) => {
+    const image = createImage({
+      index: 'a0',
+      position: { x: 0, y: 0 },
+      size: { w: 10, h: 10 },
+      src: 'data:image/png;base64,AAAA',
+    });
+    expect(isValidElement({ ...image, ...fields })).toBe(expected);
+  });
+
   it('keeps text containerId within the 256-character element limit', () => {
     expect(
       elementWithinLimits(

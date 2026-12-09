@@ -243,7 +243,17 @@ function emitImage(image: ImageElement | HtmlElement, dataUri: string | undefine
   if (!href) return '';
   const { x, y } = image.position;
   const { w, h } = image.size;
-  return `<image href="${attr(href)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" />`;
+  const flip = image.type === 'image' ? svgMirror(image) : '';
+  return `<image href="${attr(href)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"${flip} />`;
+}
+
+function svgMirror(image: ImageElement): string {
+  if (!image.flipX && !image.flipY) return '';
+  const cx = image.position.x + image.size.w / 2;
+  const cy = image.position.y + image.size.h / 2;
+  const sx = image.flipX ? -1 : 1;
+  const sy = image.flipY ? -1 : 1;
+  return ` transform="translate(${n(cx)} ${n(cy)}) scale(${sx} ${sy}) translate(${n(-cx)} ${n(-cy)})"`;
 }
 
 interface SvgMeasurer {
