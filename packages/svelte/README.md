@@ -156,7 +156,7 @@ zero rendering. Works inside `<FieldNotesCanvas>` or under `setViewportContext(v
 npm install @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.112.0`.
+`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.113.0`.
 Render the components inside `<FieldNotesCanvas>`:
 
 ```svelte
