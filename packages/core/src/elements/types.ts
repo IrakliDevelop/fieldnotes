@@ -190,6 +190,9 @@ export interface ExtensionInteractionContext {
   };
 }
 
+/** The axis a selection flip mirrors across: `'horizontal'` swaps left and right. */
+export type FlipAxis = 'horizontal' | 'vertical';
+
 export interface ElementInteractionAdapter<T extends BaseElement> {
   hitTestHandle?(
     el: T,
@@ -207,6 +210,8 @@ export interface ElementInteractionAdapter<T extends BaseElement> {
     },
   ): void;
   rotate?(el: T, pivot: Point, delta: number): T;
+  /** Mirrors the element's own content about its centre; core has already mirrored position and rotation. */
+  flip?(el: T, axis: FlipAxis): T;
 }
 
 export interface ElementTypeDefinition<T extends BaseElement> {
@@ -294,6 +299,7 @@ export interface ElementTypeAdapter {
     },
   ): void;
   rotate?(el: ExtensionElementEnvelope, pivot: Point, delta: number): ExtensionElementEnvelope;
+  flip?(el: ExtensionElementEnvelope, axis: FlipAxis): ExtensionElementEnvelope;
   render?(
     ctx: CanvasRenderingContext2D,
     el: ExtensionElementEnvelope,

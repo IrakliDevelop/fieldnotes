@@ -11,13 +11,15 @@ function deps(can: boolean) {
   return {
     align: vi.fn<ArrangeActionDeps['align']>(),
     distribute: vi.fn<ArrangeActionDeps['distribute']>(),
+    flip: vi.fn<ArrangeActionDeps['flip']>(),
     canAlign: () => can,
     canDistribute: () => can,
+    canFlip: () => can,
   };
 }
 
 describe('createArrangeActions', () => {
-  it('defines the eight align and distribute actions in order', () => {
+  it('defines the align, distribute and flip actions in order', () => {
     expect(createArrangeActions(deps(true)).map((a) => a.id)).toEqual([
       'arrange.align-left',
       'arrange.align-center',
@@ -27,6 +29,8 @@ describe('createArrangeActions', () => {
       'arrange.align-bottom',
       'arrange.distribute-horizontal',
       'arrange.distribute-vertical',
+      'arrange.flip-horizontal',
+      'arrange.flip-vertical',
     ]);
   });
 
@@ -60,9 +64,45 @@ describe('createArrangeActions', () => {
     );
   });
 
-  it('has no shortcut and no menu placement', () => {
-    for (const action of createArrangeActions(deps(true))) {
+  it('gives align and distribute no shortcut and no menu placement', () => {
+    for (const action of createArrangeActions(deps(true)).filter((a) => !a.id.includes('flip'))) {
       expect([action.shortcut, action.menu]).toEqual([undefined, undefined]);
     }
+  });
+
+  it.each([
+    [
+      'arrange.flip-horizontal',
+      'Flip horizontally',
+      'flip-horizontal',
+      'shift+h',
+      30,
+      'horizontal',
+    ],
+    ['arrange.flip-vertical', 'Flip vertically', 'flip-vertical', 'shift+v', 40, 'vertical'],
+  ] as const)(
+    '%s flips on its axis from its shortcut and menu entry',
+    (id, label, icon, key, order, axis) => {
+      const d = deps(true);
+      const action = createArrangeActions(d).find((a) => a.id === id);
+      expect(action).toMatchObject({
+        label,
+        icon,
+        keywords: ['flip', 'mirror'],
+        shortcut: [key],
+        menu: { group: 'transform', order },
+      });
+      expect(action?.perform(ctx, invocation)).toBe(true);
+      expect(d.flip).toHaveBeenCalledWith(axis);
+    },
+  );
+
+  it('disables flipping and does not flip when nothing can flip', () => {
+    const d = deps(false);
+    for (const action of createArrangeActions(d).filter((a) => a.id.includes('flip'))) {
+      expect(action.enabled?.(ctx)).toBe(false);
+      expect(action.perform(ctx, invocation)).toBe(false);
+    }
+    expect(d.flip).not.toHaveBeenCalled();
   });
 });

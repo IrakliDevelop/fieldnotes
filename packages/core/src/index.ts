@@ -342,6 +342,7 @@ export type {
   TextElement,
   ShapeElement,
   ShapeKind,
+  FlipAxis,
   ExtensionElementEnvelope,
   ExtensionInteractionHandle,
   ExtensionInteractionContext,

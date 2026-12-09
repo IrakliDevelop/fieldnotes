@@ -530,6 +530,7 @@ describe('core public surface', () => {
       canUngroup: false,
       canAlign: false,
       canDistribute: false,
+      canFlip: false,
       isLocked: null,
     };
     const source: FN.ViewportSource<number> = {

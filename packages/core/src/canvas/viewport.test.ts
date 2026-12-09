@@ -3561,6 +3561,7 @@ describe('Viewport', () => {
           !a.id.startsWith('link.') &&
           !a.id.startsWith('arrange.align-') &&
           !a.id.startsWith('arrange.distribute-') &&
+          !a.id.startsWith('arrange.flip-') &&
           a.id !== 'selection.edit-text',
       );
       expect(builtins).toHaveLength(31);
@@ -3695,6 +3696,8 @@ describe('Viewport', () => {
         '---',
         'Rotate 90° CW',
         'Rotate 90° CCW',
+        'Flip horizontally',
+        'Flip vertically',
         '---',
         'Lock',
         '---',

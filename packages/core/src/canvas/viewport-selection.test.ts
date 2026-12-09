@@ -380,3 +380,39 @@ describe('setSelection', () => {
     bare.destroy();
   });
 });
+
+describe('flip shortcuts', () => {
+  let container: HTMLDivElement;
+  let viewport: Viewport;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    viewport = new Viewport(container, { tools: createDefaultTools() });
+    viewport.setTool('select');
+  });
+
+  afterEach(() => {
+    viewport.destroy();
+    container.remove();
+  });
+
+  it.each([
+    ['H', { x: 100, y: 0 }],
+    ['V', { x: 0, y: 0 }],
+  ])('Shift+%s flips the selection and keeps the select tool', (key, expected) => {
+    const a = seedRect(viewport, 0, 0);
+    const b = seedRect(viewport, 100, 0);
+    const c = seedRect(viewport, 0, 100);
+    viewport.setSelection([a, b, c]);
+    const wrapper = container.firstElementChild;
+    if (!(wrapper instanceof HTMLElement)) throw new Error('wrapper missing');
+    wrapper.focus();
+
+    wrapper.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: true, bubbles: true }));
+
+    const flipped = key === 'H' ? a : c;
+    expect(viewport.store.getById(flipped)?.position).toEqual(expected);
+    expect(viewport.toolManager.activeTool?.name).toBe('select');
+  });
+});

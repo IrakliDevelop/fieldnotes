@@ -47,6 +47,8 @@ export interface SelectionOpsState {
   canUngroup: boolean;
   canAlign: boolean;
   canDistribute: boolean;
+  /** At least one unlocked selection root can be mirrored. */
+  canFlip: boolean;
   /** `true`/`false` when uniformly locked/unlocked, `null` when empty or mixed. */
   isLocked: boolean | null;
 }
@@ -210,6 +212,7 @@ function selectionOpsEqual(a: SelectionOpsState, b: SelectionOpsState): boolean 
     a.canUngroup === b.canUngroup &&
     a.canAlign === b.canAlign &&
     a.canDistribute === b.canDistribute &&
+    a.canFlip === b.canFlip &&
     a.isLocked === b.isLocked
   );
 }
@@ -238,6 +241,7 @@ export function createSelectionOpsSource(vp: Viewport): ViewportSource<Selection
         canUngroup,
         canAlign: n >= 2,
         canDistribute: n >= 3,
+        canFlip: vp.actions.isEnabled('arrange.flip-horizontal'),
         isLocked,
       };
       if (cached && selectionOpsEqual(cached, next)) return cached;

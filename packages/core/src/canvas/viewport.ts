@@ -15,7 +15,7 @@ import { ElementStore } from '../elements/element-store';
 import { ElementRenderer } from '../elements/element-renderer';
 import { setElbowVisibleLayers } from '../elements/elbow-cache';
 import { NoteEditor } from '../elements/note-editor';
-import type { CanvasElement, HtmlElement, ShapeKind } from '../elements/types';
+import type { CanvasElement, FlipAxis, HtmlElement, ShapeKind } from '../elements/types';
 import type { Point, Bounds } from '../core/types';
 import { ContextMenu } from './context-menu';
 import type { Minimap } from './minimap';
@@ -488,6 +488,8 @@ export class Viewport {
         distribute: (axis) => this.distributeSelection(axis),
         canAlign: () => this.selectionOps.canAlign(),
         canDistribute: () => this.selectionOps.canDistribute(),
+        flip: (axis) => this.flipSelection(axis),
+        canFlip: () => this.selectionOps.canFlip(),
       }),
     ];
     this.disposers.push(() => this.links.closePrompt());
@@ -1416,6 +1418,10 @@ export class Viewport {
 
   rotateSelection(direction: RotateDirection): void {
     this.transaction(() => this.selectionOps.rotateSelection(direction));
+  }
+
+  flipSelection(axis: FlipAxis): void {
+    this.transaction(() => this.selectionOps.flip(axis));
   }
 
   /** Clears authored elbow route axes and returns whether an arrow changed. */

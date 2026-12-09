@@ -157,6 +157,13 @@ export class ElementRegistry {
             return rewrapPreservingData(el, rotate ? rotate(typed, pivot, delta) : typed);
           }
         : undefined,
+      flip: def.interaction?.flip
+        ? (el, axis) => {
+            const flip = def.interaction?.flip;
+            const typed = def.unwrap(el);
+            return rewrapPreservingData(el, flip ? flip(typed, axis) : typed);
+          }
+        : undefined,
       render: def.render
         ? (ctx, envelope, allElements, worldBounds, context) => {
             const fn = def.render;
