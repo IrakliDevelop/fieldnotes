@@ -345,7 +345,8 @@ export const UI_STYLES = `.fieldnotes-ui {
 }
 .fieldnotes-ui-swatch:focus-visible,
 .fieldnotes-ui-swatch:focus-within,
-.fieldnotes-ui-hex:focus-visible {
+.fieldnotes-ui-hex:focus-visible,
+.fieldnotes-ui-alt:focus-visible {
   outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3));
   outline-offset: 2px;
 }
@@ -375,6 +376,17 @@ export const UI_STYLES = `.fieldnotes-ui {
   color: inherit;
   font: inherit;
   font-variant-numeric: tabular-nums;
+}
+.fieldnotes-ui-alt {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--fieldnotes-ui-border, var(--fieldnotes-ui-theme-border, #e4e4e7));
+  border-radius: var(--fieldnotes-ui-control-radius, 8px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
 }
 @media (pointer: coarse) {
   .fieldnotes-ui-slider,

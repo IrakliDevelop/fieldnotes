@@ -5,7 +5,7 @@ import type { FormatPanelOptions } from './format-panel';
 import { createLayersPanel } from './layers-panel';
 import type { LayersPanelOptions } from './layers-panel';
 import { layoutTier } from './layout-tier';
-import { createPieceBase } from './piece';
+import { createPieceBase, nextId } from './piece';
 import { createThemeSwitch } from './theme-switch';
 import type { ThemeSwitchOptions } from './theme-switch';
 import { createToolbar } from './toolbar';
@@ -114,6 +114,18 @@ export function mountEditor(
     if (!held) return;
     if (toggle.hidden || toggle.disabled || toggles.hidden) base.focusBoard();
     else toggle.focus();
+  };
+  const relate = (
+    piece: { element: HTMLElement } | null,
+    toggle: HTMLButtonElement,
+    prefix: string,
+  ) => {
+    if (!piece) {
+      toggle.removeAttribute('aria-controls');
+      return;
+    }
+    piece.element.id ||= nextId(prefix);
+    toggle.setAttribute('aria-controls', piece.element.id);
   };
   const refresh = () => {
     const wide = root.dataset.fieldnotesUiLayout === 'wide';
@@ -231,6 +243,8 @@ export function mountEditor(
       next.layersPanel !== false && merge(common, next.layersPanel),
       createLayersPanel,
     );
+    relate(formatPanel, formatToggle, 'format');
+    relate(layersPanel, layersToggle, 'layers');
     const { formatPanel: formatLabel, layersPanel: layersLabel } = base.strings;
     formatToggle.setAttribute('aria-label', formatLabel);
     formatToggle.title = formatLabel;

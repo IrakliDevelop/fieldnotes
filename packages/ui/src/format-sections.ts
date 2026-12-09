@@ -1,3 +1,4 @@
+import { MAX_IMAGE_ALT_LENGTH } from '@fieldnotes/core';
 import type { ArrowTool, EraserTool, NoteTool, TextTool, Tool, Viewport } from '@fieldnotes/core';
 import { createActionButton } from './button';
 import { createChoices, createField, createSlider } from './controls';
@@ -69,6 +70,49 @@ function toolSection<T extends OptionsTool>(
       field.body.append(...controls);
       show();
       return { element: field.element, destroy: tool.onOptionsChange(show) };
+    },
+  };
+}
+
+const imageOf = (viewport: Viewport, id: string | undefined) => {
+  const element = id === undefined ? undefined : viewport.store.getById(id);
+  return element?.type === 'image' ? element : undefined;
+};
+
+function altSection(label: string): FormatSection {
+  return {
+    id: 'image-alt',
+    when: (ctx) => {
+      const image =
+        ctx.selectedIds.length === 1 ? imageOf(ctx.viewport, ctx.selectedIds[0]) : undefined;
+      return (
+        image !== undefined &&
+        !image.locked &&
+        !ctx.viewport.layerManager.isLayerLocked(image.layerId)
+      );
+    },
+    render: ({ viewport, selectedIds: [id] }) => {
+      const doc = viewport.domLayer.ownerDocument;
+      const field = createField(doc, label);
+      const input = doc.createElement('textarea');
+      input.className = 'fieldnotes-ui-alt';
+      input.rows = 2;
+      input.maxLength = MAX_IMAGE_ALT_LENGTH;
+      const show = () => {
+        input.value = imageOf(viewport, id)?.alt ?? '';
+      };
+      input.addEventListener('change', () => {
+        const alt = input.value.trim();
+        if (id === undefined || alt === (imageOf(viewport, id)?.alt ?? '')) return;
+        viewport.transaction(() => viewport.store.update(id, { alt }));
+      });
+      field.body.append(input);
+      show();
+      // Undo, redo and remote edits refresh the text, except under the caret.
+      const destroy = viewport.store.on('update', ({ current }) => {
+        if (current.id === id && !input.matches(':focus')) show();
+      });
+      return { element: field.element, destroy };
     },
   };
 }
@@ -149,6 +193,7 @@ export function builtinSections(strings: UiStrings): FormatSection[] {
         },
       };
     }),
+    altSection(strings.imageAlt),
   ];
 }
 

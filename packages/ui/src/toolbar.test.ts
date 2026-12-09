@@ -322,6 +322,35 @@ describe('createToolbar', () => {
     expect(document.activeElement).toBe(shape);
   });
 
+  it('closes the flyout when focus leaves it and keeps it when focus returns to its toggle', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    const shape = button(bar.element, 'Shape tool');
+    shape.click();
+    button(bar.element, 'Ellipse').focus();
+    shape.focus();
+    expect(shape.getAttribute('aria-expanded')).toBe('true');
+    expect(bar.element.querySelector('.fieldnotes-ui-flyout')).not.toBeNull();
+    outside.focus();
+    expect(shape.getAttribute('aria-expanded')).toBe('false');
+    expect(bar.element.querySelector('.fieldnotes-ui-flyout')).toBeNull();
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('points the toggle at its menu only while the flyout is open', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    const shape = button(bar.element, 'Shape tool');
+    shape.click();
+    const menu = bar.element.querySelector('[role="menu"]');
+    expect(menu?.id).toMatch(/^fieldnotes-ui-/);
+    expect(shape.getAttribute('aria-controls')).toBe(menu?.id);
+    keydown(button(bar.element, 'Rectangle'), 'Escape');
+    expect(shape.hasAttribute('aria-controls')).toBe(false);
+  });
+
   it('closes the flyout when another item is activated or on a press outside', () => {
     const viewport = createViewport();
     const bar = mount(viewport);

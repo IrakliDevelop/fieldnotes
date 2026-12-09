@@ -13,6 +13,12 @@ const POINTER_INPUT_TYPES = new Set(['range', 'checkbox', 'radio', 'color']);
 const isInput = (target: EventTarget | null): target is HTMLInputElement =>
   target !== null && 'tagName' in target && target.tagName === 'INPUT';
 
+let idCount = 0;
+/** `fieldnotes-ui-<prefix>-<n>`, unique per page. */
+export function nextId(prefix: string): string {
+  return `fieldnotes-ui-${prefix}-${++idCount}`;
+}
+
 export interface PieceBase {
   readonly element: HTMLDivElement;
   readonly strings: UiStrings;

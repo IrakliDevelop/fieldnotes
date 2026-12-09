@@ -84,6 +84,13 @@ describe('UI_STYLES', () => {
     }
   });
 
+  it('rings the alt text field from the focus ring variable', () => {
+    const rule = styleRules(rules()).find((r) =>
+      r.selectorText.split(',').some((s) => s.trim() === '.fieldnotes-ui-alt:focus-visible'),
+    );
+    expect(rule?.style.getPropertyValue('outline')).toContain('var(--fieldnotes-ui-focus-ring');
+  });
+
   it('stops every transition under reduced motion, from the media query and the board', () => {
     const all = styleRules(rules());
     const parts = (r: CSSStyleRule) => r.selectorText.split(',').map((s) => oneLine(s.trim()));
