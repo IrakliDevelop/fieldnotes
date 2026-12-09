@@ -84,17 +84,17 @@ type Mode =
       before: string[];
       additive: boolean;
     }
-  // `origin` holds pointer-down copies of the target, its bound text and its bound arrows.
-  | { type: 'resizing'; elementId: string; handle: HandlePosition; origin: CanvasElement[] }
+  // `origin` holds the target, its bound text and its bound arrows as they were at pointer down.
+  | { type: 'resizing'; elementId: string; handle: HandlePosition; origin: Origin[] }
   | {
       type: 'extension-handle';
       elementId: string;
       handleId: string;
       cursor: string;
-      origin: CanvasElement[];
+      origin: Origin[];
     }
   | { type: 'arrow-handle'; elementId: string; handle: ArrowHandle; drag: ArrowHandleDrag | null }
-  | { type: 'line-handle'; elementId: string; fixed: Point; origin: CanvasElement[] }
+  | { type: 'line-handle'; elementId: string; fixed: Point; origin: Origin[] }
   // `start` is in screen px.
   | { type: 'link'; elementId: string; start: Point }
   | {
@@ -103,7 +103,7 @@ type Mode =
       center: Point;
       startPointerAngle: number;
       startRotation: number;
-      origin: CanvasElement[];
+      origin: Origin[];
     }
   // Escape restored the drag; input is ignored until the pointer lifts.
   | { type: 'cancelled' };
@@ -113,6 +113,12 @@ interface LiveDrag {
   origins: Map<string, Point>;
   allOrigins: HierarchyOrigins;
   pointerType: PointerState['pointerType'];
+}
+
+// `update` replaces the stored object, so `live` still stored means the gesture never wrote it.
+interface Origin {
+  live: CanvasElement;
+  saved: CanvasElement;
 }
 
 type DragHook = 'onDragStart' | 'onDragMove' | 'onDragEnd' | 'onDragCancel';
@@ -599,20 +605,20 @@ export class SelectTool implements Tool {
     ctx.setCursor?.('default');
   }
 
-  private captureOrigin(id: string, ctx: ToolContext): CanvasElement[] {
+  private captureOrigin(id: string, ctx: ToolContext): Origin[] {
     const el = ctx.store.getById(id);
     if (!el) return [];
     const text = isBoundTextContainer(el, ctx.store.elementRegistry)
       ? getBoundText(el, ctx.store)
       : undefined;
     const related = [el, ...(text ? [text] : []), ...findBoundArrows(id, ctx.store)];
-    return related.map((element) => structuredClone(element));
+    return related.map((live) => ({ live, saved: structuredClone(live) }));
   }
 
-  private restoreOrigin(origin: readonly CanvasElement[], ctx: ToolContext): void {
-    for (const saved of origin) {
+  private restoreOrigin(origin: readonly Origin[], ctx: ToolContext): void {
+    for (const { live, saved } of origin) {
       const current = ctx.store.getById(saved.id);
-      if (!current) continue;
+      if (!current || current === live) continue;
       // `update` merges, so a key the gesture added must be cleared explicitly.
       const added = Object.keys(current).filter((key) => !(key in saved) && !RESTORE_KEEP.has(key));
       ctx.store.update(saved.id, {

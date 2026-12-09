@@ -3556,6 +3556,12 @@ describe('SelectTool pointer cancel', () => {
     return { store, stack, ctx, tool, cancelledDrag };
   }
 
+  function updatedIds(store: ElementStore): string[] {
+    const ids: string[] = [];
+    store.on('update', ({ current }) => ids.push(current.id));
+    return ids;
+  }
+
   function rect(x: number, y: number, w: number, h: number) {
     return createShape({ shape: 'rectangle', position: { x, y }, size: { w, h } });
   }
@@ -3613,12 +3619,14 @@ describe('SelectTool pointer cancel', () => {
     const before = snapshot(store, shape.id);
     const onDragCancel = vi.fn();
     tool.addDragObserver({ onDragCancel });
+    const updates = updatedIds(store);
 
     const undo = stack.undoCount;
 
     expect(() => cancelledDrag([{ x: 120, y: 120 }])).not.toThrow();
 
     expect(store.getById(shape.id)).toEqual(before);
+    expect(updates).toEqual([]);
     expect(onDragCancel).not.toHaveBeenCalled();
     expect(stack.undoCount).toBe(undo);
   });
@@ -3668,6 +3676,66 @@ describe('SelectTool pointer cancel', () => {
 
     expectRestored(store, shape.id, before);
     expect(stack.undoCount).toBe(undo);
+  });
+
+  it('a cancel on a resize handle before the first move writes nothing', () => {
+    const { store, tool, cancelledDrag } = setup();
+    const shape = rect(100, 100, 100, 80);
+    store.add(shape);
+    store.add(
+      createArrow({
+        from: { x: 150, y: 140 },
+        to: { x: 400, y: 400 },
+        fromBinding: { elementId: shape.id },
+      }),
+    );
+    tool.setSelection([shape.id]);
+    const updates = updatedIds(store);
+
+    cancelledDrag([{ x: 200, y: 180 }]);
+
+    expect(updates).toEqual([]);
+  });
+
+  it('a cancelled line handle drag leaves an untouched bound arrow alone', () => {
+    const { store, tool, cancelledDrag } = setup();
+    const line = createShape({ shape: 'line', position: { x: 0, y: 0 }, size: { w: 100, h: 100 } });
+    const arrow = createArrow({
+      from: { x: 50, y: 50 },
+      to: { x: 400, y: 400 },
+      fromBinding: { elementId: line.id },
+    });
+    store.add(line);
+    store.add(arrow);
+    tool.setSelection([line.id]);
+    const updates = updatedIds(store);
+
+    cancelledDrag([
+      { x: 0, y: 0 },
+      { x: 200, y: 0 },
+    ]);
+
+    expect(updates).toContain(line.id);
+    expect(updates).not.toContain(arrow.id);
+  });
+
+  it('a cancelled note resize does not fit the note height', () => {
+    const { store, ctx, tool, cancelledDrag } = setup();
+    const fitNoteHeight = vi.fn();
+    ctx.fitNoteHeight = fitNoteHeight;
+    const note = createNote({ position: { x: 100, y: 100 }, size: { w: 100, h: 100 } });
+    store.add(note);
+    tool.setSelection([note.id]);
+
+    cancelledDrag([
+      { x: 200, y: 200 },
+      { x: 240, y: 240 },
+    ]);
+
+    expect(store.getById(note.id)).toMatchObject({
+      size: { w: 100, h: 100 },
+    });
+    expect(fitNoteHeight).not.toHaveBeenCalled();
   });
 
   it('a cancelled line handle drag removes the flip it added', () => {
@@ -3804,7 +3872,7 @@ describe('SelectTool lasso pointer up', () => {
     return { ...pt(x, y), shiftKey, altKey: true };
   }
 
-  it('includes the pointer-up point, so a two-move lasso still selects', () => {
+  it('closes a one-move lasso with the pointer-up point', () => {
     const tool = new SelectTool();
     const ctx = makeCtx();
     const b = createShape({

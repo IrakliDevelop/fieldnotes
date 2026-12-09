@@ -416,3 +416,28 @@ describe('flip shortcuts', () => {
     expect(viewport.toolManager.activeTool?.name).toBe('select');
   });
 });
+
+describe('viewport select pointer cancel', () => {
+  it('restores a dragged rectangle with bound text and records no history', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const viewport = new Viewport(container, { tools: createDefaultTools() });
+    const rect = createShape({ position: { x: 0, y: 0 }, size: { w: 160, h: 100 } });
+    viewport.store.add(rect);
+    viewport.store.add(createBoundText(rect, { text: 'Bound' }));
+    viewport.setTool('select');
+    const wrapper = container.firstElementChild;
+    if (!wrapper) throw new Error('wrapper not found');
+    const undo = viewport.history.undoCount;
+
+    pointer(wrapper, 'pointerdown', 20, 20);
+    pointer(wrapper, 'pointermove', 80, 60);
+    expect(viewport.store.getById(rect.id)?.position).not.toEqual({ x: 0, y: 0 });
+    pointer(wrapper, 'pointercancel', 80, 60);
+
+    expect(viewport.store.getById(rect.id)?.position).toEqual({ x: 0, y: 0 });
+    expect(viewport.history.undoCount).toBe(undo);
+    viewport.destroy();
+    container.remove();
+  });
+});
