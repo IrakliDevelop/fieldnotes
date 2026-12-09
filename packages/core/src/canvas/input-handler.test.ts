@@ -2949,6 +2949,18 @@ describe('InputHandler', () => {
       pointerUp(element, { button: 0 });
       element.removeChild(child);
     });
+
+    it('pointer down focuses the element without a visible focus ring', () => {
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      outside.focus();
+      const focus = vi.spyOn(element, 'focus');
+
+      pointerDown(element, { button: 0, clientX: 5, clientY: 5, pointerType: 'mouse' });
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true, focusVisible: false });
+      pointerUp(element, { button: 0 });
+      document.body.removeChild(outside);
+    });
   });
 
   describe('contextmenu (desktop right-click)', () => {

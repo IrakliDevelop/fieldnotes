@@ -744,7 +744,7 @@ export class InputHandler {
 
   private focusSelf(): void {
     if (this.scope !== 'focus' || this.isInScope()) return;
-    this.element.focus({ preventScroll: true });
+    this.element.focus({ preventScroll: true, focusVisible: false });
   }
 
   private cancelToolIfActive(e: PointerEvent): void {
