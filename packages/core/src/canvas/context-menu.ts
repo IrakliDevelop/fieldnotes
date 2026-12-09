@@ -7,11 +7,13 @@ export type ContextMenuItem =
 
 export interface ContextMenuOptions {
   onCommand: (action: string) => void;
-  onClose: () => void;
+  onClose?: () => void;
   getTheme?: () => ResolvedTheme;
   onThemeChange?: (listener: (theme: ResolvedTheme) => void) => () => void;
   /** Called after Escape, Tab or a choice closes a menu that held focus. */
   onReturnFocus?: () => void;
+  /** Keys reach the menu only while focus is in it, on this board, or nowhere. */
+  board?: HTMLElement;
 }
 
 export class ContextMenu {
@@ -82,6 +84,7 @@ export class ContextMenu {
     if (options?.focus) enabled[0]?.focus({ preventScroll: true });
 
     this.keyListener = (e: KeyboardEvent) => {
+      if (!this.ownsKeys(el)) return;
       const n = enabled.length;
       const at = enabled.findIndex((b) => b === document.activeElement);
       let next: number | null = null;
@@ -121,12 +124,22 @@ export class ContextMenu {
     if (this.el) {
       this.el.remove();
       this.el = null;
-      this.options.onClose();
+      this.options.onClose?.();
     }
   }
 
   dispose(): void {
     this.close();
+  }
+
+  private ownsKeys(el: HTMLElement): boolean {
+    const active = document.activeElement;
+    if (active === null || active === document.body || el.contains(active)) return true;
+    // Read from the board's root so a shadow-root mount counts as the board.
+    const root = this.options.board?.getRootNode();
+    return (
+      root !== undefined && 'activeElement' in root && root.activeElement === this.options.board
+    );
   }
 
   private dismiss(el: HTMLElement): void {

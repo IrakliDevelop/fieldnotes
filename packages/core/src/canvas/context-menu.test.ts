@@ -187,7 +187,7 @@ describe('ContextMenu keyboard', () => {
     board.focus();
     const onReturnFocus = vi.fn();
     const onCommand = vi.fn();
-    const menu = new ContextMenu({ onCommand, onClose: vi.fn(), onReturnFocus });
+    const menu = new ContextMenu({ onCommand, onClose: vi.fn(), onReturnFocus, board });
     const press = (key: string): KeyboardEvent => {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
       (document.activeElement ?? document.body).dispatchEvent(event);
@@ -276,6 +276,33 @@ describe('ContextMenu keyboard', () => {
     buttons()[3]?.click();
     expect(onCommand).toHaveBeenLastCalledWith('lock');
     expect(onReturnFocus).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it('leaves keys alone while focus is in a control outside the board', () => {
+    const { menu, press, cleanup } = setup();
+    const outside = document.createElement('input');
+    document.body.append(outside);
+    menu.open(items, { x: 0, y: 0 });
+    outside.focus();
+    expect(press('ArrowDown').defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(outside);
+    expect(press('Tab').defaultPrevented).toBe(false);
+    expect(menu.isOpen()).toBe(true);
+    outside.remove();
+    cleanup();
+  });
+
+  it('ArrowDown from the focused board or from no focus moves into the menu', () => {
+    const { board, menu, press, cleanup } = setup();
+    menu.open(items, { x: 0, y: 0 });
+    expect(press('ArrowDown').defaultPrevented).toBe(true);
+    expect(label()).toBe('Cut');
+    board.focus();
+    board.blur();
+    expect(document.activeElement).toBe(document.body);
+    expect(press('ArrowUp').defaultPrevented).toBe(true);
+    expect(label()).toBe('Lock');
     cleanup();
   });
 

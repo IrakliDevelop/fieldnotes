@@ -500,7 +500,7 @@ export class Viewport {
         onCommand: (id) => {
           this.actionRegistry.run(id, { source: 'menu' });
         },
-        onClose: noop,
+        board: this.wrapper,
         onReturnFocus: () => this.wrapper.focus({ preventScroll: true }),
         getTheme: () => this.theme,
         onThemeChange: (listener) => this.themes.onChange(listener),

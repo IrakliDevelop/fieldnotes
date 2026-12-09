@@ -650,6 +650,7 @@ describe('context menu key', () => {
 
     it('Tab keeps the selection', () => {
       const { viewport, id } = openFromKeyboard();
+      addShape(viewport, 300, 300);
       press('Tab');
       expect(menu()).toBeNull();
       expect(viewport.getSelectedIds()).toEqual([id]);
