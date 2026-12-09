@@ -95,7 +95,10 @@ import {
   INERT_PALETTE,
   INERT_PRESENTATION,
   INERT_SHORTCUTS_HELP,
+  type FeatureHost,
 } from './feature-host';
+import { resolveA11yStrings } from './a11y-strings';
+import { boardA11yFeature } from './features/a11y-feature';
 import type { PaletteApi } from './command-palette';
 import type { ShortcutsHelpApi } from './shortcuts-help';
 export type {
@@ -186,6 +189,7 @@ export class Viewport {
   private readonly activationController: ActivationController;
   private readonly resizeListeners = new Set<() => void>();
   private readonly selectionTracker: SelectionTracker;
+  private readonly features: FeatureHost;
   private readonly stateChangeListeners = new Set<() => void>();
 
   constructor(
@@ -505,11 +509,14 @@ export class Viewport {
       () => this.insertQueue.destroy(),
     );
 
-    createFeatureHost({
+    this.features = createFeatureHost({
       viewport: this,
       container: this.container,
       wrapper: this.wrapper,
       actions: this.actionRegistry,
+      a11yStrings: resolveA11yStrings(options.a11y?.strings),
+      onLocalSelectionChange: (l) => this.selectionTracker.onLocalChange(l),
+      isGestureActive: () => this.inputHandler.isToolGestureActive,
       getActionContext: () => this.currentActionContext(),
       getBindings: () => this.inputHandler.shortcuts.getBindings(),
       matchShortcut: (event) => this.inputHandler.matchShortcut(event),
@@ -536,6 +543,7 @@ export class Viewport {
     try {
       this.pluginHost.configurePlugins([
         coreActionsPlugin(coreActions),
+        boardA11yFeature(options.a11y),
         ...(options.plugins ?? []),
       ]);
     } catch (error) {
@@ -881,6 +889,11 @@ export class Viewport {
   /** Fires when isMotionReduced() changes. */
   onMotionChange(listener: (reduced: boolean) => void): () => void {
     return this.motion.onChange(listener);
+  }
+
+  /** Speaks `message` through the board's live region; does nothing with `a11y: { announce: false }`. */
+  announce(message: string): void {
+    this.features.announce(message, 'host');
   }
 
   /** Focus inside `element` counts as inside the viewport for shortcuts. Returns a disposer. */

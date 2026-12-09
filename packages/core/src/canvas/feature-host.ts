@@ -1,6 +1,8 @@
 import type { ActionRegistry } from '../actions/action-registry';
 import type { ActionContext, ActionDefinition } from '../actions/types';
 import type { Bounds } from '../core/types';
+import type { A11yStrings } from './a11y-strings';
+import type { AnnouncementKind } from './announcer';
 import type { PaletteApi } from './command-palette';
 import type { Minimap } from './minimap';
 import type { PresentationApi, PresentationSlide, PresentationState } from './presentation';
@@ -13,6 +15,7 @@ export interface FeatureHost {
   readonly container: HTMLElement;
   readonly wrapper: HTMLElement;
   readonly actions: ActionRegistry;
+  readonly a11yStrings: A11yStrings;
   getActionContext(): ActionContext;
   getBindings(): Record<string, string[]>;
   matchShortcut(event: KeyboardEvent): string | null;
@@ -29,9 +32,18 @@ export interface FeatureHost {
   setPresentation(api: PresentationApi | null): void;
   setPalette(palette: PaletteApi | null, help: ShortcutsHelpApi | null): void;
   setMinimap(minimap: Minimap | null): void;
+  /** Selection changes the viewer made; removals by others are left out. */
+  onLocalSelectionChange(listener: () => void): () => void;
+  isGestureActive(): boolean;
+  /** Speaks through the live region; does nothing without one. */
+  announce(message: string, kind: AnnouncementKind): void;
+  setAnnouncer(say: ((message: string, kind: AnnouncementKind) => void) | null): void;
 }
 
-export type FeatureHostDeps = Omit<FeatureHost, 'hasOpenOverlay' | 'trackOverlay'> & {
+export type FeatureHostDeps = Omit<
+  FeatureHost,
+  'hasOpenOverlay' | 'trackOverlay' | 'announce' | 'setAnnouncer'
+> & {
   viewport: Viewport;
   /** Overlays the viewport owns directly. */
   hasViewportOverlay(): boolean;
@@ -56,12 +68,17 @@ export function createFeatureHost({
   ...deps
 }: FeatureHostDeps): FeatureHost {
   const overlays = new Set<() => boolean>();
+  let say: ((message: string, kind: AnnouncementKind) => void) | null = null;
   const host: FeatureHost = {
     ...deps,
     hasOpenOverlay: () => hasViewportOverlay() || [...overlays].some((isOpen) => isOpen()),
     trackOverlay: (isOpen) => {
       overlays.add(isOpen);
       return () => overlays.delete(isOpen);
+    },
+    announce: (message, kind) => say?.(message, kind),
+    setAnnouncer: (next) => {
+      say = next;
     },
   };
   hosts.set(viewport, host);

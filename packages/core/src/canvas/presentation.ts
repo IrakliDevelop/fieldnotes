@@ -348,7 +348,12 @@ export class PresentationMode implements PresentationApi {
     }
     const tag = element?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return false;
-    if (element?.matches('button, a[href], [role]') && this.deps.container.contains(element)) {
+    // The wrapper's own role="application" marks the board, not a control.
+    if (
+      element !== this.deps.wrapper &&
+      element?.matches('button, a[href], [role]') &&
+      this.deps.container.contains(element)
+    ) {
       return false;
     }
     if (!this.state.fullscreen) {

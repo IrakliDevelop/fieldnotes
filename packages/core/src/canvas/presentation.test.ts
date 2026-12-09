@@ -698,6 +698,25 @@ describe('PresentationMode keys', () => {
     expect(mode.getState().index).toBe(0);
   });
 
+  it('navigates from the focused application wrapper but not from a button inside it', () => {
+    const h = makeDeps();
+    const mode = makeMode(h.deps);
+    h.container.append(h.wrapper);
+    h.wrapper.setAttribute('role', 'application');
+    h.wrapper.tabIndex = 0;
+    const button = document.createElement('button');
+    h.wrapper.append(button);
+    mode.start({ fullscreen: false, animate: false });
+    h.wrapper.focus();
+
+    h.wrapper.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(mode.getState().index).toBe(1);
+
+    button.focus();
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(mode.getState().index).toBe(1);
+  });
+
   it.each([
     () => Object.assign(document.createElement('a'), { href: '#' }),
     () => {

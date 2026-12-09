@@ -436,6 +436,9 @@ describe('core public surface', () => {
       'DEFAULT_A11Y_STRINGS',
       'resolveA11yStrings',
       'fillTemplate',
+      'Announcer',
+      'boardA11yFeature',
+      'ANNOUNCE_DELAY_MS',
     ];
     for (const name of removed) {
       expect(name in FN, `${name} should not be exported`).toBe(false);

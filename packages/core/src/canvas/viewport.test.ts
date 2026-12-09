@@ -425,7 +425,9 @@ describe('Viewport', () => {
     const wrapper = wrapperOf(container);
     expect(wrapper).not.toBeNull();
     expect(wrapper.querySelector('canvas')).not.toBeNull();
-    expect(wrapper.children.length).toBe(3);
+    expect(wrapper.children.length).toBe(5);
+    expect(wrapper.querySelectorAll('.fieldnotes-board-hint')).toHaveLength(1);
+    expect(wrapper.querySelectorAll('.fieldnotes-board-status')).toHaveLength(1);
     viewport.destroy();
   });
 
