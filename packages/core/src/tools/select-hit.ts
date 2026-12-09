@@ -274,7 +274,7 @@ export function isSelectable(el: CanvasElement, ctx: ToolContext): boolean {
   );
 }
 
-/** Known, selectable ids: filter, expandToGroups, filter again (a group may reach a hidden or locked layer). */
+/** Known, selectable ids expanded to their groups; a group may reach a hidden or locked layer. */
 export function selectableIds(ids: readonly string[], ctx: ToolContext): string[] {
   const keep = (id: string): boolean => {
     const el = ctx.store.getById(id);

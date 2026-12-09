@@ -232,10 +232,10 @@ describe('useSelectionOps', () => {
 
     it('setSelection selects a shape and enables canFlip', () => {
       const { getResult, getVp } = setup();
-      const [id = ''] = addShapes(getVp(), [[0, 0]]);
+      const ids = addShapes(getVp(), [[0, 0]]);
       expect(getResult().canFlip).toBe(false);
-      act(() => getResult().setSelection([id]));
-      expect(getResult().selectedIds).toEqual([id]);
+      act(() => getResult().setSelection(ids));
+      expect(getResult().selectedIds).toEqual(ids);
       expect(getResult().canFlip).toBe(true);
     });
 

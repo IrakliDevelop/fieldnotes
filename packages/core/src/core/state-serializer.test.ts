@@ -2411,7 +2411,11 @@ describe('image flip fields', () => {
     expect(() => parseState(imageState({ flipY: 1 }))).toThrow('malformed image data');
   });
 
-  it('parseState reads an image saved before flip fields existed unchanged', () => {
-    expect(parseState(imageState({})).elements).toEqual([masterImage]);
+  it('parseState reads an image saved before flip fields existed unchanged and re-saves it as is', () => {
+    const parsed = parseState(imageState({}));
+    expect(parsed.elements).toEqual([masterImage]);
+    expect(JSON.stringify(exportState(parsed.elements, parsed.camera, parsed.layers))).toBe(
+      imageState({}),
+    );
   });
 });

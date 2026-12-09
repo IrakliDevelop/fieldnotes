@@ -152,7 +152,7 @@ export function builtinSections(strings: UiStrings): FormatSection[] {
   ];
 }
 
-/** Internal. Order, align, distribute, flip, group and lock buttons, each shown while its action is enabled. */
+/** Internal. Order, align, distribute, flip, group and lock buttons, each shown while enabled. */
 export function createArrange(
   doc: Document,
   viewport: Viewport,

@@ -252,6 +252,8 @@ describe('createToolbar', () => {
       );
       tool?.setMarquee('rect');
       expect(icon()).toBe(rectIcon);
+      select.click();
+      expect(button(bar.element, 'Rectangle selection').getAttribute('aria-checked')).toBe('true');
       bar.destroy();
       expect(tracker.open()).toBe(0);
     },

@@ -11,7 +11,7 @@ order: 2
 npm install @fieldnotes/core @fieldnotes/react
 ```
 
-`@fieldnotes/react` needs React 18 or 19 and `@fieldnotes/core >=0.111.0 <1.0.0`.
+`@fieldnotes/react` needs React 18 or 19 and `@fieldnotes/core >=0.113.0 <1.0.0`.
 
 ## Mount a board
 

@@ -550,18 +550,10 @@ describe('Background', () => {
       vi.stubGlobal('OffscreenCanvas', SizedOffscreenCanvas);
       const bg = new Background();
       vi.stubGlobal('devicePixelRatio', 1);
-      const ctx1 = hidpiCtx();
-      (ctx1 as unknown as { canvas: { width: number; height: number } }).canvas = {
-        width: 200,
-        height: 100,
-      };
+      const ctx1 = Object.assign(hidpiCtx(), { canvas: { width: 200, height: 100 } });
       bg.render(ctx1, mockCamera());
       vi.stubGlobal('devicePixelRatio', 2);
-      const ctx2 = hidpiCtx();
-      (ctx2 as unknown as { canvas: { width: number; height: number } }).canvas = {
-        width: 400,
-        height: 200,
-      };
+      const ctx2 = Object.assign(hidpiCtx(), { canvas: { width: 400, height: 200 } });
       bg.render(ctx2, mockCamera());
       expect(created).toEqual([
         [200, 100],

@@ -15,7 +15,7 @@ export function normalizeWheel(
   return { dx: e.deltaX * scale, dy: e.deltaY * scale };
 }
 
-/** `1 - clamp(dy, -500, 500) * 0.001`: in [0.5, 1.5], so ±100 gives 0.9 / 1.1 as today. */
+/** `1 - clamp(dy, -500, 500) * 0.001`, so a factor in [0.5, 1.5]; ±100 gives 0.9 / 1.1. */
 export function wheelZoomFactor(dy: number): number {
   const clamped = Math.max(-MAX_ZOOM_DELTA, Math.min(MAX_ZOOM_DELTA, dy));
   return 1 - clamped * ZOOM_SENSITIVITY;

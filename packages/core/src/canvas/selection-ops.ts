@@ -297,16 +297,9 @@ export class SelectionOps {
     const line = axis === 'horizontal' ? u.x + u.w / 2 : u.y + u.h / 2;
     this.deps.recorder.run(() => {
       for (const { id, el, bounds } of items) {
-        const containerId = getBoundTextContainerId(el);
-        if (containerId === undefined) {
-          store.update(id, flipElementPatch(el, bounds, axis, line, elementRegistry));
-          continue;
-        }
-        // A label moves by its container's centre shift instead of mirroring, so it stays centred and readable.
-        const container = items.find((item) => item.id === containerId);
-        if (!container) continue;
-        const { position } = flipElementPatch(el, container.bounds, axis, line);
-        store.update(id, { position });
+        // The store re-lays out bound text when its container moves, so labels stay unmirrored.
+        if (getBoundTextContainerId(el) !== undefined) continue;
+        store.update(id, flipElementPatch(el, bounds, axis, line, elementRegistry));
       }
       updateArrowsBoundToElements(
         items.map(({ id }) => id),

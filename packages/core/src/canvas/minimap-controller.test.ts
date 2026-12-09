@@ -1704,19 +1704,24 @@ describe('MinimapController navigation, resize, dispose, image reload', () => {
     try {
       const { viewport } = makeViewportHarness();
       const canvas = document.createElement('canvas');
+      const viewportListeners = new Set(listeners);
       const controller = makeController(viewport, canvas, makeFrameQueue(), {
         width: 100,
         height: 70,
       });
+      const added = () => [...listeners].filter((fn) => !viewportListeners.has(fn));
       expect([canvas.width, canvas.height]).toEqual([100, 70]);
 
       vi.stubGlobal('devicePixelRatio', 2);
-      for (const fn of [...listeners]) fn();
+      for (const fn of added()) fn();
       expect([canvas.width, canvas.height]).toEqual([200, 140]);
 
-      const viewportOnly = listeners.size - 1;
+      // Each change re-arms on a new listener, so capture the controller's current one.
+      const [own] = added();
+      if (!own) throw new Error('controller is not watching');
       controller.dispose();
-      expect(listeners.size).toBe(viewportOnly);
+      expect(listeners.has(own)).toBe(false);
+      expect(listeners).toEqual(viewportListeners);
       viewport.destroy();
       expect(listeners.size).toBe(0);
     } finally {

@@ -107,6 +107,7 @@ describe('injectSelectionOps', () => {
     result.rotateCCW();
     expect(spy.mock.calls).toEqual([['cw'], ['ccw']]);
   });
+
   describe('set, clear and flip', () => {
     async function setupShapes(positions: [number, number][]) {
       const ctx = await setup([]);
