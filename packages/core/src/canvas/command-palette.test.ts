@@ -922,6 +922,7 @@ describe('CommandPalette reveal', () => {
       query === '(prefers-reduced-motion: reduce)' ? media() : { matches: false },
     );
     const fixture = makeDeps();
+    media.mockClear();
     addAction(fixture.harness, 'test.ping', 'Ping test');
     fixture.harness.viewport.store.add({
       ...createNote({ position: { x: 100, y: 100 }, size: { w: 50, h: 20 }, text: 'Budget ping' }),

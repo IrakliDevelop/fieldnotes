@@ -86,6 +86,7 @@ import { getHierarchyClosure } from '../elements/hierarchy-ops';
 import { normalizeLink } from '../elements/link';
 import { LinkController } from './link-controller';
 import { watchPixelDensity } from './pixel-density';
+import { MotionSource, type MotionSetting } from './motion';
 import type { PresentationApi } from './presentation';
 import {
   coreActionsPlugin,
@@ -134,6 +135,7 @@ export class Viewport {
   private readonly canvasEl: HTMLCanvasElement;
   private readonly paintStack: HTMLDivElement;
   private readonly wrapper: HTMLDivElement;
+  private readonly motion: MotionSource;
   private readonly contextLossGuard: ContextLossGuard;
   private readonly disposers: (() => void)[] = [];
   private readonly actionRegistry: ActionRegistry;
@@ -293,6 +295,8 @@ export class Viewport {
 
     this.wrapper = createWrapper();
     this.wrapper.dataset.fieldnotesTheme = this.theme.base;
+    this.motion = new MotionSource(options.motion ?? 'system', this.wrapper);
+    this.disposers.push(() => this.motion.dispose());
     this.noteEditor.setFocusReturnTarget(this.wrapper);
     this.canvasEl = createCanvas();
     this.paintStack = createPaintStack();
@@ -397,6 +401,7 @@ export class Viewport {
         insertText: (t, a, l) => this.inserter.insertText(t, a, l),
       },
       panInertia: options.panInertia,
+      isMotionReduced: () => this.motion.isReduced(),
       isOnSelectionHandle: (x, y) => this.interactions.isOnSelectionHandle(x, y),
       actions: this.actionRegistry,
       embeddedWheel: options.embedded,
@@ -852,6 +857,26 @@ export class Viewport {
   /** Fires on every setTheme, including light to system on a light OS. */
   onThemeSpecChange(listener: (theme: Theme) => void): () => void {
     return this.themes.onSpecChange(listener);
+  }
+
+  /** Sets the motion preference; `'system'` follows prefers-reduced-motion. */
+  setMotion(motion: MotionSetting): void {
+    this.motion.set(motion);
+  }
+
+  /** What was last passed to setMotion, or the constructor option. */
+  getMotion(): MotionSetting {
+    return this.motion.setting;
+  }
+
+  /** True when core skips animations. */
+  isMotionReduced(): boolean {
+    return this.motion.isReduced();
+  }
+
+  /** Fires when isMotionReduced() changes. */
+  onMotionChange(listener: (reduced: boolean) => void): () => void {
+    return this.motion.onChange(listener);
   }
 
   /** Focus inside `element` counts as inside the viewport for shortcuts. Returns a disposer. */

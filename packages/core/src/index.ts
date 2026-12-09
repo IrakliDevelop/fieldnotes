@@ -11,6 +11,7 @@ export type {
   ThemeTokens,
   ResolvedTheme,
 } from './canvas/theme';
+export type { MotionSetting } from './canvas/motion';
 
 export type { Point, StrokePoint, Size, Bounds } from './core/types';
 /** Context passed to extension element renderers. */

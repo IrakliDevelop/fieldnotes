@@ -227,6 +227,14 @@ describe('core public surface', () => {
     }
   });
 
+  it('exports the motion setting type and keeps the motion source internal', () => {
+    expectTypeOf<FN.ViewportOptions['motion']>().toEqualTypeOf<FN.MotionSetting | undefined>();
+    expectTypeOf<FN.MotionSetting>().toEqualTypeOf<'system' | 'full' | 'reduced'>();
+    for (const name of ['MotionSource', 'REDUCED_MOTION_QUERY', 'systemPrefersReducedMotion']) {
+      expect(name in FN, `${name} should not be exported`).toBe(false);
+    }
+  });
+
   it('exports the clipboard codec without its internals', () => {
     expect(FN.FIELDNOTES_CLIPBOARD_TYPE).toBe('fieldnotes/clipboard');
     expect(typeof FN.encodeClipboard).toBe('function');

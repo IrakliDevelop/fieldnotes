@@ -54,6 +54,8 @@ export interface InputHandlerOptions {
   getCenteredWorld?: () => { x: number; y: number };
   clipboardHost?: ClipboardHost;
   panInertia?: boolean;
+  /** Read at each flick; ignored when `panInertia` is given. */
+  isMotionReduced?: () => boolean;
   /** True when the client point is on a selection handle, which wins over a live control. */
   isOnSelectionHandle?: (clientX: number, clientY: number) => boolean;
   /** Plain wheel scrolls the page and calls `onWheelPassThrough`; Ctrl/⌘+wheel and Safari gestures zoom. */
@@ -98,7 +100,6 @@ export class InputHandler {
   private readonly scope: 'focus' | 'window';
   private readonly openContextMenu?: (screenPos: Point, world: Point) => void;
   private readonly panInertia: PanInertia;
-  private readonly panInertiaEnabled: boolean;
   private readonly isOnSelectionHandle?: (clientX: number, clientY: number) => boolean;
   private coastStoppedByPointer = false;
   private readonly embeddedWheel: boolean;
@@ -139,7 +140,6 @@ export class InputHandler {
     this.onWheelPassThrough = options.onWheelPassThrough;
     this.acceptsPointer = options.acceptsPointer;
     this.onToolGestureChange = options.onToolGestureChange;
-    this.panInertiaEnabled = options.panInertia ?? true;
     this.panInertia = new PanInertia({
       pan: (dx, dy) => this.camera.pan(dx, dy),
       now: () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
@@ -148,7 +148,7 @@ export class InputHandler {
       cancelFrame: (id) => {
         if (typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(id);
       },
-      enabled: () => this.panInertiaEnabled,
+      enabled: () => options.panInertia ?? !(options.isMotionReduced?.() ?? false),
     });
     this.scope = options.shortcuts?.scope ?? 'focus';
     this.clipboard = new ClipboardBridge({

@@ -3172,6 +3172,28 @@ describe('InputHandler', () => {
       expect(panSpy.mock.calls.length).toBe(liveCalls);
     });
 
+    it.each([
+      { panInertia: undefined, coasts: false },
+      { panInertia: true, coasts: true },
+    ])(
+      'with reduced motion and panInertia $panInertia, a flick coasts: $coasts',
+      ({ panInertia, coasts }) => {
+        handler.destroy();
+        handler = new InputHandler(element, camera, {
+          panInertia,
+          isMotionReduced: () => true,
+          actions: stubActionRegistry(),
+        });
+        const panSpy = vi.spyOn(camera, 'pan');
+
+        flickMousePan();
+        const liveCalls = panSpy.mock.calls.length;
+        flushFrames();
+
+        expect(panSpy.mock.calls.length > liveCalls).toBe(coasts);
+      },
+    );
+
     it('cancels an in-flight coast on the next pointer down', () => {
       handler.destroy();
       handler = new InputHandler(element, camera, { actions: stubActionRegistry() });
