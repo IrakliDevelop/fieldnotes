@@ -4,10 +4,9 @@ import { test, expect } from './fixtures/canvas-page';
 import type { CanvasPage } from './fixtures/canvas-page';
 import { singleFingerDraw } from './helpers/touch';
 
-declare global {
-  interface Window {
-    __fieldnotes_viewport: Viewport;
-  }
+// Local, not `declare global`: palette.e2e.ts types the same global differently.
+interface FnWindow {
+  __fieldnotes_viewport: Viewport;
 }
 
 interface Point {
@@ -17,26 +16,26 @@ interface Point {
 
 const camera = (page: Page): Promise<{ x: number; y: number; zoom: number }> =>
   page.evaluate(() => {
-    const { camera } = window.__fieldnotes_viewport;
+    const { camera } = (window as unknown as FnWindow).__fieldnotes_viewport;
     return { x: camera.position.x, y: camera.position.y, zoom: camera.zoom };
   });
 
 const undoCount = (page: Page): Promise<number> =>
-  page.evaluate(() => window.__fieldnotes_viewport.history.undoCount);
+  page.evaluate(() => (window as unknown as FnWindow).__fieldnotes_viewport.history.undoCount);
 
 const selectedIds = (page: Page): Promise<string[]> =>
-  page.evaluate(() => window.__fieldnotes_viewport.getSelectedIds());
+  page.evaluate(() => (window as unknown as FnWindow).__fieldnotes_viewport.getSelectedIds());
 
 const positionOf = (page: Page, id: string): Promise<Point | undefined> =>
   page.evaluate((elementId) => {
-    const el = window.__fieldnotes_viewport.store.getById(elementId);
+    const el = (window as unknown as FnWindow).__fieldnotes_viewport.store.getById(elementId);
     return el && { x: el.position.x, y: el.position.y };
   }, id);
 
 // Adds a 40 px square centred on a page point and returns its id.
 const addSquareAt = (page: Page, at: Point): Promise<string> =>
   page.evaluate((point) => {
-    const vp = window.__fieldnotes_viewport;
+    const vp = (window as unknown as FnWindow).__fieldnotes_viewport;
     const wrapper = vp.domLayer.parentElement;
     if (!wrapper) throw new Error('wrapper not found');
     const rect = wrapper.getBoundingClientRect();
@@ -134,7 +133,7 @@ test.describe('wheel on the demo board', () => {
     if (!box) throw new Error('Wrapper not found');
     const local = { x: cursor.x - box.x, y: cursor.y - box.y };
     const world = await page.evaluate(
-      (p) => window.__fieldnotes_viewport.camera.screenToWorld(p),
+      (p) => (window as unknown as FnWindow).__fieldnotes_viewport.camera.screenToWorld(p),
       local,
     );
     const zoom = (await camera(page)).zoom;
@@ -145,7 +144,7 @@ test.describe('wheel on the demo board', () => {
 
     await expect.poll(async () => (await camera(page)).zoom).toBeGreaterThan(zoom);
     const screen = await page.evaluate(
-      (p) => window.__fieldnotes_viewport.camera.worldToScreen(p),
+      (p) => (window as unknown as FnWindow).__fieldnotes_viewport.camera.worldToScreen(p),
       world,
     );
     expect(Math.abs(screen.x - local.x)).toBeLessThanOrEqual(1);
@@ -223,7 +222,10 @@ test.describe('cancelled gestures', () => {
     const mid = await wrapperCentre(canvasPage);
     const a = await addSquareAt(page, { x: mid.x - 150, y: mid.y });
     await addSquareAt(page, { x: mid.x + 100, y: mid.y });
-    await page.evaluate((id) => window.__fieldnotes_viewport.setSelection([id]), a);
+    await page.evaluate(
+      (id) => (window as unknown as FnWindow).__fieldnotes_viewport.setSelection([id]),
+      a,
+    );
 
     const client = await page.context().newCDPSession(page);
     await touchDrag(
@@ -243,7 +245,9 @@ test('a palm touch while the pen draws changes nothing (ipad)', async ({
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'ipad', 'pen and palm');
   const { page } = canvasPage;
-  await page.evaluate(() => window.__fieldnotes_viewport.setTool('pencil'));
+  await page.evaluate(() =>
+    (window as unknown as FnWindow).__fieldnotes_viewport.setTool('pencil'),
+  );
   const mid = await wrapperCentre(canvasPage);
   const cam = await camera(page);
   const client = await page.context().newCDPSession(page);
@@ -275,7 +279,7 @@ test('a palm touch while the pen draws changes nothing (ipad)', async ({
   const box = await canvasPage.wrapper().boundingBox();
   if (!box) throw new Error('Wrapper not found');
   const screenPoints = await page.evaluate(() => {
-    const vp = window.__fieldnotes_viewport;
+    const vp = (window as unknown as FnWindow).__fieldnotes_viewport;
     return vp.store
       .getElementsByType('stroke')
       .flatMap((s) =>
@@ -334,8 +338,9 @@ test.describe('lasso', () => {
       .poll(() =>
         page.evaluate(
           () =>
-            window.__fieldnotes_viewport.toolManager.getTool<SelectTool>('select')?.getOptions()
-              .marquee,
+            (window as unknown as FnWindow).__fieldnotes_viewport.toolManager
+              .getTool<SelectTool>('select')
+              ?.getOptions().marquee,
         ),
       )
       .toBe('lasso');
@@ -368,7 +373,7 @@ test('flip from the format panel mirrors the image and undoes in one step (deskt
     '<rect x="100" width="100" height="100" fill="#0000ff"/></svg>';
   const id = await page.evaluate(
     ({ src, point }) => {
-      const vp = window.__fieldnotes_viewport;
+      const vp = (window as unknown as FnWindow).__fieldnotes_viewport;
       const wrapper = vp.domLayer.parentElement;
       if (!wrapper) throw new Error('wrapper not found');
       const rect = wrapper.getBoundingClientRect();
@@ -380,7 +385,10 @@ test('flip from the format panel mirrors the image and undoes in one step (deskt
   await expect.poll(() => pixelAt(page, probe.x, probe.y)).not.toEqual(boardColour);
   expect(isRed(await pixelAt(page, probe.x, probe.y))).toBe(true);
 
-  await page.evaluate((imageId) => window.__fieldnotes_viewport.setSelection([imageId]), id);
+  await page.evaluate(
+    (imageId) => (window as unknown as FnWindow).__fieldnotes_viewport.setSelection([imageId]),
+    id,
+  );
   await page
     .locator('.fieldnotes-ui-format-panel')
     .getByRole('button', { name: 'Flip horizontally' })
@@ -388,14 +396,14 @@ test('flip from the format panel mirrors the image and undoes in one step (deskt
   await expect
     .poll(() =>
       page.evaluate((imageId) => {
-        const el = window.__fieldnotes_viewport.store.getById(imageId);
+        const el = (window as unknown as FnWindow).__fieldnotes_viewport.store.getById(imageId);
         return el?.type === 'image' ? el.flipX : undefined;
       }, id),
     )
     .toBe(true);
 
   await page.evaluate(() => {
-    const vp = window.__fieldnotes_viewport;
+    const vp = (window as unknown as FnWindow).__fieldnotes_viewport;
     vp.clearSelection();
     vp.domLayer.parentElement?.focus();
   });
