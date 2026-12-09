@@ -884,14 +884,14 @@ viewport.alignSelection('middle'); // center on horizontal axis
 viewport.distributeSelection('horizontal'); // equal horizontal spacing
 ```
 
-## Flipping the Selection
+## Flipping the selection
 
 **`viewport.flipSelection(axis)`** (`FlipAxis` = `'horizontal' | 'vertical'`) mirrors the unlocked
 selected roots about the centre line of their bounds in one undo step; Shift+H and Shift+V run
 `arrange.flip-horizontal` and `arrange.flip-vertical`. Strokes, arrows and lines are mirrored and
 bound arrows stay attached. Images toggle `flipX` or `flipY`, which the canvas and the PNG, SVG and
-PDF exports draw mirrored. Text, notes, HTML elements and frames move to their mirrored place
-without mirroring their content. An extension element type can implement `interaction.flip`.
+PDF exports draw mirrored. Text, notes and HTML elements move to their mirrored place without
+mirroring their content. A frame moves, and its children flip with it. An extension element type can implement `interaction.flip`.
 
 ## Smart Alignment Guides
 

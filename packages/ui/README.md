@@ -120,7 +120,7 @@ const picker = createColorPicker({
 
 Without `items`, the toolbar shows `defaultToolbarItems(viewport)`: the built-in tools that are
 registered, in a fixed order (select, hand, pencil, eraser, arrow, shape, text, note, frame, laser,
-ping), with a box and lasso flyout on the select tool and a rectangle, ellipse and line flyout on
+ping), with a rectangle and lasso flyout on the select tool and a rectangle, ellipse and line flyout on
 the shape tool. The lasso entry sets the select tool's `marquee` option, so touch and pen can draw
 a lasso without Alt. That list is re-read when a tool registers. `image` is not in it, because the
 image tool needs a source from the host.

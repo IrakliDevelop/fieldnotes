@@ -51,7 +51,7 @@ The board reads Pointer Events, so mouse, touch and pen drive the same tools.
 - Pen pressure sets the stroke's width along its length, from 0.4 to 1.8 times the pencil's `width`. Input without pressure counts as pressure 0.5, which draws at 1.1 times `width`.
 - While a pen is down, touches are ignored, so a palm resting on the screen draws nothing.
 - When the browser cancels a select-tool drag (a palm, or a system gesture), moved, resized and rotated elements go back where they were and no undo step is added. A cancelled box or lasso leaves the selection as it was.
-- GNOME and KDE use Alt+drag to move windows, so on a Linux desktop pick the lasso from the toolbar or pass `marquee: 'lasso'`.
+- GNOME and KDE use Alt+drag to move windows, so on a Linux desktop pick Lasso selection in the toolbar's select flyout or pass `marquee: 'lasso'`.
 
 Double-click or double-tap a note, text element, rectangle, ellipse, or arrow to edit its text.
 Select one and press Enter to run `selection.edit-text`. Finish editing with Escape, mod+Enter, or a
@@ -66,7 +66,7 @@ For a board inside a scrolling page, [Boards in a scrolling page](/docs/html-ele
 
 The lasso selects an element when it encloses the element's centre or crosses the element's bounds. `new SelectTool({ marquee: 'lasso' })`, or `setMarquee('lasso')` on the registered select tool, makes a plain drag draw the lasso and Alt+drag the box.
 
-Shift+H flips the selection left to right and Shift+V top to bottom, about the centre of the selection's bounds, as one undo step. Images, strokes, lines and arrows are mirrored, and arrows stay attached. Text, notes and HTML elements move to their mirrored place but their content is not mirrored. Locked elements stay where they are. A flipped image saves `flipX` or `flipY`.
+Shift+H flips the selection left to right and Shift+V top to bottom, about the centre of the selection's bounds, as one undo step. Images, strokes, lines and arrows are mirrored, and arrows stay attached. Text, notes and HTML elements move to their mirrored place but their content is not mirrored. Locked selected elements stay where they are; a locked element inside a flipped frame moves with the frame. A flipped image saves `flipX` or `flipY`.
 
 `viewport.setSelection(ids)` selects from your own UI. It drops ids a click could not select (unknown ids, bound text, elements on hidden or locked layers), selects a whole group for any member, and switches to the select tool first. `viewport.clearSelection()` empties the selection and leaves the active tool alone. Both do nothing while a pointer gesture is in progress.
 
