@@ -20,6 +20,9 @@ const {
   maxBatchOps,
 } = SYNC_LIMITS;
 
+// Matches core's `MAX_IMAGE_ALT_LENGTH`; kept local so the core peer floor stays.
+const MAX_IMAGE_ALT_LENGTH = 2000;
+
 export {
   FOG_SYNC_PROTOCOL_VERSION,
   FOG_PATCH_MAX_TILES,
@@ -208,7 +211,8 @@ export function isValidElement(el: unknown): el is SyncElement {
         isSize(el['size']) &&
         typeof el['src'] === 'string' &&
         isOptional(el['flipX'], isBoolean) &&
-        isOptional(el['flipY'], isBoolean)
+        isOptional(el['flipY'], isBoolean) &&
+        isOptional(el['alt'], (v) => typeof v === 'string' && v.length <= MAX_IMAGE_ALT_LENGTH)
       );
     case 'html':
       return (
