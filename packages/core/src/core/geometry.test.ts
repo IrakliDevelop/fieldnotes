@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { distSqToSegment, rotatePoint, rotatedAABB, normalizeAngle } from './geometry';
+import {
+  distSqToSegment,
+  rotatePoint,
+  rotatedAABB,
+  normalizeAngle,
+  pointInPolygon,
+  segmentsIntersect,
+} from './geometry';
 
 describe('distSqToSegment', () => {
   it('projects onto the segment interior', () => {
@@ -49,5 +56,60 @@ describe('normalizeAngle', () => {
   it('keeps the closed upper bound: -π maps to π, π stays π', () => {
     expect(normalizeAngle(-Math.PI)).toBeCloseTo(Math.PI);
     expect(normalizeAngle(Math.PI)).toBeCloseTo(Math.PI);
+  });
+});
+
+describe('pointInPolygon', () => {
+  const square = [
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+    { x: 10, y: 10 },
+    { x: 0, y: 10 },
+  ];
+
+  it.each([
+    ['a point inside the square is inside', { x: 5, y: 5 }, true],
+    ['a point right of the square is outside', { x: 15, y: 5 }, false],
+  ])('%s', (_name, p, expected) => {
+    expect(pointInPolygon(p, square)).toBe(expected);
+  });
+});
+
+describe('segmentsIntersect', () => {
+  it.each([
+    [
+      'crossing segments intersect',
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0, y: 10 },
+      { x: 10, y: 0 },
+      true,
+    ],
+    [
+      'parallel disjoint segments do not',
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 0, y: 5 },
+      { x: 10, y: 5 },
+      false,
+    ],
+    [
+      'segments touching at an endpoint intersect',
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      true,
+    ],
+    [
+      'collinear disjoint segments do not',
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 20, y: 0 },
+      { x: 30, y: 0 },
+      false,
+    ],
+  ])('%s', (_name, a, b, c, d, expected) => {
+    expect(segmentsIntersect(a, b, c, d)).toBe(expected);
   });
 });

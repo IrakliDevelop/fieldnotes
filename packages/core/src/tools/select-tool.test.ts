@@ -1625,6 +1625,184 @@ describe('SelectTool', () => {
     });
   });
 
+  describe('Shift+drag adds', () => {
+    function setup() {
+      const tool = new SelectTool();
+      const ctx = makeCtx();
+      const a = createShape({
+        shape: 'rectangle',
+        position: { x: 0, y: 0 },
+        size: { w: 20, h: 20 },
+      });
+      const b = createShape({
+        shape: 'rectangle',
+        position: { x: 100, y: 100 },
+        size: { w: 20, h: 20 },
+      });
+      ctx.store.add(a);
+      ctx.store.add(b);
+      tool.onPointerDown(pt(10, 10), ctx);
+      tool.onPointerUp(pt(10, 10), ctx);
+      return { tool, ctx, a, b };
+    }
+
+    it('adds what a Shift marquee hits to the selection', () => {
+      const { tool, ctx, a, b } = setup();
+      tool.onPointerDown(shiftPt(90, 90), ctx);
+      tool.onPointerMove(shiftPt(130, 130), ctx);
+      tool.onPointerUp(shiftPt(130, 130), ctx);
+      expect(tool.selectedIds).toEqual([a.id, b.id]);
+    });
+
+    it('replaces the selection with a plain marquee', () => {
+      const { tool, ctx, b } = setup();
+      tool.onPointerDown(pt(90, 90), ctx);
+      tool.onPointerMove(pt(130, 130), ctx);
+      tool.onPointerUp(pt(130, 130), ctx);
+      expect(tool.selectedIds).toEqual([b.id]);
+    });
+
+    it('keeps the selection when a Shift marquee hits nothing', () => {
+      const { tool, ctx, a } = setup();
+      tool.onPointerDown(shiftPt(300, 300), ctx);
+      tool.onPointerMove(shiftPt(400, 400), ctx);
+      tool.onPointerUp(shiftPt(400, 400), ctx);
+      expect(tool.selectedIds).toEqual([a.id]);
+    });
+
+    it('does not repeat an id the Shift marquee hits again', () => {
+      const { tool, ctx, a, b } = setup();
+      tool.onPointerDown(shiftPt(-30, -30), ctx);
+      tool.onPointerMove(shiftPt(130, 130), ctx);
+      tool.onPointerUp(shiftPt(130, 130), ctx);
+      expect(tool.selectedIds).toEqual([a.id, b.id]);
+    });
+  });
+
+  describe('lasso', () => {
+    function altPt(x: number, y: number): PointerState {
+      return { ...pt(x, y), altKey: true };
+    }
+
+    function drag(
+      tool: SelectTool,
+      ctx: ToolContext,
+      make: (x: number, y: number) => PointerState,
+      path: [number, number][],
+    ): void {
+      const [first, ...rest] = path;
+      if (!first) return;
+      tool.onPointerDown(make(...first), ctx);
+      for (const p of rest) tool.onPointerMove(make(...p), ctx);
+      const last = rest[rest.length - 1] ?? first;
+      tool.onPointerUp(make(...last), ctx);
+    }
+
+    const triangle: [number, number][] = [
+      [120, 0],
+      [120, 120],
+      [0, 120],
+    ];
+
+    function cornerSetup() {
+      const ctx = makeCtx();
+      const el = createShape({
+        shape: 'rectangle',
+        position: { x: 0, y: 0 },
+        size: { w: 20, h: 20 },
+      });
+      ctx.store.add(el);
+      return { ctx, el };
+    }
+
+    it('Alt+drag selects an element whose centre the lasso encloses', () => {
+      const tool = new SelectTool();
+      const ctx = makeCtx();
+      const el = createShape({
+        shape: 'rectangle',
+        position: { x: 60, y: 0 },
+        size: { w: 20, h: 20 },
+      });
+      ctx.store.add(el);
+      drag(tool, ctx, altPt, [
+        [0, 0],
+        [200, 0],
+        [0, 200],
+      ]);
+      expect(tool.selectedIds).toEqual([el.id]);
+    });
+
+    it('a plain drag is a rectangle and Alt+drag a lasso by default', () => {
+      const rectTool = new SelectTool();
+      const r = cornerSetup();
+      drag(rectTool, r.ctx, pt, triangle);
+      expect(rectTool.selectedIds).toEqual([r.el.id]);
+
+      const lassoTool = new SelectTool();
+      const l = cornerSetup();
+      drag(lassoTool, l.ctx, altPt, triangle);
+      expect(lassoTool.selectedIds).toEqual([]);
+    });
+
+    it("with marquee 'lasso' a plain drag is a lasso and Alt+drag a rectangle", () => {
+      const lassoTool = new SelectTool({ marquee: 'lasso' });
+      const l = cornerSetup();
+      drag(lassoTool, l.ctx, pt, triangle);
+      expect(lassoTool.selectedIds).toEqual([]);
+
+      const rectTool = new SelectTool({ marquee: 'lasso' });
+      const r = cornerSetup();
+      drag(rectTool, r.ctx, altPt, triangle);
+      expect(rectTool.selectedIds).toEqual([r.el.id]);
+    });
+
+    it('setMarquee notifies once per real change until unsubscribed', () => {
+      const tool = new SelectTool();
+      const listener = vi.fn();
+      const off = tool.onOptionsChange(listener);
+      tool.setMarquee('lasso');
+      expect(tool.getOptions().marquee).toBe('lasso');
+      expect(listener).toHaveBeenCalledTimes(1);
+      tool.setMarquee('lasso');
+      expect(listener).toHaveBeenCalledTimes(1);
+      off();
+      tool.setMarquee('rect');
+      expect(tool.getOptions().marquee).toBe('rect');
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it('renderOverlay draws the lasso dashed with one stroke and an 8 % fill', () => {
+      const tool = new SelectTool();
+      const ctx = makeCtx();
+      tool.onPointerDown(altPt(0, 0), ctx);
+      tool.onPointerMove(altPt(200, 0), ctx);
+      tool.onPointerMove(altPt(0, 200), ctx);
+      const fillAlphas: number[] = [];
+      const canvas = {
+        save: vi.fn(),
+        restore: vi.fn(),
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        closePath: vi.fn(),
+        stroke: vi.fn(),
+        fill: vi.fn(() => fillAlphas.push(canvas.globalAlpha)),
+        strokeRect: vi.fn(),
+        fillRect: vi.fn(),
+        setLineDash: vi.fn(),
+        strokeStyle: '',
+        fillStyle: '',
+        lineWidth: 0,
+        globalAlpha: 1,
+      };
+      tool.renderOverlay(canvas as unknown as CanvasRenderingContext2D);
+      expect(canvas.setLineDash).toHaveBeenCalledWith([4, 4]);
+      expect(canvas.stroke).toHaveBeenCalledTimes(1);
+      expect(fillAlphas).toEqual([0.08]);
+      expect(canvas.strokeRect).not.toHaveBeenCalled();
+    });
+  });
+
   describe('Shift+click multi-select', () => {
     it('adds element to selection with Shift+click', () => {
       const tool = new SelectTool();

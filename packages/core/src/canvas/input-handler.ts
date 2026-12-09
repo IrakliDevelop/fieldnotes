@@ -658,6 +658,7 @@ export class InputHandler {
       pressure: e.pressure,
       pointerType: e.pointerType === 'touch' || e.pointerType === 'pen' ? e.pointerType : 'mouse',
       shiftKey: e.shiftKey,
+      altKey: e.altKey,
     };
   }
 

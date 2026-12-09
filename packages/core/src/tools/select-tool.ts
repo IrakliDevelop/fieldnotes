@@ -40,6 +40,7 @@ import {
   hitTestExtensionHandle,
   hitTestLinkBadge,
   findElementsInRect,
+  findElementsInLasso,
   LINK_BADGE_HIT_RADIUS,
 } from './select-hit';
 import type { HandlePosition, OverlayLayout } from './select-overlay';
@@ -49,6 +50,7 @@ import {
   getOverlayLayout,
   linkBadgeCenter,
   renderMarquee,
+  renderLasso,
   renderSelectionBoxes,
   renderGuideLines,
 } from './select-overlay';
@@ -57,6 +59,13 @@ import { computeResize, computeRotatedResize } from './select-resize';
 
 const SNAP_PX = 6;
 const ROTATE_SNAP = Math.PI / 12; // 15°
+const LASSO_STEP_PX = 4;
+const LASSO_MAX_POINTS = 1024;
+
+export interface SelectToolOptions {
+  /** Shape of a plain drag on empty space; Alt+drag gives the other. Default `'rect'`. */
+  marquee?: 'rect' | 'lasso';
+}
 
 function badgeCandidates(selected: readonly string[], hovered: string | null): readonly string[] {
   return hovered === null ? selected : [...selected, hovered];
@@ -65,7 +74,14 @@ function badgeCandidates(selected: readonly string[], hovered: string | null): r
 type Mode =
   | { type: 'idle' }
   | { type: 'dragging' }
-  | { type: 'marquee'; start: Point }
+  | {
+      type: 'marquee';
+      start: Point;
+      shape: 'rect' | 'lasso';
+      path: Point[];
+      before: string[];
+      additive: boolean;
+    }
   | { type: 'resizing'; elementId: string; handle: HandlePosition }
   | { type: 'extension-handle'; elementId: string; handleId: string; cursor: string }
   | { type: 'arrow-handle'; elementId: string; handle: ArrowHandle; drag: ArrowHandleDrag | null }
@@ -110,6 +126,33 @@ export class SelectTool implements Tool {
   private hoveredId: string | null = null;
   private drag: LiveDrag | null = null;
   private dragObservers = new Set<SelectDragObserver>();
+  private marquee: 'rect' | 'lasso';
+  private optionListeners = new Set<() => void>();
+
+  constructor(options: SelectToolOptions = {}) {
+    this.marquee = options.marquee ?? 'rect';
+  }
+
+  getOptions(): { marquee: 'rect' | 'lasso' } {
+    return { marquee: this.marquee };
+  }
+
+  setOptions(options: SelectToolOptions): void {
+    if (options.marquee === undefined || options.marquee === this.marquee) return;
+    this.marquee = options.marquee;
+    for (const listener of this.optionListeners) listener();
+  }
+
+  onOptionsChange(listener: () => void): () => void {
+    this.optionListeners.add(listener);
+    return () => {
+      this.optionListeners.delete(listener);
+    };
+  }
+
+  setMarquee(shape: 'rect' | 'lasso'): void {
+    this.setOptions({ marquee: shape });
+  }
 
   get selectedIds(): string[] {
     return this._selectedIds;
@@ -283,8 +326,17 @@ export class SelectTool implements Tool {
         this.mode = hit.locked ? { type: 'idle' } : { type: 'dragging' };
       }
     } else {
-      this.setSelectedIds([]);
-      this.mode = { type: 'marquee', start: world };
+      // Captured before the clear so a cancelled gesture can restore it.
+      const before = this._selectedIds;
+      if (!state.shiftKey) this.setSelectedIds([]);
+      this.mode = {
+        type: 'marquee',
+        start: world,
+        shape: (this.marquee === 'lasso') !== (state.altKey === true) ? 'lasso' : 'rect',
+        path: [world],
+        before,
+        additive: state.shiftKey,
+      };
     }
 
     ctx.requestRender();
@@ -445,6 +497,7 @@ export class SelectTool implements Tool {
 
     if (this.mode.type === 'marquee') {
       ctx.setCursor?.('crosshair');
+      if (this.mode.shape === 'lasso') this.extendLasso(this.mode.path, world, ctx.camera.zoom);
       ctx.requestOverlayRender();
       return;
     }
@@ -463,10 +516,14 @@ export class SelectTool implements Tool {
     this.drag = null;
 
     if (this.mode.type === 'marquee') {
+      const { shape, path, before, additive } = this.mode;
       const rect = this.getMarqueeRect();
-      if (rect) {
-        this.setSelectedIds(expandToGroups(findElementsInRect(rect, ctx), ctx.store.getAll()));
-      }
+      const base = additive ? before : [];
+      // A zero-size gesture is a click on empty space: it clears, with or without Shift.
+      let ids: string[] = [];
+      if (shape === 'lasso' && path.length >= 3) ids = [...base, ...findElementsInLasso(path, ctx)];
+      if (shape === 'rect' && rect) ids = [...base, ...findElementsInRect(rect, ctx)];
+      this.setSelectedIds([...new Set(expandToGroups(ids, ctx.store.getAll()))]);
       ctx.requestRender();
     }
 
@@ -536,8 +593,10 @@ export class SelectTool implements Tool {
   renderOverlay(canvasCtx: CanvasRenderingContext2D): void {
     const theme = this.ctx?.theme ?? DEFAULT_THEME;
     if (this.mode.type === 'marquee') {
+      const color = this.ctx?.selectionColor ?? theme.tokens.selection;
       const rect = this.getMarqueeRect();
-      if (rect) renderMarquee(canvasCtx, rect, this.ctx?.selectionColor ?? theme.tokens.selection);
+      if (this.mode.shape === 'lasso') renderLasso(canvasCtx, this.mode.path, color);
+      else if (rect) renderMarquee(canvasCtx, rect, color);
     }
     if (this.ctx)
       renderSelectionBoxes(canvasCtx, {
@@ -795,6 +854,17 @@ export class SelectTool implements Tool {
 
   private getOverlayLayout(el: CanvasElement, zoom: number): OverlayLayout | null {
     return getOverlayLayout(el, zoom);
+  }
+
+  private extendLasso(path: Point[], world: Point, zoom: number): void {
+    const last = path[path.length - 1];
+    if (last && Math.hypot(world.x - last.x, world.y - last.y) < LASSO_STEP_PX / zoom) return;
+    path.push(world);
+    // Halving keeps a very long drag bounded at little cost to the shape.
+    if (path.length > LASSO_MAX_POINTS) {
+      const kept = path.filter((_, i) => i % 2 === 0 || i === path.length - 1);
+      path.splice(0, path.length, ...kept);
+    }
   }
 
   private getMarqueeRect(): Bounds | null {

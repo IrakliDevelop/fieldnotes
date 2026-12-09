@@ -9,6 +9,7 @@ import {
   hitTestRotateHandle,
   hitTestLineHandles,
   findElementsInRect,
+  findElementsInLasso,
   isSelectable,
   selectableIds,
 } from './select-hit';
@@ -426,5 +427,123 @@ describe('selectableIds', () => {
     ctx.store.add(b);
     ctx.store.add(c);
     expect(selectableIds(['missing', a.id], ctx)).toEqual([a.id, b.id]);
+  });
+});
+
+describe('findElementsInLasso', () => {
+  const square = [
+    { x: 80, y: 80 },
+    { x: 160, y: 80 },
+    { x: 160, y: 160 },
+    { x: 80, y: 160 },
+  ];
+  const rect = (x: number, y: number, extra: { layerId?: string } = {}) =>
+    createShape({ shape: 'rectangle', position: { x, y }, size: { w: 40, h: 40 }, ...extra });
+
+  it.each([
+    ['includes a rectangle whose centre is enclosed', 100, 100, true],
+    ['includes a rectangle the path crosses with its centre outside', 150, 100, true],
+    ['excludes a rectangle outside the path', 300, 300, false],
+  ])('%s', (_name, x, y, expected) => {
+    const ctx = makeCtx();
+    const el = rect(x, y);
+    ctx.store.add(el);
+    expect(findElementsInLasso(square, ctx)).toEqual(expected ? [el.id] : []);
+  });
+
+  it('includes a rotated element the path crosses only through its rotated bounds', () => {
+    const ctx = makeCtx();
+    const el = {
+      ...createShape({ shape: 'rectangle', position: { x: 200, y: 0 }, size: { w: 100, h: 10 } }),
+      rotation: Math.PI / 2,
+    };
+    ctx.store.add(el);
+    const path = [
+      { x: 240, y: 30 },
+      { x: 260, y: 30 },
+      { x: 260, y: 50 },
+      { x: 240, y: 50 },
+    ];
+    expect(findElementsInLasso(path, ctx)).toEqual([el.id]);
+  });
+
+  it('excludes an element in the notch of a concave path and includes one in its arm', () => {
+    const ctx = makeCtx();
+    const notch = rect(130, 200);
+    const arm = rect(20, 20);
+    ctx.store.add(notch);
+    ctx.store.add(arm);
+    const u = [
+      { x: 0, y: 0 },
+      { x: 300, y: 0 },
+      { x: 300, y: 300 },
+      { x: 200, y: 300 },
+      { x: 200, y: 100 },
+      { x: 100, y: 100 },
+      { x: 100, y: 300 },
+      { x: 0, y: 300 },
+    ];
+    expect(findElementsInLasso(u, ctx)).toEqual([arm.id]);
+  });
+
+  it('excludes bound text and keeps its container', () => {
+    const ctx = makeCtx();
+    const container = rect(100, 100);
+    const text = { ...createBoundText(container, { text: 'Bound' }), size: { w: 20, h: 10 } };
+    ctx.store.add(container);
+    ctx.store.add(text);
+    expect(findElementsInLasso(square, ctx)).toEqual([container.id]);
+  });
+
+  it('excludes elements on hidden and locked layers', () => {
+    const ctx = makeCtx({
+      isLayerVisible: (id) => id !== 'hidden',
+      isLayerLocked: (id) => id === 'locked',
+    });
+    ctx.store.add(rect(100, 100, { layerId: 'hidden' }));
+    ctx.store.add(rect(100, 100, { layerId: 'locked' }));
+    expect(findElementsInLasso(square, ctx)).toEqual([]);
+  });
+
+  it('excludes a full-canvas extension whose bounds cover the path', () => {
+    const registry = new ElementRegistry();
+    registry.register<ExtensionElementEnvelope>({
+      type: 'test:backdrop',
+      legacyTypes: [],
+      decodeLegacy: (raw) => raw as unknown as ExtensionElementEnvelope,
+      validateData: () => true,
+      unwrap: (el) => el,
+      wrap: (el) => el,
+      bounds: () => ({ x: 0, y: 0, w: 1000, h: 1000 }),
+      fullCanvas: true,
+    });
+    const ctx = makeCtx({ elementRegistry: registry });
+    ctx.store.setElementRegistry(registry);
+    ctx.store.add({
+      id: 'backdrop',
+      type: 'extension',
+      extensionType: 'test:backdrop',
+      position: { x: 0, y: 0 },
+      index: 'a0',
+      version: 1,
+      locked: false,
+      layerId: '',
+      data: {},
+    });
+    expect(findElementsInLasso(square, ctx)).toEqual([]);
+  });
+
+  it('returns nothing for a path of fewer than three points', () => {
+    const ctx = makeCtx();
+    ctx.store.add(rect(100, 100));
+    expect(
+      findElementsInLasso(
+        [
+          { x: 80, y: 80 },
+          { x: 160, y: 160 },
+        ],
+        ctx,
+      ),
+    ).toEqual([]);
   });
 });

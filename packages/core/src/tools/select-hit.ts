@@ -1,7 +1,13 @@
 import type { Bounds, Point } from '../core/types';
 import { normalizeConstraintStep } from '../core/constraint-service';
 import type { ToolContext } from './types';
-import { distSqToSegment, rotatePoint, rotatedAABB } from '../core/geometry';
+import {
+  distSqToSegment,
+  pointInPolygon,
+  rotatePoint,
+  rotatedAABB,
+  segmentsIntersect,
+} from '../core/geometry';
 import type { CanvasElement } from '../elements/types';
 import { isNearArrowCurve, isNearPolyline } from '../elements/arrow-geometry';
 import { getElbowRoute } from '../elements/elbow-cache';
@@ -275,22 +281,67 @@ export function selectableIds(ids: readonly string[], ctx: ToolContext): string[
   return expandToGroups(ids.filter(keep), ctx.store.getAll()).filter(keep);
 }
 
+function selectionBounds(el: CanvasElement, ctx: ToolContext): Bounds | null | undefined {
+  return el.type === 'extension'
+    ? (ctx.elementRegistry ?? getDefaultElementRegistry()).getAdapter(el.extensionType)?.bounds(el)
+    : getElementBounds(el);
+}
+
 export function findElementsInRect(marquee: Bounds, ctx: ToolContext): string[] {
   const candidates = ctx.store.queryRect(marquee);
   const ids: string[] = [];
   for (const el of candidates) {
     if (!isSelectable(el, ctx)) continue;
-    const bounds =
-      el.type === 'extension'
-        ? (ctx.elementRegistry ?? getDefaultElementRegistry())
-            .getAdapter(el.extensionType)
-            ?.bounds(el)
-        : getElementBounds(el);
+    const bounds = selectionBounds(el, ctx);
     if (bounds && rectsOverlap(marquee, rotatedAABB(bounds, el.rotation ?? 0))) {
       ids.push(el.id);
     }
   }
   return ids;
+}
+
+/** Ids whose bounds centre is inside the closed path or whose rotated bounds the path crosses. */
+export function findElementsInLasso(path: readonly Point[], ctx: ToolContext): string[] {
+  if (path.length < 3) return [];
+  const xs = path.map((p) => p.x);
+  const ys = path.map((p) => p.y);
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const candidates = ctx.store.queryRect({
+    x: minX,
+    y: minY,
+    w: Math.max(...xs) - minX,
+    h: Math.max(...ys) - minY,
+  });
+  const ids: string[] = [];
+  for (const el of candidates) {
+    if (!isSelectable(el, ctx)) continue;
+    const b = selectionBounds(el, ctx);
+    if (!b) continue;
+    const center = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    const angle = el.rotation ?? 0;
+    const quad = [
+      { x: b.x, y: b.y },
+      { x: b.x + b.w, y: b.y },
+      { x: b.x + b.w, y: b.y + b.h },
+      { x: b.x, y: b.y + b.h },
+    ].map((p) => rotatePoint(p, center, angle));
+    if (pointInPolygon(center, path) || polygonsCross(path, quad)) ids.push(el.id);
+  }
+  return ids;
+}
+
+function polygonsCross(a: readonly Point[], b: readonly Point[]): boolean {
+  let a0 = a[a.length - 1];
+  for (const a1 of a) {
+    let b0 = b[b.length - 1];
+    for (const b1 of b) {
+      if (a0 && b0 && segmentsIntersect(a0, a1, b0, b1)) return true;
+      b0 = b1;
+    }
+    a0 = a1;
+  }
+  return false;
 }
 
 export function rectsOverlap(a: Bounds, b: Bounds): boolean {
