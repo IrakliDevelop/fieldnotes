@@ -108,6 +108,7 @@ export class ElementRegistry {
       },
       clipBounds: def.clipBounds ? (el) => def.clipBounds?.(def.unwrap(el)) ?? null : undefined,
       searchText: def.searchText ? (el) => def.searchText?.(def.unwrap(el)) ?? null : undefined,
+      describe: def.describe ? (el) => def.describe?.(def.unwrap(el)) ?? '' : undefined,
       boundTextLayout: def.boundTextLayout
         ? (el) => {
             const layout = def.boundTextLayout?.(def.unwrap(el));

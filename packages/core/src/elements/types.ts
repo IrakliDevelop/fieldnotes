@@ -233,6 +233,8 @@ export interface ElementTypeDefinition<T extends BaseElement> {
   clipBounds?(el: T): Bounds | null;
   /** Text the board search matches; absent or `null` means not searchable. */
   searchText?(el: T): string | null;
+  /** What a screen reader hears when this element is the selection; defaults to searchText. */
+  describe?(el: T): string;
   /** Supplies the text layout box for an extension that accepts bound text. */
   boundTextLayout?(el: T): BoundTextLayout<T> | null;
   hitTest?(el: T, point: Point): boolean;
@@ -281,6 +283,8 @@ export interface ElementTypeAdapter {
   bounds(el: ExtensionElementEnvelope): Bounds | null;
   clipBounds?(el: ExtensionElementEnvelope): Bounds | null;
   searchText?(el: ExtensionElementEnvelope): string | null;
+  /** What a screen reader hears when this element is the selection; defaults to searchText. */
+  describe?(el: ExtensionElementEnvelope): string;
   boundTextLayout?(el: ExtensionElementEnvelope): BoundTextLayout<ExtensionElementEnvelope> | null;
   hitTest?(el: ExtensionElementEnvelope, point: Point): boolean;
   hitTestHandle?(

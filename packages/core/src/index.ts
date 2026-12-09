@@ -211,6 +211,7 @@ export { defaultFeatures } from './canvas/features/default-feature';
 export type { PaletteApi } from './canvas/command-palette';
 export type { ShortcutsHelpApi } from './canvas/shortcuts-help';
 export type { PaletteOptions, PaletteStrings } from './canvas/palette-model';
+export type { A11yOptions, A11yStrings } from './canvas/a11y-strings';
 export { CameraAnimator } from './canvas/camera-animator';
 export type {
   CameraAnimatorOptions,

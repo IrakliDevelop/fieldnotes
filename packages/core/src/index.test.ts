@@ -430,6 +430,12 @@ describe('core public surface', () => {
       'DEFAULT_PALETTE_STRINGS',
       'FIXED_HELP_ROWS',
       'SceneSearch',
+      'describeElement',
+      'describeSelection',
+      'excerpt',
+      'DEFAULT_A11Y_STRINGS',
+      'resolveA11yStrings',
+      'fillTemplate',
     ];
     for (const name of removed) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
