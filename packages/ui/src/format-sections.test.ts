@@ -43,6 +43,7 @@ const pressed = (root: HTMLElement) =>
 const xOf = (id: string) => viewport.store.getById(id)?.position.x;
 const ORDER = ['Bring to Front', 'Bring Forward', 'Send Backward', 'Send to Back'];
 const ALIGN = ['Align left', 'Align center', 'Align right', 'Align top', 'Align middle'];
+const FLIP = ['Flip horizontally', 'Flip vertically'];
 
 describe('arrange section', () => {
   it('is hidden with nothing selected', () => {
@@ -56,7 +57,7 @@ describe('arrange section', () => {
     const arrange = section(panel.element, 'arrange');
     expect(arrange.hidden).toBe(false);
     expect(arrange.getAttribute('aria-label')).toBe('Arrange');
-    expect(shown(panel.element)).toEqual([...ORDER, 'Group', 'Ungroup', 'Lock']);
+    expect(shown(panel.element)).toEqual([...ORDER, ...FLIP, 'Group', 'Ungroup', 'Lock']);
   });
 
   it('the lock button reads Unlock one frame after a click', () => {
@@ -80,6 +81,7 @@ describe('arrange section', () => {
       ...ORDER,
       ...ALIGN,
       'Align bottom',
+      ...FLIP,
       'Group',
       'Ungroup',
       'Lock',
@@ -93,6 +95,7 @@ describe('arrange section', () => {
       'Align bottom',
       'Distribute horizontally',
       'Distribute vertically',
+      ...FLIP,
       'Group',
       'Ungroup',
       'Lock',
@@ -109,6 +112,35 @@ describe('arrange section', () => {
     expect(xOf(b)).toBe(0);
     viewport.undo();
     expect(xOf(b)).toBe(300);
+  });
+
+  it('one unlocked shape shows both flip buttons with their shortcuts', () => {
+    viewport.addShape();
+    const panel = mount();
+    const horizontal = button(panel.element, 'Flip horizontally');
+    const vertical = button(panel.element, 'Flip vertically');
+    expect([horizontal.hidden, vertical.hidden]).toEqual([false, false]);
+    expect(horizontal.title).toContain('Shift+H');
+    expect(vertical.title).toContain('Shift+V');
+  });
+
+  it('a locked-only selection hides the flip buttons', () => {
+    viewport.addShape();
+    const panel = mount();
+    button(panel.element, 'Lock').click();
+    vi.advanceTimersToNextFrame();
+    expect(button(panel.element, 'Flip horizontally').hidden).toBe(true);
+    expect(button(panel.element, 'Flip vertically').hidden).toBe(true);
+  });
+
+  it('flip horizontally mirrors a selected image in one undo step', () => {
+    const id = viewport.addImage('data:image/png;base64,', { x: 0, y: 0 });
+    viewport.toolManager.getTool<SelectTool>('select')?.setSelection([id]);
+    const panel = mount();
+    const steps = viewport.history.undoCount;
+    button(panel.element, 'Flip horizontally').click();
+    expect(viewport.store.getById(id)).toMatchObject({ flipX: true });
+    expect(viewport.history.undoCount).toBe(steps + 1);
   });
 
   it('arrange: false leaves it out', () => {

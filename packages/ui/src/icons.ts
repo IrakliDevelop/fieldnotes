@@ -77,6 +77,10 @@ const PATHS: Readonly<Record<string, string>> = {
   template: `${RING} M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12 M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4`,
   fog: 'M4 14.9A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.24 M16 17H7 M17 21H9',
   grip: 'M9 6h.01 M9 12h.01 M9 18h.01 M15 6h.01 M15 12h.01 M15 18h.01',
+  lasso:
+    'M7 22a5 5 0 0 1-2-4 M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1 M5 14a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
+  'flip-horizontal': 'M3 7l5 5-5 5V7 M21 7l-5 5 5 5V7 M12 20v2 M12 14v2 M12 8v2 M12 2v2',
+  'flip-vertical': 'M17 3l-5 5-5-5h10 M17 21l-5-5-5 5h10 M4 12H2 M10 12H8 M16 12h-2 M22 12h-2',
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

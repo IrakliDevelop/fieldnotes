@@ -217,6 +217,46 @@ describe('createToolbar', () => {
     );
   });
 
+  it('activates select and opens its flyout in one click, and a second click closes it', () => {
+    const viewport = createViewport();
+    viewport.setTool('pencil');
+    const bar = mount(viewport);
+    const select = button(bar.element, 'Select tool');
+    expect(select.getAttribute('aria-haspopup')).toBe('menu');
+    select.click();
+    expect(active(viewport)).toBe('select');
+    expect(select.getAttribute('aria-expanded')).toBe('true');
+    select.click();
+    expect(select.getAttribute('aria-expanded')).toBe('false');
+    expect(bar.element.querySelector('[role="menu"]')).toBeNull();
+    expect(active(viewport)).toBe('select');
+  });
+
+  it.each(['mouse', 'touch'])(
+    'picks lasso from the select flyout with a %s click and follows setMarquee',
+    (pointerType) => {
+      const viewport = createViewport();
+      const tracker = trackSubscriptions(viewport);
+      const bar = mount(viewport);
+      const select = button(bar.element, 'Select tool');
+      const icon = () => select.querySelector('path')?.getAttribute('d');
+      const rectIcon = icon();
+      select.click();
+      button(bar.element, 'Lasso selection').dispatchEvent(
+        new PointerEvent('click', { bubbles: true, detail: 1, pointerType }),
+      );
+      const tool = viewport.toolManager.getTool<SelectTool>('select');
+      expect(tool?.getOptions().marquee).toBe('lasso');
+      expect(icon()).toBe(
+        'M7 22a5 5 0 0 1-2-4 M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1 M5 14a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
+      );
+      tool?.setMarquee('rect');
+      expect(icon()).toBe(rectIcon);
+      bar.destroy();
+      expect(tracker.open()).toBe(0);
+    },
+  );
+
   it('opens the flyout toward the visible part of the board', () => {
     const viewport = createViewport();
     const bar = mount(viewport);
@@ -397,13 +437,13 @@ describe('createToolbar', () => {
     expect(bar.element.isConnected).toBe(false);
   });
 
-  it('counts the option subscription of a flyout tool and releases it', () => {
+  it('counts the option subscriptions of the flyout tools and releases them', () => {
     const viewport = createViewport();
     const tracker = trackSubscriptions(viewport);
     const bar = createToolbar(viewport, { items: [{ tool: 'hand' }] });
     const withoutFlyout = tracker.open();
-    bar.update(); // the defaults include the shape flyout
-    expect(tracker.open()).toBe(withoutFlyout + 1);
+    bar.update(); // the defaults include the select and shape flyouts
+    expect(tracker.open()).toBe(withoutFlyout + 2);
     bar.destroy();
     expect(tracker.open()).toBe(0);
   });

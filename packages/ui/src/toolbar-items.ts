@@ -21,6 +21,11 @@ export type ToolbarItem =
   | { readonly action: string }
   | { readonly separator: true };
 
+const SELECT_VARIANTS: readonly ToolVariant[] = [
+  { id: 'rect', label: 'Rectangle selection', icon: 'select', options: { marquee: 'rect' } },
+  { id: 'lasso', label: 'Lasso selection', icon: 'lasso', options: { marquee: 'lasso' } },
+];
+
 const SHAPE_VARIANTS: readonly ToolVariant[] = [
   { id: 'rectangle', label: 'Rectangle', icon: 'rectangle', options: { shape: 'rectangle' } },
   { id: 'ellipse', label: 'Ellipse', icon: 'ellipse', options: { shape: 'ellipse' } },
@@ -44,7 +49,9 @@ const ORDER = [
 
 /** The built-in tools that are registered on the viewport, in toolbar order. */
 export function defaultToolbarItems(viewport: Viewport): ToolbarItem[] {
-  return ORDER.filter((name) => viewport.toolManager.getTool(name) !== undefined).map((name) =>
-    name === 'shape' ? { tool: name, variants: SHAPE_VARIANTS } : { tool: name },
-  );
+  return ORDER.filter((name) => viewport.toolManager.getTool(name) !== undefined).map((name) => {
+    if (name === 'select') return { tool: name, variants: SELECT_VARIANTS };
+    if (name === 'shape') return { tool: name, variants: SHAPE_VARIANTS };
+    return { tool: name };
+  });
 }

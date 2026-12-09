@@ -42,6 +42,9 @@ describe('icons', () => {
     'template',
     'fog',
     'grip',
+    'lasso',
+    'flip-horizontal',
+    'flip-vertical',
   ])('builds the %s glyph', (id) => {
     expect(createIcon(id)?.tagName).toBe('svg');
   });
