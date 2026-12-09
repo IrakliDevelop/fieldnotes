@@ -12,11 +12,11 @@ order: 13
 The board's wrapper has `tabindex="0"` with either shortcut scope, so Tab reaches it like any other control. These keys act only while the wrapper itself has focus, so the controls of a [live HTML element](/docs/html-elements/) keep their own Tab:
 
 - Enter with nothing selected selects the first element in view, or the first element on the board when none is in view, and switches to the select tool.
-- Tab and Shift+Tab select the next and previous element in reading order: rows from top to bottom, and from left to right inside a row. The order wraps at the ends. When the new selection is outside the view, the camera moves just far enough to show it with a 24px margin.
+- Tab and Shift+Tab select the next and previous element in reading order: rows from top to bottom, and from left to right inside a row. The order wraps at the ends. When the new selection is not fully in view, the camera moves just far enough to show it with a 24px margin.
 - Escape clears the selection. Tab with nothing selected leaves the board for the next control on the page.
-- Shift+F10 or the context menu key opens the [context menu](/docs/tools-and-input/#mouse-touch-and-pen) at the centre of the selection, or of the view when nothing is selected, with focus on its first item. It needs the select tool. Up and Down move through the items, Home and End jump to the ends, and Escape or Tab closes the menu and returns focus to the board.
+- Shift+F10 or the context menu key opens the [context menu](/docs/tools-and-input/#mouse-touch-and-pen) at the centre of the selection, or of the view when nothing is selected, with focus on its first item. It needs the select tool. Up and Down move through the items, Home and End jump to the ends, Escape or Tab closes the menu, and Escape, Tab or choosing an item returns focus to the board.
 
-Every element a click could select is a stop: locked elements are, elements on hidden or locked layers are not, and a member of a group selects its group. The arrow keys nudge the selection and the other [shortcuts](/docs/tools-and-input/#keyboard-shortcuts) work as before. Enter and Tab do nothing during a pointer gesture, and none of these keys act during a presentation or while the command palette, shortcuts help or another of the board's dialogs is open.
+Every element a click could select is a stop: locked elements are, elements on hidden or locked layers are not, and a member of a group selects its group. The arrow keys nudge the selection and the other [shortcuts](/docs/tools-and-input/#keyboard-shortcuts) work as before. Enter and Tab do nothing during a pointer gesture. During a [presentation](/docs/tools-and-input/#presentation), or while the [command palette](/docs/tools-and-input/#command-palette-and-find-on-the-board), [shortcuts help](/docs/tools-and-input/#shortcuts-help) or another of the board's dialogs is open, these keys do not move the selection, and Escape ends the presentation or closes the dialog instead.
 
 Tab and Shift+Tab are the `select.cycle` and `select.cycle-reverse` actions, and Enter works only while `select.cycle` has a key. A board that should stay on one tool, such as a drawing board, disables both, which also turns off Enter:
 
@@ -70,7 +70,7 @@ While a note or text element is being edited, its text is a multi-line textbox n
 | HTML element               | "Embedded content"                                                     |
 | Element type from a plugin | its `describe` result, else its kind and `searchText`, else its kind   |
 
-Text longer than 80 characters is cut at the last word boundary within them and ends with "…". Alt text is spoken whole. An arrow end on a hidden layer is left out, and an end that is itself an arrow is spoken as "Arrow".
+Text longer than 80 characters is cut at the last word break within the first 80 and ends with "…". Alt text is spoken whole. An arrow end on a hidden layer is left out, and an end that is itself an arrow is spoken as "Arrow".
 
 An [element type from a plugin](/docs/writing-a-plugin/#define-an-element-type) can say what it is with `describe`. The kind is the `kinds` string for its `extensionType`, or the part after the colon with a capital letter, so `my-app:marker` is "Marker":
 

@@ -24,9 +24,10 @@ Entries are added when a pull request merges, newest first. A version is publish
   never announced.
 - `role="application"`, the label "Board" and a visually hidden key hint on the wrapper.
   `a11y.application: false` leaves out the role and the hint.
-- Enter with nothing selected selects the first element. Shift+F10 and the context menu key open
-  the context menu at the selection, and the menu is now a keyboard menu: Up, Down, Home and End
-  move through the items, and Escape or Tab closes it.
+- Enter with nothing selected selects the first element in view, or the first on the board when
+  none is in view. Shift+F10 and the context menu key open the context menu at the selection, and
+  the menu is now a keyboard menu: Up, Down, Home and End move through the items, and Escape or
+  Tab closes it.
 - The `focusRing` theme token (`#3730a3` light, `#a5b4fc` dark) and a 2px focus ring on the board,
   drawn when the board gets focus from the keyboard. A mouse, touch or pen press focuses the board
   without the ring in browsers that support `focusVisible`.
@@ -44,13 +45,13 @@ Entries are added when a pull request merges, newest first. A version is publish
   nothing selected it leaves the board.
 - The board no longer sets an inline `outline: none` and is a tab stop in both shortcut scopes; it
   draws its own focus ring. Set `--fieldnotes-focus-ring` to restyle it.
-- With reduced motion, pan inertia, camera moves, the find outline's fade and ping pulses stop; an
-  explicit `panInertia` or `animate` still wins, so `presentation.start({ animate: true })` now
-  animates under reduced motion.
+- With reduced motion, pan inertia, the find outline's fade and ping pulses stop, and core's camera
+  moves jump instead of gliding; an explicit `panInertia` or `animate` still wins, so
+  `presentation.start({ animate: true })` now animates under reduced motion.
 - Dialogs return focus to what opened them.
 - The context menu handles keys only while focus is in the menu, on the board or on nothing, so a
-  menu opened with the pointer never takes keys typed elsewhere on the page. Closing it from the
-  keyboard returns focus to the board.
+  menu opened with the pointer never takes keys typed elsewhere on the page. When focus was in the
+  menu, Escape, Tab or choosing an item returns focus to the board.
 - The minimap canvas has `aria-hidden="true"`.
 - `ElementStore` drops a non-string image `alt` and cuts a longer one to 2,000 characters.
 
