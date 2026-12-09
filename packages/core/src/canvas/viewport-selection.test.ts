@@ -296,6 +296,11 @@ describe('setSelection', () => {
     expect(viewport.getSelectedIds()).toEqual([a]);
   });
 
+  it('selects a repeated id once', () => {
+    viewport.setSelection([a, a]);
+    expect(viewport.getSelectedIds()).toEqual([a]);
+  });
+
   it('drops shapes on hidden or locked layers', () => {
     const hidden = seedOnLayer((id) => viewport.layerManager.setLayerVisible(id, false));
     const locked = seedOnLayer((id) => viewport.layerManager.setLayerLocked(id, true));
@@ -335,6 +340,7 @@ describe('setSelection', () => {
     pointer(wrapper, 'pointerdown', 10, 10);
     pointer(wrapper, 'pointermove', 20, 20);
     const during = [...viewport.getSelectedIds()];
+    expect(during).toEqual([a]);
 
     viewport.setSelection([b]);
     expect(viewport.getSelectedIds()).toEqual(during);

@@ -280,7 +280,7 @@ export function selectableIds(ids: readonly string[], ctx: ToolContext): string[
     const el = ctx.store.getById(id);
     return el !== undefined && isSelectable(el, ctx);
   };
-  return expandToGroups(ids.filter(keep), ctx.store.getAll()).filter(keep);
+  return expandToGroups([...new Set(ids)].filter(keep), ctx.store.getAll()).filter(keep);
 }
 
 function selectionBounds(el: CanvasElement, ctx: ToolContext): Bounds | null | undefined {
