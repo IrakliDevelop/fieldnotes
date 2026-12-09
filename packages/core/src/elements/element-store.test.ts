@@ -6,7 +6,7 @@ import { getElementBounds } from './element-bounds';
 import { ElementRegistry } from './element-registry';
 import { HistoryRecorder } from '../history/history-recorder';
 import { HistoryStack } from '../history/history-stack';
-import { createStroke, createArrow, createShape, createText } from './element-factory';
+import { createStroke, createArrow, createShape, createText, createImage } from './element-factory';
 import { createBoundText } from './bound-text';
 import { getArrowLabelAnchor } from './arrow-geometry';
 import { setTextMeasurer } from './text-measure';
@@ -1562,6 +1562,52 @@ describe('ElementStore', () => {
       expect(store.getById('good')?.link).toBe('mailto:a@b.com');
       const bad = store.getById('bad');
       expect(bad && 'link' in bad).toBe(false);
+    });
+  });
+
+  describe('image alt', () => {
+    const image = (alt?: unknown): CanvasElement => ({
+      ...createImage({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, src: 'a.png' }),
+      id: 'i1',
+      ...(alt === undefined ? {} : { alt: alt as string }),
+    });
+    const altOf = (store: ElementStore): unknown => {
+      const stored = store.getById('i1');
+      return stored && 'alt' in stored ? stored.alt : 'absent';
+    };
+
+    it('add cuts an alt longer than 2,000 characters to its first 2,000', () => {
+      const store = new ElementStore();
+      store.add(image('x'.repeat(1999) + 'yz'));
+      expect(altOf(store)).toBe('x'.repeat(1999) + 'y');
+    });
+
+    it('add drops a non-string alt', () => {
+      const store = new ElementStore();
+      store.add(image(3));
+      expect(altOf(store)).toBe('absent');
+    });
+
+    it('update cuts a long alt and stores a short one as is', () => {
+      const store = new ElementStore();
+      store.add(image());
+
+      store.update('i1', { alt: 'y'.repeat(2500) });
+      expect(altOf(store)).toBe('y'.repeat(2000));
+
+      store.update('i1', { alt: 'A barn' });
+      expect(altOf(store)).toBe('A barn');
+    });
+
+    it('leaves an alt field on a non-image untouched', () => {
+      const store = new ElementStore();
+      const long = 'x'.repeat(2001);
+      store.add({
+        ...createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } }),
+        id: 's1',
+        alt: long,
+      } as CanvasElement);
+      expect((store.getById('s1') as { alt?: unknown } | undefined)?.alt).toBe(long);
     });
   });
 

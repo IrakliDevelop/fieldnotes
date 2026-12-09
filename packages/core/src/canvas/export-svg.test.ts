@@ -2755,6 +2755,35 @@ describe('exportSvg image flip', () => {
     expect(svg).toContain(`${mirror} /></g>`);
   });
 
+  it('writes a non-empty alt as an escaped title inside the image', async () => {
+    const store = new ElementStore();
+    const image = createImage({ position: { x: 10, y: 20 }, size: { w: 100, h: 50 }, src });
+    store.add({ ...image, alt: 'Barn & <silo>' });
+    const svg = await exportSvg(store);
+    expect(svg).toContain(
+      `<image href="${src}" x="10" y="20" width="100" height="50"><title>Barn &amp; &lt;silo&gt;</title></image>`,
+    );
+  });
+
+  it('writes an image with an empty alt exactly as one without alt', async () => {
+    const plain = new ElementStore();
+    const empty = new ElementStore();
+    const image = createImage({ position: { x: 10, y: 20 }, size: { w: 100, h: 50 }, src });
+    plain.add(image);
+    empty.add({ ...image, alt: '' });
+    expect(await exportSvg(empty)).toBe(await exportSvg(plain));
+  });
+
+  it('keeps rotation and mirror on an image with alt', async () => {
+    const store = new ElementStore();
+    const image = createImage({ position: { x: 10, y: 20 }, size: { w: 100, h: 50 }, src });
+    store.add({ ...image, flipX: true, rotation: Math.PI / 2, alt: 'Barn' });
+    const svg = await exportSvg(store);
+    expect(svg).toContain(
+      `<g transform="rotate(90 60 45)"><image href="${src}" x="10" y="20" width="100" height="50" ${mirror}><title>Barn</title></image></g>`,
+    );
+  });
+
   it('never mirrors an html element', async () => {
     const store = new ElementStore();
     const html = { ...htmlEl(), flipX: true };

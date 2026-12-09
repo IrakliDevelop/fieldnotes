@@ -353,7 +353,7 @@ export type {
   ElementTypeKey,
   BoundTextLayout,
 } from './elements/types';
-export { MAX_ARROW_FIXED_SEGMENTS } from './elements/types';
+export { MAX_ARROW_FIXED_SEGMENTS, MAX_IMAGE_ALT_LENGTH } from './elements/types';
 export type { BoundTextContainer, CreateBoundTextOptions } from './elements/bound-text';
 export { ElementRegistry } from './elements/element-registry';
 export { getDefaultElementRegistry, setDefaultElementRegistry } from './elements/default-registry';

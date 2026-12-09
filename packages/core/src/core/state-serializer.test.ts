@@ -2418,4 +2418,34 @@ describe('image flip fields', () => {
       imageState({}),
     );
   });
+
+  describe('image alt', () => {
+    const image = createImage({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, src: 'a.png' });
+
+    it.each<[string, Record<string, unknown>, unknown]>([
+      ['no alt', {}, 'absent'],
+      ['an empty alt', { alt: '' }, 'absent'],
+      ['a non-empty alt', { alt: 'A red barn' }, 'A red barn'],
+    ])('exportState of an image with %s', (_, fields, expected) => {
+      const el = exportState([{ ...image, ...fields }], makeCamera()).elements[0];
+      expect(el && 'alt' in el ? el.alt : 'absent').toBe(expected);
+    });
+
+    it('parseState accepts a string alt', () => {
+      const el = parseState(imageState({ alt: 'A red barn' })).elements[0];
+      expect(el?.type === 'image' && el.alt).toBe('A red barn');
+    });
+
+    it('parseState rejects a non-string alt', () => {
+      expect(() => parseState(imageState({ alt: 3 }))).toThrow('malformed image data');
+    });
+
+    it('viewport.loadState cuts a 2,001-character alt to 2,000', () => {
+      const viewport = new Viewport(document.createElement('div'));
+      viewport.loadState(JSON.parse(imageState({ alt: 'a'.repeat(2001) })) as CanvasState);
+      const el = viewport.store.getById('image_1');
+      expect(el?.type === 'image' && el.alt).toBe('a'.repeat(2000));
+      viewport.destroy();
+    });
+  });
 });

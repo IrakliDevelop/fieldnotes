@@ -127,6 +127,10 @@ describe('core public surface', () => {
     expect(FN.VERSION).toBe('0.113.0');
   });
 
+  it('exports MAX_IMAGE_ALT_LENGTH as 2000', () => {
+    expect(FN.MAX_IMAGE_ALT_LENGTH).toBe(2000);
+  });
+
   it('exports the elbow arrow document model without routing helpers', () => {
     const fixed: FN.ArrowFixedSegment = { axis: 'x', value: 24 };
     expect([FN.MAX_ARROW_FIXED_SEGMENTS, fixed]).toEqual([16, { axis: 'x', value: 24 }]);

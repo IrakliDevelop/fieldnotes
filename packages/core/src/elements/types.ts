@@ -93,7 +93,12 @@ export interface ImageElement extends BaseElement {
   flipX?: boolean;
   /** Mirrored top to bottom. Absent means false. */
   flipY?: boolean;
+  /** Text alternative; saved only when non-empty. At most MAX_IMAGE_ALT_LENGTH characters over sync. */
+  alt?: string;
 }
+
+/** Longest `alt` the sync protocol accepts. */
+export const MAX_IMAGE_ALT_LENGTH = 2000;
 
 export interface HtmlElement extends BaseElement {
   type: 'html';
