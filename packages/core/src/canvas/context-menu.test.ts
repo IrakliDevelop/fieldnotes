@@ -52,6 +52,13 @@ describe('ContextMenu', () => {
     menu.dispose();
   });
 
+  it('stacks at the maximum z-index so it paints above the ui editor layer', () => {
+    const menu = new ContextMenu({ onCommand: vi.fn(), onClose: vi.fn() });
+    menu.open([{ label: 'Copy', action: 'copy' }], { x: 0, y: 0 });
+    expect(menuEl().style.zIndex).toBe('2147483647');
+    menu.dispose();
+  });
+
   it('closes on Escape', () => {
     const menu = new ContextMenu({ onCommand: vi.fn(), onClose: vi.fn() });
     menu.open([{ label: 'Copy', action: 'copy' }], { x: 0, y: 0 });

@@ -38,7 +38,8 @@ export class ContextMenu {
       position: 'fixed',
       left: `${screenPos.x}px`,
       top: `${screenPos.y}px`,
-      zIndex: '10000',
+      // Matches @fieldnotes/ui's editor layer; appended later to body, so the menu paints above it.
+      zIndex: '2147483647',
       display: 'flex',
       flexDirection: 'column',
     });

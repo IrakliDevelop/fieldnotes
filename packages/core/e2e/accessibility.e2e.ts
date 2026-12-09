@@ -117,6 +117,25 @@ test.describe('board accessibility', () => {
     }
   });
 
+  test('the keyboard menu paints above the editor interface', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-chrome', DESKTOP_ONLY);
+    await openUi(page);
+    await page.evaluate(() => {
+      const v = (window as unknown as { __fieldnotes_viewport: Viewport }).__fieldnotes_viewport;
+      v.setSelection([v.addShape({ position: { x: 40, y: 40 }, size: { w: 120, h: 60 } })]);
+    });
+    await tabToBoard(page);
+    await page.keyboard.press('Shift+F10');
+    const last = page.locator('.fieldnotes-context-menu [role="menuitem"]').last();
+    await expect(last).toBeVisible();
+    expect(
+      await last.evaluate((item) => {
+        const r = item.getBoundingClientRect();
+        return item.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }),
+    ).toBe(true);
+  });
+
   for (const [reducedMotion, coasts] of [
     ['reduce', false],
     ['no-preference', true],
