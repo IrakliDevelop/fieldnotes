@@ -323,6 +323,7 @@ test.describe('lasso', () => {
     test.skip(testInfo.project.name !== 'ipad', 'touch on the ui toolbar');
     await page.goto('/ui.html');
     await page.waitForSelector('.fieldnotes-ui-toolbar');
+    await page.waitForFunction(() => '__fieldnotes_viewport' in window);
     const board = await page.locator('#board').boundingBox();
     if (!board) throw new Error('Missing board box');
     const mid = { x: board.x + board.width / 2, y: board.y + board.height / 2 };
@@ -361,6 +362,7 @@ test('flip from the format panel mirrors the image and undoes in one step (deskt
   test.skip(testInfo.project.name === 'ipad', 'the wide layout needs a fine pointer');
   await page.goto('/ui.html?width=1000');
   await page.waitForSelector('.fieldnotes-ui-toolbar');
+  await page.waitForFunction(() => '__fieldnotes_viewport' in window);
   const board = await page.locator('#board').boundingBox();
   if (!board) throw new Error('Missing board box');
   const mid = { x: board.x + board.width / 2, y: board.y + board.height / 2 };
