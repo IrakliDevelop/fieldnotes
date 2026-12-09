@@ -3945,6 +3945,36 @@ describe('Viewport', () => {
       expect(listener).toHaveBeenCalledTimes(1);
       vp.destroy();
     });
+
+    it('resizes the backing store on a pixel-density change without a ResizeObserver', () => {
+      const listeners = new Set<() => void>();
+      vi.stubGlobal('ResizeObserver', undefined);
+      vi.stubGlobal('devicePixelRatio', 1);
+      vi.stubGlobal('matchMedia', () => ({
+        matches: false,
+        addEventListener: (_type: string, fn: () => void) => listeners.add(fn),
+        removeEventListener: (_type: string, fn: () => void) => listeners.delete(fn),
+      }));
+      try {
+        const vp = new Viewport(container);
+        Object.defineProperties(container, {
+          clientWidth: { value: 800, configurable: true },
+          clientHeight: { value: 600, configurable: true },
+        });
+        const resized = vi.fn();
+        vp.onResize(resized);
+        vi.stubGlobal('devicePixelRatio', 2);
+        for (const fn of [...listeners]) fn();
+        const canvas = container.querySelector('canvas');
+        if (!(canvas instanceof HTMLCanvasElement)) throw new Error('canvas not found');
+        expect([canvas.width, canvas.height]).toEqual([1600, 1200]);
+        expect(resized).toHaveBeenCalledOnce();
+        vp.destroy();
+        expect(listeners.size).toBe(0);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
   });
 
   describe('presentation', () => {
@@ -5695,7 +5725,7 @@ describe('Viewport theme', () => {
     };
     vi.stubGlobal(
       'matchMedia',
-      vi.fn(() => media),
+      vi.fn((query: string) => (query === '(prefers-color-scheme: dark)' ? media : {})),
     );
     const viewport = new Viewport(container, { theme: 'system' });
     const change = vi.fn();
@@ -5729,7 +5759,7 @@ describe('Viewport theme', () => {
     };
     vi.stubGlobal(
       'matchMedia',
-      vi.fn(() => media),
+      vi.fn((query: string) => (query === '(prefers-color-scheme: dark)' ? media : {})),
     );
     const viewport = new Viewport(container, { theme: 'system' });
     const change = vi.fn();
@@ -5746,9 +5776,10 @@ describe('Viewport theme', () => {
   it('uses and releases the legacy system theme listener', () => {
     const addListener = vi.fn();
     const removeListener = vi.fn();
+    const media = { matches: false, addListener, removeListener };
     vi.stubGlobal(
       'matchMedia',
-      vi.fn(() => ({ matches: false, addListener, removeListener })),
+      vi.fn((query: string) => (query === '(prefers-color-scheme: dark)' ? media : {})),
     );
     const viewport = new Viewport(container, { theme: 'system' });
 

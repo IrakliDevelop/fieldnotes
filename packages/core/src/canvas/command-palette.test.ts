@@ -918,7 +918,9 @@ describe('CommandPalette reveal', () => {
   it('re-opening while open resamples reduced motion', () => {
     let reducedMotion = false;
     const media = vi.fn(() => ({ matches: reducedMotion }));
-    vi.stubGlobal('matchMedia', media);
+    vi.stubGlobal('matchMedia', (query: string) =>
+      query === '(prefers-reduced-motion: reduce)' ? media() : { matches: false },
+    );
     const fixture = makeDeps();
     addAction(fixture.harness, 'test.ping', 'Ping test');
     fixture.harness.viewport.store.add({

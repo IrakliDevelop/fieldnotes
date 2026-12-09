@@ -538,5 +538,35 @@ describe('Background', () => {
       bg.render(ctx, mockCamera({ position: { x: 10.2, y: 3.4 } }));
       expect(arc.mock.calls.length).toBe(firstRenderCalls);
     });
+
+    it('rebuilds the cache at the new backing size when only the pixel density changes', () => {
+      const created: [number, number][] = [];
+      class SizedOffscreenCanvas extends RecordingOffscreenCanvas {
+        constructor(width: number, height: number) {
+          super(width, height);
+          created.push([width, height]);
+        }
+      }
+      vi.stubGlobal('OffscreenCanvas', SizedOffscreenCanvas);
+      const bg = new Background();
+      vi.stubGlobal('devicePixelRatio', 1);
+      const ctx1 = hidpiCtx();
+      (ctx1 as unknown as { canvas: { width: number; height: number } }).canvas = {
+        width: 200,
+        height: 100,
+      };
+      bg.render(ctx1, mockCamera());
+      vi.stubGlobal('devicePixelRatio', 2);
+      const ctx2 = hidpiCtx();
+      (ctx2 as unknown as { canvas: { width: number; height: number } }).canvas = {
+        width: 400,
+        height: 200,
+      };
+      bg.render(ctx2, mockCamera());
+      expect(created).toEqual([
+        [200, 100],
+        [400, 200],
+      ]);
+    });
   });
 });

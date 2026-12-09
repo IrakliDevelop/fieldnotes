@@ -8,6 +8,7 @@ import type { ResolvedTheme } from './theme';
 import { getElementBounds, getElementVisualBounds } from '../elements/element-bounds';
 import { getElementsBoundingBox } from '../elements/bounds';
 import { getBoundText } from '../elements/bound-text';
+import { watchPixelDensity } from './pixel-density';
 import {
   computeMinimapTransform,
   miniToWorld,
@@ -140,6 +141,10 @@ export class MinimapController {
       viewport.onThemeChange((theme) => {
         this.theme = theme;
         this.renderer.setTheme(theme);
+        this.markSceneDirty();
+      }),
+      watchPixelDensity(() => {
+        this.applyCanvasSize();
         this.markSceneDirty();
       }),
     );

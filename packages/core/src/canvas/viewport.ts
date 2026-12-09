@@ -89,6 +89,7 @@ import { ContextLossGuard } from './context-loss-guard';
 import { getHierarchyClosure } from '../elements/hierarchy-ops';
 import { normalizeLink } from '../elements/link';
 import { LinkController } from './link-controller';
+import { watchPixelDensity } from './pixel-density';
 import type { PresentationApi } from './presentation';
 import { coreActionsPlugin, createFeatureHost, INERT_PRESENTATION } from './feature-host';
 import type { PaletteApi } from './command-palette';
@@ -738,6 +739,7 @@ export class Viewport {
       }),
     );
     this.observeResize();
+    this.disposers.push(watchPixelDensity(() => this.syncCanvasSize()));
     this.syncCanvasSize();
     this.renderLoop.start();
   }

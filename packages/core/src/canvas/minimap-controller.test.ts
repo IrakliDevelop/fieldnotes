@@ -1693,6 +1693,37 @@ describe('MinimapController navigation, resize, dispose, image reload', () => {
     }
   });
 
+  it('15b. a pixel-density change resizes the canvas backing store; dispose stops watching', () => {
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('devicePixelRatio', 1);
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: (_type: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_type: string, fn: () => void) => listeners.delete(fn),
+    }));
+    try {
+      const { viewport } = makeViewportHarness();
+      const canvas = document.createElement('canvas');
+      const controller = makeController(viewport, canvas, makeFrameQueue(), {
+        width: 100,
+        height: 70,
+      });
+      expect([canvas.width, canvas.height]).toEqual([100, 70]);
+
+      vi.stubGlobal('devicePixelRatio', 2);
+      for (const fn of [...listeners]) fn();
+      expect([canvas.width, canvas.height]).toEqual([200, 140]);
+
+      const viewportOnly = listeners.size - 1;
+      controller.dispose();
+      expect(listeners.size).toBe(viewportOnly);
+      viewport.destroy();
+      expect(listeners.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('16. a late image load schedules a debounced scene re-render', () => {
     const setOnImageLoadSpy = vi.spyOn(ElementRenderer.prototype, 'setOnImageLoad');
     try {
