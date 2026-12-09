@@ -46,7 +46,7 @@ The highlighter is a second `PencilTool` under its own name, so `setTool('highli
 The board reads Pointer Events, so mouse, touch and pen drive the same tools.
 
 - One pointer drives the active tool. When a second finger lands, the tool's gesture is cancelled and two fingers pan and pinch-zoom the board. A stroke cut short this way leaves nothing behind.
-- The mouse wheel and a two-finger trackpad scroll pan the board, and Shift+wheel pans sideways. Ctrl/⌘+wheel and a trackpad pinch zoom at the pointer. The viewport option `wheel: 'zoom'` makes the plain wheel zoom instead, as on a tabletop map. Middle-button drag, or Space and drag, pans. A pan that ends in a flick coasts; `panInertia: false` turns that off.
+- The mouse wheel and a two-finger trackpad scroll pan the board, and Shift+wheel pans sideways. Ctrl/⌘+wheel and a trackpad pinch zoom at the pointer. In desktop Safari, zoom with ⌘ and the wheel; a trackpad pinch there zooms only on embedded boards. The viewport option `wheel: 'zoom'` makes the plain wheel zoom instead, as on a tabletop map. Middle-button drag, or Space and drag, pans. A pan that ends in a flick coasts; `panInertia: false` turns that off.
 - A touch reaches the tool once it moves more than 3px or lifts. With the select tool, a 500ms long press opens the context menu.
 - Pen pressure sets the stroke's width along its length, from 0.4 to 1.8 times the pencil's `width`. Input without pressure counts as pressure 0.5, which draws at 1.1 times `width`.
 - While a pen is down, touches are ignored, so a palm resting on the screen draws nothing.

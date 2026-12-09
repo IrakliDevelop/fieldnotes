@@ -30,7 +30,7 @@ const FLIP: readonly [FlipAxis, string, string, number][] = [
   ['vertical', 'Flip vertically', 'shift+v', 40],
 ];
 
-/** The `arrange.align-*`, `arrange.distribute-*` and `arrange.flip-*` actions; only flips have keys and menus. */
+/** The `arrange.*` align, distribute and flip actions; only flips have keys and menus. */
 export function createArrangeActions(deps: ArrangeActionDeps): ActionDefinition[] {
   return [
     ...ALIGN.map(([word, edge]): ActionDefinition => ({

@@ -31,7 +31,8 @@ Entries are added when a pull request merges, newest first. A version is publish
 **Changed**
 
 - A plain wheel now pans the board; Ctrl/⌘+wheel and pinch zoom. To keep zoom on a plain wheel:
-  `new Viewport(el, { wheel: 'zoom' })`.
+  `new Viewport(el, { wheel: 'zoom' })`. In desktop Safari, zoom with ⌘ and the wheel; a trackpad
+  pinch there zooms only on embedded boards.
 - A cancelled select drag now reverts instead of committing. A cancelled box or lasso keeps the
   selection it started with.
 - Shift+click on empty space still clears the selection; only a Shift+drag adds.
