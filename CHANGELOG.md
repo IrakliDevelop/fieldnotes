@@ -51,6 +51,10 @@ Entries are added when a pull request merges, newest first. A version is publish
   either one set to anything other than a boolean is rejected. The `@fieldnotes/core` peer floor stays
   `>=0.108.0`.
 
+### Sync server 0.34.1 — sync 0.32.0
+
+- Depends on `@fieldnotes/sync` 0.32.0, which validates image `flipX` and `flipY`.
+
 ### UI 0.3.0 — lasso and flip
 
 **Added**

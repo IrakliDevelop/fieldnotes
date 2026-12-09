@@ -478,7 +478,7 @@ importers:
   packages/sync-server:
     dependencies:
       '@fieldnotes/sync':
-        specifier: workspace:0.31.0
+        specifier: workspace:0.32.0
         version: link:../sync
       ws:
         specifier: ^8.18.0
