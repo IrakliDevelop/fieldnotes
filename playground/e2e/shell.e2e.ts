@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import type { SelectTool } from '@fieldnotes/core';
 import { singleFingerDraw } from './helpers/touch';
 import { gotoBlank } from './helpers/board';
 
@@ -193,4 +194,37 @@ test('attach failure leaves no window listeners', async ({ page }) => {
   await topRight.getByRole('button', { name: 'Whiteboard', exact: true }).click();
   await expect.poll(() => sceneId(page)).toBe('whiteboard');
   await expect.poll(() => windowListeners(page)).toBe(before);
+});
+
+test('plain wheel pans the whiteboard', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'ipad', 'no wheel on touch');
+  await gotoBlank(page);
+  const camera = (): Promise<{ y: number; zoom: number }> =>
+    page.evaluate(() => {
+      const { camera } = window.__playground.viewport;
+      return { y: camera.position.y, zoom: camera.zoom };
+    });
+  const before = await camera();
+  const box = await page.locator('canvas').first().boundingBox();
+  if (!box) throw new Error('no canvas');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, -200);
+  await expect.poll(async () => (await camera()).y).not.toBe(before.y);
+  expect((await camera()).zoom).toBe(before.zoom);
+});
+
+test('the select flyout picks the lasso', async ({ page }) => {
+  await gotoBlank(page);
+  const tools = page.locator('[data-chrome="tools"]');
+  await tools.getByRole('button', { name: 'Select tool', exact: true }).click();
+  await tools.getByRole('menuitemradio', { name: 'Lasso selection' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.__playground.viewport.toolManager.getTool<SelectTool>('select')?.getOptions()
+            .marquee,
+      ),
+    )
+    .toBe('lasso');
 });

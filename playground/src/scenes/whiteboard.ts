@@ -29,8 +29,13 @@ export const VIEWPORT_OPTIONS = {
   panInertia: true,
 } satisfies ViewportOptions;
 
-/** Select and Hand, the tools every scene starts with. */
-export const NAVIGATION_TOOLS: readonly ToolbarItem[] = [{ tool: 'select' }, { tool: 'hand' }];
+/** Select (with the package's lasso flyout) and Hand, the tools every scene starts with. */
+export function navigationTools(viewport: Viewport): ToolbarItem[] {
+  const select = defaultToolbarItems(viewport).find(
+    (item) => 'tool' in item && item.tool === 'select',
+  );
+  return [select ?? { tool: 'select' }, { tool: 'hand' }];
+}
 
 /** Keys for the navigation tools, shared by every scene. */
 export const NAVIGATION_KEYS = { select: '1', hand: '2' } as const;
@@ -130,7 +135,7 @@ export const whiteboard: Scene = {
       });
 
       const toolbar: readonly ToolbarItem[] = [
-        ...NAVIGATION_TOOLS,
+        ...navigationTools(viewport),
         { tool: 'pencil' },
         { tool: 'highlighter' },
         { tool: 'eraser' },

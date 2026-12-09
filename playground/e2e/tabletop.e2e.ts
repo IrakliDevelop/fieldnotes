@@ -330,3 +330,15 @@ test('token HP is clamped to maxHp', async ({ page }) => {
     '10 / 10',
   );
 });
+
+test('plain wheel zooms', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'ipad', 'no wheel on touch');
+  await gotoBlank(page, 'tabletop');
+  const zoom = (): Promise<number> => page.evaluate(() => window.__playground.viewport.camera.zoom);
+  const before = await zoom();
+  const box = await page.locator('canvas').first().boundingBox();
+  if (!box) throw new Error('no canvas');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, -200);
+  await expect.poll(zoom).toBeGreaterThan(before);
+});
