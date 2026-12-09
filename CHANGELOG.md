@@ -63,6 +63,7 @@ Entries are added when a pull request merges, newest first. A version is publish
 
 - The highlighted command palette row shows its shortcut keys in the main text colour, which
   meets 4.5:1 contrast in both themes.
+- The context menu paints above the `@fieldnotes/ui` editor interface instead of under its panels.
 
 ### Sync 0.33.0 — image alt text
 
