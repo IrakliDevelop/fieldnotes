@@ -86,6 +86,7 @@ function makeDeps(store: ElementStore, overrides: Partial<ViewportInteractionsDe
     isMac: () => false,
     activeToolName: () => 'select',
     openLink: vi.fn(),
+    getSelectedIds: () => [],
     ...overrides,
   };
   return { deps, nodes };

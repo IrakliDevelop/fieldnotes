@@ -15,7 +15,7 @@ import {
   isNoteContentEmpty,
   sanitizeNoteHtml,
 } from '../elements/note-sanitizer';
-import { hitTest } from '../tools/select-hit';
+import { hitTest, hitTestResizeHandle, hitTestRotateHandle } from '../tools/select-hit';
 import { isLiveControlTarget } from './live-control';
 import { createBoundText, getBoundText, isBoundTextContainer } from '../elements/bound-text';
 import { isPasteLink, normalizeLink } from '../elements/link';
@@ -41,6 +41,7 @@ export interface ViewportInteractionsDeps {
   isMac: () => boolean;
   activeToolName: () => string | null;
   openLink: (elementId: string, event: PointerEvent | null) => void;
+  getSelectedIds: () => string[];
 }
 
 export class ViewportInteractions {
@@ -53,6 +54,17 @@ export class ViewportInteractions {
   private createdEdit: { id: string; transactionId: number } | null = null;
 
   constructor(private readonly deps: ViewportInteractionsDeps) {}
+
+  isOnSelectionHandle(clientX: number, clientY: number): boolean {
+    if (this.deps.activeToolName() !== 'select') return false;
+    const rect = this.deps.wrapper.getBoundingClientRect();
+    const world = this.deps.camera.screenToWorld({ x: clientX - rect.left, y: clientY - rect.top });
+    const ids = this.deps.getSelectedIds();
+    return (
+      hitTestResizeHandle(world, this.deps.toolContext, ids) !== null ||
+      hitTestRotateHandle(world, this.deps.toolContext, ids) !== null
+    );
+  }
 
   startEditingElement(id: string): void {
     const element = this.deps.store.getById(id);

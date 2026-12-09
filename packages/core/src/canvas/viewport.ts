@@ -25,16 +25,11 @@ import { getElementsBoundingBox } from '../elements/bounds';
 import { ToolManager } from '../tools/tool-manager';
 import type { ToolContext } from '../tools/types';
 import type { SelectTool } from '../tools/select-tool';
-import {
-  hitTest,
-  hitTestResizeHandle,
-  hitTestRotateHandle,
-  selectableIds,
-} from '../tools/select-hit';
+import { hitTest, selectableIds } from '../tools/select-hit';
 import { HistoryStack } from '../history/history-stack';
 import { HistoryRecorder } from '../history/history-recorder';
 import { InsertQueue } from './insert-queue';
-import { ContentInserter } from './content-inserter';
+import { ContentInserter, textToolStyle } from './content-inserter';
 import { createImage, createHtmlElement, createShape } from '../elements/element-factory';
 import {
   createBoundText,
@@ -47,6 +42,7 @@ import { exportState as exportCanvasState, parseState } from '../core/state-seri
 import type { ExportImageOptions } from './export-image';
 import type { ExportSvgOptions } from './export-svg';
 import type { ExportPdfOptions } from './export-pdf';
+import { completeExportOptions } from './export-viewport';
 import type { CanvasState, ImportableCanvasState } from '../core/state-serializer';
 import { LayerManager } from '../layers/layer-manager';
 import { InteractMode } from './interact-mode';
@@ -75,7 +71,7 @@ import { ViewportInteractions } from './viewport-interactions';
 import type { RotateDirection } from './selection-rotate';
 import { ActivationController } from './activation-controller';
 import type { ActivationOptions, ElementActivationEvent } from './element-activation';
-import { createRenderHooks } from './render-hooks';
+import { createRenderHooks, registerOverlayHook } from './render-hooks';
 import type { RenderHooks } from './render-hooks';
 import { configureRenderer } from './renderer-setup';
 import { bindStoreListeners } from './store-bindings';
@@ -84,14 +80,20 @@ import type { NotificationController } from '../core/plugin-state-manager';
 import { PluginHost } from './plugin-host';
 import type { HitTestOptions, ViewportOptions } from './viewport-options';
 import type { ServiceKey } from '../core/service-key';
-import { reportFailure } from '../core/report-failure';
+import { notifyEach, reportFailure } from '../core/report-failure';
 import { ContextLossGuard } from './context-loss-guard';
 import { getHierarchyClosure } from '../elements/hierarchy-ops';
 import { normalizeLink } from '../elements/link';
 import { LinkController } from './link-controller';
 import { watchPixelDensity } from './pixel-density';
 import type { PresentationApi } from './presentation';
-import { coreActionsPlugin, createFeatureHost, INERT_PRESENTATION } from './feature-host';
+import {
+  coreActionsPlugin,
+  createFeatureHost,
+  INERT_PALETTE,
+  INERT_PRESENTATION,
+  INERT_SHORTCUTS_HELP,
+} from './feature-host';
 import type { PaletteApi } from './command-palette';
 import type { ShortcutsHelpApi } from './shortcuts-help';
 export type {
@@ -120,18 +122,6 @@ const isMac = (): boolean => /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 function noop(): void {
   // Stable unsubscribe handle for listeners that can never fire.
 }
-
-const INERT_PALETTE: PaletteApi = {
-  open: noop,
-  close: noop,
-  isOpen: () => false,
-};
-
-const INERT_SHORTCUTS_HELP: ShortcutsHelpApi = {
-  open: noop,
-  close: noop,
-  isOpen: () => false,
-};
 
 export class Viewport {
   readonly camera: Camera;
@@ -407,16 +397,7 @@ export class Viewport {
         insertText: (t, a, l) => this.inserter.insertText(t, a, l),
       },
       panInertia: options.panInertia,
-      isOnSelectionHandle: (clientX, clientY) => {
-        if (this.toolManager.activeTool?.name !== 'select') return false;
-        const rect = this.wrapper.getBoundingClientRect();
-        const world = this.camera.screenToWorld({ x: clientX - rect.left, y: clientY - rect.top });
-        const ids = this.getSelectedIds();
-        return (
-          hitTestResizeHandle(world, this.toolContext, ids) !== null ||
-          hitTestRotateHandle(world, this.toolContext, ids) !== null
-        );
-      },
+      isOnSelectionHandle: (x, y) => this.interactions.isOnSelectionHandle(x, y),
       actions: this.actionRegistry,
       embeddedWheel: options.embedded,
       wheel: options.wheel,
@@ -431,16 +412,7 @@ export class Viewport {
       store: this.store,
       elementRegistry: this.elementRegistry,
       getActiveLayerId: () => this.layerManager.activeLayerId,
-      getTextStyle: () => {
-        const o = this.toolManager.getTool('text')?.getOptions?.();
-        return o &&
-          'fontSize' in o &&
-          typeof o.fontSize === 'number' &&
-          'color' in o &&
-          typeof o.color === 'string'
-          ? { fontSize: o.fontSize, color: o.color }
-          : null;
-      },
+      getTextStyle: () => textToolStyle(this.toolManager.getTool('text')),
       insertElements: (els, a) => this.inputHandler.insertElements(els, a),
       insertWhenIdle: (run) => this.insertQueue.insertWhenIdle(run),
       transaction: (run) => this.transaction(run),
@@ -678,6 +650,7 @@ export class Viewport {
       isMac,
       activeToolName: () => this.toolManager.activeTool?.name ?? null,
       openLink: (id, e) => this.links.open(id, e),
+      getSelectedIds: () => this.getSelectedIds(),
     });
     // Editing commits while the recorder and store listeners are still attached.
     this.disposers.push(
@@ -700,15 +673,8 @@ export class Viewport {
       throw error;
     }
 
-    const emitStateChange = () => {
-      for (const listener of [...this.stateChangeListeners]) {
-        try {
-          listener();
-        } catch (error) {
-          reportFailure(error, 'onStateChange listener failed');
-        }
-      }
-    };
+    const emitStateChange = () =>
+      notifyEach(this.stateChangeListeners, 'onStateChange listener failed');
     this.disposers.push(
       this.store.onChange(emitStateChange),
       this.camera.onChange(emitStateChange),
@@ -915,26 +881,7 @@ export class Viewport {
    * unsubscribe that also erases the overlay's last frame.
    */
   registerOverlay(draw: OverlayRenderer): () => void {
-    const dispose = this._renderHooks.viewport.register({
-      overlay: (ctx) => {
-        ctx.save();
-        try {
-          draw(ctx);
-        } catch {
-          // One faulty overlay must not take down the frame or its siblings.
-        } finally {
-          ctx.restore();
-        }
-      },
-    });
-    this.requestOverlayRender();
-    let disposed = false;
-    return () => {
-      if (disposed) return;
-      disposed = true;
-      dispose();
-      this.requestOverlayRender();
-    };
+    return registerOverlayHook(this._renderHooks, draw, () => this.requestOverlayRender());
   }
 
   exportState(): CanvasState {
@@ -962,22 +909,13 @@ export class Viewport {
       layerManager: this.layerManager,
       options: <T extends ExportImageOptions | ExportSvgOptions | ExportPdfOptions>(
         options?: T,
-      ): T => {
-        const base = (options ?? {}) as T;
-        const htmlPainters = base.htmlPainters ?? this.html.painters;
-        const declared = htmlPainters.canvasTypes;
-        const expectedCanvasTypes = base.expectedCanvasTypes
-          ? new Set([...declared, ...base.expectedCanvasTypes])
-          : declared;
-        return {
-          ...base,
-          htmlPainters,
-          expectedCanvasTypes,
-          elementRegistry: base.elementRegistry ?? this.elementRegistry,
-          renderHooks: base.renderHooks ?? this._renderHooks,
-          theme: base.theme ?? { base: this.theme.base, tokens: this.theme.tokens },
-        };
-      },
+      ): T =>
+        completeExportOptions(options, {
+          htmlPainters: this.html.painters,
+          elementRegistry: this.elementRegistry,
+          renderHooks: this._renderHooks,
+          theme: this.theme,
+        }),
     };
   }
 

@@ -3,6 +3,7 @@ import type { CanvasState } from '../core/state-serializer';
 import type { ElementStore } from '../elements/element-store';
 import type { ElementRegistry } from '../elements/element-registry';
 import type { CanvasElement } from '../elements/types';
+import type { Tool } from '../tools/types';
 import { createText } from '../elements/element-factory';
 import { escapePlainTextHtml } from '../elements/note-sanitizer';
 import { measureText } from '../elements/text-measure';
@@ -38,6 +39,18 @@ export function textHtmlFromPlain(text: string): string {
   const normalized = text.replace(/\r\n?/g, '\n').slice(0, MAX_PASTE_TEXT_CHARS);
   if (normalized.trim() === '') return '';
   return normalized.split('\n').map(escapePlainTextHtml).join('<br>');
+}
+
+/** The text tool's font size and colour, or null when it has none. */
+export function textToolStyle(tool: Tool | undefined): { fontSize: number; color: string } | null {
+  const o = tool?.getOptions?.();
+  return o &&
+    'fontSize' in o &&
+    typeof o.fontSize === 'number' &&
+    'color' in o &&
+    typeof o.color === 'string'
+    ? { fontSize: o.fontSize, color: o.color }
+    : null;
 }
 
 export interface ContentInserterDeps {

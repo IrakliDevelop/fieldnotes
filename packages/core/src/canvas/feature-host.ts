@@ -88,6 +88,18 @@ const INERT_STATE: PresentationState = Object.freeze({
 });
 const NO_SLIDES: readonly PresentationSlide[] = Object.freeze([]);
 
+export const INERT_PALETTE: PaletteApi = {
+  open: noop,
+  close: noop,
+  isOpen: () => false,
+};
+
+export const INERT_SHORTCUTS_HELP: ShortcutsHelpApi = {
+  open: noop,
+  close: noop,
+  isOpen: () => false,
+};
+
 export const INERT_PRESENTATION: PresentationApi = {
   getState: () => INERT_STATE,
   getSlides: () => NO_SLIDES,

@@ -1,4 +1,5 @@
 import type { Camera } from './camera';
+import type { OverlayRenderer } from './render-loop';
 import { reportFailure } from '../core/report-failure';
 
 export type ViewportSlot = 'afterSceneBeforeOverlay' | 'afterOverlay' | 'afterToolOverlay';
@@ -289,5 +290,33 @@ export function createRenderHooks(): RenderHooks {
     minimap: new TypedHookRegistry<MinimapRenderHooks>(),
     imageExport: new TypedHookRegistry<ImageExportHooks>(),
     svgExport: new TypedHookRegistry<SvgExportHooks>(),
+  };
+}
+
+/** Registers an overlay that cannot break the frame; the returned unsubscribe is idempotent. */
+export function registerOverlayHook(
+  hooks: RenderHooks,
+  draw: OverlayRenderer,
+  requestOverlayRender: () => void,
+): () => void {
+  const dispose = hooks.viewport.register({
+    overlay: (ctx) => {
+      ctx.save();
+      try {
+        draw(ctx);
+      } catch {
+        // One faulty overlay must not take down the frame or its siblings.
+      } finally {
+        ctx.restore();
+      }
+    },
+  });
+  requestOverlayRender();
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    dispose();
+    requestOverlayRender();
   };
 }
