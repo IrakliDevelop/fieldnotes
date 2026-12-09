@@ -1,6 +1,6 @@
 {
   "name": "@fieldnotes/ui",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Ready-made editor interface for Field Notes boards",
   "type": "module",
   "sideEffects": [
@@ -51,7 +51,7 @@
     "fieldnotes"
   ],
   "peerDependencies": {
-    "@fieldnotes/core": ">=0.113.0 <1.0.0"
+    "@fieldnotes/core": ">=0.114.0 <1.0.0"
   },
   "devDependencies": {
     "@fieldnotes/core": "workspace:*",

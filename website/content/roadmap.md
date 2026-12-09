@@ -45,10 +45,11 @@
 - Sync server limits for connections that stop reading and for elements per room, plus events, a health check, a deployment guide and a Dockerfile
 - A ready-made editor interface in @fieldnotes/ui: toolbar, zoom bar, theme switch, format panel and layers panel, with components for React, Vue, Svelte and Angular
 - Lasso selection, flipping the selection, setting the selection from code in every binding, a plain wheel that pans (Ctrl or ⌘ and the wheel zooms), and boards that stay sharp when the pixel density changes
+- Keyboard navigation of the board, announcements for screen readers, reduced motion, focus rings and image alt text
 
 ## Next
 
-- I'm working on accessibility for the editor interface: keyboard navigation of the selection, focus rings and reduced motion.
+- I'm working on translations: one string table for the editor interface, the command palette and the board's announcements.
 
 ## Not built yet
 

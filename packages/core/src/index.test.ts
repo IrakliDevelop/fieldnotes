@@ -123,8 +123,8 @@ describe('core public surface', () => {
     ])
       expect(name in FN).toBe(false);
   });
-  it('reports VERSION 0.113.0', () => {
-    expect(FN.VERSION).toBe('0.113.0');
+  it('reports VERSION 0.114.0', () => {
+    expect(FN.VERSION).toBe('0.114.0');
   });
 
   it('exports MAX_IMAGE_ALT_LENGTH as 2000', () => {
@@ -624,9 +624,9 @@ describe('core public surface', () => {
     expect([presence.kind, options.staleMs, host]).toEqual(['stroke', 1, null]);
   });
 
-  it('reads VERSION 0.113.0 from a dynamic import', async () => {
+  it('reads VERSION 0.114.0 from a dynamic import', async () => {
     const { VERSION } = await import('./index');
-    expect(VERSION).toBe('0.113.0');
+    expect(VERSION).toBe('0.114.0');
   });
 
   it('does not re-export VTT-domain symbols (moved to @fieldnotes/vtt)', () => {
