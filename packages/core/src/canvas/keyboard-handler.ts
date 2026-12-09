@@ -25,6 +25,7 @@ export interface KeyboardHandlerDeps {
   dispatchToolHover: (e: PointerEvent) => void;
   getLastPointerWorld: () => { x: number; y: number } | null;
   getCenteredWorld: () => { x: number; y: number };
+  onBoardPaste?: () => void;
 }
 
 export class KeyboardHandler {
@@ -153,6 +154,8 @@ export class KeyboardHandler {
 
   onPaste = (e: ClipboardEvent): void => {
     if (!this.shouldHandle(e.target)) return;
+    // Before the paste: a memory paste changes the selection synchronously.
+    this.deps.onBoardPaste?.();
     this.deps.clipboard.paste(e, this.deps.getLastPointerWorld() ?? this.deps.getCenteredWorld());
   };
 

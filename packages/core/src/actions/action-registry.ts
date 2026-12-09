@@ -1,15 +1,28 @@
 import type { ActionContext, ActionDefinition, ActionInvocation, ActionsApi } from './types';
 import { resolveActionId } from './legacy-action-ids';
+import { reportFailure } from '../core/report-failure';
 
 export interface ShortcutDefaultsSink {
   setDefault(id: string, bindings: readonly string[], allowShift: boolean): void;
   clearDefault(id: string): void;
 }
 
+/** One completed action run, as `onRun` reports it. */
+export interface ActionRun {
+  readonly id: string;
+  /** Captured before perform. */
+  readonly selectedIds: readonly string[];
+  /** The active tool's name, captured before perform. */
+  readonly toolBefore: string | null;
+  /** What perform returned. */
+  readonly result: unknown;
+}
+
 export class ActionRegistry implements ActionsApi {
   private readonly definitions = new Map<string, ActionDefinition>();
   private readonly listeners = new Set<() => void>();
   private readonly stateListeners = new Set<() => void>();
+  private readonly runListeners = new Set<(run: ActionRun) => void>();
   private cancelFrame: (() => void) | undefined;
   private disposed = false;
   private sink: ShortcutDefaultsSink | undefined;
@@ -112,8 +125,27 @@ export class ActionRegistry implements ActionsApi {
       repeat: invocation?.repeat ?? false,
     };
 
+    const selectedIds = [...ctx.selectedIds];
+    // Test and plugin contexts may lack a viewport or tool manager.
+    const toolBefore = ctx.viewport?.toolManager?.activeTool?.name ?? null;
     const result = def.perform(ctx, fullInvocation);
-    return result !== false;
+    if (result === false) return false;
+    for (const listener of [...this.runListeners]) {
+      try {
+        listener({ id: resolved, selectedIds, toolBefore, result });
+      } catch (error) {
+        reportFailure(error, 'action run listener failed');
+      }
+    }
+    return true;
+  }
+
+  /** After a run whose perform did not return false. */
+  onRun(listener: (run: ActionRun) => void): () => void {
+    this.runListeners.add(listener);
+    return () => {
+      this.runListeners.delete(listener);
+    };
   }
 
   onChange(listener: () => void): () => void {

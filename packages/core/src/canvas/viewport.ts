@@ -259,6 +259,7 @@ export class Viewport {
       fontSizePresets: options.fontSizePresets,
       toolbar: options.toolbar,
       placeholder: options.placeholder,
+      a11yStrings: resolveA11yStrings(options.a11y?.strings),
     });
     this.noteEditor.setTheme(this.theme);
     this.noteEditor.setOnInput((id) => this.interactions.liveFitHeight(id));
@@ -417,6 +418,7 @@ export class Viewport {
       },
       acceptsPointer,
       onToolGestureChange: () => this.actionRegistry.notifyStateChange(),
+      onBoardPaste: () => this.features.boardPasted(),
     });
     this.disposers.push(() => this.inputHandler.destroy());
     this.inserter = new ContentInserter({

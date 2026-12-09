@@ -5,6 +5,8 @@ import {
 } from '../presentation';
 import type { PresentationApi } from '../presentation';
 import { featureHostOf, INERT_PRESENTATION } from '../feature-host';
+import { fillTemplate } from '../a11y-strings';
+import { isFrameElement } from '../../elements/frame-element';
 import type { ViewportPlugin } from '../viewport-plugin';
 
 interface Slot {
@@ -47,7 +49,13 @@ export function presentationFeature(): ViewportPlugin {
           framePresentationSlides(viewport.store, (id) => viewport.layerManager.isLayerVisible(id)),
         onResize: (listener) => viewport.onResize(listener),
         activeToolName: () => viewport.toolManager.activeTool?.name ?? null,
-        setTool: (name) => host.actions.run('tool.' + name, { source: 'api' }),
+        setTool: (name) => {
+          let ok = false;
+          host.silently(() => {
+            ok = host.actions.run('tool.' + name, { source: 'api' });
+          });
+          return ok;
+        },
         clearSelection: () => host.clearSelection(),
         stopCameraMotion: () => host.stopCameraMotion(),
         hasOpenOverlay: () => host.hasOpenOverlay(),
@@ -56,6 +64,24 @@ export function presentationFeature(): ViewportPlugin {
       slot.mode = created;
       host.setPresentation(created);
       addDisposer(created.onChange(() => host.actions.notifyStateChange()));
+      let spokenIndex = -1;
+      addDisposer(
+        created.onChange(() => {
+          const { active, index, count } = created.getState();
+          if (!active) spokenIndex = -1;
+          if (!active || index === spokenIndex) return;
+          spokenIndex = index;
+          const frameId = created.getSlides()[index]?.frameId;
+          const frame = frameId === undefined ? undefined : viewport.store.getById(frameId);
+          const strings = host.a11yStrings;
+          const values = { index: index + 1, count };
+          viewport.announce(
+            isFrameElement(frame)
+              ? fillTemplate(strings.slideTitled, { ...values, title: frame.data.title })
+              : fillTemplate(strings.slide, values),
+          );
+        }),
+      );
       addDisposer(() => {
         host.setPresentation(null);
         created.destroy();

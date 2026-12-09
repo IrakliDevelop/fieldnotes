@@ -221,6 +221,30 @@ describe('createBuiltinActions', () => {
     expect(spies[method]).toHaveBeenCalledWith(...args);
   });
 
+  it.each([
+    ['edit.delete', 'deleteSelected'],
+    ['edit.duplicate', 'duplicate'],
+    ['edit.paste', 'paste'],
+    ['arrange.group', 'group'],
+    ['arrange.ungroup', 'ungroup'],
+    ['arrange.toggle-lock', 'toggleLock'],
+    ['edit.undo', 'undo'],
+    ['edit.redo', 'redo'],
+  ] as const)(
+    '%s perform returns true when %s did something and undefined, not false, when it did not',
+    (id, method) => {
+      const spies = makeSpyKeyboardActions();
+      const actions = createBuiltinActions(
+        makeDeps({ keyboardActions: spies as unknown as KeyboardActions }),
+      );
+      const action = findAction(actions, id);
+      spies[method].mockReturnValue(false);
+      expect(action.perform(makeCtx(), defaultInvocation)).toBeUndefined();
+      spies[method].mockReturnValue(true);
+      expect(action.perform(makeCtx(), defaultInvocation)).toBe(true);
+    },
+  );
+
   it.each(['copy', 'cut'] as const)(
     'edit.%s calls the clipboard bridge, not keyboardActions',
     (method) => {

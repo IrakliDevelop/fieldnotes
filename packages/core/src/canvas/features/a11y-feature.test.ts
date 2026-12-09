@@ -197,3 +197,148 @@ describe('host announcements', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe('result announcements', () => {
+  function spoken(): string {
+    vi.advanceTimersByTime(150);
+    return statusOf().textContent ?? '';
+  }
+
+  function selectTwo(viewport: Viewport): [string, string] {
+    const ids: [string, string] = [addShape(viewport, 100), addShape(viewport, 200)];
+    viewport.setSelection(ids);
+    vi.advanceTimersByTime(150);
+    return ids;
+  }
+
+  it('says how many elements a delete removed', () => {
+    const viewport = createViewport();
+    selectTwo(viewport);
+    viewport.actions.run('edit.delete');
+    expect(spoken()).toBe('Deleted 2 elements');
+    viewport.setSelection([addShape(viewport, 300)]);
+    vi.advanceTimersByTime(150);
+    viewport.actions.run('edit.delete');
+    expect(spoken()).toBe('Deleted 1 element');
+  });
+
+  it('says nothing for a delete whose selection a remote edit removed', () => {
+    const viewport = createViewport();
+    const id = addShape(viewport, 100);
+    viewport.setSelection([id]);
+    vi.advanceTimersByTime(150);
+    viewport.store.remove(id);
+    viewport.actions.run('edit.delete');
+    expect(spoken()).toBe('Rectangle');
+  });
+
+  it('says what a duplicate made instead of the new selection', () => {
+    const viewport = createViewport();
+    selectTwo(viewport);
+    viewport.actions.run('edit.duplicate');
+    expect(spoken()).toBe('Duplicated 2 elements');
+  });
+
+  it('says a group of two and nothing for a group of one', () => {
+    const viewport = createViewport();
+    selectTwo(viewport);
+    viewport.actions.run('arrange.group');
+    expect(spoken()).toBe('Grouped 2 elements');
+    viewport.actions.run('arrange.ungroup');
+    expect(spoken()).toBe('Ungrouped');
+    viewport.setSelection([addShape(viewport, 300)]);
+    vi.advanceTimersByTime(150);
+    viewport.actions.run('arrange.group');
+    expect(spoken()).toBe('Rectangle');
+  });
+
+  it('says both flips', () => {
+    const viewport = createViewport();
+    selectTwo(viewport);
+    viewport.actions.run('arrange.flip-horizontal');
+    expect(spoken()).toBe('Flipped horizontally');
+    viewport.actions.run('arrange.flip-vertical');
+    expect(spoken()).toBe('Flipped vertically');
+  });
+
+  it('says locked, then unlocked', () => {
+    const viewport = createViewport();
+    selectTwo(viewport);
+    viewport.actions.run('arrange.toggle-lock');
+    expect(spoken()).toBe('Locked 2 elements');
+    viewport.actions.run('arrange.toggle-lock');
+    expect(spoken()).toBe('Unlocked 2 elements');
+  });
+
+  it('says undone only when there was something to undo', () => {
+    const viewport = createViewport();
+    viewport.actions.run('edit.undo');
+    expect(spoken()).toBe('');
+    selectTwo(viewport);
+    viewport.actions.run('edit.delete');
+    expect(spoken()).toBe('Deleted 2 elements');
+    viewport.actions.run('edit.undo');
+    expect(spoken()).toBe('Undone');
+    viewport.actions.run('edit.redo');
+    expect(spoken()).toBe('Redone');
+  });
+
+  it('names a tool an action switched to, once', () => {
+    const viewport = createViewport();
+    vi.advanceTimersByTime(1000);
+    expect(statusOf().textContent).toBe('');
+    viewport.actions.run('tool.pencil');
+    expect(spoken()).toBe('Pencil tool');
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(statusOf(), { childList: true, characterData: true, subtree: true });
+    viewport.actions.run('tool.pencil');
+    viewport.setTool('hand');
+    vi.advanceTimersByTime(1000);
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
+  });
+
+  it('says how many elements a native paste added instead of the selection', () => {
+    const viewport = createViewport();
+    selectTwo(viewport);
+    viewport.actions.run('edit.copy');
+    const wrapper = wrapperOf();
+    wrapper.focus();
+    wrapper.dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }));
+    expect(viewport.getSelectedIds()).toHaveLength(2);
+    expect(spoken()).toBe('Pasted 2 elements');
+  });
+
+  it('speaks a selection after a paste that inserted nothing as a selection', () => {
+    const viewport = createViewport();
+    const id = addShape(viewport, 100);
+    wrapperOf().focus();
+    wrapperOf().dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }));
+    expect(spoken()).toBe('');
+    viewport.setSelection([id]);
+    expect(spoken()).toBe('Rectangle');
+  });
+
+  it('keeps the paste mark through a selection of existing elements until the pasted ones arrive', () => {
+    const viewport = createViewport();
+    const existing = addShape(viewport, 100);
+    wrapperOf().focus();
+    wrapperOf().dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }));
+    viewport.setSelection([existing]);
+    expect(spoken()).toBe('Rectangle');
+    const uploaded = [addShape(viewport, 200), addShape(viewport, 300)];
+    viewport.setSelection(uploaded);
+    expect(spoken()).toBe('Pasted 2 elements');
+  });
+
+  it('forgets a paste after ten seconds', () => {
+    const viewport = createViewport();
+    wrapperOf().focus();
+    wrapperOf().dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }));
+    vi.advanceTimersByTime(10_000);
+    const id = addShape(viewport, 100);
+    expect(spoken()).toBe('');
+    viewport.setSelection([id]);
+    expect(spoken()).toBe('Rectangle');
+  });
+});

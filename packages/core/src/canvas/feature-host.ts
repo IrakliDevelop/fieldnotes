@@ -1,4 +1,5 @@
 import type { ActionRegistry } from '../actions/action-registry';
+import { notifyEach } from '../core/report-failure';
 import type { ActionContext, ActionDefinition } from '../actions/types';
 import type { Bounds } from '../core/types';
 import type { A11yStrings } from './a11y-strings';
@@ -38,11 +39,24 @@ export interface FeatureHost {
   /** Speaks through the live region; does nothing without one. */
   announce(message: string, kind: AnnouncementKind): void;
   setAnnouncer(say: ((message: string, kind: AnnouncementKind) => void) | null): void;
+  /** The board handled a native paste event. */
+  boardPasted(): void;
+  onBoardPaste(listener: () => void): () => void;
+  /** Runs `run` with tool-change announcements muted. */
+  silently(run: () => void): void;
+  isSilent(): boolean;
 }
 
 export type FeatureHostDeps = Omit<
   FeatureHost,
-  'hasOpenOverlay' | 'trackOverlay' | 'announce' | 'setAnnouncer'
+  | 'hasOpenOverlay'
+  | 'trackOverlay'
+  | 'announce'
+  | 'setAnnouncer'
+  | 'boardPasted'
+  | 'onBoardPaste'
+  | 'silently'
+  | 'isSilent'
 > & {
   viewport: Viewport;
   /** Overlays the viewport owns directly. */
@@ -69,6 +83,8 @@ export function createFeatureHost({
 }: FeatureHostDeps): FeatureHost {
   const overlays = new Set<() => boolean>();
   let say: ((message: string, kind: AnnouncementKind) => void) | null = null;
+  const pasteListeners = new Set<() => void>();
+  let silent = 0;
   const host: FeatureHost = {
     ...deps,
     hasOpenOverlay: () => hasViewportOverlay() || [...overlays].some((isOpen) => isOpen()),
@@ -80,6 +96,20 @@ export function createFeatureHost({
     setAnnouncer: (next) => {
       say = next;
     },
+    boardPasted: () => notifyEach(pasteListeners, 'board paste listener failed'),
+    onBoardPaste: (listener) => {
+      pasteListeners.add(listener);
+      return () => pasteListeners.delete(listener);
+    },
+    silently: (run) => {
+      silent++;
+      try {
+        run();
+      } finally {
+        silent--;
+      }
+    },
+    isSilent: () => silent > 0,
   };
   hosts.set(viewport, host);
   return host;

@@ -2310,3 +2310,83 @@ describe('KeyboardActions.copyableElements', () => {
     expect(makeActions().actions.copyableElements()).toEqual([]);
   });
 });
+
+describe('KeyboardActions results', () => {
+  function setup() {
+    const ctx = makeCtx();
+    const stack = new HistoryStack();
+    const recorder = new HistoryRecorder(ctx.store, stack);
+    const made = makeActions({
+      ctx,
+      recorder,
+      stack,
+      group: vi.fn(),
+      ungroup: vi.fn(),
+      toggleLock: vi.fn(),
+    });
+    const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
+    const b = createShape({ position: { x: 50, y: 0 }, size: { w: 10, h: 10 } });
+    ctx.store.add(a);
+    ctx.store.add(b);
+    stack.clear();
+    return { ...made, stack, a, b };
+  }
+
+  it.each(['deleteSelected', 'duplicate', 'toggleLock'] as const)(
+    '%s returns true with a selection and false without one',
+    (method) => {
+      const { actions, tool, a } = setup();
+      expect(actions[method]()).toBe(false);
+      tool.setSelection([a.id]);
+      expect(actions[method]()).toBe(true);
+    },
+  );
+
+  it('paste returns false with an empty clipboard and true after a copy', () => {
+    const { actions, tool, a } = setup();
+    expect(actions.paste()).toBe(false);
+    tool.setSelection([a.id]);
+    actions.copy();
+    expect(actions.paste()).toBe(true);
+  });
+
+  it('group returns false for one selected element and true for two', () => {
+    const { actions, tool, a, b } = setup();
+    tool.setSelection([a.id]);
+    expect(actions.group()).toBe(false);
+    tool.setSelection([a.id, b.id]);
+    expect(actions.group()).toBe(true);
+  });
+
+  it('ungroup returns false for an ungrouped selection and true when one is grouped', () => {
+    const { actions, tool, ctx, a, b } = setup();
+    tool.setSelection([a.id, b.id]);
+    expect(actions.ungroup()).toBe(false);
+    ctx.store.update(a.id, { groupId: 'g1' });
+    expect(actions.ungroup()).toBe(true);
+  });
+
+  it('undo and redo return false on an empty stack and true when they replay', () => {
+    const { actions, tool, a } = setup();
+    expect(actions.undo()).toBe(false);
+    expect(actions.redo()).toBe(false);
+    tool.setSelection([a.id]);
+    actions.deleteSelected();
+    expect(actions.undo()).toBe(true);
+    expect(actions.redo()).toBe(true);
+  });
+
+  it.each([
+    'deleteSelected',
+    'duplicate',
+    'paste',
+    'group',
+    'ungroup',
+    'toggleLock',
+    'undo',
+    'redo',
+  ] as const)('%s returns false during a gesture', (method) => {
+    const { actions } = makeActions({ isToolActive: () => true });
+    expect(actions[method]()).toBe(false);
+  });
+});

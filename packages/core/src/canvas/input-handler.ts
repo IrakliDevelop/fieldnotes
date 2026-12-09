@@ -68,6 +68,8 @@ export interface InputHandlerOptions {
   actions: ActionRegistry;
   /** Called whenever a tool gesture starts or ends. */
   onToolGestureChange?: () => void;
+  /** Called when the board handles a native paste event (KeyboardHandler.onPaste). */
+  onBoardPaste?: () => void;
 }
 
 export class InputHandler {
@@ -188,6 +190,7 @@ export class InputHandler {
       dispatchToolHover: (e) => this.dispatchToolHover(e),
       getLastPointerWorld: () => this.lastPointerWorld(),
       getCenteredWorld: options.getCenteredWorld ?? (() => ({ x: 0, y: 0 })),
+      onBoardPaste: options.onBoardPaste,
     });
     this.element.style.touchAction = 'none';
     this.element.tabIndex = 0;

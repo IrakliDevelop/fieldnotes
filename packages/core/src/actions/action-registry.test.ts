@@ -415,3 +415,89 @@ describe('ActionRegistry state notifications', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ActionRegistry.onRun', () => {
+  function contextWithTool(selectedIds: string[], tool: { name: string }): () => ActionContext {
+    return () => ({
+      viewport: { toolManager: { activeTool: tool } } as unknown as Viewport,
+      store: {} as unknown as ElementStore,
+      selectedIds,
+    });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reports the id, the selection and tool from before perform, and what perform returned', () => {
+    const selected = ['a', 'b'];
+    const tool = { name: 'select' };
+    const registry = new ActionRegistry(contextWithTool(selected, tool));
+    registry.register(
+      createAction({
+        id: 'x.y',
+        perform: () => {
+          selected.length = 0;
+          tool.name = 'pencil';
+          return true;
+        },
+      }),
+    );
+    const runs: unknown[] = [];
+    registry.onRun((run) => runs.push({ ...run, selectedIds: [...run.selectedIds] }));
+    registry.run('x.y');
+    expect(runs).toEqual([
+      { id: 'x.y', selectedIds: ['a', 'b'], toolBefore: 'select', result: true },
+    ]);
+  });
+
+  it('is not called for a disabled action or a perform that returns false', () => {
+    const registry = new ActionRegistry(createContextFactory());
+    registry.register(createAction({ id: 'x.off', enabled: () => false }));
+    registry.register(createAction({ id: 'x.no', perform: () => false }));
+    const listener = vi.fn();
+    registry.onRun(listener);
+    registry.run('x.off');
+    registry.run('x.no');
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('reports a throwing listener and still returns true', () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const registry = new ActionRegistry(createContextFactory());
+    registry.register(createAction({ id: 'x.y' }));
+    const error = new Error('listener bug');
+    registry.onRun(() => {
+      throw error;
+    });
+    expect(registry.run('x.y')).toBe(true);
+    expect(report).toHaveBeenCalledWith(error);
+  });
+
+  it('stops calling a listener after unsubscribe', () => {
+    const registry = new ActionRegistry(createContextFactory());
+    registry.register(createAction({ id: 'x.y' }));
+    const listener = vi.fn();
+    const off = registry.onRun(listener);
+    off();
+    registry.run('x.y');
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('gives toolBefore null for a context without a viewport', () => {
+    const registry = new ActionRegistry(
+      () => ({ store: {}, selectedIds: [] }) as unknown as ActionContext,
+    );
+    registry.register(createAction({ id: 'x.y' }));
+    const listener = vi.fn();
+    registry.onRun(listener);
+    registry.run('x.y');
+    expect(listener).toHaveBeenCalledWith({
+      id: 'x.y',
+      selectedIds: [],
+      toolBefore: null,
+      result: undefined,
+    });
+  });
+});

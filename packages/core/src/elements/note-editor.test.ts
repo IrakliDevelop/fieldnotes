@@ -2,7 +2,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { NoteEditor } from './note-editor';
 import { ElementStore } from './element-store';
-import { createNote } from './element-factory';
+import { createNote, createShape, createText } from './element-factory';
+import type { CanvasElement } from './types';
+import { DEFAULT_A11Y_STRINGS } from '../canvas/a11y-strings';
 import { resolveTheme } from '../canvas/theme';
 
 function makeNode(text = ''): HTMLDivElement {
@@ -576,6 +578,54 @@ describe('NoteEditor', () => {
 
     editor.stopEditing(store);
     node.remove();
+  });
+
+  describe('text box semantics', () => {
+    const shape = createShape({ position: { x: 0, y: 0 }, size: { w: 100, h: 60 } });
+    const cases: [string, CanvasElement[], string][] = [
+      ['a note', [createNote({ position: { x: 0, y: 0 } })], 'Note text'],
+      [
+        'a bound label',
+        [
+          shape,
+          createText({ position: { x: 0, y: 0 }, containerId: shape.id, parentId: shape.id }),
+        ],
+        'Label',
+      ],
+      ['plain text', [createText({ position: { x: 0, y: 0 } })], 'Text'],
+    ];
+
+    it.each(cases)('labels %s while editing and clears it after', async (_, elements, label) => {
+      const editor = new NoteEditor();
+      const store = new ElementStore();
+      for (const element of elements) store.add(element);
+      const edited = elements[elements.length - 1];
+      if (!edited) throw new Error('no element');
+      const node = makeNode('');
+      editor.startEditing(node, edited.id, store);
+      await flushRAF();
+      expect(node.getAttribute('role')).toBe('textbox');
+      expect(node.getAttribute('aria-multiline')).toBe('true');
+      expect(node.getAttribute('aria-label')).toBe(label);
+      editor.stopEditing(store);
+      expect(node.hasAttribute('role')).toBe(false);
+      expect(node.hasAttribute('aria-multiline')).toBe(false);
+      expect(node.hasAttribute('aria-label')).toBe(false);
+    });
+
+    it('uses custom a11y strings', async () => {
+      const editor = new NoteEditor({
+        a11yStrings: { ...DEFAULT_A11Y_STRINGS, editNote: 'Notiztext' },
+      });
+      const store = new ElementStore();
+      const note = createNote({ position: { x: 0, y: 0 } });
+      store.add(note);
+      const node = makeNode('');
+      editor.startEditing(node, note.id, store);
+      await flushRAF();
+      expect(node.getAttribute('aria-label')).toBe('Notiztext');
+      editor.stopEditing(store);
+    });
   });
 
   describe('editing placeholder', () => {
