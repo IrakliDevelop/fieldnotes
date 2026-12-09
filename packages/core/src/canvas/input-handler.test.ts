@@ -21,6 +21,7 @@ import type { Viewport } from './viewport';
 import { createToolAction, DEFAULT_TOOL_SHORTCUTS } from '../actions/builtin-actions';
 import { FrameTool } from '../tools/frame-tool';
 import { ArrowTool } from '../tools/arrow-tool';
+import { SelectTool } from '../tools/select-tool';
 import { getDefaultElementRegistry } from '../elements/default-registry';
 
 function wheel(
@@ -456,6 +457,36 @@ describe('InputHandler', () => {
       pointerUp(element, { pointerId: 1 });
       pointerUp(element, { pointerId: 2 });
       expect(tm.handlePointerUp).not.toHaveBeenCalled();
+    });
+
+    it('a second touch during a select drag reverts the move', () => {
+      const store = new ElementStore();
+      const stack = new RealHistoryStack();
+      const recorder = new RealHistoryRecorder(store, stack);
+      const note = createNote({ position: { x: 100, y: 100 }, size: { w: 50, h: 50 } });
+      store.add(note);
+      const undo = stack.undoCount;
+      const manager = new RealToolManager();
+      const ctx: ToolContext = { ...stubToolContext(), camera, store };
+      manager.register(new SelectTool());
+      manager.setTool('select', ctx);
+      handler.destroy();
+      handler = new InputHandler(element, camera, {
+        toolManager: manager,
+        toolContext: ctx,
+        historyRecorder: recorder,
+        actions: stubActionRegistry(),
+      });
+
+      pointerDown(element, { pointerId: 1, pointerType: 'touch', clientX: 120, clientY: 120 });
+      pointerMove(element, { pointerId: 1, pointerType: 'touch', clientX: 180, clientY: 150 });
+      expect(store.getById(note.id)?.position).not.toEqual({ x: 100, y: 100 });
+      pointerDown(element, { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 300 });
+
+      expect(store.getById(note.id)?.position).toEqual({ x: 100, y: 100 });
+      expect(stack.undoCount).toBe(undo);
+      pointerUp(element, { pointerId: 1, pointerType: 'touch' });
+      pointerUp(element, { pointerId: 2, pointerType: 'touch' });
     });
 
     it('pointercancel routes the active tool through handlePointerCancel', () => {

@@ -4,7 +4,7 @@ import type { Tool, ToolContext, PointerState } from './types';
 import type { SelectDragInfo, SelectDragObserver } from './select-drag';
 import { normalizeAngle } from '../core/geometry';
 import type { CanvasElement } from '../elements/types';
-import { updateArrowsBoundToElements } from '../elements/arrow-binding';
+import { findBoundArrows, updateArrowsBoundToElements } from '../elements/arrow-binding';
 import { getBoundText, getBoundTextMinHeight, isBoundTextContainer } from '../elements/bound-text';
 import { getElementBounds } from '../elements/element-bounds';
 import { hasSize } from '../elements/element-size';
@@ -61,6 +61,8 @@ const SNAP_PX = 6;
 const ROTATE_SNAP = Math.PI / 12; // 15°
 const LASSO_STEP_PX = 4;
 const LASSO_MAX_POINTS = 1024;
+// Never cleared on restore: identity, and the keys every local update rewrites.
+const RESTORE_KEEP: ReadonlySet<string> = new Set(['id', 'type', 'version', 'editor']);
 
 export interface SelectToolOptions {
   /** Shape of a plain drag on empty space; Alt+drag gives the other. Default `'rect'`. */
@@ -82,10 +84,17 @@ type Mode =
       before: string[];
       additive: boolean;
     }
-  | { type: 'resizing'; elementId: string; handle: HandlePosition }
-  | { type: 'extension-handle'; elementId: string; handleId: string; cursor: string }
+  // `origin` holds pointer-down copies of the target, its bound text and its bound arrows.
+  | { type: 'resizing'; elementId: string; handle: HandlePosition; origin: CanvasElement[] }
+  | {
+      type: 'extension-handle';
+      elementId: string;
+      handleId: string;
+      cursor: string;
+      origin: CanvasElement[];
+    }
   | { type: 'arrow-handle'; elementId: string; handle: ArrowHandle; drag: ArrowHandleDrag | null }
-  | { type: 'line-handle'; elementId: string; fixed: Point }
+  | { type: 'line-handle'; elementId: string; fixed: Point; origin: CanvasElement[] }
   // `start` is in screen px.
   | { type: 'link'; elementId: string; start: Point }
   | {
@@ -94,6 +103,7 @@ type Mode =
       center: Point;
       startPointerAngle: number;
       startRotation: number;
+      origin: CanvasElement[];
     }
   // Escape restored the drag; input is ignored until the pointer lifts.
   | { type: 'cancelled' };
@@ -252,14 +262,23 @@ export class SelectTool implements Tool {
 
     const lineHit = hitTestLineHandles(world, ctx, this._selectedIds);
     if (lineHit) {
-      this.mode = { type: 'line-handle', elementId: lineHit.elementId, fixed: lineHit.fixed };
+      this.mode = {
+        type: 'line-handle',
+        elementId: lineHit.elementId,
+        fixed: lineHit.fixed,
+        origin: this.captureOrigin(lineHit.elementId, ctx),
+      };
       ctx.requestRender();
       return;
     }
 
     const extensionHandle = hitTestExtensionHandle(world, ctx, this._selectedIds, state.shiftKey);
     if (extensionHandle) {
-      this.mode = { type: 'extension-handle', ...extensionHandle };
+      this.mode = {
+        type: 'extension-handle',
+        ...extensionHandle,
+        origin: this.captureOrigin(extensionHandle.elementId, ctx),
+      };
       ctx.requestRender();
       return;
     }
@@ -275,6 +294,7 @@ export class SelectTool implements Tool {
           center: layout.center,
           startPointerAngle: Math.atan2(world.y - layout.center.y, world.x - layout.center.x),
           startRotation: el.rotation ?? 0,
+          origin: this.captureOrigin(el.id, ctx),
         };
         ctx.requestRender();
         return;
@@ -290,6 +310,7 @@ export class SelectTool implements Tool {
           type: 'resizing',
           elementId: resizeHit.elementId,
           handle: resizeHit.handle,
+          origin: this.captureOrigin(el.id, ctx),
         };
         ctx.requestRender();
         return;
@@ -326,7 +347,7 @@ export class SelectTool implements Tool {
         this.mode = hit.locked ? { type: 'idle' } : { type: 'dragging' };
       }
     } else {
-      // Captured before the clear so a cancelled gesture can restore it.
+      // Captured before the clear: a Shift marquee adds to it and a cancel restores it.
       const before = this._selectedIds;
       if (!state.shiftKey) this.setSelectedIds([]);
       this.mode = {
@@ -505,7 +526,7 @@ export class SelectTool implements Tool {
     this.updateHoverCursor(world, ctx, state.shiftKey);
   }
 
-  onPointerUp(_state: PointerState, ctx: ToolContext): void {
+  onPointerUp(state: PointerState, ctx: ToolContext): void {
     if (this.mode.type === 'link') {
       const id = this.mode.elementId;
       this.mode = { type: 'idle' };
@@ -519,9 +540,15 @@ export class SelectTool implements Tool {
       const { shape, path, before, additive } = this.mode;
       const rect = this.getMarqueeRect();
       const base = additive ? before : [];
+      if (shape === 'lasso')
+        this.extendLasso(
+          path,
+          ctx.camera.screenToWorld({ x: state.x, y: state.y }),
+          ctx.camera.zoom,
+        );
       // A zero-size gesture is a click on empty space: it clears, with or without Shift.
       let ids: string[] = [];
-      if (shape === 'lasso' && path.length >= 3) ids = [...base, ...findElementsInLasso(path, ctx)];
+      if (shape === 'lasso' && path.length > 1) ids = [...base, ...findElementsInLasso(path, ctx)];
       if (shape === 'rect' && rect) ids = [...base, ...findElementsInRect(rect, ctx)];
       this.setSelectedIds([...new Set(expandToGroups(ids, ctx.store.getAll()))]);
       ctx.requestRender();
@@ -530,17 +557,8 @@ export class SelectTool implements Tool {
     if (!this.hasDragged && this.pendingSingleSelectId !== null) {
       this.setSelectedIds(expandToGroups([this.pendingSingleSelectId], ctx.store.getAll()));
     }
-    this.pendingSingleSelectId = null;
-    this.hasDragged = false;
-
     const resizedNoteId = this.mode.type === 'resizing' ? this.mode.elementId : null;
-
-    this.mode = { type: 'idle' };
-    this.activeGuides = [];
-    this.dragSnapTargets = null;
-    this.dragVisibleRect = null;
-    ctx.requestRender();
-    ctx.setCursor?.('default');
+    this.endGesture(ctx);
 
     if (resizedNoteId !== null) {
       const el = ctx.store.getById(resizedNoteId);
@@ -550,14 +568,67 @@ export class SelectTool implements Tool {
     }
   }
 
-  onPointerCancel(state: PointerState, ctx: ToolContext): void {
-    if (this.mode.type === 'link') {
+  onPointerCancel(_state: PointerState, ctx: ToolContext): void {
+    const mode = this.mode;
+    if (mode.type === 'link') {
       this.mode = { type: 'idle' };
       return;
     }
-    if (this.mode.type === 'arrow-handle' && this.mode.drag)
-      restoreArrowHandleDrag(this.mode.elementId, this.mode.drag, ctx);
-    this.onPointerUp(state, ctx);
+    if (mode.type === 'arrow-handle' && mode.drag)
+      restoreArrowHandleDrag(mode.elementId, mode.drag, ctx);
+    if (mode.type === 'dragging') this.revertDrag(ctx);
+    if (mode.type === 'marquee') this.setSelectedIds(mode.before);
+    if (
+      mode.type === 'resizing' ||
+      mode.type === 'rotating' ||
+      mode.type === 'line-handle' ||
+      mode.type === 'extension-handle'
+    )
+      this.restoreOrigin(mode.origin, ctx);
+    this.endGesture(ctx);
+  }
+
+  private endGesture(ctx: ToolContext): void {
+    this.pendingSingleSelectId = null;
+    this.hasDragged = false;
+    this.mode = { type: 'idle' };
+    this.activeGuides = [];
+    this.dragSnapTargets = null;
+    this.dragVisibleRect = null;
+    ctx.requestRender();
+    ctx.setCursor?.('default');
+  }
+
+  private captureOrigin(id: string, ctx: ToolContext): CanvasElement[] {
+    const el = ctx.store.getById(id);
+    if (!el) return [];
+    const text = isBoundTextContainer(el, ctx.store.elementRegistry)
+      ? getBoundText(el, ctx.store)
+      : undefined;
+    const related = [el, ...(text ? [text] : []), ...findBoundArrows(id, ctx.store)];
+    return related.map((element) => structuredClone(element));
+  }
+
+  private restoreOrigin(origin: readonly CanvasElement[], ctx: ToolContext): void {
+    for (const saved of origin) {
+      const current = ctx.store.getById(saved.id);
+      if (!current) continue;
+      // `update` merges, so a key the gesture added must be cleared explicitly.
+      const added = Object.keys(current).filter((key) => !(key in saved) && !RESTORE_KEEP.has(key));
+      ctx.store.update(saved.id, {
+        ...saved,
+        ...Object.fromEntries(added.map((key) => [key, undefined])),
+      });
+    }
+  }
+
+  private revertDrag(ctx: ToolContext): void {
+    const drag = this.drag;
+    if (!drag) return;
+    restoreHierarchyOrigins(drag.allOrigins, ctx.store);
+    updateExternalBoundArrows(drag.allOrigins.positions.keys(), ctx.store);
+    this.emitDrag('onDragCancel', ctx);
+    this.drag = null;
   }
 
   onKeyDown(e: KeyboardEvent, ctx: ToolContext): boolean {
@@ -574,10 +645,7 @@ export class SelectTool implements Tool {
     }
     if (e.key !== 'Escape') return false;
 
-    restoreHierarchyOrigins(drag.allOrigins, ctx.store);
-    updateExternalBoundArrows(drag.allOrigins.positions.keys(), ctx.store);
-    this.emitDrag('onDragCancel', ctx);
-    this.drag = null;
+    this.revertDrag(ctx);
     this.mode = { type: 'cancelled' };
     this.activeGuides = [];
     ctx.requestRender();

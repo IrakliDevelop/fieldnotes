@@ -115,7 +115,7 @@ describe('SelectTool drag observers', () => {
     expect(store.getById(other.id)?.position).toEqual({ x: 400, y: 400 });
   });
 
-  it('pointer cancel ends the drag like pointerup', () => {
+  it('pointer cancel reverts the drag', () => {
     const { ctx, tool, shape } = setup();
     const manager = new ToolManager();
     manager.register(tool);
@@ -127,9 +127,9 @@ describe('SelectTool drag observers', () => {
     manager.handlePointerMove(pt(130, 120, 'touch'), ctx);
     manager.handlePointerCancel(pt(130, 120, 'touch'), ctx);
 
-    expect(observer.onDragEnd).toHaveBeenCalledTimes(1);
-    expect(observer.onDragCancel).not.toHaveBeenCalled();
-    expect(ctx.store.getById(shape.id)?.position).toEqual({ x: 110, y: 100 });
+    expect(observer.onDragCancel).toHaveBeenCalledTimes(1);
+    expect(observer.onDragEnd).not.toHaveBeenCalled();
+    expect(ctx.store.getById(shape.id)?.position).toEqual({ x: 100, y: 100 });
   });
 
   it('a tool switch mid-drag ends the drag', () => {
