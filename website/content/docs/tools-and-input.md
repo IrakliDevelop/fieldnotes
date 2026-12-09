@@ -68,7 +68,7 @@ The lasso selects an element when it encloses the element's centre or crosses th
 
 Shift+H flips the selection left to right and Shift+V top to bottom, about the centre of the selection's bounds, as one undo step. Images, strokes, lines and arrows are mirrored, and arrows stay attached. Text, notes and HTML elements move to their mirrored place but their content is not mirrored. Locked selected elements stay where they are; a locked element inside a flipped frame moves with the frame. A flipped image saves `flipX` or `flipY`.
 
-`viewport.setSelection(ids)` selects from your own UI. It drops ids a click could not select (unknown ids, bound text, elements on hidden or locked layers), selects a whole group for any member, and switches to the select tool first. `viewport.clearSelection()` empties the selection and leaves the active tool alone. Both do nothing while a pointer gesture is in progress.
+`viewport.setSelection(ids)` selects from your own UI. It drops ids a click could not select (unknown ids, bound text, elements on hidden or locked layers), selects a whole group for any member, and switches to the select tool first when any id is selectable. `viewport.clearSelection()` empties the selection and leaves the active tool alone. Both do nothing while a pointer gesture is in progress.
 
 ## Keyboard shortcuts
 

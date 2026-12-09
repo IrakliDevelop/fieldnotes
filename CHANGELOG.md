@@ -14,7 +14,8 @@ Entries are added when a pull request merges, newest first. A version is publish
 
 - Viewport: the `wheel` option (`'pan'`, the default, or `'zoom'`), `setSelection(ids)`,
   `clearSelection()` and `flipSelection(axis)`. `setSelection` drops ids a click could not select
-  and switches to the select tool; both selection calls are ignored during a pointer gesture.
+  and switches to the select tool when any id is selectable; both selection calls are ignored
+  during a pointer gesture.
 - Two actions, `arrange.flip-horizontal` (Shift+H) and `arrange.flip-vertical` (Shift+V), also in
   the context menu. A flip mirrors the unlocked selected roots about the centre of their bounds in
   one undo step; bound arrows stay attached, and text, notes and HTML elements move without

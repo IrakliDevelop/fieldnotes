@@ -837,7 +837,7 @@ const style = getElementStyle(element);
 ### Viewport methods
 
 - **`viewport.getSelectedIds()`** — returns the current selection as a referentially-stable array (the same array reference is reused across calls when the selection has not changed — safe for `useSyncExternalStore` equality checks).
-- **`viewport.setSelection(ids)`**: selects `ids` as a click would: unknown ids, bound text and elements on hidden or locked layers are dropped, and a group member selects its group. Switches to the select tool first.
+- **`viewport.setSelection(ids)`**: selects `ids` as a click would: unknown ids, bound text and elements on hidden or locked layers are dropped, and a group member selects its group. Switches to the select tool first when any id is selectable.
 - **`viewport.clearSelection()`**: empties the selection without switching tools. Both are ignored while a pointer gesture is in progress.
 - **`viewport.onSelectionChange(listener)`** — subscribes to selection changes; returns an unsubscribe function. The listener receives the new stable id array.
 - **`viewport.getSelectionStyle()`** — returns an `ElementStyle` containing only the properties that are identical across every selected element. Properties that differ are omitted.
