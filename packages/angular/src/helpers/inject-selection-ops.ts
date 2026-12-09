@@ -13,6 +13,7 @@ export interface InjectSelectionOpsResult {
   canUngroup: Signal<boolean>;
   canAlign: Signal<boolean>;
   canDistribute: Signal<boolean>;
+  canFlip: Signal<boolean>;
   isLocked: Signal<boolean | null>;
   group: () => void;
   ungroup: () => void;
@@ -21,6 +22,10 @@ export interface InjectSelectionOpsResult {
   distribute: (axis: DistributeAxis) => void;
   rotateCW: () => void;
   rotateCCW: () => void;
+  setSelection: (ids: readonly string[]) => void;
+  clearSelection: () => void;
+  flipHorizontal: () => void;
+  flipVertical: () => void;
 }
 
 /**
@@ -48,6 +53,7 @@ export function injectSelectionOps(): InjectSelectionOpsResult {
     canUngroup: computed(() => state().canUngroup),
     canAlign: computed(() => state().canAlign),
     canDistribute: computed(() => state().canDistribute),
+    canFlip: computed(() => state().canFlip),
     isLocked: computed(() => state().isLocked),
     group: () => vp('group').groupSelection(),
     ungroup: () => vp('ungroup').ungroupSelection(),
@@ -56,5 +62,9 @@ export function injectSelectionOps(): InjectSelectionOpsResult {
     distribute: (axis) => vp('distribute').distributeSelection(axis),
     rotateCW: () => vp('rotateCW').rotateSelection('cw'),
     rotateCCW: () => vp('rotateCCW').rotateSelection('ccw'),
+    setSelection: (ids) => vp('setSelection').setSelection(ids),
+    clearSelection: () => vp('clearSelection').clearSelection(),
+    flipHorizontal: () => vp('flipHorizontal').flipSelection('horizontal'),
+    flipVertical: () => vp('flipVertical').flipSelection('vertical'),
   };
 }

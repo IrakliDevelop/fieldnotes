@@ -10,6 +10,7 @@ export interface UseSelectionOpsResult {
   canUngroup: boolean;
   canAlign: boolean;
   canDistribute: boolean;
+  canFlip: boolean;
   isLocked: boolean | null;
   group: () => void;
   ungroup: () => void;
@@ -18,6 +19,10 @@ export interface UseSelectionOpsResult {
   distribute: (axis: DistributeAxis) => void;
   rotateCW: () => void;
   rotateCCW: () => void;
+  setSelection: (ids: readonly string[]) => void;
+  clearSelection: () => void;
+  flipHorizontal: () => void;
+  flipVertical: () => void;
 }
 
 /**
@@ -42,6 +47,13 @@ export function useSelectionOps(): UseSelectionOpsResult {
   );
   const rotateCW = useCallback(() => viewport.rotateSelection('cw'), [viewport]);
   const rotateCCW = useCallback(() => viewport.rotateSelection('ccw'), [viewport]);
+  const setSelection = useCallback(
+    (ids: readonly string[]) => viewport.setSelection(ids),
+    [viewport],
+  );
+  const clearSelection = useCallback(() => viewport.clearSelection(), [viewport]);
+  const flipHorizontal = useCallback(() => viewport.flipSelection('horizontal'), [viewport]);
+  const flipVertical = useCallback(() => viewport.flipSelection('vertical'), [viewport]);
 
   return {
     selectedIds: snap.selectedIds,
@@ -50,6 +62,7 @@ export function useSelectionOps(): UseSelectionOpsResult {
     canUngroup: snap.canUngroup,
     canAlign: snap.canAlign,
     canDistribute: snap.canDistribute,
+    canFlip: snap.canFlip,
     isLocked: snap.isLocked,
     group,
     ungroup,
@@ -58,5 +71,9 @@ export function useSelectionOps(): UseSelectionOpsResult {
     distribute,
     rotateCW,
     rotateCCW,
+    setSelection,
+    clearSelection,
+    flipHorizontal,
+    flipVertical,
   };
 }

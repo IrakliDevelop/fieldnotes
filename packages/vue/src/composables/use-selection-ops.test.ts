@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { enableAutoUnmount } from '@vue/test-utils';
-import { SelectTool, createNote } from '@fieldnotes/core';
+import { SelectTool, createNote, createShape } from '@fieldnotes/core';
 import { useSelectionOps } from './use-selection-ops';
 import { mountComposable } from '../test-utils/mount-composable';
 import { createTestViewport, destroyTestViewports } from '../test-utils/create-test-viewport';
@@ -94,5 +94,58 @@ describe('useSelectionOps', () => {
     result.rotateCW();
     result.rotateCCW();
     expect(spy.mock.calls).toEqual([['cw'], ['ccw']]);
+  });
+  describe('set, clear and flip', () => {
+    function setupShapes(positions: [number, number][]) {
+      const ctx = setup([]);
+      const ids = positions.map(([x, y]) => {
+        const shape = createShape({ position: { x, y }, size: { w: 100, h: 50 } });
+        ctx.viewport.store.add(shape);
+        return shape.id;
+      });
+      return { ...ctx, ids };
+    }
+
+    it('setSelection selects a shape and enables canFlip', () => {
+      const { result, ids } = setupShapes([[0, 0]]);
+      expect(result.canFlip.value).toBe(false);
+      result.setSelection(ids);
+      expect(result.selectedIds.value).toEqual(ids);
+      expect(result.canFlip.value).toBe(true);
+    });
+
+    it('flipHorizontal swaps the x positions of two shapes', () => {
+      const { result, viewport, ids } = setupShapes([
+        [0, 0],
+        [200, 0],
+      ]);
+      result.setSelection(ids);
+      result.flipHorizontal();
+      expect(ids.map((id) => viewport.store.getById(id)?.position)).toEqual([
+        { x: 200, y: 0 },
+        { x: 0, y: 0 },
+      ]);
+    });
+
+    it('flipVertical mirrors y and keeps x', () => {
+      const { result, viewport, ids } = setupShapes([
+        [0, 0],
+        [200, 100],
+      ]);
+      result.setSelection(ids);
+      result.flipVertical();
+      expect(ids.map((id) => viewport.store.getById(id)?.position)).toEqual([
+        { x: 0, y: 100 },
+        { x: 200, y: 0 },
+      ]);
+    });
+
+    it('clearSelection empties the selection', () => {
+      const { result, ids } = setupShapes([[0, 0]]);
+      result.setSelection(ids);
+      result.clearSelection();
+      expect(result.selectedIds.value).toEqual([]);
+      expect(result.canFlip.value).toBe(false);
+    });
   });
 });

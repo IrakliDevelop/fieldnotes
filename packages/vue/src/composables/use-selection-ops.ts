@@ -13,6 +13,7 @@ export interface UseSelectionOpsResult {
   canUngroup: ComputedRef<boolean>;
   canAlign: ComputedRef<boolean>;
   canDistribute: ComputedRef<boolean>;
+  canFlip: ComputedRef<boolean>;
   isLocked: ComputedRef<boolean | null>;
   group: () => void;
   ungroup: () => void;
@@ -21,6 +22,10 @@ export interface UseSelectionOpsResult {
   distribute: (axis: DistributeAxis) => void;
   rotateCW: () => void;
   rotateCCW: () => void;
+  setSelection: (ids: readonly string[]) => void;
+  clearSelection: () => void;
+  flipHorizontal: () => void;
+  flipVertical: () => void;
 }
 
 /**
@@ -39,6 +44,7 @@ export function useSelectionOps(): UseSelectionOpsResult {
     canUngroup: computed(() => state.value.canUngroup),
     canAlign: computed(() => state.value.canAlign),
     canDistribute: computed(() => state.value.canDistribute),
+    canFlip: computed(() => state.value.canFlip),
     isLocked: computed(() => state.value.isLocked),
     group: () => viewport.groupSelection(),
     ungroup: () => viewport.ungroupSelection(),
@@ -47,5 +53,9 @@ export function useSelectionOps(): UseSelectionOpsResult {
     distribute: (axis) => viewport.distributeSelection(axis),
     rotateCW: () => viewport.rotateSelection('cw'),
     rotateCCW: () => viewport.rotateSelection('ccw'),
+    setSelection: (ids) => viewport.setSelection(ids),
+    clearSelection: () => viewport.clearSelection(),
+    flipHorizontal: () => viewport.flipSelection('horizontal'),
+    flipVertical: () => viewport.flipSelection('vertical'),
   };
 }
