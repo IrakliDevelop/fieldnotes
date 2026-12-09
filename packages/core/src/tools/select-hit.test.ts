@@ -9,6 +9,8 @@ import {
   hitTestRotateHandle,
   hitTestLineHandles,
   findElementsInRect,
+  isSelectable,
+  selectableIds,
 } from './select-hit';
 import { ElementStore } from '../elements/element-store';
 import { Camera } from '../canvas/camera';
@@ -367,5 +369,62 @@ describe('hitTestExtensionHandle', () => {
         snap: { enabled: true, size: expectedSize, mode: 'test-mode' },
       }),
     );
+  });
+});
+
+describe('selectableIds', () => {
+  function fullCanvasExtension(): { ctx: ToolContext; element: ExtensionElementEnvelope } {
+    const registry = new ElementRegistry();
+    registry.register<ExtensionElementEnvelope>({
+      type: 'test:backdrop',
+      legacyTypes: [],
+      decodeLegacy: (raw) => raw as unknown as ExtensionElementEnvelope,
+      validateData: () => true,
+      unwrap: (el) => el,
+      wrap: (el) => el,
+      bounds: () => null,
+      fullCanvas: true,
+    });
+    const element: ExtensionElementEnvelope = {
+      id: 'backdrop',
+      type: 'extension',
+      extensionType: 'test:backdrop',
+      position: { x: 0, y: 0 },
+      index: 'a0',
+      version: 1,
+      locked: false,
+      layerId: '',
+      data: {},
+    };
+    const ctx = makeCtx({ elementRegistry: registry });
+    ctx.store.setElementRegistry(registry);
+    ctx.store.add(element);
+    return { ctx, element };
+  }
+
+  it('rejects a full-canvas extension', () => {
+    const { ctx, element } = fullCanvasExtension();
+    expect(isSelectable(element, ctx)).toBe(false);
+    expect(selectableIds([element.id], ctx)).toEqual([]);
+  });
+
+  it('keeps known selectable ids, adds group members and drops those on locked layers', () => {
+    const a = {
+      ...createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } }),
+      groupId: 'g',
+    };
+    const b = {
+      ...createShape({ position: { x: 20, y: 0 }, size: { w: 10, h: 10 } }),
+      groupId: 'g',
+    };
+    const c = {
+      ...createShape({ position: { x: 40, y: 0 }, size: { w: 10, h: 10 }, layerId: 'locked' }),
+      groupId: 'g',
+    };
+    const ctx = makeCtx({ isLayerLocked: (id) => id === 'locked' });
+    ctx.store.add(a);
+    ctx.store.add(b);
+    ctx.store.add(c);
+    expect(selectableIds(['missing', a.id], ctx)).toEqual([a.id, b.id]);
   });
 });

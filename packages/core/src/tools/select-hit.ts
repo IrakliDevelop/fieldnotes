@@ -12,6 +12,7 @@ import { lineEndpoints } from '../elements/shape-geometry';
 import type { HandlePosition } from './select-overlay';
 import { getDefaultElementRegistry } from '../elements/default-registry';
 import { getBoundText } from '../elements/bound-text';
+import { expandToGroups } from '../elements/group';
 import {
   HANDLE_SIZE,
   HANDLE_HIT_PADDING,
@@ -250,23 +251,35 @@ export function hitTestLineHandles(
   return null;
 }
 
+/** Bound text, hidden or locked layers and full-canvas extensions are not selectable. */
+export function isSelectable(el: CanvasElement, ctx: ToolContext): boolean {
+  const boundContainer =
+    el.type === 'text' && el.parentId === el.containerId && el.parentId
+      ? ctx.store.getById(el.parentId)
+      : undefined;
+  if (boundContainer && getBoundText(boundContainer, ctx.store)?.id === el.id) return false;
+  if (ctx.isLayerVisible && !ctx.isLayerVisible(el.layerId)) return false;
+  if (ctx.isLayerLocked && ctx.isLayerLocked(el.layerId)) return false;
+  return !(
+    el.type === 'extension' &&
+    (ctx.elementRegistry ?? getDefaultElementRegistry()).getAdapter(el.extensionType)?.fullCanvas
+  );
+}
+
+/** Known, selectable ids: filter, expandToGroups, filter again (a group may reach a hidden or locked layer). */
+export function selectableIds(ids: readonly string[], ctx: ToolContext): string[] {
+  const keep = (id: string): boolean => {
+    const el = ctx.store.getById(id);
+    return el !== undefined && isSelectable(el, ctx);
+  };
+  return expandToGroups(ids.filter(keep), ctx.store.getAll()).filter(keep);
+}
+
 export function findElementsInRect(marquee: Bounds, ctx: ToolContext): string[] {
   const candidates = ctx.store.queryRect(marquee);
   const ids: string[] = [];
   for (const el of candidates) {
-    const boundContainer =
-      el.type === 'text' && el.parentId === el.containerId && el.parentId
-        ? ctx.store.getById(el.parentId)
-        : undefined;
-    if (boundContainer && getBoundText(boundContainer, ctx.store)?.id === el.id) continue;
-    if (ctx.isLayerVisible && !ctx.isLayerVisible(el.layerId)) continue;
-    if (ctx.isLayerLocked && ctx.isLayerLocked(el.layerId)) continue;
-    if (
-      el.type === 'extension' &&
-      (ctx.elementRegistry ?? getDefaultElementRegistry()).getAdapter(el.extensionType)?.fullCanvas
-    ) {
-      continue;
-    }
+    if (!isSelectable(el, ctx)) continue;
     const bounds =
       el.type === 'extension'
         ? (ctx.elementRegistry ?? getDefaultElementRegistry())

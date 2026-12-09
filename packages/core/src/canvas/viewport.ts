@@ -25,7 +25,12 @@ import { getElementsBoundingBox } from '../elements/bounds';
 import { ToolManager } from '../tools/tool-manager';
 import type { ToolContext } from '../tools/types';
 import type { SelectTool } from '../tools/select-tool';
-import { hitTest, hitTestResizeHandle, hitTestRotateHandle } from '../tools/select-hit';
+import {
+  hitTest,
+  hitTestResizeHandle,
+  hitTestRotateHandle,
+  selectableIds,
+} from '../tools/select-hit';
 import { HistoryStack } from '../history/history-stack';
 import { HistoryRecorder } from '../history/history-recorder';
 import { InsertQueue } from './insert-queue';
@@ -1326,6 +1331,19 @@ export class Viewport {
    */
   getSelectedIds(): string[] {
     return this.getSelectTool()?.selectedIds ?? EMPTY_IDS;
+  }
+
+  /** Ignored while a pointer gesture is active on any tool. */
+  setSelection(ids: readonly string[]): void {
+    const tool = this.getSelectTool();
+    if (!tool || this.inputHandler.isToolGestureActive) return;
+    if (this.toolManager.activeTool !== tool) this.setTool('select');
+    tool.setSelection(selectableIds(ids, this.toolContext));
+  }
+
+  /** Ignored while a pointer gesture is active on any tool. */
+  clearSelection(): void {
+    if (!this.inputHandler.isToolGestureActive) this.getSelectTool()?.setSelection([]);
   }
 
   /** Returns whether the action ran. */
