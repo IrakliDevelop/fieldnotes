@@ -1,6 +1,6 @@
 import type { Viewport } from '@fieldnotes/core';
 
-// Each of these could remove or clone an adopted server-rendered node; select.cycle traps Tab.
+// The edit shortcuts could remove or clone an adopted node; select.cycle would let Tab and Enter select hero nodes.
 const LOCKED = [
   'edit.delete',
   'edit.cut',
@@ -11,7 +11,7 @@ const LOCKED = [
   'select.cycle-reverse',
 ];
 
-/** Disables every shortcut that could detach or clone an adopted hero node, or trap Tab. */
+/** Disables every shortcut that could detach or clone an adopted hero node, and keyboard selection. */
 export function lockdown(viewport: Viewport): void {
   for (const id of LOCKED) viewport.shortcuts.disable(id);
 }
