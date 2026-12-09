@@ -302,24 +302,27 @@ export class KeyboardActions {
   // The deps decide on the same selection; it is read first to report whether they acted.
   group(): boolean {
     if (this.deps.isToolActive()) return false;
+    if (!this.deps.group) return false;
     const count = this.selectTool()?.tool.selectedIds.length ?? 0;
-    this.deps.group?.();
+    this.deps.group();
     return count >= 2;
   }
 
   ungroup(): boolean {
     if (this.deps.isToolActive()) return false;
+    if (!this.deps.ungroup) return false;
     const sel = this.selectTool();
     const grouped =
       sel?.tool.selectedIds.some((id) => sel.ctx.store.getById(id)?.groupId !== undefined) ?? false;
-    this.deps.ungroup?.();
+    this.deps.ungroup();
     return grouped;
   }
 
   toggleLock(): boolean {
     if (this.deps.isToolActive()) return false;
+    if (!this.deps.toggleLock) return false;
     const count = this.selectTool()?.tool.selectedIds.length ?? 0;
-    this.deps.toggleLock?.();
+    this.deps.toggleLock();
     return count > 0;
   }
 

@@ -222,7 +222,7 @@ describe('result announcements', () => {
     expect(spoken()).toBe('Deleted 1 element');
   });
 
-  it('says nothing for a delete whose selection a remote edit removed', () => {
+  it('keeps the last selection message when a remote edit removes the selection before a delete', () => {
     const viewport = createViewport();
     const id = addShape(viewport, 100);
     viewport.setSelection([id]);
@@ -250,6 +250,16 @@ describe('result announcements', () => {
     vi.advanceTimersByTime(150);
     viewport.actions.run('arrange.group');
     expect(spoken()).toBe('Rectangle');
+  });
+
+  it('counts and decides a lock only from selected elements that still exist', () => {
+    const viewport = createViewport();
+    const [a] = selectTwo(viewport);
+    viewport.transaction(() => {
+      viewport.store.remove(a);
+      viewport.actions.run('arrange.toggle-lock');
+    });
+    expect(spoken()).toBe('Locked 1 element');
   });
 
   it('says both flips', () => {
@@ -329,6 +339,17 @@ describe('result announcements', () => {
     const uploaded = [addShape(viewport, 200), addShape(viewport, 300)];
     viewport.setSelection(uploaded);
     expect(spoken()).toBe('Pasted 2 elements');
+  });
+
+  it('clears a pending paste timer on destroy', () => {
+    const viewport = createViewport();
+    wrapperOf().focus();
+    vi.advanceTimersByTime(1000);
+    const before = vi.getTimerCount();
+    wrapperOf().dispatchEvent(new Event('paste', { bubbles: true, cancelable: true }));
+    expect(vi.getTimerCount()).toBe(before + 1);
+    viewport.destroy();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('forgets a paste after ten seconds', () => {

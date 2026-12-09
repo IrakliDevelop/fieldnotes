@@ -272,3 +272,24 @@ describe('presentation announcements', () => {
     expect(said).toEqual(['Slide 1 of 1']);
   });
 });
+
+describe('presentation announcements for blank titles', () => {
+  it('speaks a frame with a blank title by its number', () => {
+    vi.useFakeTimers();
+    const viewport = createViewport({ plugins: [presentationFeature()] });
+    const said: string[] = [];
+    vi.spyOn(viewport, 'announce').mockImplementation((message) => {
+      said.push(message);
+    });
+    viewport.store.add(
+      createFrame({
+        position: { x: 0, y: 0 },
+        size: { w: 400, h: 324 },
+        layerId: viewport.layerManager.activeLayerId,
+        title: '   ',
+      }),
+    );
+    expect(start(viewport)).toBe(true);
+    expect(said).toEqual(['Slide 1 of 1']);
+  });
+});

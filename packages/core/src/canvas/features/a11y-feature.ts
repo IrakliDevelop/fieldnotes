@@ -37,9 +37,11 @@ function resultMessage(run: ActionRun, viewport: Viewport, strings: A11yStrings)
     case 'arrange.flip-vertical':
       return strings.flippedVertically;
     case 'arrange.toggle-lock': {
+      const elements = run.selectedIds.flatMap((id) => viewport.store.getById(id) ?? []);
+      if (elements.length === 0) return null;
       // Read after perform: all locked now means they were not all locked before.
-      const locked = run.selectedIds.every((id) => viewport.store.getById(id)?.locked === true);
-      return counted(locked ? strings.locked : strings.unlocked, before, strings);
+      const locked = elements.every((el) => el.locked);
+      return counted(locked ? strings.locked : strings.unlocked, elements.length, strings);
     }
     case 'edit.undo':
       return strings.undone;

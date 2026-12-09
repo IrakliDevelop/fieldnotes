@@ -76,7 +76,7 @@ export function presentationFeature(): ViewportPlugin {
           const strings = host.a11yStrings;
           const values = { index: index + 1, count };
           viewport.announce(
-            isFrameElement(frame)
+            isFrameElement(frame) && frame.data.title.trim()
               ? fillTemplate(strings.slideTitled, { ...values, title: frame.data.title })
               : fillTemplate(strings.slide, values),
           );

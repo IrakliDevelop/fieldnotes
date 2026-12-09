@@ -2390,3 +2390,19 @@ describe('KeyboardActions results', () => {
     expect(actions[method]()).toBe(false);
   });
 });
+
+describe('KeyboardActions results without the selection deps', () => {
+  it.each(['group', 'ungroup', 'toggleLock'] as const)(
+    '%s returns false when its dep is absent',
+    (method) => {
+      const { actions, ctx, tool } = makeActions();
+      const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
+      const b = createShape({ position: { x: 50, y: 0 }, size: { w: 10, h: 10 } });
+      ctx.store.add(a);
+      ctx.store.add(b);
+      ctx.store.update(a.id, { groupId: 'g1' });
+      tool.setSelection([a.id, b.id]);
+      expect(actions[method]()).toBe(false);
+    },
+  );
+});
