@@ -120,8 +120,10 @@ const picker = createColorPicker({
 
 Without `items`, the toolbar shows `defaultToolbarItems(viewport)`: the built-in tools that are
 registered, in a fixed order (select, hand, pencil, eraser, arrow, shape, text, note, frame, laser,
-ping), with a rectangle, ellipse and line flyout on the shape tool. That list is re-read when a
-tool registers. `image` is not in it, because the image tool needs a source from the host.
+ping), with a box and lasso flyout on the select tool and a rectangle, ellipse and line flyout on
+the shape tool. The lasso entry sets the select tool's `marquee` option, so touch and pen can draw
+a lasso without Alt. That list is re-read when a tool registers. `image` is not in it, because the
+image tool needs a source from the host.
 
 An item is a tool, an action or a separator. An item whose tool or action is not registered is
 skipped and appears once it registers. A tool unregistered after mount keeps its button until the
@@ -189,7 +191,7 @@ dotted).
 Below the style controls come the package's own sections for core tool options that are not style
 keys, shown while nothing is selected and the tool is active: eraser size and mode, arrow routing,
 text alignment and note size. Then the host's `sections`, then the arrange buttons (order, align,
-distribute, group, lock), each shown while its action is enabled. `arrange: false` leaves the
+distribute, flip, group, lock), each shown while its action is enabled. `arrange: false` leaves the
 arrange buttons out.
 
 - `keys` narrows which style keys may appear: `['color', 'strokeWidth']` never shows fill, opacity,
@@ -374,12 +376,12 @@ if (frame?.contentDocument) createToolbar(viewport, { document: frame.contentDoc
 
 ## Icons
 
-Built-in glyphs cover the built-in tools, the shape variants, `highlighter`, `image`, undo, redo,
-the zoom controls and the theme choices. The panels add `palette`, `layers`, `plus`, `trash`,
+Built-in glyphs cover the built-in tools, the shape variants, `lasso`, `highlighter`, `image`, undo,
+redo, the zoom controls and the theme choices. The panels add `palette`, `layers`, `plus`, `trash`,
 `delete`, `eye`, `eye-off`, `lock`, `unlock`, `chevron-up`, `chevron-down` and `grip`, and the
 tabletop tools from `@fieldnotes/vtt` get `measure`, `template` and `fog`. A tool or action whose
 `icon` id has no glyph shows its label as text: the path tool reads "Path tool", and the arrange
-buttons show their action labels.
+buttons other than `flip-horizontal` and `flip-vertical` show their action labels.
 
 `registerIcons` adds or replaces glyphs by id for one document; a glyph is SVG path data for a
 24×24 stroked icon. `createIcon(id)` returns that glyph as an `<svg>` element, or `null` when no
@@ -524,7 +526,7 @@ optional peer:
 ## Not built yet
 
 - Live preview while dragging a slider
-- Glyphs for the arrange actions
+- Glyphs for the order, align, distribute, group and lock buttons
 - A menu bar
 
 ## License

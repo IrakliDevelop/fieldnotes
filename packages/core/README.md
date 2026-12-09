@@ -407,7 +407,7 @@ viewport.toolManager.onChange((toolName) => {
 Defaults (remappable): `Delete`/`Backspace` delete · `Escape` deselect · `mod+Z` undo ·
 `mod+Y`/`mod+Shift+Z` redo · `mod+A` select all · `mod+C/V/D` copy/paste/duplicate ·
 `[`/`]` z-order (with `mod` = to back/front) · `Shift+1` zoom-to-fit · `mod+=` zoom in ·
-`mod+-` zoom out · `mod+0` reset zoom to 100% · arrows nudge · tool keys `V` select,
+`mod+-` zoom out · `mod+0` reset zoom to 100% · arrows nudge · `Shift+H`/`Shift+V` flip · tool keys `V` select,
 `H` hand, `P` pencil, `E` eraser, `A` arrow, `N` note, `T` text, `S` shape, `F` frame, and `L` laser when a `LaserTool` is registered · `mod+K` opens the command palette · `?` opens shortcuts help.
 
 `mod` = Ctrl or Cmd. Shortcuts fire only while the canvas has focus (click it once);
@@ -666,6 +666,9 @@ new Viewport(container, {
   to another board.
 - `onImageError?` — called when an image element fails to load (`reason: 'load'`) or its upload
   fails (`reason: 'upload'`).
+- `wheel?: 'pan' | 'zoom'` (default `'pan'`): a plain wheel or two-finger trackpad scroll pans,
+  and Shift+wheel pans sideways. `'zoom'` makes the plain wheel zoom at the pointer. Ctrl/Cmd+wheel
+  and trackpad pinch zoom in both. An `embedded` board leaves the plain wheel to the page either way.
 - `panBufferMargin?: number` (default `256`) — CSS-pixel margin cached beyond the viewport so
   small pans re-composite instead of re-rasterizing the layers and grid. Larger = more pan
   reuse, more memory per layer. Set `0` to disable (exact-viewport caches) on memory-tight hosts.
@@ -676,7 +679,13 @@ new Viewport(container, {
 new PencilTool({ color: '#ff0000', width: 3, smoothing: 1.5 });
 new EraserTool({ radius: 30 }); // radius is screen pixels (converted to world units per zoom); mode: 'partial' (default) splits strokes at the erased span; mode: 'stroke' deletes the whole stroke
 new ArrowTool({ color: '#333', width: 2 });
+new SelectTool({ marquee: 'lasso' }); // plain drag on empty space draws a lasso; Alt+drag draws the box
 ```
+
+`SelectToolOptions.marquee` is `'rect'` (default) or `'lasso'`, and `selectTool.setMarquee(shape)`
+changes it at runtime. Alt+drag always gives the other shape; on Linux desktops GNOME and KDE take
+Alt+drag for moving windows, so offer the setting there. The lasso selects an element whose centre
+it encloses or whose bounds it crosses. Shift+drag adds to the selection with either shape.
 
 `PencilTool` also accepts `opacity` (0–1), `blendMode` (`'source-over'` | `'multiply'`), and `name` — so a highlighter tool is just a named pencil variant with multiply blending:
 
@@ -778,7 +787,7 @@ interface BaseElement {
 | `stroke` | `points: StrokePoint[]`, `color`, `width`, `opacity`                                                                                         |
 | `note`   | `size`, `text`, `backgroundColor`, `textColor`                                                                                               |
 | `arrow`  | `from`, `to`, `bend`, `routing`, `fixedSegments`, `color`, `width`, `fromBinding`, `toBinding`                                               |
-| `image`  | `size`, `src`                                                                                                                                |
+| `image`  | `size`, `src`, `flipX`, `flipY` (optional, saved only when `true`)                                                                           |
 | `shape`  | `size`, `shape` (`rectangle` \| `ellipse` \| `line`), `strokeColor`, `fillColor`, `flip` (`boolean` — which bbox diagonal a line runs along) |
 | `text`   | `size`, `text`, `fontSize`, `color`, `textAlign`                                                                                             |
 | `html`   | `size`                                                                                                                                       |
@@ -828,6 +837,8 @@ const style = getElementStyle(element);
 ### Viewport methods
 
 - **`viewport.getSelectedIds()`** — returns the current selection as a referentially-stable array (the same array reference is reused across calls when the selection has not changed — safe for `useSyncExternalStore` equality checks).
+- **`viewport.setSelection(ids)`**: selects `ids` as a click would: unknown ids, bound text and elements on hidden or locked layers are dropped, and a group member selects its group. Switches to the select tool first.
+- **`viewport.clearSelection()`**: empties the selection without switching tools. Both are ignored while a pointer gesture is in progress.
 - **`viewport.onSelectionChange(listener)`** — subscribes to selection changes; returns an unsubscribe function. The listener receives the new stable id array.
 - **`viewport.getSelectionStyle()`** — returns an `ElementStyle` containing only the properties that are identical across every selected element. Properties that differ are omitted.
 - **`viewport.applyStyleToSelection(style)`** — applies the given `ElementStyle` to all selected elements in a single undo step.
@@ -872,6 +883,15 @@ viewport.alignSelection('center-x'); // center on vertical axis
 viewport.alignSelection('middle'); // center on horizontal axis
 viewport.distributeSelection('horizontal'); // equal horizontal spacing
 ```
+
+## Flipping the Selection
+
+**`viewport.flipSelection(axis)`** (`FlipAxis` = `'horizontal' | 'vertical'`) mirrors the unlocked
+selected roots about the centre line of their bounds in one undo step; Shift+H and Shift+V run
+`arrange.flip-horizontal` and `arrange.flip-vertical`. Strokes, arrows and lines are mirrored and
+bound arrows stay attached. Images toggle `flipX` or `flipY`, which the canvas and the PNG, SVG and
+PDF exports draw mirrored. Text, notes, HTML elements and frames move to their mirrored place
+without mirroring their content. An extension element type can implement `interaction.flip`.
 
 ## Smart Alignment Guides
 
@@ -923,11 +943,16 @@ You can drive any menu action programmatically with **`viewport.runAction(name)`
 
 | Input                | Action              |
 | -------------------- | ------------------- |
-| Scroll wheel         | Zoom                |
+| Scroll wheel         | Pan                 |
+| Shift + wheel        | Pan sideways        |
+| Ctrl/Cmd + wheel     | Zoom at the pointer |
 | Middle-click drag    | Pan                 |
 | Space + drag         | Pan                 |
 | Two-finger pinch     | Zoom                |
 | Two-finger drag      | Pan                 |
+| Shift + drag (empty) | Add to selection    |
+| Alt + drag (empty)   | Lasso selection     |
+| Shift+H / Shift+V    | Flip selection      |
 | Delete / Backspace   | Remove selected     |
 | Ctrl+Z / Cmd+Z       | Undo                |
 | Ctrl+Shift+Z / Cmd+Y | Redo                |

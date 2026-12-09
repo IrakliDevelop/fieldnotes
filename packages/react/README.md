@@ -286,8 +286,9 @@ function StyleToolbar() {
 
 Returns reactive selection state plus group/ungroup/lock/align/distribute actions for the core selection operations. Re-renders only when the selection (or its derived predicates) changes.
 
-- State: `selectedIds`, `selectedCount`, `canGroup`, `canUngroup`, `canAlign`, `canDistribute`, and `isLocked` (`true`/`false` when the selection is uniformly locked/unlocked, `null` when empty or mixed).
+- State: `selectedIds`, `selectedCount`, `canGroup`, `canUngroup`, `canAlign`, `canDistribute`, `canFlip`, and `isLocked` (`true`/`false` when the selection is uniformly locked/unlocked, `null` when empty or mixed).
 - Actions: `group()`, `ungroup()`, `toggleLock()`, `align(edge)`, `distribute(axis)` — each runs in a single undo step. Requires core `>=0.36.0`.
+- `setSelection(ids)` and `clearSelection()` call the viewport methods of the same name; `setSelection` switches to the select tool. `flipHorizontal()` and `flipVertical()` flip the selection in one undo step. These need core `>=0.113.0`.
 
 ```tsx
 import { useSelectionOps } from '@fieldnotes/react';

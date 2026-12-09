@@ -9,7 +9,7 @@ order: 1
 
 `tools: createDefaultTools()` registers nine tools and starts on select. Each has a name for `setTool` and a key:
 
-- `select` (V, `SelectTool`): selects, moves, resizes and rotates elements. A drag across empty board selects what the box touches, and Shift+click adds an element to the selection or takes it out.
+- `select` (V, `SelectTool`): selects, moves, resizes and rotates elements. A drag across empty board selects what the box touches, and Shift+click adds an element to the selection or takes it out. Shift+drag on empty board adds what the box touches, and Shift+click there still clears the selection. Alt+drag draws a [lasso](#lasso-and-flip) instead of the box.
 - `hand` (H, `HandTool`): pans the board.
 - `pencil` (P, `PencilTool`): draws smoothed freehand strokes.
 - `eraser` (E, `EraserTool`): erases the part of a stroke it passes over and leaves other elements alone.
@@ -46,19 +46,29 @@ The highlighter is a second `PencilTool` under its own name, so `setTool('highli
 The board reads Pointer Events, so mouse, touch and pen drive the same tools.
 
 - One pointer drives the active tool. When a second finger lands, the tool's gesture is cancelled and two fingers pan and pinch-zoom the board. A stroke cut short this way leaves nothing behind.
-- The mouse wheel zooms at the cursor. Middle-button drag, or Space and drag, pans. A pan that ends in a flick coasts; `panInertia: false` turns that off.
+- The mouse wheel and a two-finger trackpad scroll pan the board, and Shift+wheel pans sideways. Ctrl/⌘+wheel and a trackpad pinch zoom at the pointer. The viewport option `wheel: 'zoom'` makes the plain wheel zoom instead, as on a tabletop map. Middle-button drag, or Space and drag, pans. A pan that ends in a flick coasts; `panInertia: false` turns that off.
 - A touch reaches the tool once it moves more than 3px or lifts. With the select tool, a 500ms long press opens the context menu.
 - Pen pressure sets the stroke's width along its length, from 0.4 to 1.8 times the pencil's `width`. Input without pressure counts as pressure 0.5, which draws at 1.1 times `width`.
 - While a pen is down, touches are ignored, so a palm resting on the screen draws nothing.
+- When the browser cancels a select-tool drag (a palm, or a system gesture), moved, resized and rotated elements go back where they were and no undo step is added. A cancelled box or lasso leaves the selection as it was.
+- GNOME and KDE use Alt+drag to move windows, so on a Linux desktop pick the lasso from the toolbar or pass `marquee: 'lasso'`.
 
 Double-click or double-tap a note, text element, rectangle, ellipse, or arrow to edit its text.
 Select one and press Enter to run `selection.edit-text`. Finish editing with Escape, mod+Enter, or a
 click outside the editor. A rectangle or ellipse grows for its text and cannot resize below the text
 height; it does not shrink automatically. With the select tool, right-click or a
-long press opens a menu with edit text, cut, copy, paste, duplicate, delete, order, rotate and lock.
+long press opens a menu with edit text, cut, copy, paste, duplicate, delete, order, rotate, flip and lock.
 `contextMenu: false` removes it.
 
-For a board inside a scrolling page, [Boards in a scrolling page](/docs/html-elements/#boards-in-a-scrolling-page) shows `embedded`, which leaves the plain wheel and one-finger swipes to the page.
+For a board inside a scrolling page, [Boards in a scrolling page](/docs/html-elements/#boards-in-a-scrolling-page) shows `embedded`, which leaves the plain wheel and one-finger swipes to the page with either `wheel` setting.
+
+## Lasso and flip
+
+The lasso selects an element when it encloses the element's centre or crosses the element's bounds. `new SelectTool({ marquee: 'lasso' })`, or `setMarquee('lasso')` on the registered select tool, makes a plain drag draw the lasso and Alt+drag the box.
+
+Shift+H flips the selection left to right and Shift+V top to bottom, about the centre of the selection's bounds, as one undo step. Images, strokes, lines and arrows are mirrored, and arrows stay attached. Text, notes and HTML elements move to their mirrored place but their content is not mirrored. Locked elements stay where they are. A flipped image saves `flipX` or `flipY`.
+
+`viewport.setSelection(ids)` selects from your own UI. It drops ids a click could not select (unknown ids, bound text, elements on hidden or locked layers), selects a whole group for any member, and switches to the select tool first. `viewport.clearSelection()` empties the selection and leaves the active tool alone. Both do nothing while a pointer gesture is in progress.
 
 ## Keyboard shortcuts
 
@@ -80,6 +90,7 @@ Shortcuts work while the board has focus, and a click on the board gives it focu
 - mod+G and mod+Shift+G: `arrange.group` and `arrange.ungroup`
 - mod+Shift+L: `arrange.toggle-lock`
 - R and Shift+R: `arrange.rotate-cw` and `arrange.rotate-ccw`
+- Shift+H and Shift+V: `arrange.flip-horizontal` and `arrange.flip-vertical`
 - Arrow keys: `arrange.nudge-left`, `arrange.nudge-right`, `arrange.nudge-up` and `arrange.nudge-down`, 1 unit at a time or 10 with Shift
 - Shift+1: `view.zoom-to-fit`
 - mod+=, mod+- and mod+0: `view.zoom-in`, `view.zoom-out` and `view.zoom-reset`
