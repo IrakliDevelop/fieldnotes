@@ -55,8 +55,11 @@ export class SelectionTracker {
     const filtered = ids.filter((id) => this.deps.store.getById(id) !== undefined);
     if (filtered.length === ids.length) return;
     this.pruning = true;
-    tool.setSelection(filtered);
-    this.pruning = false;
+    try {
+      tool.setSelection(filtered);
+    } finally {
+      this.pruning = false;
+    }
   }
 
   handleRemoved(id: string): void {

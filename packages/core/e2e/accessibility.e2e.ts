@@ -128,11 +128,6 @@ test.describe('board accessibility', () => {
       await page.emulateMedia({ reducedMotion });
       await page.goto('/');
       await page.waitForSelector('#canvas canvas');
-      await page.evaluate(() =>
-        (window as unknown as { __fieldnotes_viewport: Viewport }).__fieldnotes_viewport.setTool(
-          'hand',
-        ),
-      );
       const box = await page.locator(WRAPPER).boundingBox();
       if (!box) throw new Error('Missing board box');
       const x = box.x + box.width / 2;
@@ -216,11 +211,7 @@ test.describe('board accessibility', () => {
       }, PIXEL);
       // The demo's own toolbar and panels are host code; only core's output is scanned.
       const include = ['#canvas', '.fieldnotes-dialog', '.fieldnotes-context-menu'];
-      await page.waitForFunction(
-        () =>
-          (window as unknown as { __fieldnotes_viewport: Viewport }).__fieldnotes_viewport.store
-            .count === 3,
-      );
+      await expect(page.locator(WRAPPER)).toHaveAttribute('data-fieldnotes-theme', theme);
       await expectNoAxeViolations(page, { include });
 
       await page.locator(WRAPPER).focus();

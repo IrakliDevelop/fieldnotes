@@ -12,7 +12,7 @@ export interface ExportSource {
   exportDefaults(): ExportDefaults;
 }
 
-/** Fills unset export options from the viewport; `expectedCanvasTypes` is unioned with the painters'. */
+/** Fills unset export options from the viewport's defaults (see Viewport.exportDefaults). */
 export function completeExportOptions<
   T extends ExportImageOptions | ExportSvgOptions | ExportPdfOptions,
 >(

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ensureBoardStyles } from './board-styles';
 
 afterEach(() => {
@@ -23,6 +23,16 @@ describe('ensureBoardStyles', () => {
     ensureBoardStyles(container.getRootNode());
     expect(shadow.querySelectorAll('style[data-fieldnotes-board]').length).toBe(1);
     expect(document.head.querySelector('style[data-fieldnotes-board]')).toBeNull();
+  });
+
+  it("creates the style element with the root's own document", () => {
+    const doc = document.implementation.createHTMLDocument();
+    const host = doc.createElement('div');
+    doc.body.append(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const create = vi.spyOn(doc, 'createElement');
+    ensureBoardStyles(shadow);
+    expect(create).toHaveBeenCalledWith('style');
   });
 
   it('gives every rule zero specificity so a host rule wins', () => {

@@ -10,7 +10,7 @@ const BOARD_STYLES =
 export function ensureBoardStyles(root: Node): void {
   const target = root instanceof ShadowRoot ? root : document.head;
   if (target.querySelector('style[data-fieldnotes-board]')) return;
-  const style = document.createElement('style');
+  const style = (root.ownerDocument ?? document).createElement('style');
   style.setAttribute('data-fieldnotes-board', '');
   style.textContent = BOARD_STYLES;
   target.append(style);

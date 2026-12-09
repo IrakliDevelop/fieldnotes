@@ -1,7 +1,7 @@
 import { ensureBoardStyles } from './board-styles';
 import type { ResolvedTheme } from './theme';
 
-/** Adds class `fieldnotes-board` and calls ensureBoardStyles(root); Viewport passes container.getRootNode(). */
+/** Adds class `fieldnotes-board` and ensures its stylesheet in `root`. */
 export function createWrapper(root: Node): HTMLDivElement {
   const el = document.createElement('div');
   el.classList.add('fieldnotes-board');
@@ -24,7 +24,7 @@ export function applyBoardTheme(wrapper: HTMLElement, theme: ResolvedTheme): voi
   wrapper.style.setProperty('--fieldnotes-theme-focus-ring', theme.tokens.focusRing);
 }
 
-/** The palette status node's off-screen style, shared. */
+/** Hides `el` off-screen while keeping it in the accessibility tree. */
 export function visuallyHidden(el: HTMLElement): void {
   Object.assign(el.style, {
     position: 'absolute',

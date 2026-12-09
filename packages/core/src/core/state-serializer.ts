@@ -83,7 +83,7 @@ export function exportState(
         if (clone.type === 'arrow') {
           delete clone.cachedControlPoint;
         }
-        // Only true flags are written so an unflipped image saves exactly as before.
+        // Only true flags and non-empty alt are written so a plain image saves exactly as before.
         if (clone.type === 'image') {
           if (clone.flipX !== true) delete clone.flipX;
           if (clone.flipY !== true) delete clone.flipY;

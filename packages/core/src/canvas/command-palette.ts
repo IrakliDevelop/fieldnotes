@@ -17,6 +17,7 @@ import { formatBinding, revealView, searchActions } from './palette-model';
 import type { PaletteActionRow, PaletteStrings } from './palette-model';
 import type { ShortcutsHelpApi } from './shortcuts-help';
 import type { ResolvedTheme } from './theme';
+import { visuallyHidden } from './viewport-dom';
 
 export interface PaletteApi {
   /** Opens the palette with `query` in the input (empty by default); re-opening replaces it. */
@@ -169,17 +170,7 @@ export class CommandPalette implements PaletteApi {
     const status = document.createElement('div');
     status.className = 'fieldnotes-palette-status';
     status.setAttribute('aria-live', 'polite');
-    Object.assign(status.style, {
-      position: 'absolute',
-      width: '1px',
-      height: '1px',
-      padding: '0',
-      margin: '-1px',
-      overflow: 'hidden',
-      clip: 'rect(0, 0, 0, 0)',
-      whiteSpace: 'nowrap',
-      border: '0',
-    });
+    visuallyHidden(status);
     input.value = query;
     input.addEventListener('input', () => this.render());
     root.append(input, list, status);
