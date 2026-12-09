@@ -4,8 +4,10 @@ import type { ToolContext } from './types';
 import {
   distSqToSegment,
   pointInPolygon,
+  pointsBounds,
   rotatePoint,
   rotatedAABB,
+  rotatedCorners,
   segmentsIntersect,
 } from '../core/geometry';
 import type { CanvasElement } from '../elements/types';
@@ -303,29 +305,13 @@ export function findElementsInRect(marquee: Bounds, ctx: ToolContext): string[] 
 /** Ids whose bounds centre is inside the closed path or whose rotated bounds the path crosses. */
 export function findElementsInLasso(path: readonly Point[], ctx: ToolContext): string[] {
   if (path.length < 3) return [];
-  const xs = path.map((p) => p.x);
-  const ys = path.map((p) => p.y);
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
-  const candidates = ctx.store.queryRect({
-    x: minX,
-    y: minY,
-    w: Math.max(...xs) - minX,
-    h: Math.max(...ys) - minY,
-  });
   const ids: string[] = [];
-  for (const el of candidates) {
+  for (const el of ctx.store.queryRect(pointsBounds(path))) {
     if (!isSelectable(el, ctx)) continue;
     const b = selectionBounds(el, ctx);
     if (!b) continue;
     const center = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-    const angle = el.rotation ?? 0;
-    const quad = [
-      { x: b.x, y: b.y },
-      { x: b.x + b.w, y: b.y },
-      { x: b.x + b.w, y: b.y + b.h },
-      { x: b.x, y: b.y + b.h },
-    ].map((p) => rotatePoint(p, center, angle));
+    const quad = rotatedCorners(b, el.rotation ?? 0);
     if (pointInPolygon(center, path) || polygonsCross(path, quad)) ids.push(el.id);
   }
   return ids;
