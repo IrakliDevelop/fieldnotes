@@ -16,7 +16,7 @@ export function excerpt(text: string, max = EXCERPT_MAX_CHARS): string {
   const plain = text.replace(/\s+/g, ' ').trim();
   if (plain.length <= max) return plain;
   const cut = plain.lastIndexOf(' ', max);
-  return `${plain.slice(0, cut > 0 ? cut : max).trimEnd()}…`;
+  return `${plain.slice(0, cut > 0 ? cut : max)}…`;
 }
 
 /** What a description reads from the board. */
@@ -98,10 +98,11 @@ export function describeElement(element: CanvasElement, ctx: DescribeContext): s
       return withText(kindOf(element.shape, ctx.strings), boundTextOf(element, ctx));
     case 'arrow':
       return describeArrow(element, ctx);
-    case 'image':
-      return element.alt
-        ? `${kindOf('image', ctx.strings)}: ${element.alt}`
-        : kindOf('image', ctx.strings);
+    case 'image': {
+      // Alt is spoken whole, never cut to an excerpt.
+      const alt = element.alt?.replace(/\s+/g, ' ').trim();
+      return alt ? `${kindOf('image', ctx.strings)}: ${alt}` : kindOf('image', ctx.strings);
+    }
     case 'extension':
       return describeExtension(element, ctx);
     default:

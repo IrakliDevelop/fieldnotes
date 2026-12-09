@@ -187,6 +187,8 @@ describe('describeElement', () => {
     expect(describeElement({ ...image, alt: 'A red barn' }, ctx)).toBe('Image: A red barn');
     expect(describeElement(image, ctx)).toBe('Image');
     expect(describeElement({ ...image, alt: '' }, ctx)).toBe('Image');
+    expect(describeElement({ ...image, alt: '   ' }, ctx)).toBe('Image');
+    expect(describeElement({ ...image, alt: ' A red\n barn ' }, ctx)).toBe('Image: A red barn');
   });
 
   it('describes frames, strokes and html', () => {
