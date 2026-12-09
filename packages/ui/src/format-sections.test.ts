@@ -286,6 +286,34 @@ describe('image alt section', () => {
     expect(altField(panel.element)).toBeNull();
   });
 
+  it('commits typed text in one undo step when the selection changes before change fires', () => {
+    const id = addImage();
+    select(id);
+    const field = altField(mount().element);
+    if (!field) throw new Error('no alt field');
+    const steps = viewport.history.undoCount;
+    field.focus();
+    field.value = ' A red barn ';
+    select();
+    expect(altOf(id)).toBe('A red barn');
+    expect(viewport.history.undoCount).toBe(steps + 1);
+    viewport.undo();
+    expect(altOf(id)).toBeUndefined();
+  });
+
+  it('stores nothing when the image was locked before the section goes', () => {
+    const id = addImage();
+    select(id);
+    const field = altField(mount().element);
+    if (!field) throw new Error('no alt field');
+    field.focus();
+    field.value = 'A red barn';
+    viewport.store.update(id, { locked: true });
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    select();
+    expect(altOf(id)).toBeUndefined();
+  });
+
   it('follows undo and outside updates, and stops after the section goes', () => {
     const id = addImage();
     select(id);

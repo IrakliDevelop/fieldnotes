@@ -339,6 +339,19 @@ describe('createToolbar', () => {
     expect(document.activeElement).toBe(outside);
   });
 
+  it('closes the flyout when focus moves from a menu entry to an outside element', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    const shape = button(bar.element, 'Shape tool');
+    shape.click();
+    button(bar.element, 'Ellipse').focus();
+    outside.focus();
+    expect(shape.getAttribute('aria-expanded')).toBe('false');
+    expect(bar.element.querySelector('.fieldnotes-ui-flyout')).toBeNull();
+  });
+
   it('points the toggle at its menu only while the flyout is open', () => {
     const viewport = createViewport();
     const bar = mount(viewport);

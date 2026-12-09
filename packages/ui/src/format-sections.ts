@@ -79,18 +79,18 @@ const imageOf = (viewport: Viewport, id: string | undefined) => {
   return element?.type === 'image' ? element : undefined;
 };
 
+const editableImage = (viewport: Viewport, id: string | undefined) => {
+  const image = imageOf(viewport, id);
+  return image && !image.locked && !viewport.layerManager.isLayerLocked(image.layerId)
+    ? image
+    : undefined;
+};
+
 function altSection(label: string): FormatSection {
   return {
     id: 'image-alt',
-    when: (ctx) => {
-      const image =
-        ctx.selectedIds.length === 1 ? imageOf(ctx.viewport, ctx.selectedIds[0]) : undefined;
-      return (
-        image !== undefined &&
-        !image.locked &&
-        !ctx.viewport.layerManager.isLayerLocked(image.layerId)
-      );
-    },
+    when: (ctx) =>
+      ctx.selectedIds.length === 1 && editableImage(ctx.viewport, ctx.selectedIds[0]) !== undefined,
     render: ({ viewport, selectedIds: [id] }) => {
       const doc = viewport.domLayer.ownerDocument;
       const field = createField(doc, label);
@@ -101,17 +101,24 @@ function altSection(label: string): FormatSection {
       const show = () => {
         input.value = imageOf(viewport, id)?.alt ?? '';
       };
-      input.addEventListener('change', () => {
+      const commit = () => {
+        const image = editableImage(viewport, id);
         const alt = input.value.trim();
-        if (id === undefined || alt === (imageOf(viewport, id)?.alt ?? '')) return;
-        viewport.transaction(() => viewport.store.update(id, { alt }));
-      });
+        if (!image || alt === (image.alt ?? '')) return;
+        viewport.transaction(() => viewport.store.update(image.id, { alt }));
+      };
+      input.addEventListener('change', commit);
       field.body.append(input);
       show();
       // Undo, redo and remote edits refresh the text, except under the caret.
-      const destroy = viewport.store.on('update', ({ current }) => {
+      const unsubscribe = viewport.store.on('update', ({ current }) => {
         if (current.id === id && !input.matches(':focus')) show();
       });
+      // A press on the board changes the selection before the textarea's change fires.
+      const destroy = () => {
+        unsubscribe();
+        commit();
+      };
       return { element: field.element, destroy };
     },
   };
