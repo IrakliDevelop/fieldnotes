@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPieceBase } from './piece';
+import { createFormatPanel } from './format-panel';
 import { createToolbar } from './toolbar';
 import { createViewport, destroyViewports } from './test-utils/create-viewport';
 import { trackSubscriptions } from './test-utils/track-subscriptions';
@@ -30,12 +31,25 @@ describe('createPieceBase', () => {
   it('sets the focus ring variable from the board theme token', () => {
     const viewport = createViewport({ theme: 'light' });
     const { element } = createPieceBase(viewport, 'a');
-    const ring = () => element.style.getPropertyValue('--fieldnotes-ui-theme-focus-ring');
+    const ring = () => element.style.getPropertyValue('--fieldnotes-ui-board-focus-ring');
     expect(ring()).toBe('#3730a3');
     viewport.setTheme('dark');
     expect(ring()).toBe('#a5b4fc');
     viewport.setTheme({ base: 'dark', tokens: { focusRing: '#ff0000' } });
     expect(ring()).toBe('#ff0000');
+  });
+
+  it('hands a custom focus ring to the colour picker nested in the format panel', () => {
+    const viewport = createViewport({ theme: { base: 'light', tokens: { focusRing: '#ff0000' } } });
+    viewport.addShape();
+    viewport.actions.run('select.all', { source: 'api' });
+    const panel = createFormatPanel(viewport);
+    document.body.append(panel.element);
+    const hex = panel.element.querySelector('.fieldnotes-ui-color-picker .fieldnotes-ui-hex');
+    if (!hex) throw new Error('no hex field');
+    expect(getComputedStyle(hex).getPropertyValue('--fieldnotes-ui-board-focus-ring')).toBe(
+      '#ff0000',
+    );
   });
 
   it('mirrors the board motion on its root until destroyed', () => {

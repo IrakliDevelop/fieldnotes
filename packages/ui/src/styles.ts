@@ -66,7 +66,7 @@ export const UI_STYLES = `.fieldnotes-ui {
   cursor: default;
 }
 .fieldnotes-ui-button:focus-visible {
-  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3));
+  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-board-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3)));
   outline-offset: 2px;
 }
 .fieldnotes-ui-button-label {
@@ -274,7 +274,7 @@ export const UI_STYLES = `.fieldnotes-ui {
 }
 .fieldnotes-ui-layer-name:focus-visible,
 .fieldnotes-ui-layer-name-input:focus-visible {
-  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3));
+  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-board-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3)));
   outline-offset: 2px;
 }
 .fieldnotes-ui-field {
@@ -318,7 +318,7 @@ export const UI_STYLES = `.fieldnotes-ui {
 }
 .fieldnotes-ui-slider:focus-visible,
 .fieldnotes-ui-number:focus-visible {
-  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3));
+  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-board-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3)));
   outline-offset: 2px;
 }
 .fieldnotes-ui-choices {
@@ -347,7 +347,7 @@ export const UI_STYLES = `.fieldnotes-ui {
 .fieldnotes-ui-swatch:focus-within,
 .fieldnotes-ui-hex:focus-visible,
 .fieldnotes-ui-alt:focus-visible {
-  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3));
+  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-board-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3)));
   outline-offset: 2px;
 }
 .fieldnotes-ui-swatch-chip {

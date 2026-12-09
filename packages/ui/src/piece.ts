@@ -46,7 +46,8 @@ export function createPieceBase(
   const applyTheme = (theme: ResolvedTheme) => {
     element.dataset.fieldnotesTheme = theme.base;
     element.style.colorScheme = theme.base;
-    element.style.setProperty('--fieldnotes-ui-theme-focus-ring', theme.tokens.focusRing);
+    // Undeclared in the stylesheet, so nested pieces inherit it instead of resetting it.
+    element.style.setProperty('--fieldnotes-ui-board-focus-ring', theme.tokens.focusRing);
   };
   // ui chrome sits beside the board wrapper, so it mirrors the wrapper's motion attribute.
   const applyMotion = (reduced: boolean) => {

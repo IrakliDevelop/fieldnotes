@@ -78,10 +78,17 @@ describe('UI_STYLES', () => {
     );
     expect(outlined).toHaveLength(4);
     for (const rule of outlined) {
-      const outline = rule.style.getPropertyValue('outline');
-      expect(outline).toContain('var(--fieldnotes-ui-focus-ring');
-      expect(outline).not.toContain('accent-ink');
+      expect(rule.style.getPropertyValue('outline')).toBe(
+        '2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-board-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3)))',
+      );
     }
+  });
+
+  it('never declares the board focus ring, so a nested piece inherits it', () => {
+    const declared = styleRules(rules()).filter((r) =>
+      r.style.getPropertyValue('--fieldnotes-ui-board-focus-ring'),
+    );
+    expect(declared).toEqual([]);
   });
 
   it('rings the alt text field from the focus ring variable', () => {
