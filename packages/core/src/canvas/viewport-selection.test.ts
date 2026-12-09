@@ -361,6 +361,15 @@ describe('setSelection', () => {
     expect(viewport.getSelectedIds()).toEqual([a]);
   });
 
+  it('keeps another tool active when nothing is selectable', () => {
+    viewport.setTool('pencil');
+    let fired = 0;
+    viewport.onSelectionChange(() => fired++);
+    viewport.setSelection(['missing']);
+    expect(viewport.toolManager.activeTool?.name).toBe('pencil');
+    expect(fired).toBe(0);
+  });
+
   it.each(['select', 'pencil'])('notifies once per change with %s active', (tool) => {
     viewport.setTool(tool);
     let fired = 0;

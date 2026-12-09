@@ -1341,8 +1341,9 @@ export class Viewport {
   setSelection(ids: readonly string[]): void {
     const tool = this.getSelectTool();
     if (!tool || this.inputHandler.isToolGestureActive) return;
-    if (this.toolManager.activeTool !== tool) this.setTool('select');
-    tool.setSelection(selectableIds(ids, this.toolContext));
+    const selectable = selectableIds(ids, this.toolContext);
+    if (this.toolManager.activeTool !== tool && selectable.length > 0) this.setTool('select');
+    if (this.toolManager.activeTool === tool) tool.setSelection(selectable);
   }
 
   /** Ignored while a pointer gesture is active on any tool. */
