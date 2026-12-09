@@ -8,7 +8,7 @@ Angular bindings for the [Field Notes](https://github.com/IrakliDevelop/fieldnot
 npm install @fieldnotes/core @fieldnotes/angular
 ```
 
-Requires Angular 20 to 22 (`@angular/core >=20.0.0 <23.0.0`) and `@fieldnotes/core >=0.111.0 <1.0.0`.
+Requires Angular 20 to 22 (`@angular/core >=20.0.0 <23.0.0`) and `@fieldnotes/core >=0.113.0 <1.0.0`.
 Every component is standalone; there is no NgModule.
 
 ## Quick start

@@ -30,7 +30,7 @@ const BUILT = [
 ];
 
 const NEXT = [
-  "I'm working on selection and input polish: lasso selection, flipping, `setSelection`, wheel zoom and pan, and following the display's pixel density.",
+  "I'm working on accessibility for the editor interface: keyboard navigation of the selection, focus rings and reduced motion.",
 ];
 
 const BUILT_FRAMES = 'Frames that group and clip elements';

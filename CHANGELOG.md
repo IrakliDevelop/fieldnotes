@@ -8,6 +8,107 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### Core 0.113.0 — selection and input polish
+
+**Added**
+
+- Viewport: the `wheel` option (`'pan'`, the default, or `'zoom'`), `setSelection(ids)`,
+  `clearSelection()` and `flipSelection(axis)`. `setSelection` drops ids a click could not select
+  and switches to the select tool; both selection calls are ignored during a pointer gesture.
+- Two actions, `arrange.flip-horizontal` (Shift+H) and `arrange.flip-vertical` (Shift+V), also in
+  the context menu. A flip mirrors the unlocked selected roots about the centre of their bounds in
+  one undo step; bound arrows stay attached, and text, notes and HTML elements move without
+  mirroring their content.
+- `SelectToolOptions` with `marquee: 'rect' | 'lasso'`, plus `setMarquee`. Alt+drag on empty
+  space draws the other shape. The lasso selects an element whose centre it encloses or whose
+  bounds it crosses.
+- Shift+drag on empty space adds what the box or lasso touches to the selection.
+- Optional `flipX` and `flipY` on `ImageElement`, drawn mirrored on the board and in the PNG, SVG
+  and PDF exports, and saved only when `true`. `CANVAS_STATE_VERSION` stays 6.
+- `FlipAxis`, `flip?` on `ElementInteractionAdapter` and `ElementTypeAdapter` for extension
+  element types, and `canFlip` in `createSelectionOpsSource`.
+
+**Changed**
+
+- A plain wheel now pans the board; Ctrl/⌘+wheel and pinch zoom. To keep zoom on a plain wheel:
+  `new Viewport(el, { wheel: 'zoom' })`.
+- A cancelled select drag now reverts instead of committing. A cancelled box or lasso keeps the
+  selection it started with.
+- Shift+click on empty space still clears the selection; only a Shift+drag adds.
+
+**Fixed**
+
+- Boards follow a pixel-density change (browser zoom, or moving the window to another screen)
+  without waiting for a resize.
+- A touch that lands while a pen is down no longer starts a pinch or cancels the pen stroke.
+
+### Sync 0.32.0 — image flip fields
+
+**Changed**
+
+- `isValidElement` checks the optional image fields `flipX` and `flipY`: an image that has
+  either one set to anything other than a boolean is rejected. The `@fieldnotes/core` peer floor stays
+  `>=0.108.0`.
+
+### UI 0.3.0 — lasso and flip
+
+**Added**
+
+- The select tool's toolbar button has a flyout with Rectangle selection and Lasso selection,
+  which sets the select tool's `marquee` option, so touch and pen can draw a lasso without Alt.
+- Flip horizontally and Flip vertically buttons in the format panel's arrange section, shown
+  while a flip is possible.
+- `lasso`, `flip-horizontal` and `flip-vertical` glyphs.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.113.0 <1.0.0`.
+
+### React 0.21.0 — selection setter and flip
+
+**Added**
+
+- `useSelectionOps` returns `canFlip`, `setSelection(ids)`, `clearSelection()`,
+  `flipHorizontal()` and `flipVertical()`.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.113.0 <1.0.0`, the release that added these
+  viewport methods.
+
+### Vue 0.5.0 — selection setter and flip
+
+**Added**
+
+- `useSelectionOps` returns `canFlip`, `setSelection(ids)`, `clearSelection()`,
+  `flipHorizontal()` and `flipVertical()`.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.113.0 <1.0.0`.
+
+### Svelte 0.5.0 — selection setter and flip
+
+**Added**
+
+- The `useSelectionOps` store's value has `canFlip`, and the result has `setSelection(ids)`,
+  `clearSelection()`, `flipHorizontal()` and `flipVertical()`.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.113.0 <1.0.0`.
+
+### Angular 0.5.0 — selection setter and flip
+
+**Added**
+
+- `injectSelectionOps` returns `canFlip`, `setSelection(ids)`, `clearSelection()`,
+  `flipHorizontal()` and `flipVertical()`.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.113.0 <1.0.0`.
+
 ### UI 0.2.0 — format panel, layers panel and sheets
 
 **Added**
