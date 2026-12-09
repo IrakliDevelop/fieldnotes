@@ -44,6 +44,16 @@ describe('ensureBoardStyles', () => {
     expect(document.head.querySelector('style[data-fieldnotes-board]')).toBeNull();
   });
 
+  it("puts the stylesheet in the head of another window's document", () => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const doc = frame.contentDocument;
+    if (!doc) throw new Error('Missing iframe document');
+    ensureBoardStyles(doc);
+    expect(doc.head.querySelectorAll('style[data-fieldnotes-board]').length).toBe(1);
+    expect(document.head.querySelector('style[data-fieldnotes-board]')).toBeNull();
+  });
+
   it('gives every rule zero specificity so a host rule wins', () => {
     ensureBoardStyles(document);
     const style = document.head.querySelector<HTMLStyleElement>('style[data-fieldnotes-board]');

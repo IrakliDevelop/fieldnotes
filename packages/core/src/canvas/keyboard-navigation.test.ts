@@ -14,6 +14,7 @@ import { defaultFeatures } from './features/default-feature';
 import { featureHostOf } from './feature-host';
 import { minimalRevealView, readingOrder } from './keyboard-navigation';
 import { revealView } from './palette-model';
+import { ShortcutMap } from './shortcut-map';
 
 describe('readingOrder', () => {
   const a = { x: 0, y: 0, w: 50, h: 50 };
@@ -533,6 +534,18 @@ describe('Enter', () => {
 
     expectEnterIgnored(viewport);
     expect(viewport.toolManager.activeTool?.name).toBe('pencil');
+  });
+
+  it('stays out of the way when select.cycle has no bindings entry', () => {
+    const viewport = createViewport();
+    offAndOnScreen(viewport);
+    const shortcuts = viewport.shortcuts;
+    if (!(shortcuts instanceof ShortcutMap)) throw new Error('expected a ShortcutMap');
+    shortcuts.clearDefault('select.cycle');
+    expect(shortcuts.getBindings()['select.cycle']).toBeUndefined();
+    wrapperOf().focus();
+
+    expectEnterIgnored(viewport);
   });
 });
 

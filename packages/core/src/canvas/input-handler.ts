@@ -186,7 +186,7 @@ export class InputHandler {
       isMotionReduced: options.isMotionReduced ?? (() => false),
       stopCameraMotion: () => this.panInertia.cancel(),
       isBlocked: options.isKeyboardNavigationBlocked ?? (() => false),
-      isCycleBound: () => this.keyboard.shortcuts.getBindings()['select.cycle']?.length !== 0,
+      isCycleBound: () => (this.keyboard.shortcuts.getBindings()['select.cycle']?.length ?? 0) > 0,
       openContextMenu: options.openKeyboardContextMenu,
     });
     this.keyboard = new KeyboardHandler({
