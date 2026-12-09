@@ -57,6 +57,7 @@ Override tokens with `{ base: 'light' | 'dark', tokens }`, or for each side with
 | `paletteMuted`            | `#6b7280`                        | `#9aa0a6`                       |
 | `paletteActive`           | `#e8f0fe`                        | `#1c3a5e`                       |
 | `paletteShadow`           | `0 8px 24px rgba(0, 0, 0, 0.18)` | `0 8px 24px rgba(0, 0, 0, 0.6)` |
+| `focusRing`               | `#3730a3`                        | `#a5b4fc`                       |
 
 Colour tokens must be concrete CSS colour values, not `var(...)`: canvas drawing cannot resolve CSS
 variables. If it cannot parse `board`, canvas fill and exports use the base theme's board colour.
@@ -70,7 +71,7 @@ than `0.8` is not supported. Text on a sticky note or inside a filled shape is a
 element colours are never rewritten.
 
 The viewport wrapper has `data-fieldnotes-theme="light"` or `"dark"` for host CSS.
-`--fieldnotes-palette-*` CSS variables set by the page override the `palette*` tokens.
+`--fieldnotes-palette-*` CSS variables set by the page override the `palette*` tokens. `focusRing` colours the ring core draws inside the board when it has keyboard focus; [Accessibility](/docs/accessibility/#the-focus-ring) shows how to restyle or remove it.
 
 ::board{example="theming"}
 

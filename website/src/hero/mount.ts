@@ -59,6 +59,8 @@ export async function mountHero(root: HTMLElement): Promise<HeroHandle> {
   const selectTool = new SelectTool();
   const viewport = new Viewport(board, {
     embedded: true,
+    // The server-rendered copy sits inside the board, so the board is not an application.
+    a11y: { application: false },
     selectionColor: '#B8322A',
     contextMenu: false,
     background: { pattern: 'none' },

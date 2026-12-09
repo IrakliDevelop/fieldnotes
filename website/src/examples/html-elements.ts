@@ -72,8 +72,6 @@ export function embedded(): void {
     plugins: defaultFeatures(),
     embedded: true,
   });
-  viewport.shortcuts.disable('select.cycle');
-  viewport.shortcuts.disable('select.cycle-reverse');
 
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- // #hide
   const toggle = document.getElementById('draw-toggle')!;

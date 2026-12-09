@@ -43,8 +43,8 @@ a:hover {
   outline-offset: 2px;
 }
 
-/* Core sets an inline `outline: none` on the board wrapper; the site's focus ring must win. */
-[data-hero-board] > div:focus-visible, [data-live-board-mount] > div:focus-visible { outline: 2px solid var(--graphite) !important; outline-offset: 2px }
+/* Core draws an inset ring on the board; the variable hides it so the site's outline is the only ring. */
+[data-hero-board] > div:focus-visible, [data-live-board-mount] > div:focus-visible { outline: 2px solid var(--graphite) !important; outline-offset: 2px; --fieldnotes-focus-ring: transparent }
 
 .wrap {
   max-width: 1240px;

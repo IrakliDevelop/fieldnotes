@@ -190,7 +190,10 @@ dotted).
 
 Below the style controls come the package's own sections for core tool options that are not style
 keys, shown while nothing is selected and the tool is active: eraser size and mode, arrow routing,
-text alignment and note size. Then the host's `sections`, then the arrange buttons (order, align,
+text alignment and note size. With one image selected that is not locked and not on a locked
+layer, an Alt text field follows: it sets the image's `alt`, trimmed and at most 2,000 characters,
+and saves as one undo step when it changes or on a press anywhere outside it. An empty field clears
+the alt text. Then the host's `sections`, then the arrange buttons (order, align,
 distribute, flip, group, lock), each shown while its action is enabled. `arrange: false` leaves the
 arrange buttons out.
 
@@ -315,6 +318,7 @@ in both themes, or scope it to one theme:
 | `--fieldnotes-ui-ink-muted`      | `#71717a`                                               | `#9aa0a6`                                                 |
 | `--fieldnotes-ui-accent`         | `#e0e7ff`                                               | `#1c3a5e`                                                 |
 | `--fieldnotes-ui-accent-ink`     | `#3730a3`                                               | `#a5b4fc`                                                 |
+| `--fieldnotes-ui-focus-ring`     | `#3730a3`                                               | `#a5b4fc`                                                 |
 | `--fieldnotes-ui-shadow`         | `0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%)` | `0 1px 2px rgb(0 0 0 / 40%), 0 4px 16px rgb(0 0 0 / 50%)` |
 | `--fieldnotes-ui-radius`         | `12px`                                                  | `12px`                                                    |
 | `--fieldnotes-ui-control-radius` | `8px`                                                   | `8px`                                                     |
@@ -322,6 +326,13 @@ in both themes, or scope it to one theme:
 | `--fieldnotes-ui-font`           | `14px/1.4 system-ui, sans-serif`                        | `14px/1.4 system-ui, sans-serif`                          |
 | `--fieldnotes-ui-panel-width`    | `232px`                                                 | `232px`                                                   |
 | `--fieldnotes-ui-layers-width`   | `300px`                                                 | `300px`                                                   |
+
+`--fieldnotes-ui-focus-ring` colours the 2px keyboard focus ring on buttons, swatches, sliders, fields and layer names.
+Without it, the ring follows the board theme's `focusRing` token, so a custom token reaches the ui
+controls too.
+
+Every root also carries `data-fieldnotes-motion="full"` or `"reduced"`, the board's resolved
+`motion` setting, kept current. Buttons drop their 120ms colour transition when it is `"reduced"`.
 
 The class names are stable, so CSS written against them keeps working across releases:
 `fieldnotes-ui`, `fieldnotes-ui-island`, `fieldnotes-ui-button`, `fieldnotes-ui-button-label`,
@@ -333,7 +344,7 @@ The class names are stable, so CSS written against them keeps working across rel
   `fieldnotes-ui-layers-panel`.
 - Fields in the format panel: `fieldnotes-ui-field`, `fieldnotes-ui-field-label`,
   `fieldnotes-ui-field-body`, `fieldnotes-ui-mixed` (the "Mixed" marker), `fieldnotes-ui-slider`,
-  `fieldnotes-ui-number`, `fieldnotes-ui-choices`.
+  `fieldnotes-ui-number`, `fieldnotes-ui-choices`, `fieldnotes-ui-alt` (the alt text field).
 - Colour picker: `fieldnotes-ui-color-picker`, `fieldnotes-ui-swatch`, `fieldnotes-ui-swatch-chip`,
   `fieldnotes-ui-swatch-none`, `fieldnotes-ui-hex`, `fieldnotes-ui-color-input`.
 - Layers panel: `fieldnotes-ui-layers-header`, `fieldnotes-ui-layers-list`,
@@ -466,6 +477,8 @@ In the layer strings, `{name}` is the layer's name and `{n}` is the number of th
 | `sizeSmall`        | `Small`            | A note size                                          |
 | `sizeMedium`       | `Medium`           | A note size                                          |
 | `sizeLarge`        | `Large`            | A note size                                          |
+| `imageAlt`         | `Alt text`         | The image alt text field                             |
+| `layerList`        | `Layer list`       | The layers panel's list of layers                    |
 | `layerAdd`         | `Add layer`        | The add layer button                                 |
 | `layerName`        | `Layer name`       | The rename field                                     |
 | `layerNew`         | `Layer {n}`        | A new layer                                          |
@@ -496,8 +509,8 @@ createThemeSwitch(viewport, { strings: { themeSystem: 'Match my device' } });
 - A pointer click on a button hands focus back to the board, so Space pans right after it. So does
   a pointer change on a slider, checkbox, radio or colour input. Keyboard presses keep focus where
   it is.
-- Fields do not run shortcuts: keys typed in the hex, font size or layer name field stay in the
-  field, and `Ctrl+Z` there does not undo a board step.
+- Fields do not run shortcuts: keys typed in the hex, font size, alt text or layer name field stay
+  in the field, and `Ctrl+Z` there does not undo a board step.
 - On a layer's name, Alt+ArrowUp and Alt+ArrowDown move the layer, and Enter or F2 renames it.
 - Escape closes an open panel from inside it or from its toggle. In the hex field and the layer
   name field, Escape stays in the field.

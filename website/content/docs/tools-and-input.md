@@ -82,7 +82,7 @@ Shortcuts work while the board has focus, and a click on the board gives it focu
 - mod+Z: `edit.undo`
 - mod+Y or mod+Shift+Z: `edit.redo`
 - mod+A: `select.all`
-- Tab and Shift+Tab: `select.cycle` and `select.cycle-reverse`
+- Tab and Shift+Tab: `select.cycle` and `select.cycle-reverse`, which move the selection to the next or previous element in reading order. With nothing selected, Tab leaves the board, and Enter selects the first element in view. [Accessibility](/docs/accessibility/#keys) has the details
 - mod+C, mod+X and mod+D: `edit.copy`, `edit.cut` and `edit.duplicate`
 - mod+V pastes through the browser's paste event; `edit.paste` has no key
 - `]` and `[`: `arrange.bring-forward` and `arrange.send-backward`
@@ -120,7 +120,7 @@ Rebind keys with `shortcuts.bindings` in the options, or later with `viewport.sh
 
 ::code{example="tools-and-input" region="shortcuts"}
 
-On a board that sits in a page, disable `select.cycle` and `select.cycle-reverse` as above. Otherwise Tab moves between elements and keyboard users can't leave the board. `viewport.runAction(action)` runs any action from your own buttons.
+`viewport.runAction(action)` runs any action from your own buttons.
 
 ## Command palette and find on the board
 

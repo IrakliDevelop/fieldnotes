@@ -410,8 +410,15 @@ Defaults (remappable): `Delete`/`Backspace` delete · `Escape` deselect · `mod+
 `mod+-` zoom out · `mod+0` reset zoom to 100% · arrows nudge · `Shift+H`/`Shift+V` flip · tool keys `V` select,
 `H` hand, `P` pencil, `E` eraser, `A` arrow, `N` note, `T` text, `S` shape, `F` frame, and `L` laser when a `LaserTool` is registered · `mod+K` opens the command palette · `?` opens shortcuts help.
 
-`mod` = Ctrl or Cmd. Shortcuts fire only while the canvas has focus (click it once);
+`mod` = Ctrl or Cmd. Shortcuts fire only while the canvas has focus (click it once or Tab to it);
 pass `shortcuts: { scope: 'window' }` for page-wide handling.
+
+While the board's wrapper itself has focus, Enter with nothing selected selects the first element
+in view, Tab and Shift+Tab (`select.cycle`, `select.cycle-reverse`) move the selection through the
+elements in reading order and bring each into view, and Escape clears the selection. Tab with
+nothing selected leaves the board. Disabling `select.cycle` also turns off Enter. Shift+F10 or the
+context menu key opens the context menu at the selection. See
+[Accessibility](https://fieldnotesjs.dev/docs/accessibility/#keys).
 `viewport.addKeyboardScope(element)` makes focus inside `element` (a toolbar outside the
 container, say) count as inside the board for shortcuts, and returns a disposer. Text fields still
 skip shortcuts.
@@ -439,6 +446,35 @@ viewport.shortcuts.getBindings(); // current table (canonical ids) — render a 
 > `rebind`/`disable`/`reset`, and action `get`/`run`/`isEnabled`, but they do not preserve legacy
 > keys in returned maps. Migrate persisted maps and key comparisons now: `undo` → `edit.undo` and
 > `tool:pencil` → `tool.pencil`. Input aliases are removed in 0.88.0.
+
+## Accessibility and motion
+
+The board's wrapper has `role="application"`, an `aria-label` ("Board") and a polite live region
+that speaks the local selection and the results of edits; changes from other people are not
+announced. The [Accessibility](https://fieldnotesjs.dev/docs/accessibility/) page lists what it
+says and what is not covered.
+
+```ts
+const viewport = new Viewport(el, {
+  motion: 'reduced', // 'system' (default) follows prefers-reduced-motion
+  a11y: { label: 'Sprint board', strings: { selectionCleared: 'Nothing selected' } },
+});
+
+viewport.announce('Board saved'); // through the same live region
+viewport.setMotion('system');
+viewport.getMotion(); // 'system'
+viewport.isMotionReduced(); // the resolved value
+viewport.onMotionChange((reduced) => console.log(reduced)); // returns an unsubscribe function
+```
+
+With motion reduced, pan flicks don't coast, core's camera moves jump instead of gliding, pings
+hold still and the command palette's find outline doesn't fade. An explicit `panInertia`, or
+`animate` on `presentation.start()` or a `RemoteFocusReceiver`, wins over `motion`. The wrapper
+carries `data-fieldnotes-motion="full"` or `"reduced"`.
+
+Keyboard focus draws a 2px ring inside the wrapper in the `focusRing` theme token (`#3730a3` light,
+`#a5b4fc` dark). `--fieldnotes-focus-ring` and `--fieldnotes-focus-ring-width` on the wrapper or an
+ancestor override it; `--fieldnotes-focus-ring: transparent` removes it.
 
 ## Actions
 
@@ -669,6 +705,12 @@ new Viewport(container, {
 - `wheel?: 'pan' | 'zoom'` (default `'pan'`): a plain wheel or two-finger trackpad scroll pans,
   and Shift+wheel pans sideways. `'zoom'` makes the plain wheel zoom at the pointer. Ctrl/Cmd+wheel
   and trackpad pinch zoom in both. An `embedded` board leaves the plain wheel to the page either way.
+- `motion?: 'system' | 'full' | 'reduced'` (default `'system'`): `'system'` follows
+  `prefers-reduced-motion`. Reduced motion turns off pan inertia and animated camera moves; an
+  explicit `panInertia` or a feature's `animate` wins.
+- `a11y?: A11yOptions`: `label` (the board's accessible name, default `'Board'`), `strings`
+  (partial `A11yStrings` replacing the announced phrases), `announce: false` (no live region) and
+  `application: false` (no `role="application"` or key hint; the label and live region stay).
 - `panBufferMargin?: number` (default `256`) — CSS-pixel margin cached beyond the viewport so
   small pans re-composite instead of re-rasterizing the layers and grid. Larger = more pan
   reuse, more memory per layer. Set `0` to disable (exact-viewport caches) on memory-tight hosts.
@@ -782,18 +824,20 @@ interface BaseElement {
 }
 ```
 
-| Type     | Key Fields                                                                                                                                   |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stroke` | `points: StrokePoint[]`, `color`, `width`, `opacity`                                                                                         |
-| `note`   | `size`, `text`, `backgroundColor`, `textColor`                                                                                               |
-| `arrow`  | `from`, `to`, `bend`, `routing`, `fixedSegments`, `color`, `width`, `fromBinding`, `toBinding`                                               |
-| `image`  | `size`, `src`, `flipX`, `flipY` (optional, saved only when `true`)                                                                           |
-| `shape`  | `size`, `shape` (`rectangle` \| `ellipse` \| `line`), `strokeColor`, `fillColor`, `flip` (`boolean` — which bbox diagonal a line runs along) |
-| `text`   | `size`, `text`, `fontSize`, `color`, `textAlign`                                                                                             |
-| `html`   | `size`                                                                                                                                       |
+| Type     | Key Fields                                                                                                                                                        |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stroke` | `points: StrokePoint[]`, `color`, `width`, `opacity`                                                                                                              |
+| `note`   | `size`, `text`, `backgroundColor`, `textColor`                                                                                                                    |
+| `arrow`  | `from`, `to`, `bend`, `routing`, `fixedSegments`, `color`, `width`, `fromBinding`, `toBinding`                                                                    |
+| `image`  | `size`, `src`, `flipX`, `flipY` (optional, saved only when `true`), `alt` (optional, saved only when non-empty, at most `MAX_IMAGE_ALT_LENGTH` = 2000 characters) |
+| `shape`  | `size`, `shape` (`rectangle` \| `ellipse` \| `line`), `strokeColor`, `fillColor`, `flip` (`boolean` — which bbox diagonal a line runs along)                      |
+| `text`   | `size`, `text`, `fontSize`, `color`, `textAlign`                                                                                                                  |
+| `html`   | `size`                                                                                                                                                            |
 
 Custom element types, plugins, render hooks, and services are covered in [Extending Field Notes](../../docs/EXTENDING.md).
-An element type definition can provide `searchText` for the text that board search matches.
+An element type definition can provide `searchText` for the text that board search matches, and
+`describe` for what the live region says when the element is the selection (`searchText` is used
+when `describe` is absent).
 
 ## Styling the Selection
 
