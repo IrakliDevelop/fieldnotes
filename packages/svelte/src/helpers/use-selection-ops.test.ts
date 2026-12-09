@@ -39,6 +39,7 @@ describe('useSelectionOps', () => {
       canUngroup: false,
       canAlign: false,
       canDistribute: false,
+      canFlip: false,
       isLocked: null,
     });
   });

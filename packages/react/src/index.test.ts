@@ -74,6 +74,7 @@ const selectionOpsState = {
   canUngroup: false,
   canAlign: false,
   canDistribute: false,
+  canFlip: false,
   isLocked: null,
 } satisfies SelectionOpsState;
 const activationOptions = { gesture: 'single' } satisfies ActivationOptions;

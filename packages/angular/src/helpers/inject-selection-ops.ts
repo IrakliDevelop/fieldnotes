@@ -37,6 +37,7 @@ export function injectSelectionOps(): InjectSelectionOpsResult {
     canUngroup: false,
     canAlign: false,
     canDistribute: false,
+    canFlip: false,
     isLocked: null,
   });
   const vp = (name: string) => requireViewport(viewport, name);
