@@ -1,9 +1,12 @@
 import type { Page } from '@playwright/test';
 import type { Point, Viewport } from '../src';
 import { test, expect } from './fixtures/canvas-page';
+import { expectNoAxeViolations } from './helpers/axe';
 
 const WRAPPER = '.fieldnotes-board';
 const DESKTOP_ONLY = 'keyboard and mouse are desktop-only';
+const PIXEL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 const selection = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
@@ -184,4 +187,58 @@ test.describe('board accessibility', () => {
     const content = await wrapper.evaluate((el) => getComputedStyle(el, '::after').content);
     expect(['none', 'normal']).toContain(content);
   });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`axe finds no violations on the ${theme} board, palette, menu and help`, async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop-chrome', DESKTOP_ONLY);
+      await page.goto(theme === 'dark' ? '/?theme=dark' : '/');
+      await page.waitForSelector('#canvas canvas');
+      await page.evaluate((src) => {
+        const v = (window as unknown as { __fieldnotes_viewport: Viewport }).__fieldnotes_viewport;
+        v.store.add({
+          id: 'axe-note',
+          type: 'note',
+          position: { x: 100, y: 100 },
+          size: { w: 160, h: 100 },
+          text: 'Remember the milk',
+          backgroundColor: '#ffeb3b',
+          textColor: '#000000',
+          fontSize: 16,
+          index: '',
+          version: 1,
+          locked: false,
+          layerId: v.layerManager.activeLayerId,
+        });
+        v.setSelection([v.addShape({ position: { x: 320, y: 100 }, size: { w: 120, h: 80 } })]);
+        v.addImage(src, { x: 100, y: 260 }, { w: 40, h: 40 });
+      }, PIXEL);
+      // The demo's own toolbar and panels are host code; only core's output is scanned.
+      const include = ['#canvas', '.fieldnotes-dialog', '.fieldnotes-context-menu'];
+      await page.waitForFunction(
+        () =>
+          (window as unknown as { __fieldnotes_viewport: Viewport }).__fieldnotes_viewport.store
+            .count === 3,
+      );
+      await expectNoAxeViolations(page, { include });
+
+      await page.locator(WRAPPER).focus();
+      await page.keyboard.press('Control+k');
+      await expect(page.locator('.fieldnotes-palette-input')).toBeFocused();
+      await expectNoAxeViolations(page, { include });
+      await page.keyboard.press('Escape');
+
+      await page.locator(WRAPPER).focus();
+      await page.keyboard.press('Shift+F10');
+      await expect(page.locator('.fieldnotes-context-menu[role="menu"]')).toHaveCount(1);
+      await expectNoAxeViolations(page, { include });
+      await page.keyboard.press('Escape');
+
+      await page.locator(WRAPPER).focus();
+      await page.keyboard.press('?');
+      await expect(page.locator('.fieldnotes-help-row').first()).toBeVisible();
+      await expectNoAxeViolations(page, { include });
+    });
+  }
 });
