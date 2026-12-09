@@ -89,6 +89,10 @@ export interface ImageElement extends BaseElement {
   type: 'image';
   size: Size;
   src: string;
+  /** Mirrored left to right. Absent means false. */
+  flipX?: boolean;
+  /** Mirrored top to bottom. Absent means false. */
+  flipY?: boolean;
 }
 
 export interface HtmlElement extends BaseElement {

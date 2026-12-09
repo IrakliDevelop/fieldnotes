@@ -2345,3 +2345,73 @@ describe('parseElements', () => {
     ).toThrow(/Invalid hierarchy/);
   });
 });
+
+describe('image flip fields', () => {
+  const layer = {
+    id: 'default-layer',
+    name: 'Layer 1',
+    visible: true,
+    locked: false,
+    order: 0,
+    opacity: 1,
+  };
+  const masterImage = {
+    id: 'image_1',
+    type: 'image',
+    position: { x: 10, y: 20 },
+    index: 'a0',
+    version: 1,
+    locked: false,
+    layerId: 'default-layer',
+    size: { w: 100, h: 50 },
+    src: 'https://images.example/photo.png',
+  };
+
+  function imageState(fields: Record<string, unknown>): string {
+    return JSON.stringify({
+      version: 6,
+      camera: { position: { x: 0, y: 0 }, zoom: 1 },
+      elements: [{ ...masterImage, ...fields }],
+      layers: [layer],
+    });
+  }
+
+  it('exportState writes no flip keys for an untouched image', () => {
+    const image = createImage({
+      position: { x: 0, y: 0 },
+      size: { w: 10, h: 10 },
+      src: 'a.png',
+    });
+    const el = exportState([image], makeCamera()).elements[0];
+    expect(el && 'flipX' in el).toBe(false);
+    expect(el && 'flipY' in el).toBe(false);
+  });
+
+  it('exportState writes only flags that are true', () => {
+    const image = {
+      ...createImage({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, src: 'a.png' }),
+      flipX: false,
+      flipY: true,
+    };
+    const el = exportState([image], makeCamera()).elements[0];
+    expect(el && 'flipX' in el).toBe(false);
+    expect(el && 'flipY' in el && el.flipY).toBe(true);
+  });
+
+  it('parseState accepts a boolean flipX', () => {
+    const el = parseState(imageState({ flipX: true })).elements[0];
+    expect(el?.type === 'image' && el.flipX).toBe(true);
+  });
+
+  it('parseState rejects a non-boolean flipX', () => {
+    expect(() => parseState(imageState({ flipX: 'yes' }))).toThrow('malformed image data');
+  });
+
+  it('parseState rejects a non-boolean flipY', () => {
+    expect(() => parseState(imageState({ flipY: 1 }))).toThrow('malformed image data');
+  });
+
+  it('parseState reads an image saved before flip fields existed unchanged', () => {
+    expect(parseState(imageState({})).elements).toEqual([masterImage]);
+  });
+});

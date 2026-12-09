@@ -16,13 +16,29 @@ export function renderImage(
   }
   const img = getImage(image.src, imageCache, onImageLoad, onImageError);
   if (!img) return;
-  ctx.drawImage(
-    img as CanvasImageSource,
-    image.position.x,
-    image.position.y,
-    image.size.w,
-    image.size.h,
-  );
+  drawImageMirrored(ctx, image, img);
+}
+
+/** Draws a loaded image, mirrored about its centre when `flipX` or `flipY` is set. */
+export function drawImageMirrored(
+  ctx: CanvasRenderingContext2D,
+  image: ImageElement,
+  source: CanvasImageSource,
+): void {
+  const { x, y } = image.position;
+  const { w, h } = image.size;
+  if (!image.flipX && !image.flipY) {
+    ctx.drawImage(source, x, y, w, h);
+    return;
+  }
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(image.flipX ? -1 : 1, image.flipY ? -1 : 1);
+  ctx.translate(-cx, -cy);
+  ctx.drawImage(source, x, y, w, h);
+  ctx.restore();
 }
 
 /** Draws the fallback for an image that could not load. */

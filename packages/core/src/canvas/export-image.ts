@@ -26,7 +26,7 @@ import { buildSceneEnvelope, SCENE_PNG_KEYWORD, serializeSceneEnvelope } from '.
 import type { SceneEmbedOptions } from './scene-embed';
 import type { ExportSource } from './export-viewport';
 import { appendItxtChunk } from './png-chunks';
-import { renderImagePlaceholder } from '../elements/renderers/image-renderer';
+import { drawImageMirrored, renderImagePlaceholder } from '../elements/renderers/image-renderer';
 import { defaultExportBackground, resolveTheme } from './theme';
 import type { FixedTheme, ResolvedTheme } from './theme';
 import { getBoundTextContainerId } from '../elements/bound-text';
@@ -597,7 +597,7 @@ export async function paintExport(
         const b = getElementBounds(el);
         withRotation(target, el, b ? center(b) : el.position, () => {
           if (img) {
-            target.drawImage(img, el.position.x, el.position.y, el.size.w, el.size.h);
+            drawImageMirrored(target, el, img);
           } else {
             renderImagePlaceholder(target, el, theme);
           }
