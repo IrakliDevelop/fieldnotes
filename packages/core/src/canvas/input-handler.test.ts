@@ -1619,6 +1619,55 @@ describe('InputHandler', () => {
   });
 
   describe('input filtering', () => {
+    it('ignores a touch that lands while a pen is down', () => {
+      const tm = stubToolManager();
+      const tc = stubToolContext();
+      handler.setToolManager(tm, tc);
+      const pen = { pointerId: 10, pointerType: 'pen' };
+      const palm = { pointerId: 11, pointerType: 'touch' };
+
+      pointerDown(element, { ...pen, button: 0, clientX: 50, clientY: 50 });
+      pointerDown(element, { ...palm, button: 0, clientX: 300, clientY: 300 });
+      pointerMove(element, { ...palm, clientX: 340, clientY: 360 });
+      pointerMove(element, { ...pen, clientX: 80, clientY: 50 });
+      pointerUp(element, { ...pen, clientX: 80, clientY: 50 });
+      pointerUp(element, { ...palm, clientX: 340, clientY: 360 });
+
+      expect(tm.handlePointerDown).toHaveBeenCalledOnce();
+      expect(tm.handlePointerMove).toHaveBeenCalledOnce();
+      expect(tm.handlePointerMove).toHaveBeenCalledWith(
+        expect.objectContaining({ x: 80, y: 50, pointerType: 'pen' }),
+        tc,
+      );
+      expect(tm.handlePointerUp).toHaveBeenCalledOnce();
+      expect(tm.handlePointerCancel).not.toHaveBeenCalled();
+      expect(camera.position).toEqual({ x: 0, y: 0 });
+      expect(camera.zoom).toBe(1);
+    });
+
+    it('pinches with two fingers after a pen gesture that a palm touched', () => {
+      pointerDown(element, {
+        pointerId: 10,
+        pointerType: 'pen',
+        button: 0,
+        clientX: 50,
+        clientY: 50,
+      });
+      pointerDown(element, { pointerId: 11, pointerType: 'touch', clientX: 300, clientY: 300 });
+      pointerUp(element, { pointerId: 10, pointerType: 'pen' });
+      pointerUp(element, { pointerId: 11, pointerType: 'touch' });
+
+      pointerDown(element, { pointerId: 11, pointerType: 'touch', clientX: 100, clientY: 100 });
+      pointerDown(element, { pointerId: 13, pointerType: 'touch', clientX: 200, clientY: 200 });
+      pointerMove(element, { pointerId: 11, pointerType: 'touch', clientX: 110, clientY: 110 });
+      pointerMove(element, { pointerId: 13, pointerType: 'touch', clientX: 210, clientY: 210 });
+      pointerUp(element, { pointerId: 11, pointerType: 'touch' });
+      pointerUp(element, { pointerId: 13, pointerType: 'touch' });
+
+      expect(camera.position.x).toBeCloseTo(10);
+      expect(camera.position.y).toBeCloseTo(10);
+    });
+
     it('dispatches pen pointerdown to tool immediately', () => {
       const tm = stubToolManager();
       const tc = stubToolContext();

@@ -322,6 +322,14 @@ export class InputHandler {
   };
 
   private onPointerDown = (e: PointerEvent): void => {
+    // Palm rejection: a touch while a pen is down would otherwise pinch and cancel the pen.
+    if (
+      e.pointerType === 'touch' &&
+      [...this.activePointers.values()].some((p) => p.type === 'pen')
+    ) {
+      this.ignoredPointers.add(e.pointerId);
+      return;
+    }
     if (this.acceptsPointer?.(e) === false) {
       this.ignoredPointers.add(e.pointerId);
       return;
