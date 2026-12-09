@@ -145,6 +145,24 @@ describe('RemotePingOverlay', () => {
     expect(arcs.length).toBe(0);
   });
 
+  it.each([
+    [true, 40],
+    [false, undefined],
+  ])('a host with isMotionReduced %s draws the ring at 10 ms at radius %s', (reduced, expected) => {
+    const { host, getRenderer } = makeHost();
+    const overlay = new RemotePingOverlay(
+      reduced ? { ...host, isMotionReduced: () => true } : host,
+    );
+    setNow(overlay, 0);
+    overlay.apply('conn-1', { kind: 'ping', x: 0, y: 0, radius: 40 });
+    const arcs: number[] = [];
+    setNow(overlay, 10);
+    getRenderer()?.(makeMockCtx(arcs, []));
+    const ring = Math.max(...arcs);
+    if (expected === undefined) expect(ring).toBeLessThan(40);
+    else expect(ring).toBe(expected);
+  });
+
   it('caps live pings per sender, dropping oldest first', () => {
     const { host, getRenderer } = makeHost();
     const overlay = new RemotePingOverlay(host, { maxPingsPerSender: 2, durationMs: 10_000 });

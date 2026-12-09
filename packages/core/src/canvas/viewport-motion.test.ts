@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Viewport } from './viewport';
 import type { ViewportOptions } from './viewport-options';
 import { REDUCED_MOTION_QUERY } from './motion';
+import { createShape } from '../elements/element-factory';
 
 let frames: FrameRequestCallback[];
 let listeners: Set<() => void>;
@@ -124,5 +125,34 @@ describe('Viewport motion', () => {
 
     viewport.destroy();
     expect(listeners.size).toBe(0);
+  });
+
+  it('motion reduced reaches tools through the tool context', () => {
+    const { viewport } = board({ motion: 'reduced' });
+    expect(viewport.toolContext.isMotionReduced?.()).toBe(true);
+    viewport.destroy();
+  });
+
+  it('motion reduced makes an internal link jump the camera synchronously', () => {
+    const { viewport } = board({ motion: 'reduced' });
+    vi.spyOn(viewport, 'getCanvasSize').mockReturnValue({ w: 800, h: 600 });
+    const target = createShape({
+      shape: 'rectangle',
+      position: { x: 5000, y: 5000 },
+      size: { w: 100, h: 50 },
+    });
+    const source = {
+      ...createShape({ shape: 'rectangle', position: { x: 0, y: 0 }, size: { w: 100, h: 50 } }),
+      link: `#fn:element=${target.id}`,
+    };
+    viewport.store.add(target);
+    viewport.store.add(source);
+
+    viewport.toolContext.openLink?.(source.id);
+
+    const visible = viewport.camera.getVisibleRect(800, 600);
+    expect(visible.x).toBeLessThanOrEqual(5000);
+    expect(visible.x + visible.w).toBeGreaterThanOrEqual(5100);
+    viewport.destroy();
   });
 });

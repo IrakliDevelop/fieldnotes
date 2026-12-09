@@ -317,6 +317,20 @@ describe('PresentationMode', () => {
     expect(reduced.camera.position.x).toBe(-2000);
   });
 
+  it('the reducedMotion dep makes steps jump; an explicit animate still animates', () => {
+    const reduced = makeDeps({ reducedMotion: () => true });
+    const reducedMode = makeMode(reduced.deps);
+    reducedMode.start({ fullscreen: false });
+    reducedMode.next();
+    expect(reduced.camera.position.x).toBe(-2000);
+
+    const animated = makeDeps({ reducedMotion: () => true });
+    const animatedMode = makeMode(animated.deps);
+    animatedMode.start({ fullscreen: false, animate: true });
+    animatedMode.next();
+    expect(animated.camera.position.x).toBe(0);
+  });
+
   it('goTo rejects out-of-range and non-integer indices', () => {
     const h = makeDeps();
     const mode = makeMode(h.deps);

@@ -17,6 +17,7 @@ export interface FeatureHost {
   getBindings(): Record<string, string[]>;
   matchShortcut(event: KeyboardEvent): string | null;
   stopCameraMotion(): void;
+  isMotionReduced(): boolean;
   closeContextMenu(): void;
   selectionColor(): string;
   clearSelection(): void;

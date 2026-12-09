@@ -64,6 +64,29 @@ describe('payload guarding', () => {
   });
 });
 
+describe('reduced motion', () => {
+  it.each([
+    [undefined, 'jumpTo'],
+    [true, 'animateTo'],
+    [false, 'jumpTo'],
+  ] as const)('a reduced-motion host with animate %s calls %s', (animate, called) => {
+    const { host } = makeHost();
+    const animator = makeAnimator();
+    const receiver = new RemoteFocusReceiver(
+      { ...host, isMotionReduced: () => true },
+      {
+        role: 'player',
+        animator: animator as never,
+        ...(animate === undefined ? {} : { animate }),
+      },
+    );
+    receiver.apply('peer', toFocusPresence(VIEW, 'all'));
+    const other = called === 'jumpTo' ? 'animateTo' : 'jumpTo';
+    expect(animator[called]).toHaveBeenCalledTimes(1);
+    expect(animator[other]).not.toHaveBeenCalled();
+  });
+});
+
 describe('arrival pulse', () => {
   it('draws exactly one pulse at the rect center on accept', () => {
     const { host, getRenderer } = makeHost();

@@ -32,6 +32,8 @@ export interface ToolContext {
   selectionColor?: string;
   /** Opens the element's link through the viewport's open path. */
   openLink?: (elementId: string) => void;
+  /** Absent means false. */
+  isMotionReduced?: () => boolean;
 }
 
 export interface PointerState {

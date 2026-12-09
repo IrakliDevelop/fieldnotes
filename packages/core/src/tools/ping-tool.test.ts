@@ -3,9 +3,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PingTool } from './ping-tool';
 import { Camera } from '../canvas/camera';
 import type { ToolContext, PointerState } from './types';
+import { makeMockCtx } from '../canvas/__test-utils__/overlay-host';
 
 interface PingsLike {
-  pings: { x: number; y: number; t: number }[];
+  pings: { x: number; y: number; t: number; still: boolean }[];
   rafId: number | null;
   now(): number;
 }
@@ -100,7 +101,7 @@ describe('PingTool', () => {
 
     tool.onPointerDown(pt(110, 20), ctx);
     expect(emissions).toEqual([{ x: 10, y: 20, color: '#f4c430', durationMs: 1500, radius: 32 }]);
-    expect((tool as unknown as PingsLike).pings).toEqual([{ x: 10, y: 20, t: 1000 }]);
+    expect((tool as unknown as PingsLike).pings).toEqual([{ x: 10, y: 20, t: 1000, still: false }]);
   });
 
   it('touch pointer down emits the same ping as mouse', () => {
@@ -212,6 +213,24 @@ describe('PingTool', () => {
     tool.renderOverlay(mockCtx);
     expect(arcs.length).toBe(0);
   });
+
+  it.each([
+    [true, 48],
+    [false, undefined],
+  ])(
+    'renderOverlay with isMotionReduced %s draws the ring 100 ms in at radius %s',
+    (reduced, expected) => {
+      const tool = new PingTool();
+      setNow(tool, 0);
+      tool.onPointerDown(pt(0, 0), makeCtx(reduced ? { isMotionReduced: () => true } : {}));
+      const arcs: number[] = [];
+      setNow(tool, 100);
+      tool.renderOverlay(makeMockCtx(arcs, []));
+      const ring = Math.max(...arcs);
+      if (expected === undefined) expect(ring).toBeLessThan(48);
+      else expect(ring).toBe(expected);
+    },
+  );
 
   it('self-driven tick prunes expired pings and stops the loop', () => {
     const tool = new PingTool({ durationMs: 1000 });

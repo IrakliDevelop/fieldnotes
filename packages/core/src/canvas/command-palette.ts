@@ -11,6 +11,7 @@ import { CameraAnimator } from './camera-animator';
 import type { FrameScheduler } from './camera-animator';
 import { focusBoard, openDialogShell } from './dialog-shell';
 import { LingerOverlay } from './linger-overlay';
+import { systemPrefersReducedMotion } from './motion';
 import type { LingerOverlayHost } from './linger-overlay';
 import { formatBinding, revealView, searchActions } from './palette-model';
 import type { PaletteActionRow, PaletteStrings } from './palette-model';
@@ -46,6 +47,8 @@ export interface CommandPaletteDeps {
   frames?: FrameScheduler;
   now?: () => number;
   getTheme?: () => ResolvedTheme;
+  /** Absent: the system query, sampled on open as today. */
+  reducedMotion?: () => boolean;
 }
 
 interface HitExcerpt {
@@ -122,6 +125,7 @@ export class CommandPalette implements PaletteApi {
   private scheduled = false;
   private animator: CameraAnimator | null = null;
   private highlight: LingerOverlay<Bounds> | null = null;
+  private highlightReduced = false;
   private highlightedElementId: string | null = null;
   private reduceMotion = false;
 
@@ -131,8 +135,7 @@ export class CommandPalette implements PaletteApi {
   }
 
   open(query = ''): void {
-    this.reduceMotion =
-      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reduceMotion = this.deps.reducedMotion?.() ?? systemPrefersReducedMotion();
     if (this.input) {
       this.input.value = query;
       this.render();
@@ -468,10 +471,12 @@ export class CommandPalette implements PaletteApi {
     }
     if (this.reduceMotion) this.animator.jumpTo(view);
     else this.animator.animateTo(view);
-    if (this.highlight === null) {
+    if (this.highlight === null || this.highlightReduced !== this.reduceMotion) {
+      this.highlight?.dispose();
+      this.highlightReduced = this.reduceMotion;
       this.highlight = new LingerOverlay(
         this.deps.overlayHost,
-        { holdMs: 1500, fadeMs: 400 },
+        { holdMs: 1500, fadeMs: this.reduceMotion ? 0 : 400 },
         (ctx, entry, alpha) => {
           const pad = 4 / this.deps.camera.zoom;
           ctx.globalAlpha = alpha;

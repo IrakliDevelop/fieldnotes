@@ -357,6 +357,7 @@ export class Viewport {
       setSelection: (ids: string[]) => this.getSelectTool()?.setSelection(ids),
       editElement: (id: string) => this.interactions.startEditingElement(id),
       fitNoteHeight: (id: string) => this.interactions.fitNoteHeight(id),
+      isMotionReduced: () => this.motion.isReduced(),
       setCursor: (cursor: string) => {
         this.wrapper.style.cursor = cursor;
       },
@@ -447,6 +448,7 @@ export class Viewport {
         this.getSelectTool()?.setSelection([id]);
       },
       setLink: (ids, link) => this.setLink(ids, link),
+      reducedMotion: () => this.motion.isReduced(),
     });
     const coreActions = [
       ...createLinkActions({
@@ -511,6 +513,7 @@ export class Viewport {
       getBindings: () => this.inputHandler.shortcuts.getBindings(),
       matchShortcut: (event) => this.inputHandler.matchShortcut(event),
       stopCameraMotion: () => this.inputHandler.stopPanInertia(),
+      isMotionReduced: () => this.motion.isReduced(),
       closeContextMenu: () => this.contextMenu?.close(),
       selectionColor: () => options.selectionColor ?? this.theme.tokens.selection,
       clearSelection: () => this.getSelectTool()?.setSelection([]),

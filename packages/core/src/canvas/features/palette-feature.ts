@@ -76,6 +76,7 @@ export function paletteFeature(options?: PaletteOptions): ViewportPlugin {
         isMac: () => host.isMac(),
         strings,
         getTheme,
+        reducedMotion: () => host.isMotionReduced(),
       });
       slot.palette = created;
       slot.help = help;

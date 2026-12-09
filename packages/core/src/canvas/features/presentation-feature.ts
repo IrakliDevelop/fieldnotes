@@ -51,6 +51,7 @@ export function presentationFeature(): ViewportPlugin {
         clearSelection: () => host.clearSelection(),
         stopCameraMotion: () => host.stopCameraMotion(),
         hasOpenOverlay: () => host.hasOpenOverlay(),
+        reducedMotion: () => host.isMotionReduced(),
       });
       slot.mode = created;
       host.setPresentation(created);

@@ -10,6 +10,8 @@ export interface PingPulseStyle {
   durationMs: number;
   /** Maximum ripple radius in world units. */
   radius: number;
+  /** Draw one full-radius ring and the dot at alpha 1 for the whole duration. */
+  still?: boolean;
 }
 
 /** Ripple start offsets as fractions of the total duration. */
@@ -36,6 +38,18 @@ export function renderPingPulse(
   ctx.save();
   ctx.strokeStyle = style.color;
   ctx.fillStyle = style.color;
+
+  if (style.still === true) {
+    ctx.lineWidth = Math.max(1.5, style.radius / 12);
+    ctx.beginPath();
+    ctx.arc(x, y, style.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(2, style.radius / 8), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
 
   for (const offset of RIPPLE_OFFSETS) {
     const rippleSpan = style.durationMs * (1 - offset);
