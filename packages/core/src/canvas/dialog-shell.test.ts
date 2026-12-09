@@ -166,6 +166,15 @@ describe('dialog shell', () => {
     expect(styles).not.toMatch(/--fieldnotes-palette-[\w-]+:/);
   });
 
+  it('gives the highlighted row its shortcut keys in the main text colour', () => {
+    const { container, root, input } = setup();
+    open(container, root, input);
+    const styles = document.head.querySelector('style[data-fieldnotes-palette]')?.textContent;
+    expect(styles).toContain(
+      '.fieldnotes-palette-option--active .fieldnotes-palette-keys { color: var(--fieldnotes-palette-fg, var(--fieldnotes-palette-theme-fg, #1a1a1a)); }',
+    );
+  });
+
   it('mounts the root in the container, appends the stylesheet once and focuses the initial element', () => {
     const { container, root, input } = setup();
     const first = open(container, root, input);
