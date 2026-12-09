@@ -286,7 +286,11 @@ describe('image alt section', () => {
     expect(altField(panel.element)).toBeNull();
   });
 
-  it('commits typed text in one undo step when the selection changes before change fires', () => {
+  // A press outside the field; the board's own gesture is stood in for by a transaction below.
+  const pressOutside = () =>
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+
+  it('commits typed text as its own undo step on a press outside, before the gesture it starts', () => {
     const id = addImage();
     select(id);
     const field = altField(mount().element);
@@ -294,14 +298,33 @@ describe('image alt section', () => {
     const steps = viewport.history.undoCount;
     field.focus();
     field.value = ' A red barn ';
-    select();
+    pressOutside();
+    viewport.transaction(() => {
+      select();
+      viewport.store.update(id, { position: { x: 40, y: 0 } });
+    });
     expect(altOf(id)).toBe('A red barn');
-    expect(viewport.history.undoCount).toBe(steps + 1);
+    expect(viewport.history.undoCount).toBe(steps + 2);
     viewport.undo();
+    expect(viewport.store.getById(id)?.position.x).toBe(0);
+    expect(altOf(id)).toBe('A red barn');
+  });
+
+  it('writes nothing when the viewport is destroyed with typed text', () => {
+    const id = addImage();
+    select(id);
+    const field = altField(mount().element);
+    if (!field) throw new Error('no alt field');
+    field.focus();
+    field.value = 'A red barn';
+    const updates = vi.fn();
+    viewport.store.on('update', updates);
+    viewport.destroy();
+    expect(updates).not.toHaveBeenCalled();
     expect(altOf(id)).toBeUndefined();
   });
 
-  it('stores nothing when the image was locked before the section goes', () => {
+  it('stores nothing when the image was locked before the change or a press outside', () => {
     const id = addImage();
     select(id);
     const field = altField(mount().element);
@@ -310,7 +333,7 @@ describe('image alt section', () => {
     field.value = 'A red barn';
     viewport.store.update(id, { locked: true });
     field.dispatchEvent(new Event('change', { bubbles: true }));
-    select();
+    pressOutside();
     expect(altOf(id)).toBeUndefined();
   });
 

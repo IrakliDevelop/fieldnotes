@@ -114,10 +114,14 @@ function altSection(label: string): FormatSection {
       const unsubscribe = viewport.store.on('update', ({ current }) => {
         if (current.id === id && !input.matches(':focus')) show();
       });
-      // A press on the board changes the selection before the textarea's change fires.
+      // Capture runs before the board's pointerdown opens a gesture, so the edit is its own step.
+      const onPress = (event: PointerEvent) => {
+        if (event.target !== input) commit();
+      };
+      doc.addEventListener('pointerdown', onPress, true);
       const destroy = () => {
         unsubscribe();
-        commit();
+        doc.removeEventListener('pointerdown', onPress, true);
       };
       return { element: field.element, destroy };
     },
