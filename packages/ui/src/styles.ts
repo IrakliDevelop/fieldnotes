@@ -7,6 +7,7 @@ export const UI_STYLES = `.fieldnotes-ui {
   --fieldnotes-ui-theme-ink-muted: #71717a;
   --fieldnotes-ui-theme-accent: #e0e7ff;
   --fieldnotes-ui-theme-accent-ink: #3730a3;
+  --fieldnotes-ui-theme-focus-ring: #3730a3;
   --fieldnotes-ui-theme-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%);
   box-sizing: border-box;
   color: var(--fieldnotes-ui-ink, var(--fieldnotes-ui-theme-ink, #18181b));
@@ -21,6 +22,7 @@ export const UI_STYLES = `.fieldnotes-ui {
   --fieldnotes-ui-theme-ink-muted: #9aa0a6;
   --fieldnotes-ui-theme-accent: #1c3a5e;
   --fieldnotes-ui-theme-accent-ink: #a5b4fc;
+  --fieldnotes-ui-theme-focus-ring: #a5b4fc;
   --fieldnotes-ui-theme-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 16px rgb(0 0 0 / 50%);
 }
 .fieldnotes-ui-island {
@@ -64,7 +66,7 @@ export const UI_STYLES = `.fieldnotes-ui {
   cursor: default;
 }
 .fieldnotes-ui-button:focus-visible {
-  outline: 2px solid var(--fieldnotes-ui-accent-ink, var(--fieldnotes-ui-theme-accent-ink, #3730a3));
+  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3));
   outline-offset: 2px;
 }
 .fieldnotes-ui-button-label {
@@ -272,7 +274,7 @@ export const UI_STYLES = `.fieldnotes-ui {
 }
 .fieldnotes-ui-layer-name:focus-visible,
 .fieldnotes-ui-layer-name-input:focus-visible {
-  outline: 2px solid var(--fieldnotes-ui-accent-ink, var(--fieldnotes-ui-theme-accent-ink, #3730a3));
+  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3));
   outline-offset: 2px;
 }
 .fieldnotes-ui-field {
@@ -316,7 +318,7 @@ export const UI_STYLES = `.fieldnotes-ui {
 }
 .fieldnotes-ui-slider:focus-visible,
 .fieldnotes-ui-number:focus-visible {
-  outline: 2px solid var(--fieldnotes-ui-accent-ink, var(--fieldnotes-ui-theme-accent-ink, #3730a3));
+  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3));
   outline-offset: 2px;
 }
 .fieldnotes-ui-choices {
@@ -344,7 +346,7 @@ export const UI_STYLES = `.fieldnotes-ui {
 .fieldnotes-ui-swatch:focus-visible,
 .fieldnotes-ui-swatch:focus-within,
 .fieldnotes-ui-hex:focus-visible {
-  outline: 2px solid var(--fieldnotes-ui-accent-ink, var(--fieldnotes-ui-theme-accent-ink, #3730a3));
+  outline: 2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3));
   outline-offset: 2px;
 }
 .fieldnotes-ui-swatch-chip {
@@ -390,8 +392,11 @@ export const UI_STYLES = `.fieldnotes-ui {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fieldnotes-ui-button {
+  .fieldnotes-ui:not([data-fieldnotes-motion='full']) .fieldnotes-ui-button {
     transition: none;
   }
+}
+.fieldnotes-ui[data-fieldnotes-motion='reduced'] .fieldnotes-ui-button {
+  transition: none;
 }
 `;

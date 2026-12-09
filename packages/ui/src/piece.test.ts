@@ -27,6 +27,29 @@ describe('createPieceBase', () => {
     expect(element.style.colorScheme).toBe('dark');
   });
 
+  it('sets the focus ring variable from the board theme token', () => {
+    const viewport = createViewport({ theme: 'light' });
+    const { element } = createPieceBase(viewport, 'a');
+    const ring = () => element.style.getPropertyValue('--fieldnotes-ui-theme-focus-ring');
+    expect(ring()).toBe('#3730a3');
+    viewport.setTheme('dark');
+    expect(ring()).toBe('#a5b4fc');
+    viewport.setTheme({ base: 'dark', tokens: { focusRing: '#ff0000' } });
+    expect(ring()).toBe('#ff0000');
+  });
+
+  it('mirrors the board motion on its root until destroyed', () => {
+    const viewport = createViewport({ motion: 'full' });
+    const base = createPieceBase(viewport, 'a');
+    const { element } = base;
+    expect(element.dataset.fieldnotesMotion).toBe('full');
+    viewport.setMotion('reduced');
+    expect(element.dataset.fieldnotesMotion).toBe('reduced');
+    base.destroy();
+    viewport.setMotion('full');
+    expect(element.dataset.fieldnotesMotion).toBe('reduced');
+  });
+
   it('injects one style element for two bases and none when injectStyles is false', () => {
     const viewport = createViewport();
     createPieceBase(viewport, 'a', { injectStyles: false });

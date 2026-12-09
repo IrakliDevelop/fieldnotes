@@ -40,6 +40,11 @@ export function createPieceBase(
   const applyTheme = (theme: ResolvedTheme) => {
     element.dataset.fieldnotesTheme = theme.base;
     element.style.colorScheme = theme.base;
+    element.style.setProperty('--fieldnotes-ui-theme-focus-ring', theme.tokens.focusRing);
+  };
+  // ui chrome sits beside the board wrapper, so it mirrors the wrapper's motion attribute.
+  const applyMotion = (reduced: boolean) => {
+    element.dataset.fieldnotesMotion = reduced ? 'reduced' : 'full';
   };
   const isolateKeys = (event: KeyboardEvent) => {
     if (ISOLATED_KEYS.has(event.key)) event.stopPropagation();
@@ -76,6 +81,8 @@ export function createPieceBase(
 
   applyTheme(viewport.getTheme());
   cleanups.push(viewport.onThemeChange(applyTheme));
+  applyMotion(viewport.isMotionReduced());
+  cleanups.push(viewport.onMotionChange(applyMotion));
   if (options.injectStyles !== false) injectStyles(options.styleRoot ?? doc);
   cleanups.push(viewport.addKeyboardScope(element));
   element.addEventListener('keydown', isolateKeys);
