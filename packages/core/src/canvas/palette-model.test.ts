@@ -143,6 +143,7 @@ describe('palette model', () => {
         return typeof definition.label === 'string' ? definition.label : '';
       },
       DEFAULT_PALETTE_STRINGS,
+      { contextMenu: false },
     );
 
     expect(sections.map((section) => section.title)).toEqual([
@@ -194,9 +195,38 @@ describe('palette model', () => {
     ]);
   });
 
+  it('lists Enter and Shift+F10 when select.cycle is bound and the context menu is on', () => {
+    const sections = buildHelpSections(
+      [action('edit.undo', 'Undo'), action('select.cycle', 'Next element')],
+      { 'edit.undo': ['mod+z'], 'select.cycle': ['tab'] },
+      (definition) => (typeof definition.label === 'string' ? definition.label : ''),
+      DEFAULT_PALETTE_STRINGS,
+    );
+    expect(sections.find((section) => section.title === 'Select')?.rows).toEqual([
+      { label: 'Next element', keys: ['tab'] },
+      { label: 'Select the first element', keys: ['enter'] },
+    ]);
+    expect(sections.find((section) => section.title === 'Edit')?.rows.at(-1)).toEqual({
+      label: 'Open the context menu',
+      keys: ['shift+f10'],
+    });
+  });
+
   it('FIXED_HELP_ROWS fixes every fixed help row', () => {
     expect(FIXED_HELP_ROWS).toEqual([
       { group: 'edit', label: 'Paste', keys: ['mod+v'] },
+      {
+        group: 'select',
+        label: 'Select the first element',
+        keys: ['enter'],
+        requires: 'select.cycle',
+      },
+      {
+        group: 'edit',
+        label: 'Open the context menu',
+        keys: ['shift+f10'],
+        requires: 'context-menu',
+      },
       {
         group: 'palette',
         label: 'Move through results',

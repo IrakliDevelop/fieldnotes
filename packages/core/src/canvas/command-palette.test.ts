@@ -706,6 +706,18 @@ describe('command palette', () => {
     expect(rows(container)[0]?.textContent).toContain('Roadmap');
   });
 
+  it('Escape returns focus to the toolbar button that opened it', () => {
+    const { container, palette } = makeDeps();
+    const button = document.createElement('button');
+    document.body.append(button);
+    cleanup.push(() => button.remove());
+    button.focus();
+    palette.open();
+    key(input(container), 'Escape');
+    expect(palette.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
   it('close preserves focus moved to an outside input', () => {
     const { palette } = makeDeps();
     const outside = document.createElement('input');

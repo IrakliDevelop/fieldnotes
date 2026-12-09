@@ -535,3 +535,130 @@ describe('Enter', () => {
     expect(viewport.toolManager.activeTool?.name).toBe('pencil');
   });
 });
+
+describe('context menu key', () => {
+  const menu = () => document.querySelector<HTMLElement>('.fieldnotes-context-menu');
+
+  function selectedShape(viewport: Viewport): string {
+    const shape = createShape({
+      position: { x: 100, y: 100 },
+      size: { w: 100, h: 50 },
+      layerId: viewport.layerManager.activeLayerId,
+    });
+    viewport.store.add(shape);
+    viewport.setSelection([shape.id]);
+    return shape.id;
+  }
+
+  function focusedBoard(options?: ViewportOptions): Viewport {
+    const viewport = createViewport(options);
+    vi.spyOn(viewport, 'getCanvasSize').mockReturnValue({ w: 800, h: 600 });
+    wrapperOf().getBoundingClientRect = () => new DOMRect(10, 20, 800, 600);
+    wrapperOf().focus();
+    return viewport;
+  }
+
+  it.each([
+    ['Shift+F10', 'F10', { shiftKey: true }],
+    ['the ContextMenu key', 'ContextMenu', {}],
+  ])('%s opens a focused menu at the selection centre', (_name, key, init) => {
+    const viewport = focusedBoard();
+    const id = selectedShape(viewport);
+
+    expect(press(key, init)).toBe(true);
+    expect(menu()?.style.left).toBe('160px');
+    expect(menu()?.style.top).toBe('145px');
+    expect(viewport.getSelectedIds()).toEqual([id]);
+    expect(document.activeElement).toBe(menu()?.querySelector('button:not(:disabled)'));
+  });
+
+  it('opens at the view centre with nothing selected', () => {
+    const viewport = focusedBoard();
+    selectedShape(viewport);
+    expect(viewport.runAction('edit.copy')).toBe(true);
+    viewport.setSelection([]);
+
+    expect(press('F10', { shiftKey: true })).toBe(true);
+    expect(menu()?.style.left).toBe('410px');
+    expect(menu()?.style.top).toBe('320px');
+    expect(viewport.getSelectedIds()).toEqual([]);
+  });
+
+  it('is not prevented when the board has no context menu', () => {
+    const viewport = focusedBoard({ contextMenu: false });
+    selectedShape(viewport);
+
+    expect(press('F10', { shiftKey: true })).toBe(false);
+    expect(viewport.openContextMenu({ x: 0, y: 0 })).toBe(false);
+  });
+
+  it('is not prevented when the menu would be empty', () => {
+    focusedBoard();
+
+    expect(press('F10', { shiftKey: true })).toBe(false);
+    expect(menu()).toBeNull();
+  });
+
+  it('is not handled with the pencil active', () => {
+    const viewport = focusedBoard();
+    selectedShape(viewport);
+    // Paste keeps the menu non-empty whatever the tool or selection.
+    expect(viewport.runAction('edit.copy')).toBe(true);
+    viewport.setTool('pencil');
+
+    expect(press('F10', { shiftKey: true })).toBe(false);
+    expect(menu()).toBeNull();
+  });
+
+  it('is not handled during a presentation', () => {
+    const viewport = focusedBoard({ plugins: defaultFeatures() });
+    selectedShape(viewport);
+    // Paste keeps the menu non-empty whatever the tool or selection.
+    expect(viewport.runAction('edit.copy')).toBe(true);
+    startPresentation(viewport);
+    wrapperOf().focus();
+
+    expect(press('F10', { shiftKey: true })).toBe(false);
+    expect(menu()).toBeNull();
+  });
+
+  it('is not handled while the command palette is open', () => {
+    const viewport = focusedBoard({ plugins: defaultFeatures() });
+    selectedShape(viewport);
+    viewport.palette.open();
+    wrapperOf().focus();
+
+    expect(press('F10', { shiftKey: true })).toBe(false);
+    expect(menu()).toBeNull();
+  });
+
+  describe('keys inside the menu never reach window shortcuts', () => {
+    function openFromKeyboard(): { viewport: Viewport; id: string } {
+      const viewport = focusedBoard({ shortcuts: { scope: 'window' } });
+      const id = selectedShape(viewport);
+      expect(press('F10', { shiftKey: true })).toBe(true);
+      return { viewport, id };
+    }
+
+    it('Escape closes the menu, keeps the selection and refocuses the board', () => {
+      const { viewport, id } = openFromKeyboard();
+      press('Escape');
+      expect(menu()).toBeNull();
+      expect(viewport.getSelectedIds()).toEqual([id]);
+      expect(document.activeElement).toBe(wrapperOf());
+    });
+
+    it('Tab keeps the selection', () => {
+      const { viewport, id } = openFromKeyboard();
+      press('Tab');
+      expect(menu()).toBeNull();
+      expect(viewport.getSelectedIds()).toEqual([id]);
+    });
+
+    it('ArrowDown does not nudge the shape', () => {
+      const { viewport, id } = openFromKeyboard();
+      press('ArrowDown');
+      expect(viewport.store.getById(id)?.position).toEqual({ x: 100, y: 100 });
+    });
+  });
+});

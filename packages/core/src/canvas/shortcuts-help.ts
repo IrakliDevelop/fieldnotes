@@ -22,11 +22,13 @@ export interface ShortcutsHelpDeps {
   strings: PaletteStrings;
   closeOthers(): void;
   getTheme?: () => ResolvedTheme;
+  hasContextMenu(): boolean;
 }
 
 export class ShortcutsHelp implements ShortcutsHelpApi {
   private disposeShell: (() => void) | null = null;
   private root: HTMLDivElement | null = null;
+  private opener: Element | null = null;
 
   constructor(private readonly deps: ShortcutsHelpDeps) {}
 
@@ -54,6 +56,7 @@ export class ShortcutsHelp implements ShortcutsHelpApi {
       this.deps.getBindings(),
       (definition) => resolveActionLabel(definition, context),
       this.deps.strings,
+      { contextMenu: this.deps.hasContextMenu() },
     )) {
       const sectionNode = document.createElement('section');
       sectionNode.className = 'fieldnotes-help-section';
@@ -77,6 +80,7 @@ export class ShortcutsHelp implements ShortcutsHelpApi {
       root.append(sectionNode);
     }
     this.root = root;
+    this.opener = root.ownerDocument.activeElement;
     this.disposeShell = openDialogShell({
       container: this.deps.container,
       root,
@@ -102,7 +106,7 @@ export class ShortcutsHelp implements ShortcutsHelpApi {
     this.disposeShell?.();
     this.disposeShell = null;
     this.root = null;
-    focusBoard(this.deps.wrapper, root);
+    focusBoard(this.deps.wrapper, root, this.opener);
   }
 
   isOpen(): boolean {

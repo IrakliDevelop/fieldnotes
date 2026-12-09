@@ -73,6 +73,8 @@ export interface InputHandlerOptions {
   onBoardPaste?: () => void;
   /** A presentation is running or an overlay is open; keyboard navigation stands aside. */
   isKeyboardNavigationBlocked?: () => boolean;
+  /** Shift+F10 / ContextMenu key; client coordinates; returns whether a menu opened. */
+  openKeyboardContextMenu?: (clientPos: Point) => boolean;
 }
 
 export class InputHandler {
@@ -185,6 +187,7 @@ export class InputHandler {
       stopCameraMotion: () => this.panInertia.cancel(),
       isBlocked: options.isKeyboardNavigationBlocked ?? (() => false),
       isCycleBound: () => this.keyboard.shortcuts.getBindings()['select.cycle']?.length !== 0,
+      openContextMenu: options.openKeyboardContextMenu,
     });
     this.keyboard = new KeyboardHandler({
       element: this.element,

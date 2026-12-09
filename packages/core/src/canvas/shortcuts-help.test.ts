@@ -9,7 +9,7 @@ import { resolveTheme } from './theme';
 
 const cleanup: (() => void)[] = [];
 
-function setup(getTheme?: () => ReturnType<typeof resolveTheme>) {
+function setup(getTheme?: () => ReturnType<typeof resolveTheme>, hasContextMenu = true) {
   const harness = createViewportHarness();
   cleanup.push(() => harness.cleanup());
   const container = document.createElement('div');
@@ -33,6 +33,7 @@ function setup(getTheme?: () => ReturnType<typeof resolveTheme>) {
     strings: DEFAULT_PALETTE_STRINGS,
     closeOthers,
     getTheme,
+    hasContextMenu: () => hasContextMenu,
   });
   cleanup.push(() => help.destroy());
   return { harness, container, wrapper, closeOthers, help };
@@ -162,6 +163,40 @@ describe('shortcuts help', () => {
     container.querySelector<HTMLButtonElement>('.fieldnotes-help-close')?.click();
     expect(help.isOpen()).toBe(false);
     expect(document.activeElement).toBe(wrapper);
+  });
+
+  it('lists Enter only while select.cycle is bound and Shift+F10 only with a context menu', () => {
+    const rowLabels = (container: HTMLElement) =>
+      [...container.querySelectorAll('.fieldnotes-help-row > span')].map((n) => n.textContent);
+    const on = setup();
+    on.help.open();
+    expect(rowLabels(on.container)).toContain('Select the first element');
+    expect(rowLabels(on.container)).toContain('Open the context menu');
+    on.help.close();
+
+    on.harness.viewport.shortcuts.disable('select.cycle');
+    on.help.open();
+    expect(rowLabels(on.container)).not.toContain('Select the first element');
+    on.help.close();
+
+    const off = setup(undefined, false);
+    off.help.open();
+    expect(rowLabels(off.container)).not.toContain('Open the context menu');
+  });
+
+  it('Escape returns focus to the toolbar button that opened it', () => {
+    const { help, container } = setup();
+    const button = document.createElement('button');
+    document.body.append(button);
+    button.focus();
+    help.open();
+    container
+      .querySelector<HTMLElement>('.fieldnotes-help')
+      ?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    expect(help.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(button);
   });
 
   it('close preserves focus moved to an outside input', () => {

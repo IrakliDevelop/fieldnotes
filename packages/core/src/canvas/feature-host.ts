@@ -23,6 +23,7 @@ export interface FeatureHost {
   stopCameraMotion(): void;
   isMotionReduced(): boolean;
   closeContextMenu(): void;
+  hasContextMenu(): boolean;
   selectionColor(): string;
   clearSelection(): void;
   isMac(): boolean;

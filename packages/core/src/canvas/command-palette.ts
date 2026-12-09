@@ -121,6 +121,7 @@ export class CommandPalette implements PaletteApi {
   private activeKey: string | null = null;
   private rowSignature: string | null = null;
   private disposeShell: (() => void) | null = null;
+  private opener: Element | null = null;
   private unsubscribers: (() => void)[] = [];
   private scheduled = false;
   private animator: CameraAnimator | null = null;
@@ -186,6 +187,7 @@ export class CommandPalette implements PaletteApi {
     this.input = input;
     this.list = list;
     this.status = status;
+    this.opener = root.ownerDocument.activeElement;
     this.disposeShell = openDialogShell({
       container: this.deps.container,
       root,
@@ -205,7 +207,7 @@ export class CommandPalette implements PaletteApi {
     this.highlight?.linger('find');
     this.highlightedElementId = null;
     this.teardown();
-    focusBoard(this.deps.wrapper, root);
+    focusBoard(this.deps.wrapper, root, this.opener);
   }
 
   isOpen(): boolean {

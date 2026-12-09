@@ -7564,6 +7564,7 @@ describe('Viewport links', () => {
       const { viewport, wrapper } = harness;
       const id = addShape(viewport, { x: 0, y: 0 }, 'https://old.example');
       viewport.toolContext.setSelection?.([id]);
+      expect(document.activeElement).toBe(document.body);
       viewport.actions.run('link.set');
       const input = promptInput();
       expect(input?.value).toBe('https://old.example');

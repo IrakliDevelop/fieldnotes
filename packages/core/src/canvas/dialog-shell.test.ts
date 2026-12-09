@@ -481,12 +481,36 @@ describe('dialog shell', () => {
     const { container, wrapper, root, input } = setup();
     container.append(root);
     input.focus();
-    focusBoard(wrapper, root);
+    focusBoard(wrapper, root, null);
     expect(document.activeElement).toBe(wrapper);
     const outside = document.createElement('input');
     document.body.append(outside);
     outside.focus();
-    focusBoard(wrapper, root);
+    focusBoard(wrapper, root, null);
     expect(document.activeElement).toBe(outside);
+  });
+
+  it('focusBoard returns focus to a connected opener', () => {
+    const { container, wrapper, root, input } = setup();
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    container.append(root);
+    input.focus();
+    focusBoard(wrapper, root, opener);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('focusBoard falls back to the board for a removed opener or body', () => {
+    const { container, wrapper, root, input } = setup();
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.remove();
+    container.append(root);
+    input.focus();
+    focusBoard(wrapper, root, opener);
+    expect(document.activeElement).toBe(wrapper);
+    input.focus();
+    focusBoard(wrapper, root, document.body);
+    expect(document.activeElement).toBe(wrapper);
   });
 });

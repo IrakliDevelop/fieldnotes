@@ -101,7 +101,7 @@ export interface KeyboardNavigationDeps {
   isBlocked(): boolean;
   /** `select.cycle` has at least one binding. */
   isCycleBound(): boolean;
-  /** Client coordinates; returns whether a menu opened. Absent: no context menu. Used from Task 11. */
+  /** Client coordinates; returns whether a menu opened. Absent: no context menu. */
   openContextMenu?(clientPos: Point): boolean;
 }
 
@@ -156,8 +156,26 @@ export class KeyboardNavigation {
     return tool ? this.select(tool, ctx, target.element.id) : false;
   }
 
-  /** Enter (no modifiers, nothing selected, wrapper focused, !isBlocked(), isCycleBound()); Task 11 adds Shift+F10 and ContextMenu. */
+  /** Opens at the selection's bounds centre, else the view centre; never changes the selection. Returns whether a menu opened. */
+  openMenu(): boolean {
+    const { camera, element, openContextMenu } = this.deps;
+    const ctx = this.deps.getToolContext();
+    if (!openContextMenu || !ctx) return false;
+    const bounds = this.boundsOf(this.activeSelectTool()?.selectedIds ?? [], ctx);
+    const at = bounds
+      ? camera.worldToScreen({ x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 })
+      : { x: element.clientWidth / 2, y: element.clientHeight / 2 };
+    const rect = element.getBoundingClientRect();
+    return openContextMenu({ x: rect.left + at.x, y: rect.top + at.y });
+  }
+
+  /** Enter (no modifiers, nothing selected, wrapper focused, !isBlocked(), isCycleBound()); Shift+F10 and ContextMenu (wrapper focused, select tool, !isBlocked()). */
   handleKey(e: KeyboardEvent): boolean {
+    const plainShift = e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && plainShift)) {
+      if (!this.hasFocus() || !this.activeSelectTool() || this.deps.isBlocked()) return false;
+      return this.openMenu();
+    }
     if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false;
     if (!this.hasFocus()) return false;
     if (this.deps.isBlocked() || !this.deps.isCycleBound()) return false;
@@ -204,14 +222,18 @@ export class KeyboardNavigation {
     return camera.getVisibleRect(element.clientWidth, element.clientHeight);
   }
 
-  private reveal(ids: readonly string[], ctx: ToolContext): void {
+  private boundsOf(ids: readonly string[], ctx: ToolContext): Bounds | null {
     const all: Bounds[] = [];
     for (const id of ids) {
       const el = ctx.store.getById(id);
       const bounds = el && getElementVisualBounds(el, ctx.elementRegistry);
       if (bounds) all.push(bounds);
     }
-    const bounds = unionBounds(all);
+    return unionBounds(all);
+  }
+
+  private reveal(ids: readonly string[], ctx: ToolContext): void {
+    const bounds = this.boundsOf(ids, ctx);
     if (!bounds) return;
     this.deps.stopCameraMotion();
     const { camera, element } = this.deps;

@@ -421,6 +421,7 @@ export class Viewport {
       onBoardPaste: () => this.features.boardPasted(),
       isKeyboardNavigationBlocked: () =>
         this.presentation.getState().active || this.features.hasOpenOverlay(),
+      openKeyboardContextMenu: (p) => this.openContextMenu(p, { focus: true }),
     });
     this.disposers.push(() => this.inputHandler.destroy());
     this.inserter = new ContentInserter({
@@ -500,6 +501,7 @@ export class Viewport {
           this.actionRegistry.run(id, { source: 'menu' });
         },
         onClose: noop,
+        onReturnFocus: () => this.wrapper.focus({ preventScroll: true }),
         getTheme: () => this.theme,
         onThemeChange: (listener) => this.themes.onChange(listener),
       });
@@ -527,6 +529,7 @@ export class Viewport {
       stopCameraMotion: () => this.inputHandler.stopPanInertia(),
       isMotionReduced: () => this.motion.isReduced(),
       closeContextMenu: () => this.contextMenu?.close(),
+      hasContextMenu: () => this.contextMenu !== null,
       selectionColor: () => options.selectionColor ?? this.theme.tokens.selection,
       clearSelection: () => this.getSelectTool()?.setSelection([]),
       isMac,
@@ -1344,11 +1347,11 @@ export class Viewport {
     return this.inputHandler.hasClipboard();
   }
 
-  openContextMenu(screenPos: Point): void {
-    if (!this.contextMenu) return;
+  openContextMenu(screenPos: Point, options?: { focus?: boolean }): boolean {
+    if (!this.contextMenu) return false;
     const items = buildContextMenuItems(this.actionRegistry, this.currentActionContext());
-    if (items.length === 0) return;
-    this.contextMenu.open(items, screenPos);
+    if (items.length > 0) this.contextMenu.open(items, screenPos, options);
+    return items.length > 0;
   }
 
   /**

@@ -168,3 +168,125 @@ describe('ContextMenu', () => {
     menu.dispose();
   });
 });
+
+describe('ContextMenu keyboard', () => {
+  const items = [
+    { label: 'Cut', action: 'cut' },
+    { label: 'Paste', action: 'paste', disabled: true },
+    { separator: true as const },
+    { label: 'Delete', action: 'delete' },
+    { label: 'Lock', action: 'lock' },
+  ];
+  const buttons = () => [...menuEl().querySelectorAll('button')];
+  const label = () => document.activeElement?.textContent;
+
+  function setup() {
+    const board = document.createElement('div');
+    board.tabIndex = 0;
+    document.body.append(board);
+    board.focus();
+    const onReturnFocus = vi.fn();
+    const onCommand = vi.fn();
+    const menu = new ContextMenu({ onCommand, onClose: vi.fn(), onReturnFocus });
+    const press = (key: string): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      (document.activeElement ?? document.body).dispatchEvent(event);
+      return event;
+    };
+    const cleanup = () => {
+      menu.dispose();
+      board.remove();
+    };
+    return { board, menu, onReturnFocus, onCommand, press, cleanup };
+  }
+
+  it('exposes menu roles and marks disabled items', () => {
+    const { menu, cleanup } = setup();
+    menu.open(items, { x: 0, y: 0 });
+    expect(menuEl().getAttribute('role')).toBe('menu');
+    expect(buttons().map((b) => b.getAttribute('role'))).toEqual([
+      'menuitem',
+      'menuitem',
+      'menuitem',
+      'menuitem',
+    ]);
+    expect(buttons().map((b) => b.getAttribute('aria-disabled'))).toEqual([
+      null,
+      'true',
+      null,
+      null,
+    ]);
+    cleanup();
+  });
+
+  it('focuses the first enabled item only when asked', () => {
+    const { board, menu, cleanup } = setup();
+    menu.open(items, { x: 0, y: 0 });
+    expect(document.activeElement).toBe(board);
+    menu.open(items, { x: 0, y: 0 }, { focus: true });
+    expect(label()).toBe('Cut');
+    cleanup();
+  });
+
+  it('moves among enabled items with arrows, wrapping, and jumps with Home and End', () => {
+    const { menu, press, cleanup } = setup();
+    menu.open(items, { x: 0, y: 0 }, { focus: true });
+    press('ArrowDown');
+    expect(label()).toBe('Delete');
+    press('ArrowDown');
+    expect(label()).toBe('Lock');
+    press('ArrowDown');
+    expect(label()).toBe('Cut');
+    press('ArrowUp');
+    expect(label()).toBe('Lock');
+    press('Home');
+    expect(label()).toBe('Cut');
+    press('End');
+    expect(label()).toBe('Lock');
+    cleanup();
+  });
+
+  it('closes on Escape with focus inside and returns focus once', () => {
+    const { menu, onReturnFocus, press, cleanup } = setup();
+    menu.open(items, { x: 0, y: 0 }, { focus: true });
+    press('Escape');
+    expect(menu.isOpen()).toBe(false);
+    expect(onReturnFocus).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it('closes on Tab, returns focus once and prevents the default', () => {
+    const { menu, onReturnFocus, press, cleanup } = setup();
+    menu.open(items, { x: 0, y: 0 }, { focus: true });
+    expect(press('Tab').defaultPrevented).toBe(true);
+    expect(menu.isOpen()).toBe(false);
+    expect(onReturnFocus).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it('returns focus after a keyboard choice but not after a mouse click from the board', () => {
+    const { board, menu, onReturnFocus, onCommand, cleanup } = setup();
+    menu.open(items, { x: 0, y: 0 }, { focus: true });
+    (document.activeElement as HTMLButtonElement).click();
+    expect(onCommand).toHaveBeenCalledWith('cut');
+    expect(onReturnFocus).toHaveBeenCalledTimes(1);
+
+    board.focus();
+    menu.open(items, { x: 0, y: 0 });
+    buttons()[3]?.click();
+    expect(onCommand).toHaveBeenLastCalledWith('lock');
+    expect(onReturnFocus).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it.each(['Escape', 'Tab', 'ArrowDown'])('keeps %s from reaching window listeners', (key) => {
+    const { menu, press, cleanup } = setup();
+    const seen = vi.fn();
+    window.addEventListener('keydown', seen);
+    menu.open(items, { x: 0, y: 0 }, { focus: true });
+    press(key);
+    window.removeEventListener('keydown', seen);
+    expect(seen).not.toHaveBeenCalled();
+    cleanup();
+  });
+});
