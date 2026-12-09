@@ -14,7 +14,7 @@ export const REVEAL_MARGIN_PX = 24;
 
 const centreY = (b: Bounds): number => b.y + b.h / 2;
 
-/** Rows top to bottom, each left to right; see "Decisions made in this plan". Ties keep input order. */
+/** An item joins a row when its centre is within half the smaller height of the row's first item; rows run top to bottom, by x inside a row; ties keep input order. */
 export function readingOrder<T>(items: readonly T[], boundsOf: (item: T) => Bounds): T[] {
   const keyed = items
     .map((item) => ({ item, bounds: boundsOf(item) }))
@@ -119,16 +119,21 @@ export class KeyboardNavigation {
   /** False unless something is selected, no gesture is active, !isBlocked(), and (requireFocus only) the wrapper itself is focused. */
   cycle(direction: 1 | -1, requireFocus: boolean): boolean {
     if (this.deps.isToolActive() || this.deps.isBlocked()) return false;
-    if (requireFocus && document.activeElement !== this.deps.element) return false;
+    if (requireFocus && !this.hasFocus()) return false;
     const tool = this.activeSelectTool();
     const ctx = this.deps.getToolContext();
     if (!tool || !ctx || tool.selectedIds.length === 0) return false;
     const selected = new Set(tool.selectedIds);
     const stops = this.stops(ctx);
-    const indices = stops.flatMap((stop, i) => (selected.has(stop.element.id) ? [i] : []));
     const n = stops.length;
-    const from =
-      direction > 0 ? Math.max(-1, ...indices) : indices.length > 0 ? Math.min(...indices) : n;
+    let first = n;
+    let last = -1;
+    stops.forEach((stop, i) => {
+      if (!selected.has(stop.element.id)) return;
+      first = Math.min(first, i);
+      last = i;
+    });
+    const from = direction > 0 ? last : first;
     for (let step = 1; step <= n; step++) {
       const stop = stops[(((from + direction * step) % n) + n) % n];
       if (stop && !selected.has(stop.element.id)) return this.select(tool, ctx, stop.element.id);
@@ -154,7 +159,7 @@ export class KeyboardNavigation {
   /** Enter (no modifiers, nothing selected, wrapper focused, !isBlocked(), isCycleBound()); Task 11 adds Shift+F10 and ContextMenu. */
   handleKey(e: KeyboardEvent): boolean {
     if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false;
-    if (document.activeElement !== this.deps.element) return false;
+    if (!this.hasFocus()) return false;
     if (this.deps.isBlocked() || !this.deps.isCycleBound()) return false;
     return this.selectFirst();
   }
@@ -162,6 +167,12 @@ export class KeyboardNavigation {
   dispose(): void {
     this.animator?.dispose();
     this.animator = null;
+  }
+
+  // The wrapper itself, not a descendant; read from its root so a shadow-root mount works.
+  private hasFocus(): boolean {
+    const root = this.deps.element.getRootNode();
+    return 'activeElement' in root && root.activeElement === this.deps.element;
   }
 
   private activeSelectTool(): SelectTool | null {

@@ -292,6 +292,45 @@ describe('Tab', () => {
     expect(viewport.getSelectedIds()).toEqual([a]);
   });
 
+  it('leaves Tab to a focusable node inside an html element', () => {
+    const viewport = createViewport();
+    const { a } = threeShapes(viewport);
+    const dom = document.createElement('div');
+    const focusable = document.createElement('div');
+    focusable.tabIndex = 0;
+    dom.appendChild(focusable);
+    viewport.addHtmlElement(dom, { x: 400, y: 0 }, { w: 100, h: 50 });
+    vi.advanceTimersByTime(50);
+    expect(wrapperOf().contains(focusable)).toBe(true);
+    viewport.setSelection([a]);
+    focusable.focus();
+
+    expect(press('Tab')).toBe(false);
+    expect(viewport.getSelectedIds()).toEqual([a]);
+  });
+
+  it('moves the selection when the board is focused inside a shadow root', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const shadowContainer = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).appendChild(shadowContainer);
+    const viewport = new Viewport(shadowContainer, {
+      tools: createDefaultTools(),
+      shortcuts: { scope: 'window' },
+    });
+    viewports.push(viewport);
+    const wrapper = shadowContainer.firstElementChild;
+    if (!(wrapper instanceof HTMLElement)) throw new Error('viewport wrapper not found');
+    const a = addShape(viewport, 0, 0);
+    const b = addShape(viewport, 100, 0);
+    viewport.setSelection([a]);
+    wrapper.focus();
+    expect(document.activeElement).toBe(host);
+
+    expect(press('Tab', { composed: true }, wrapper)).toBe(true);
+    expect(viewport.getSelectedIds()).toEqual([b]);
+  });
+
   it('leaves Tab alone outside the board in window scope', () => {
     const viewport = createViewport({ shortcuts: { scope: 'window' } });
     const { a } = threeShapes(viewport);
