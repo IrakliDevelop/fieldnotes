@@ -1,4 +1,4 @@
-import type { ActionContext, ActionsApi } from '../actions/types';
+import type { ActionsApi } from '../actions/types';
 import { focusBoard, openDialogShell } from './dialog-shell';
 import type { BoardStrings } from './board-strings';
 import { formatBinding } from './format-binding';
@@ -15,7 +15,6 @@ export interface ShortcutsHelpDeps {
   container: HTMLElement;
   wrapper: HTMLElement;
   actions: ActionsApi;
-  getActionContext(): ActionContext;
   getBindings(): Record<string, string[]>;
   matchShortcut(event: KeyboardEvent): string | null;
   isMac(): boolean;

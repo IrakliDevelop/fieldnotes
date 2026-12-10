@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { resolveBoardStrings } from '@fieldnotes/core';
-import type { BoardStringsInput } from '@fieldnotes/core';
+import { formatString, resolveBoardStrings } from '@fieldnotes/core';
+import type { BoardStringsInput, StringValues } from '@fieldnotes/core';
 import { DEFAULT_VTT_STRINGS, vttString } from './strings';
 import { formatMeasureLabel } from './measure-render';
 import { drawPath } from './path-render';
@@ -24,7 +24,7 @@ const pseudo = resolveBoardStrings({
   extra: Object.fromEntries(
     Object.entries(DEFAULT_VTT_STRINGS).map(([key, entry]) => [
       key,
-      typeof entry === 'string' ? `[${entry}]` : entry,
+      (values: StringValues) => `[${formatString(entry, values)}]`,
     ]),
   ),
 });

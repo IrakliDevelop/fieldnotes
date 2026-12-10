@@ -818,6 +818,13 @@ describe('createLinkActions', () => {
     expect(deps.promptLink).toHaveBeenCalledWith(ids, initial, label);
   });
 
+  it('link.set prompt title takes a host entry under the plain id', () => {
+    const { actions, ctx, deps } = setup();
+    deps.labels = () => ({ ...DEFAULT_BOARD_STRINGS.actions, 'link.set': 'Verknüpfen' });
+    findAction(actions, 'link.set').perform(ctx(['plain']), defaultInvocation);
+    expect(deps.promptLink).toHaveBeenCalledWith(['plain'], '', 'Verknüpfen');
+  });
+
   it.each([
     [[], false],
     [['plain'], false],

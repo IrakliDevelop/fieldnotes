@@ -205,10 +205,13 @@ describe('viewport strings', () => {
         },
       ],
     });
+    const direct = vi.fn();
+    viewport.onStringsChange(direct);
     const source = featureHostOf(viewport).strings;
     viewport.destroy();
     source.set({});
     expect(listener).not.toHaveBeenCalled();
+    expect(direct).not.toHaveBeenCalled();
   });
 
   it('string reads extra', () => {
@@ -292,6 +295,13 @@ describe('viewport strings', () => {
     viewport.setStrings({ tools: { highlighter: 'Surligneur' } });
     expect(viewport.actions.label('tool.highlighter')).toBe('Surligneur');
     expect(viewport.actions.label('tool.pencil')).toBe('Pencil tool');
+  });
+
+  it('name lookups ignore properties every object inherits', () => {
+    const viewport = createViewport({ strings: { tools: { pencil: 'Bleistift' } } });
+    viewport.actions.register({ id: 'tool.constructor', label: 'Builder', perform: vi.fn() });
+    expect(viewport.actions.label('tool.constructor')).toBe('Builder');
+    expect(viewport.string('toString')).toBe('toString');
   });
 
   it('actions read the table', () => {

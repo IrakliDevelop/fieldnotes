@@ -38,6 +38,13 @@ const ORDER = [
   'ping',
 ];
 
+const variant = (id: string, label: string, icon: string, options: object): ToolVariant => ({
+  id,
+  label,
+  icon,
+  options,
+});
+
 /** The built-in tools that are registered on the viewport, in toolbar order. */
 export function defaultToolbarItems(
   viewport: Viewport,
@@ -48,33 +55,19 @@ export function defaultToolbarItems(
       return {
         tool: name,
         variants: [
-          {
-            id: 'rect',
-            label: strings.selectRectangle,
-            icon: 'select',
-            options: { marquee: 'rect' },
-          },
-          { id: 'lasso', label: strings.selectLasso, icon: 'lasso', options: { marquee: 'lasso' } },
+          variant('rect', strings.selectRectangle, 'select', { marquee: 'rect' }),
+          variant('lasso', strings.selectLasso, 'lasso', { marquee: 'lasso' }),
         ],
       };
     }
     if (name === 'shape') {
+      const shape = (id: string, label: string) => variant(id, label, id, { shape: id });
       return {
         tool: name,
         variants: [
-          {
-            id: 'rectangle',
-            label: strings.shapeRectangle,
-            icon: 'rectangle',
-            options: { shape: 'rectangle' },
-          },
-          {
-            id: 'ellipse',
-            label: strings.shapeEllipse,
-            icon: 'ellipse',
-            options: { shape: 'ellipse' },
-          },
-          { id: 'line', label: strings.shapeLine, icon: 'line', options: { shape: 'line' } },
+          shape('rectangle', strings.shapeRectangle),
+          shape('ellipse', strings.shapeEllipse),
+          shape('line', strings.shapeLine),
         ],
       };
     }

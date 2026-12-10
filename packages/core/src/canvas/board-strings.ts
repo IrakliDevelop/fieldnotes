@@ -84,7 +84,8 @@ const DEFAULT_ACTION_LABELS = {
   'palette.help': 'Keyboard shortcuts',
 } as const;
 
-const DEFAULT_TOOL_NAMES = {
+// Literal-typed so tool classes declare `readonly label: "Hand tool"`, not string.
+export const DEFAULT_TOOL_NAMES = {
   select: 'Select tool',
   hand: 'Hand tool',
   pencil: 'Pencil tool',
@@ -208,7 +209,16 @@ function defined<T extends object>(layer: Partial<T> | undefined): Partial<T> {
   return out;
 }
 
-function merge<T extends object>(base: T, layers: readonly (Partial<T> | undefined)[]): T {
+/** Internal: `record[key]` when the record owns it, so `constructor` never reads Object.prototype. */
+export function own<T>(
+  record: Readonly<Record<string, T>> | undefined,
+  key: string,
+): T | undefined {
+  return record && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/** Internal: `layers` over `base`, per key; undefined values skipped. */
+export function merge<T extends object>(base: T, layers: readonly (Partial<T> | undefined)[]): T {
   let out = base;
   for (const layer of layers) out = { ...out, ...defined(layer) };
   return out;

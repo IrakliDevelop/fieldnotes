@@ -175,7 +175,11 @@ test.describe('board strings', () => {
     await expect(status).not.toHaveText(/\[/);
     await focusBoard(page);
     // The checker itself: English library text must be flagged.
-    expect(await unbracketed(page, SCOPES)).toContain('div.fieldnotes-board[aria-label]: Board');
+    const english = await unbracketed(page, SCOPES);
+    expect(english).toContain('div.fieldnotes-board[aria-label]: Board');
+    expect(english).toContainEqual(
+      expect.stringMatching(/^button\.[^[]*\[aria-label\]: Hand tool$/),
+    );
     await walk(page, bracketed, shape);
   });
 });

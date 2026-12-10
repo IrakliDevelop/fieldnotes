@@ -21,11 +21,6 @@ function setup(getTheme?: () => ReturnType<typeof resolveTheme>, hasContextMenu 
     container,
     wrapper,
     actions: harness.viewport.actions,
-    getActionContext: () => ({
-      viewport: harness.viewport,
-      store: harness.viewport.store,
-      selectedIds: [],
-    }),
     getBindings: () => harness.viewport.shortcuts.getBindings(),
     matchShortcut: (event) =>
       (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' ? 'palette.open' : null,

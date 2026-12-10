@@ -6,7 +6,7 @@ import { createStroke } from '../elements/element-factory';
 import { erasePoints } from '../elements/stroke-erase';
 import { getElementBounds } from '../elements/element-bounds';
 import { rotatePoint } from '../core/geometry';
-import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
+import { DEFAULT_TOOL_NAMES } from '../canvas/board-strings';
 
 export interface EraserToolOptions {
   /** Eraser radius in SCREEN pixels (matches the cursor circle; converted to world units per zoom). */
@@ -24,7 +24,7 @@ function makeEraserCursor(radius: number): string {
 
 export class EraserTool implements Tool {
   readonly name = 'eraser';
-  readonly label = DEFAULT_BOARD_STRINGS.tools.eraser;
+  readonly label = DEFAULT_TOOL_NAMES.eraser;
   readonly icon = 'eraser';
   private erasing = false;
   private radius: number;

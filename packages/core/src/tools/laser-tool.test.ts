@@ -346,4 +346,8 @@ describe('LaserTool style and face', () => {
     expect(faced.getOptions()).not.toHaveProperty('label');
     expect(faced.getOptions()).not.toHaveProperty('icon');
   });
+
+  it('derives its label for a name inherited by plain objects', () => {
+    expect(new LaserTool({ name: 'constructor' }).label).toBe('Constructor tool');
+  });
 });

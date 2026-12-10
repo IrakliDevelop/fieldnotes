@@ -1,4 +1,4 @@
-import type { ActionContext, ActionDefinition, ActionsApi } from '../actions/types';
+import type { ActionDefinition, ActionsApi } from '../actions/types';
 import type { ElementStore } from '../elements/element-store';
 import type { ElementRegistry } from '../elements/element-registry';
 import { getElementVisualBounds } from '../elements/element-bounds';
@@ -13,7 +13,7 @@ import { LingerOverlay } from './linger-overlay';
 import { systemPrefersReducedMotion } from './motion';
 import type { LingerOverlayHost } from './linger-overlay';
 import { DEFAULT_BOARD_STRINGS, formatString } from './board-strings';
-import type { BoardStrings } from './board-strings';
+import type { BoardStrings, KeyStrings } from './board-strings';
 import { formatBinding } from './format-binding';
 import { revealView, searchActions } from './palette-model';
 import type { PaletteActionRow } from './palette-model';
@@ -32,7 +32,6 @@ export interface CommandPaletteDeps {
   container: HTMLElement;
   wrapper: HTMLElement;
   actions: ActionsApi;
-  getActionContext(): ActionContext;
   getBindings(): Record<string, string[]>;
   store: ElementStore;
   registry: ElementRegistry;
@@ -297,10 +296,10 @@ export class CommandPalette implements PaletteApi {
     const actions = this.rows.filter((row): row is PaletteActionRow => row.kind === 'action');
     const elements = this.rows.filter((row): row is PaletteElementRow => row.kind === 'element');
     if (actions.length) {
-      list.append(this.group('actions', strings.palette.actions, actions));
+      list.append(this.group('actions', strings.palette.actions, actions, strings.keys));
     }
     if (elements.length) {
-      list.append(this.group('board', strings.palette.board, elements));
+      list.append(this.group('board', strings.palette.board, elements, strings.keys));
     }
     if (!this.rows.length) {
       const empty = document.createElement('div');
@@ -317,6 +316,7 @@ export class CommandPalette implements PaletteApi {
     kind: 'actions' | 'board',
     title: string,
     rows: readonly PaletteRow[],
+    keys: KeyStrings,
   ): HTMLElement {
     const group = document.createElement('div');
     group.className = 'fieldnotes-palette-group';
@@ -328,11 +328,11 @@ export class CommandPalette implements PaletteApi {
     heading.textContent = title;
     group.setAttribute('aria-labelledby', heading.id);
     group.append(heading);
-    for (const row of rows) group.append(this.option(row));
+    for (const row of rows) group.append(this.option(row, keys));
     return group;
   }
 
-  private option(row: PaletteRow): HTMLElement {
+  private option(row: PaletteRow, keyStrings: KeyStrings): HTMLElement {
     const option = document.createElement('div');
     const key = this.key(row);
     const selected = key === this.activeKey;
@@ -351,10 +351,7 @@ export class CommandPalette implements PaletteApi {
       for (const binding of row.keys) {
         const kbd = document.createElement('kbd');
         kbd.className = 'fieldnotes-key';
-        kbd.textContent = formatBinding(binding, {
-          mac: this.deps.isMac(),
-          keys: this.deps.getStrings().keys,
-        });
+        kbd.textContent = formatBinding(binding, { mac: this.deps.isMac(), keys: keyStrings });
         keys.append(kbd);
       }
       option.append(label, keys);

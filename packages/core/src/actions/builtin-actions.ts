@@ -509,7 +509,12 @@ export function createLinkActions(deps: LinkActionDeps): ActionDefinition[] {
       icon: 'link',
       menu: menu('link', 10),
       enabled: (ctx) => hasSelection(ctx) && ctx.selectedIds.every((id) => isEditable(ctx, id)),
-      perform: (ctx) => deps.promptLink(ctx.selectedIds, singleLink(ctx) ?? '', setLabel(ctx)),
+      perform: (ctx) =>
+        deps.promptLink(
+          ctx.selectedIds,
+          singleLink(ctx) ?? '',
+          deps.labels()['link.set'] ?? setLabel(ctx),
+        ),
     },
     {
       id: 'link.remove',

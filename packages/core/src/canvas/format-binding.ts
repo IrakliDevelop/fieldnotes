@@ -1,4 +1,4 @@
-import { DEFAULT_BOARD_STRINGS } from './board-strings';
+import { DEFAULT_BOARD_STRINGS, merge, own } from './board-strings';
 import type { KeyStrings } from './board-strings';
 
 /** A shortcut-map binding as key text; `mac` (default false) prints ⌃⌥⇧⌘ and ⌫, `keys` names the rest. */
@@ -7,9 +7,7 @@ export function formatBinding(
   options?: { mac?: boolean; keys?: Partial<KeyStrings> },
 ): string {
   const mac = options?.mac ?? false;
-  // Skips undefined so a host's `{ ctrl: undefined }` never blanks a default.
-  const given = Object.entries(options?.keys ?? {}).filter(([, value]) => value !== undefined);
-  const k: KeyStrings = { ...DEFAULT_BOARD_STRINGS.keys, ...Object.fromEntries(given) };
+  const k = merge(DEFAULT_BOARD_STRINGS.keys, [options?.keys]);
   const modifiers = new Set(binding.split('+'));
   const labels: string[] = [];
   const modifierLabels: readonly (readonly [string, string])[] = mac
@@ -48,7 +46,6 @@ export function formatBinding(
     pageup: k.pageup,
     pagedown: k.pagedown,
   };
-  const keyLabel =
-    names[key] ?? (key.length === 1 ? key.toUpperCase() : key[0]?.toUpperCase() + key.slice(1));
+  const keyLabel = own(names, key) ?? key.charAt(0).toUpperCase() + key.slice(1);
   return [...labels, keyLabel].filter(Boolean).join(mac ? '' : '+');
 }

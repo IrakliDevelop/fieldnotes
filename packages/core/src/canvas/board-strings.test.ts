@@ -19,11 +19,14 @@ describe('resolveBoardStrings', () => {
     const s = resolveBoardStrings({
       actions: { 'edit.delete': 'Supprimer' },
       a11y: { kinds: { note: 'Nota' } },
+      palette: { groups: { zoo: 'Zoo' }, types: { 'zoo:cat': 'Cat' } },
     });
     expect(s.actions['edit.delete']).toBe('Supprimer');
     expect(s.actions['edit.undo']).toBe('Undo');
     expect(s.a11y.kinds.note).toBe('Nota');
     expect(s.a11y.kinds.rectangle).toBe('Rectangle');
+    expect([s.palette.groups.zoo, s.palette.groups.edit]).toEqual(['Zoo', 'Edit']);
+    expect([s.palette.types['zoo:cat'], s.palette.types.note]).toEqual(['Cat', 'Note']);
   });
 
   it('puts input over fallback over the defaults (precedence)', () => {

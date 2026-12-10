@@ -1,6 +1,6 @@
 import type { ActionRun } from '../../actions/action-registry';
 import type { A11yOptions, A11yStrings } from '../a11y-strings';
-import { formatString } from '../board-strings';
+import { formatString, own } from '../board-strings';
 import type { StringEntry } from '../board-strings';
 import { Announcer } from '../announcer';
 import { describeSelection } from '../describe-element';
@@ -139,7 +139,7 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
         if (run.id.startsWith('tool.')) {
           const tool = viewport.toolManager.activeTool?.name ?? null;
           if (tool !== null && tool !== run.toolBefore && !host.isSilent()) {
-            announcer.say(host.strings.input()?.tools?.[tool] ?? toolLabel(tool), 'tool');
+            announcer.say(own(host.strings.input()?.tools, tool) ?? toolLabel(tool), 'tool');
           }
           return;
         }

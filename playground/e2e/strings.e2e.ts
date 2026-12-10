@@ -142,5 +142,7 @@ test('with the pseudo table every core and ui string in the playground is bracke
 
   // The checker itself: English library text must be flagged.
   await page.evaluate(() => window.__playground.viewport.setStrings(undefined));
-  expect(await unbracketed(page, SCOPES)).toContain('div.fieldnotes-board[aria-label]: Board');
+  const english = await unbracketed(page, SCOPES);
+  expect(english).toContain('div.fieldnotes-board[aria-label]: Board');
+  expect(english).toContainEqual(expect.stringMatching(/^button\.[^[]*\[aria-label\]: Hand tool$/));
 });

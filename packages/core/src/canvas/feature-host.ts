@@ -1,6 +1,6 @@
 import type { ActionRegistry } from '../actions/action-registry';
 import { notifyEach } from '../core/report-failure';
-import type { ActionContext, ActionDefinition } from '../actions/types';
+import type { ActionDefinition } from '../actions/types';
 import type { Bounds } from '../core/types';
 import type { AnnouncementKind } from './announcer';
 import type { BoardStringsSource } from './board-strings';
@@ -17,7 +17,6 @@ export interface FeatureHost {
   readonly wrapper: HTMLElement;
   readonly actions: ActionRegistry;
   readonly strings: BoardStringsSource;
-  getActionContext(): ActionContext;
   getBindings(): Record<string, string[]>;
   matchShortcut(event: KeyboardEvent): string | null;
   stopCameraMotion(): void;

@@ -3,7 +3,7 @@ import { createText } from '../elements/element-factory';
 import type { ElementStyle } from '../elements/element-style';
 import { readToolStyle, toToolOptions } from './tool-style';
 import type { ToolStyleMap } from './tool-style';
-import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
+import { DEFAULT_TOOL_NAMES } from '../canvas/board-strings';
 
 export interface TextToolOptions {
   fontSize?: number;
@@ -15,7 +15,7 @@ const TEXT_STYLE: ToolStyleMap = { color: 'color', fontSize: 'fontSize' };
 
 export class TextTool implements Tool {
   readonly name = 'text';
-  readonly label = DEFAULT_BOARD_STRINGS.tools.text;
+  readonly label = DEFAULT_TOOL_NAMES.text;
   readonly icon = 'text';
   private fontSize: number;
   private color: string;

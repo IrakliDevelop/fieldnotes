@@ -37,6 +37,12 @@ describe('ActionRegistry', () => {
     expect(table.label('acme.go')).toBe('Los');
   });
 
+  it('label ignores inherited record properties for ids like constructor', () => {
+    const registry = new ActionRegistry(createContextFactory());
+    registry.register(createAction({ id: 'constructor', label: 'Build' }));
+    expect(registry.label('constructor')).toBe('Build');
+  });
+
   it('register returns an unregister function and list keeps registration order', () => {
     const registry = new ActionRegistry(createContextFactory());
     const unregA = registry.register(createAction({ id: 'a.first' }));

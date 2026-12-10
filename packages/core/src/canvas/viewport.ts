@@ -91,7 +91,7 @@ import {
   INERT_SHORTCUTS_HELP,
   type FeatureHost,
 } from './feature-host';
-import { BoardStringsSource, formatString, legacyStrings } from './board-strings';
+import { BoardStringsSource, formatString, legacyStrings, own } from './board-strings';
 import type { BoardStrings, BoardStringsInput, StringEntry, StringValues } from './board-strings';
 import { boardA11yFeature } from './features/a11y-feature';
 import type { PaletteApi } from './command-palette';
@@ -221,7 +221,7 @@ export class Viewport {
     this.actionRegistry = new ActionRegistry(
       () => this.currentActionContext(),
       () => this.strings.get().actions,
-      (name) => this.strings.input()?.tools?.[name],
+      (name) => own(this.strings.input()?.tools, name),
     );
     const unsubToolRegister = this.toolManager.onRegister((tool) => {
       if (isSelectionSource(tool)) this.selectionTracker.attach(tool);
@@ -539,7 +539,6 @@ export class Viewport {
       strings: this.strings,
       onLocalSelectionChange: (l) => this.selectionTracker.onLocalChange(l),
       isGestureActive: () => this.inputHandler.isToolGestureActive,
-      getActionContext: () => this.currentActionContext(),
       getBindings: () => this.inputHandler.shortcuts.getBindings(),
       matchShortcut: (event) => this.inputHandler.matchShortcut(event),
       stopCameraMotion: () => this.inputHandler.stopPanInertia(),
@@ -895,7 +894,7 @@ export class Viewport {
 
   /** An `extra` entry filled with `values`; `fallback`, then `key`, when the table has none. */
   string(key: string, values?: StringValues, fallback?: StringEntry): string {
-    return formatString(this.strings.get().extra[key] ?? fallback ?? key, values ?? {});
+    return formatString(own(this.strings.get().extra, key) ?? fallback ?? key, values ?? {});
   }
 
   /** Sets the motion preference; `'system'` follows prefers-reduced-motion. */

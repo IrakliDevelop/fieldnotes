@@ -4,7 +4,7 @@ import { createNote, DEFAULT_NOTE_FONT_SIZE } from '../elements/element-factory'
 import type { ElementStyle } from '../elements/element-style';
 import { readToolStyle, toToolOptions } from './tool-style';
 import type { ToolStyleMap } from './tool-style';
-import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
+import { DEFAULT_TOOL_NAMES } from '../canvas/board-strings';
 
 export interface NoteToolOptions {
   backgroundColor?: string;
@@ -21,7 +21,7 @@ const NOTE_STYLE: ToolStyleMap = {
 
 export class NoteTool implements Tool {
   readonly name = 'note';
-  readonly label = DEFAULT_BOARD_STRINGS.tools.note;
+  readonly label = DEFAULT_TOOL_NAMES.note;
   readonly icon = 'note';
   private backgroundColor: string;
   private textColor: string;

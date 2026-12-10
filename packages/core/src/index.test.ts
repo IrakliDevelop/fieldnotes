@@ -451,7 +451,6 @@ describe('core public surface', () => {
       'describeSelection',
       'excerpt',
       'DEFAULT_A11Y_STRINGS',
-      'resolveA11yStrings',
       'fillTemplate',
       'Announcer',
       'boardA11yFeature',

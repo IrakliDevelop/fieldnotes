@@ -949,6 +949,9 @@ describe('NoteEditor', () => {
     it('refresh while editing', async () => {
       let strings = resolveBoardStrings();
       const editor = new NoteEditor({ strings: () => strings });
+      const begin = vi.fn();
+      const commit = vi.fn();
+      editor.setHistoryHooks(begin, commit);
       const store = new ElementStore();
       const note = createNote({ position: { x: 0, y: 0 }, text: 'abc' });
       store.add(note);
@@ -974,6 +977,8 @@ describe('NoteEditor', () => {
       const bold = document.querySelector('[data-note-toolbar] [data-format="bold"]');
       expect(bold?.getAttribute('aria-label')).toBe('Fett');
       expect(bold?.getAttribute('title')).toBe('Fett');
+      expect(begin).toHaveBeenCalledTimes(1);
+      expect(commit).not.toHaveBeenCalled();
       editor.stopEditing(store);
       node.remove();
     });

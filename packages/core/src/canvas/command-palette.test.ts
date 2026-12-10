@@ -73,11 +73,6 @@ function makeDeps(overrides: Partial<CommandPaletteDeps> = {}) {
     container,
     wrapper,
     actions: harness.viewport.actions,
-    getActionContext: () => ({
-      viewport: harness.viewport,
-      store: harness.viewport.store,
-      selectedIds: [],
-    }),
     getBindings: () => harness.viewport.shortcuts.getBindings(),
     store: harness.viewport.store,
     registry: harness.viewport.elementRegistry,
@@ -840,7 +835,11 @@ describe('command palette', () => {
       allowShift: true,
       menu: undefined,
     });
-    const context = fixture.deps.getActionContext();
+    const context = {
+      viewport: fixture.harness.viewport,
+      store: fixture.harness.viewport.store,
+      selectedIds: [],
+    };
     expect(open.enabled?.(context)).toBe(true);
     palette.isOpen.mockReturnValue(true);
     expect(open.enabled?.(context)).toBe(false);

@@ -94,15 +94,6 @@ export const DEFAULT_A11Y_STRINGS: A11yStrings = {
   },
 };
 
-/** Shallow merge; `kinds` merged one level deeper. */
-export function resolveA11yStrings(overrides?: Partial<A11yStrings>): A11yStrings {
-  return {
-    ...DEFAULT_A11Y_STRINGS,
-    ...overrides,
-    kinds: { ...DEFAULT_A11Y_STRINGS.kinds, ...overrides?.kinds },
-  };
-}
-
 /** Replaces each `{key}`. */
 export function fillTemplate(
   template: string,

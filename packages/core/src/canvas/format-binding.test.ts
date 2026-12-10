@@ -22,6 +22,8 @@ describe('formatBinding', () => {
     ['mod+]', false, 'Ctrl+]'],
     ['meta+k', false, 'Win+K'],
     ['enter', false, 'Enter'],
+    ['shift+', false, 'Shift'],
+    ['constructor', false, 'Constructor'],
   ])('renders %s on mac=%s as %s', (binding, mac, expected) => {
     expect(formatBinding(binding, { mac })).toBe(expected);
   });
