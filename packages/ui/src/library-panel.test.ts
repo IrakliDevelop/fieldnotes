@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { buildElements, getElementsBoundingBox } from '@fieldnotes/core';
+import {
+  buildElements,
+  getElementsBoundingBox,
+  LIBRARY_MIME_TYPE,
+  parseLibrary,
+  serializeLibrary,
+} from '@fieldnotes/core';
 import type { LibraryItem, SelectTool, Viewport } from '@fieldnotes/core';
 import { createLibraryPanel } from './library-panel';
 import { createThumbnails } from './library-thumbnails';
 import type { LibraryPanelOptions } from './library-panel';
 import { createViewport, destroyViewports } from './test-utils/create-viewport';
 import { trackSubscriptions } from './test-utils/track-subscriptions';
+import shapesLibrary from './test-fixtures/shapes.excalidrawlib?raw';
 
 let viewport: Viewport;
 
@@ -242,6 +249,7 @@ describe('createLibraryPanel', () => {
       ['ltr', 'End', 3],
     ])('in %s moves %s from the second item to item %i', (dir, key, to) => {
       document.body.dir = dir;
+      onTestFinished(() => document.body.removeAttribute('dir'));
       const panel = mount({ items: four() });
       const from = button(panel.element, 'B');
       from.focus();
@@ -249,7 +257,6 @@ describe('createLibraryPanel', () => {
       from.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
       expect(focusedIndex(panel.element)).toBe(to);
-      document.body.removeAttribute('dir');
     });
 
     it('moves up and down by the measured column count', () => {
@@ -262,6 +269,40 @@ describe('createLibraryPanel', () => {
       keydown(button(panel.element, 'B'), 'ArrowDown');
       expect(focusedIndex(panel.element)).toBe(3);
       keydown(button(panel.element, 'D'), 'ArrowUp');
+      expect(focusedIndex(panel.element)).toBe(1);
+    });
+
+    it('keeps ArrowUp and ArrowDown in place when every item sits in one laid-out row', () => {
+      const panel = mount({ items: four() });
+      itemButtons(panel.element).forEach((b) => {
+        Object.defineProperty(b, 'offsetTop', { value: 0 });
+        Object.defineProperty(b, 'offsetHeight', { value: 72 });
+      });
+      button(panel.element, 'B').focus();
+      keydown(button(panel.element, 'B'), 'ArrowDown');
+      expect(focusedIndex(panel.element)).toBe(1);
+      keydown(button(panel.element, 'B'), 'ArrowUp');
+      expect(focusedIndex(panel.element)).toBe(1);
+    });
+
+    it.each([
+      ['Alt', 'ArrowLeft', { altKey: true }],
+      ['Ctrl', 'Backspace', { ctrlKey: true }],
+      ['Meta', 'Delete', { metaKey: true }],
+    ])('leaves %s+%s to the browser', (_, key, modifier) => {
+      const onItemsChange = vi.fn();
+      const panel = mount({ items: four(), onItemsChange });
+      const item = button(panel.element, 'B');
+      item.focus();
+      const event = new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...modifier,
+      });
+      item.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(onItemsChange).not.toHaveBeenCalled();
       expect(focusedIndex(panel.element)).toBe(1);
     });
 
@@ -307,6 +348,153 @@ describe('createLibraryPanel', () => {
       expect(viewport.store.count).toBe(1);
       expect(viewport.getSelectedIds()).toEqual([id]);
       expect(reached).toEqual([]);
+    });
+  });
+
+  describe('add, import and export', () => {
+    const fileInput = (root: HTMLElement) => {
+      const input = root.querySelector<HTMLInputElement>('input[type="file"]');
+      if (!input) throw new Error('no file input');
+      return input;
+    };
+    const pick = (root: HTMLElement, file: File) => {
+      const input = fileInput(root);
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change'));
+    };
+    const libraryFile = (items: LibraryItem[]) =>
+      new File([serializeLibrary(items)], 'mine.fieldnoteslib', { type: LIBRARY_MIME_TYPE });
+    const selectShape = () => {
+      const id = viewport.addShape({ position: { x: 50, y: 70 }, size: { w: 30, h: 20 } });
+      viewport.toolManager.getTool<SelectTool>('select')?.setSelection([id]);
+      return id;
+    };
+
+    it('enables Add selection only with a selection and adds it at the origin', () => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn();
+      const existing = box('Box');
+      const panel = mount({ items: [existing], onItemsChange });
+      const add = button(panel.element, 'Add selection');
+      expect(add.disabled).toBe(true);
+      selectShape();
+      expect(add.disabled).toBe(false);
+      click(add);
+      const [items] = onItemsChange.mock.calls[0] ?? [];
+      expect(items).toHaveLength(2);
+      expect(items[0]).toBe(existing);
+      expect(getElementsBoundingBox(items[1].elements)).toEqual({ x: 0, y: 0, w: 30, h: 20 });
+      expect(announce).toHaveBeenCalledWith('Added Item 2 to the library');
+    });
+
+    it('imports a Field Notes library file after the current items', async () => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn();
+      const existing = box('Box');
+      const panel = mount({ items: [existing], onItemsChange });
+      expect(fileInput(panel.element).accept).toBe(
+        '.fieldnoteslib,.excalidrawlib,.json,application/json,application/vnd.fieldnotes.library+json',
+      );
+      pick(panel.element, libraryFile([pair('Pair')]));
+      await vi.waitFor(() => expect(announce).toHaveBeenCalledWith('Imported 1 item'));
+      const [items] = onItemsChange.mock.calls[0] ?? [];
+      expect(items.map((item: LibraryItem) => item.name)).toEqual(['Box', 'Pair']);
+      expect(items[1].elements).toHaveLength(2);
+    });
+
+    it('imports an Excalidraw library and counts the skipped image', async () => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn();
+      const panel = mount({ onItemsChange });
+      pick(panel.element, new File([shapesLibrary], 'shapes.excalidrawlib'));
+      await vi.waitFor(() =>
+        expect(announce).toHaveBeenCalledWith('Imported 1 item; 1 element skipped'),
+      );
+      const [items] = onItemsChange.mock.calls[0] ?? [];
+      expect(items).toHaveLength(1);
+      expect(items[0].name).toBe('Shapes');
+      // Rectangle, diamond, its label and the arrow.
+      expect(items[0].elements).toHaveLength(4);
+    });
+
+    it.each([
+      ['junk JSON', () => new File(['{"type":"something"}'], 'junk.json')],
+      ['text that is not JSON', () => new File(['not json'], 'notes.fieldnoteslib')],
+      [
+        'a file over 16 MiB',
+        () => {
+          const file = libraryFile([box()]);
+          Object.defineProperty(file, 'size', { value: 16 * 1024 * 1024 + 1 });
+          return file;
+        },
+      ],
+    ])('refuses %s and changes nothing', async (_, make) => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn();
+      const panel = mount({ items: [box()], onItemsChange });
+      pick(panel.element, make());
+      await vi.waitFor(() =>
+        expect(announce).toHaveBeenCalledWith('This file is not a library Field Notes can read.'),
+      );
+      expect(onItemsChange).not.toHaveBeenCalled();
+      expect(names(panel.element)).toEqual(['Item 1']);
+    });
+
+    it('imports the same file twice, each time after the items it then has', async () => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn((items: LibraryItem[]) => panel.update({ items, onItemsChange }));
+      const panel = mount({ onItemsChange });
+      const input = fileInput(panel.element);
+      const cleared = vi.fn();
+      Object.defineProperty(input, 'value', { get: () => '', set: cleared });
+      const file = libraryFile([box('Box')]);
+      pick(panel.element, file);
+      await vi.waitFor(() => expect(names(panel.element)).toEqual(['Box']));
+      expect(cleared).toHaveBeenCalledWith('');
+      pick(panel.element, file);
+      await vi.waitFor(() => expect(names(panel.element)).toEqual(['Box', 'Box']));
+      expect(announce).toHaveBeenCalledTimes(2);
+    });
+
+    it('disables Export with no items and otherwise downloads a library file', async () => {
+      let blob: Blob | undefined;
+      const create = vi.fn((value: Blob) => {
+        blob = value;
+        return 'blob:library';
+      });
+      const revoke = vi.fn();
+      Object.defineProperty(URL, 'createObjectURL', { value: create, configurable: true });
+      Object.defineProperty(URL, 'revokeObjectURL', { value: revoke, configurable: true });
+      onTestFinished(() => {
+        Reflect.deleteProperty(URL, 'createObjectURL');
+        Reflect.deleteProperty(URL, 'revokeObjectURL');
+      });
+      const downloads: { name: string; href: string }[] = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        downloads.push({ name: this.download, href: this.href });
+      });
+      const panel = mount();
+      expect(button(panel.element, 'Export').disabled).toBe(true);
+      panel.update({ items: [pair('Pair'), box()], onItemsChange: vi.fn() });
+      const exportButton = button(panel.element, 'Export');
+      expect(exportButton.disabled).toBe(false);
+      click(exportButton);
+      expect(downloads).toEqual([{ name: 'library.fieldnoteslib', href: 'blob:library' }]);
+      expect(blob?.type).toBe('application/vnd.fieldnotes.library+json');
+      expect(parseLibrary(await blob?.text())).toHaveLength(2);
+      await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:library'));
+    });
+
+    it('focuses Import after deleting the last item', () => {
+      selectShape();
+      const onItemsChange = vi.fn((items: LibraryItem[]) => panel.update({ items, onItemsChange }));
+      const panel = mount({ items: [box('A')], onItemsChange });
+      expect(button(panel.element, 'Add selection').disabled).toBe(false);
+      button(panel.element, 'A').focus();
+      keydown(button(panel.element, 'A'), 'Delete');
+      expect(document.activeElement).toBe(button(panel.element, 'Import'));
     });
   });
 });

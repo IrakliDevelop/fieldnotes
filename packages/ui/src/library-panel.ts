@@ -1,10 +1,20 @@
-import { formatString } from '@fieldnotes/core';
+import {
+  convertExcalidrawLibrary,
+  createLibraryItem,
+  formatString,
+  LIBRARY_FILE_EXTENSION,
+  LIBRARY_MIME_TYPE,
+  parseLibrary,
+  serializeLibrary,
+} from '@fieldnotes/core';
 import type { LibraryItem, Viewport } from '@fieldnotes/core';
 import { createButton } from './button';
 import { isRtl } from './direction';
 import { createThumbnails } from './library-thumbnails';
 import { createPieceBase } from './piece';
 import type { PieceOptions, UiPiece } from './types';
+
+const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
 /** Options for createLibraryPanel. The panel stores nothing: it shows `items` and reports changes. */
 export interface LibraryPanelOptions extends PieceOptions {
@@ -34,7 +44,14 @@ export function createLibraryPanel(
   const header = doc.createElement('div');
   header.className = 'fieldnotes-ui-library-header';
   const title = doc.createElement('span');
-  header.append(title);
+  const add = createButton(doc, { label: '', icon: 'plus' });
+  const importButton = createButton(doc, { label: '', icon: 'upload' });
+  const exportButton = createButton(doc, { label: '', icon: 'download' });
+  const input = doc.createElement('input');
+  input.type = 'file';
+  input.hidden = true;
+  input.accept = `.fieldnoteslib,.excalidrawlib,.json,application/json,${LIBRARY_MIME_TYPE}`;
+  header.append(title, add, importButton, exportButton, input);
   const grid = doc.createElement('ul');
   grid.className = 'fieldnotes-ui-library-grid';
   const empty = doc.createElement('p');
@@ -78,6 +95,61 @@ export function createLibraryPanel(
     current.onItemsChange(current.items.filter((_, i) => i !== index));
     viewport.announce(formatString(base.strings.libraryRemoved, { name }));
   };
+
+  const readLibrary = (text: string) => {
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    const items = parseLibrary(data, viewport.elementRegistry);
+    if (items) return { items, skipped: 0 };
+    const converted = convertExcalidrawLibrary(data);
+    if (!converted) return null;
+    const skipped = Object.values(converted.skipped).reduce((sum, n) => sum + n, 0);
+    return { items: converted.items, skipped };
+  };
+  const importFile = async (file: File) => {
+    const read = file.size > MAX_FILE_BYTES ? null : readLibrary(await file.text());
+    if (destroyed) return;
+    if (!read) {
+      viewport.announce(base.strings.libraryImportFailed);
+      return;
+    }
+    current.onItemsChange([...current.items, ...read.items]);
+    viewport.announce(
+      formatString(base.strings.libraryImported, {
+        count: read.items.length,
+        skipped: read.skipped,
+      }),
+    );
+  };
+
+  add.addEventListener('click', () => {
+    const item = createLibraryItem(viewport);
+    if (!item) return;
+    const name = formatString(base.strings.libraryItem, { n: current.items.length + 1 });
+    current.onItemsChange([...current.items, item]);
+    viewport.announce(formatString(base.strings.libraryAdded, { name }));
+  });
+  importButton.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => {
+    const file = input.files?.[0];
+    // Cleared so picking the same file again fires another change.
+    input.value = '';
+    if (file) void importFile(file);
+  });
+  exportButton.addEventListener('click', () => {
+    const blob = new Blob([serializeLibrary(current.items)], { type: LIBRARY_MIME_TYPE });
+    const url = URL.createObjectURL(blob);
+    const link = doc.createElement('a');
+    link.href = url;
+    link.download = `library${LIBRARY_FILE_EXTENSION}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  });
+  const updateAdd = () => (add.disabled = viewport.getSelectedIds().length === 0);
 
   const createItem = (item: LibraryItem, index: number) => {
     const { strings } = base;
@@ -133,15 +205,14 @@ export function createLibraryPanel(
   });
   // Handled keys stop here, so core's window Delete never removes the board selection.
   grid.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const buttons = itemButtons();
     const index = buttons.findIndex((b) => b === event.target);
     if (index < 0) return;
-    // Columns are the buttons on the first row; no layout (jsdom) reports one row of all.
+    // Columns are the buttons on the first row; without layout (jsdom) each item is a row.
     const top = buttons[0]?.offsetTop;
-    const columns = Math.max(
-      1,
-      buttons.findIndex((b) => b.offsetTop !== top),
-    );
+    let columns = buttons.findIndex((b) => b.offsetTop !== top);
+    if (columns < 0) columns = buttons[0]?.offsetHeight ? buttons.length : 1;
     const step = isRtl(grid) ? -1 : 1;
     const moves: Record<string, number> = {
       ArrowRight: index + step,
@@ -152,7 +223,8 @@ export function createLibraryPanel(
       End: buttons.length - 1,
     };
     const to = moves[event.key];
-    if (to !== undefined) buttons[Math.max(0, Math.min(to, buttons.length - 1))]?.focus();
+    // A move past either end keeps focus where it is.
+    if (to !== undefined) buttons[to]?.focus();
     else if (event.key === 'Delete' || event.key === 'Backspace') removeAt(index);
     else return;
     event.preventDefault();
@@ -165,6 +237,16 @@ export function createLibraryPanel(
     title.textContent = strings.libraryPanel;
     grid.setAttribute('aria-label', strings.libraryItems);
     empty.textContent = strings.libraryEmpty;
+    for (const [button, label] of [
+      [add, strings.libraryAdd],
+      [importButton, strings.libraryImport],
+      [exportButton, strings.libraryExport],
+    ] as const) {
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
+    updateAdd();
+    exportButton.disabled = current.items.length === 0;
     observer?.disconnect();
     waiting.clear();
     drawn.clear();
@@ -173,12 +255,11 @@ export function createLibraryPanel(
     grid.replaceChildren(...current.items.map(createItem));
     root.replaceChildren(header, current.items.length > 0 ? grid : empty);
     if (!refocus) return;
-    // The focused button was replaced: focus the item now at its place, else a header button.
-    (
-      itemButtons()[active] ?? header.querySelector<HTMLButtonElement>('button:not(:disabled)')
-    )?.focus();
+    // The focused button was replaced: focus the item now at its place, else Import.
+    (itemButtons()[active] ?? importButton).focus();
   };
 
+  base.onCleanup(viewport.onSelectionChange(updateAdd));
   base.onCleanup(
     viewport.onThemeChange(() => {
       thumbnails.clear();
