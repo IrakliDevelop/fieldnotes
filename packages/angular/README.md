@@ -263,12 +263,15 @@ export class Board {
 }
 ```
 
-- `<fn-editor>` (`Editor`) runs `mountEditor`: the toolbar, zoom bar, theme switch and both panels
+- `<fn-editor>` (`Editor`) runs `mountEditor`: the toolbar, zoom bar, theme switch and panels
   over the board, laid out by the canvas container's width. It mounts on its parent element, so
   place it directly inside `<fn-canvas>`.
 - `<fn-toolbar>` (`Toolbar`), `<fn-zoom-bar>` (`ZoomBar`), `<fn-theme-switch>` (`ThemeSwitch`),
   `<fn-format-panel>` (`FormatPanel`) and `<fn-layers-panel>` (`LayersPanel`) each mount one piece
   into their host element, which you position with `class` or `style`.
+- `<fn-library-panel>` (`LibraryPanel`) mounts a
+  [library panel](https://fieldnotesjs.dev/docs/libraries/) the same way, and its `options` input is
+  required: it holds the `items` and `onItemsChange`.
 - `<fn-color-picker>` (`ColorPicker`) mounts a colour picker. It needs no viewport, so it also works
   outside `<fn-canvas>`, and its `options` input is required.
 

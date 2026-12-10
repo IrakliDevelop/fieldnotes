@@ -401,11 +401,13 @@ const EDITOR: EditorOptions = { themeSwitch: false, formatPanel: { keys: ['color
 </FieldNotesCanvas>;
 ```
 
-- `<Editor>` runs `mountEditor`: the toolbar, zoom bar, theme switch and both panels over the
-  board, laid out by the canvas container's width. It mounts on its parent element, so it must be
+- `<Editor>` runs `mountEditor`: the toolbar, zoom bar, theme switch and panels over the board,
+  laid out by the canvas container's width. It mounts on its parent element, so it must be
   a direct child of `<FieldNotesCanvas>`.
 - `<Toolbar>`, `<ZoomBar>`, `<ThemeSwitch>`, `<FormatPanel>` and `<LayersPanel>` each mount one
   piece into a `div` you position with `className` or `style`.
+- `<LibraryPanel>` mounts a [library panel](https://fieldnotesjs.dev/docs/libraries/) the same
+  way, and its `options` are required: they hold the `items` and `onItemsChange`.
 - `<ColorPicker>` mounts a colour picker. It needs no viewport, so it also works outside
   `<FieldNotesCanvas>`, and its `options` are required.
 

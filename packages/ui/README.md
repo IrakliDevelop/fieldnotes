@@ -2,10 +2,11 @@
 
 Editor controls for a [Field Notes](https://github.com/IrakliDevelop/fieldnotes) board: a toolbar
 with the registered tools, a zoom bar with undo and redo, a light, dark and system theme switch, a
-format panel for the selection's style and the active tool's options, and a layers panel. Each
-piece is plain DOM that runs through the viewport's actions, so a button does what the matching
-shortcut or command palette entry does. `mountEditor` places them over the board and moves them as
-the container's width changes. The package has no runtime dependencies and runs nothing at import.
+format panel for the selection's style and the active tool's options, a layers panel, and a library
+panel of saved items to drag or tap onto the board. Each piece is plain DOM that runs through the
+viewport's actions, so a button does what the matching shortcut or command palette entry does.
+`mountEditor` places them over the board and moves them as the container's width changes. The
+package has no runtime dependencies and runs nothing at import.
 
 ## Install
 
@@ -35,9 +36,10 @@ the container's previous inline `position`.
 The layout follows the container's width; see [Layouts and sheets](#layouts-and-sheets).
 
 Options pick the pieces and pass each one its options. `false` leaves a piece out; the returned
-`toolbar`, `zoomBar`, `themeSwitch`, `formatPanel` or `layersPanel` is then `null`. Options set on
-`mountEditor` itself (`strings`, `injectStyles`, `styleRoot`, `document`) apply to every piece that
-does not set its own. `update(options)` replaces all of them.
+`toolbar`, `zoomBar`, `themeSwitch`, `formatPanel` or `layersPanel` is then `null`. The library
+panel is the other way round: it is added only when you pass `library`, and `libraryPanel` is `null`
+without it. Options set on `mountEditor` itself (`strings`, `injectStyles`, `styleRoot`, `document`)
+apply to every piece that does not set its own. `update(options)` replaces all of them.
 
 ```ts
 const editor = mountEditor(viewport, container, {
@@ -96,6 +98,8 @@ document
   tool options that are not styles, and the arrange buttons. See [Format panel](#format-panel).
 - `createLayersPanel(viewport, options?)`: the board's layers, top first. See
   [Layers panel](#layers-panel).
+- `createLibraryPanel(viewport, options)`: library items as thumbnails that insert on the board.
+  See [Library panel](#library-panel).
 - `createColorPicker(options)`: a swatch grid, a hex field and the browser's colour input. It takes
   no viewport, so it also works away from a board. `label` names the group, `value` marks the
   current colour, `swatches` replaces `DEFAULT_SWATCHES` (a swatch is a colour string or
@@ -120,10 +124,10 @@ const picker = createColorPicker({
 
 Without `items`, the toolbar shows `defaultToolbarItems(viewport)`: the built-in tools that are
 registered, in a fixed order (select, hand, pencil, eraser, arrow, shape, text, note, frame, laser,
-ping), with a rectangle and lasso flyout on the select tool and a rectangle, ellipse and line flyout on
-the shape tool. The lasso entry sets the select tool's `marquee` option, so touch and pen can draw
-a lasso without Alt. That list is re-read when a tool registers. `image` is not in it, because the
-image tool needs a source from the host.
+ping), with a rectangle and lasso flyout on the select tool and a rectangle, ellipse, diamond and
+line flyout on the shape tool. The lasso entry sets the select tool's `marquee` option, so touch and
+pen can draw a lasso without Alt. That list is re-read when a tool registers. `image` is not in it,
+because the image tool needs a source from the host.
 
 An item is a tool, an action or a separator. An item whose tool or action is not registered is
 skipped and appears once it registers. A tool unregistered after mount keeps its button until the
@@ -266,6 +270,50 @@ const layersPanel = createLayersPanel(viewport, {
 });
 ```
 
+## Library panel
+
+The library panel shows library items as thumbnails in a grid (see
+[Library files](https://fieldnotesjs.dev/docs/creating-elements/#library-files)). It stores
+nothing: it shows `items` and calls `onItemsChange` with the whole new list after an add, import or
+remove. Pass the same options with the new `items` to `update`.
+
+- A tap, click, Enter or Space on an item inserts it at the centre of the view, selected, as one
+  undo step.
+- With a mouse or pen, a drag starts once the pointer moves 4px. With touch, hold the item still
+  for 300ms; moving more than 8px first scrolls the grid. Letting go over the board inserts the
+  item centred on the pointer. Escape, a second pointer, or letting go off the board or over a
+  `fieldnotes-ui` control cancels the drag. `onDragStart` and `onDragEnd` run when a drag starts
+  and when it ends by a drop or a cancel.
+- Add selection appends an item made with `createLibraryItem`, and is disabled while nothing is
+  selected.
+- Import reads a `.fieldnoteslib`, `.excalidrawlib` or `.json` file up to 16 MiB with
+  `parseLibrary`, then `convertExcalidrawLibrary`, and appends the items.
+- Export downloads `library.fieldnoteslib`, and is disabled while the list is empty.
+- The remove button on an item, or Delete or Backspace on it, removes it. There is no confirmation
+  and no undo step.
+- Thumbnails are SVG images in the board's theme. They leave out images whose source is not a
+  `data:` or `blob:` URL, so drawing one never contacts another host.
+
+The panel announces inserts, adds, removes and imports through `viewport.announce`.
+
+`createLocalLibrary(key?, options?)` keeps a list in `localStorage` under `key` (default
+`fieldnotes-library`) and returns `{ items, set, subscribe }`. `seed` is used while the key has
+never been written, and `registry` goes to `parseLibrary` when the list is read. A full or blocked
+store keeps the list in memory.
+
+```ts
+import { createLocalLibrary, mountEditor } from '@fieldnotes/ui';
+
+const library = createLocalLibrary('my-app-library', { registry: viewport.elementRegistry });
+const options = (items: typeof library.items) => ({
+  library: { items, onItemsChange: library.set },
+});
+const editor = mountEditor(viewport, container, options(library.items));
+library.subscribe((items) => editor.update(options(items)));
+```
+
+See [Libraries](https://fieldnotesjs.dev/docs/libraries/) for the whole guide.
+
 ## Layouts and sheets
 
 `mountEditor` measures the container and picks one of three layouts. The root carries it in
@@ -273,17 +321,19 @@ const layersPanel = createLayersPanel(viewport, {
 
 - Wide (901px or more with a fine pointer): toolbar top centre, zoom bar bottom left. The format
   panel sits on the left below the toolbar whenever it has something to show. The layers panel
-  opens on the right.
+  opens on the right, and so does the library panel, one at a time.
 - Narrow (601px to 900px, or a coarse pointer): toolbar at the bottom, zoom bar top left with only
-  fit, undo and redo. Both panels open as sheets above the toolbar, one at a time.
+  fit, undo and redo. The panels open as sheets above the toolbar, one at a time. The library
+  sheet hides while a library item is dragged and closes when the drag ends.
 - Compact (600px or less): as narrow, with a 2px gap between the panel toggles and the theme
   switch.
 
-The theme switch sits top right in every layout, after the panel toggles. The layers toggle shows
-in every layout; the format toggle shows below wide and is disabled while the format panel has
-nothing to show. A toggle has `aria-expanded` and shows pressed while its panel is open, and the
-root names the open panel in `data-fieldnotes-ui-sheet` (`format` or `layers`). Opening a panel
-with the keyboard moves focus to its first control.
+The theme switch sits top right in every layout, after the panel toggles. The layers toggle, and the
+library toggle after it when you pass `library`, show in every layout; the format toggle shows below
+wide and is disabled while the format panel has nothing to show. A toggle has `aria-expanded` and
+shows pressed while its panel is open, and the root names the open panel in
+`data-fieldnotes-ui-sheet` (`format`, `layers` or `library`). Opening a panel with the keyboard
+moves focus to its first control.
 
 Escape with focus in the open panel or on its toggle closes the panel and returns focus to the
 toggle. Escape in the hex field or a layer's name field stays in that field: it restores the hex
@@ -296,9 +346,9 @@ Every root carries the class `fieldnotes-ui`, `data-fieldnotes-theme="light"` or
 board's resolved theme, and a matching `color-scheme`. Each colour and the shadow read the host
 variable first, then the package's theme value, then the light literal. `radius`, `control-radius`,
 `gap`, `font`, `panel-width` and `layers-width` have no theme value: the host variable, then the
-literal. The two widths size the format panel and the layers panel in the wide layout; below wide
-the panels span the container. Set a host variable on the container or any other ancestor to use it
-in both themes, or scope it to one theme:
+literal. The two widths size the format panel and the layers and library panels in the wide layout;
+below wide the panels span the container. Set a host variable on the container or any other ancestor
+to use it in both themes, or scope it to one theme:
 
 ```css
 .my-board {
@@ -340,8 +390,8 @@ The class names are stable, so CSS written against them keeps working across rel
 `fieldnotes-ui-toolbar-strip`, `fieldnotes-ui-flyout`, `fieldnotes-ui-zoom-bar`,
 `fieldnotes-ui-zoom-step`, `fieldnotes-ui-theme-switch` and `fieldnotes-ui-editor`.
 
-- Panels: `fieldnotes-ui-panel` (both panels), `fieldnotes-ui-format-panel`,
-  `fieldnotes-ui-layers-panel`.
+- Panels: `fieldnotes-ui-panel` (every panel), `fieldnotes-ui-format-panel`,
+  `fieldnotes-ui-layers-panel`, `fieldnotes-ui-library-panel`.
 - Fields in the format panel: `fieldnotes-ui-field`, `fieldnotes-ui-field-label`,
   `fieldnotes-ui-field-body`, `fieldnotes-ui-mixed` (the "Mixed" marker), `fieldnotes-ui-slider`,
   `fieldnotes-ui-number`, `fieldnotes-ui-choices`, `fieldnotes-ui-alt` (the alt text field).
@@ -350,8 +400,11 @@ The class names are stable, so CSS written against them keeps working across rel
 - Layers panel: `fieldnotes-ui-layers-header`, `fieldnotes-ui-layers-list`,
   `fieldnotes-ui-layer-row`, `fieldnotes-ui-layer-grip`, `fieldnotes-ui-layer-name`,
   `fieldnotes-ui-layer-name-input`.
+- Library panel: `fieldnotes-ui-library-header`, `fieldnotes-ui-library-grid`,
+  `fieldnotes-ui-library-cell`, `fieldnotes-ui-library-item`, `fieldnotes-ui-library-thumb`,
+  `fieldnotes-ui-library-remove`, `fieldnotes-ui-library-empty`.
 - `mountEditor`'s top right corner: `fieldnotes-ui-corner`, `fieldnotes-ui-panel-toggles`,
-  `fieldnotes-ui-toggle-format`, `fieldnotes-ui-toggle-layers`.
+  `fieldnotes-ui-toggle-format`, `fieldnotes-ui-toggle-layers`, `fieldnotes-ui-toggle-library`.
 
 Every selector in the stylesheet carries the `fieldnotes-ui` prefix; there are no element selectors
 and no resets.
@@ -389,10 +442,11 @@ if (frame?.contentDocument) createToolbar(viewport, { document: frame.contentDoc
 
 Built-in glyphs cover the built-in tools, the shape variants, `lasso`, `highlighter`, `image`, undo,
 redo, the zoom controls and the theme choices. The panels add `palette`, `layers`, `plus`, `trash`,
-`delete`, `eye`, `eye-off`, `lock`, `unlock`, `chevron-up`, `chevron-down` and `grip`, and the
-tabletop tools from `@fieldnotes/vtt` get `measure`, `template` and `fog`. A tool or action whose
-`icon` id has no glyph shows its label as text: the path tool reads "Path tool", and the arrange
-buttons other than `flip-horizontal` and `flip-vertical` show their action labels.
+`delete`, `eye`, `eye-off`, `lock`, `unlock`, `chevron-up`, `chevron-down`, `grip`, `library`,
+`upload` and `download`, and the tabletop tools from `@fieldnotes/vtt` get `measure`, `template` and
+`fog`. A tool or action whose `icon` id has no glyph shows its label as text: the path tool reads
+"Path tool", and the arrange buttons other than `flip-horizontal` and `flip-vertical` show their
+action labels.
 
 `registerIcons` adds or replaces glyphs by id for one document; a glyph is SVG path data for a
 24×24 stroked icon. `createIcon(id)` returns that glyph as an `<svg>` element, or `null` when no
@@ -437,9 +491,12 @@ action labels come from core's `viewport.actions.label(id)`, and the key names i
 from the board's `keys`, so they match the command palette.
 
 In the layer strings, `{name}` is the layer's name and `{n}` is the number of the new layer;
-`{percent}` in `zoomPercent` is the zoom level. An entry that takes a value can also be a function
-of it, as `layerHide` is in the example below. A new layer from the layers panel is named with
-`layerNew` when you set it, and otherwise with the board's `names.layer`.
+`{percent}` in `zoomPercent` is the zoom level. In the library strings, `{name}` is the item's name,
+or its `libraryItem` label with `{n}` its place in the grid. The default `libraryImported` is a
+function: it writes "1 item" for one and leaves out the skipped part when nothing was skipped. An
+entry that takes a value can also be a function of it, as `layerHide` is in the example below. A new
+layer from the layers panel is named with `layerNew` when you set it, and otherwise with the board's
+`names.layer`.
 
 `mountEditor`'s `boardStrings` option passes the board's strings table to `viewport.setStrings`: on
 mount when it is set, and on `update()` when it is a different object, so leaving it out of an
@@ -447,65 +504,79 @@ update resets the table. The toolbar, zoom bar and format panel relabel in place
 table changes. Use `boardStrings` or a framework canvas component's `strings` prop, not both; each
 replaces the table. See [Translations](https://fieldnotesjs.dev/docs/translations/).
 
-| Key                | Default               | Used for                                             |
-| ------------------ | --------------------- | ---------------------------------------------------- |
-| `toolbar`          | `Tools`               | The toolbar's accessible name                        |
-| `zoomBar`          | `Zoom and history`    | The zoom bar's accessible name                       |
-| `themeSwitch`      | `Theme`               | The theme switch's accessible name                   |
-| `themeLight`       | `Light theme`         | The light radio                                      |
-| `themeDark`        | `Dark theme`          | The dark radio                                       |
-| `themeSystem`      | `System theme`        | The system radio                                     |
-| `formatPanel`      | `Format`              | The format panel's accessible name and toggle        |
-| `layersPanel`      | `Layers`              | The layers panel's title, accessible name and toggle |
-| `styleColor`       | `Stroke`              | The stroke colour picker                             |
-| `styleFill`        | `Fill`                | The fill colour picker                               |
-| `styleStrokeWidth` | `Width`               | The stroke width slider                              |
-| `styleOpacity`     | `Opacity`             | The opacity slider                                   |
-| `styleFontSize`    | `Font size`           | The font size field                                  |
-| `styleStrokeStyle` | `Line`                | The line style choices                               |
-| `strokeSolid`      | `Solid`               | A line style                                         |
-| `strokeDashed`     | `Dashed`              | A line style                                         |
-| `strokeDotted`     | `Dotted`              | A line style                                         |
-| `mixed`            | `Mixed`               | A control whose selected elements disagree           |
-| `colorNone`        | `None`                | The no-fill swatch                                   |
-| `colorMore`        | `More colours`        | The browser's colour input                           |
-| `colorHex`         | `Hex colour`          | The hex field                                        |
-| `arrange`          | `Arrange`             | The arrange buttons                                  |
-| `eraser`           | `Eraser`              | The eraser's options                                 |
-| `eraserSize`       | `Size`                | The eraser's size slider                             |
-| `eraserPartial`    | `Partial`             | An eraser mode                                       |
-| `eraserStroke`     | `Whole stroke`        | An eraser mode                                       |
-| `arrowRouting`     | `Routing`             | The arrow tool's routing                             |
-| `routingBezier`    | `Curved`              | An arrow routing                                     |
-| `routingElbow`     | `Elbow`               | An arrow routing                                     |
-| `textAlign`        | `Alignment`           | The text tool's alignment                            |
-| `alignLeft`        | `Left`                | A text alignment                                     |
-| `alignCenter`      | `Centre`              | A text alignment                                     |
-| `alignRight`       | `Right`               | A text alignment                                     |
-| `noteSize`         | `Note size`           | The note tool's size                                 |
-| `sizeSmall`        | `Small`               | A note size                                          |
-| `sizeMedium`       | `Medium`              | A note size                                          |
-| `sizeLarge`        | `Large`               | A note size                                          |
-| `imageAlt`         | `Alt text`            | The image alt text field                             |
-| `layerList`        | `Layer list`          | The layers panel's list of layers                    |
-| `layerAdd`         | `Add layer`           | The add layer button                                 |
-| `layerName`        | `Layer name`          | The rename field                                     |
-| `layerNew`         | `Layer {n}`           | A new layer                                          |
-| `layerHide`        | `Hide {name}`         | The hide button                                      |
-| `layerShow`        | `Show {name}`         | The show button                                      |
-| `layerLock`        | `Lock {name}`         | The lock button                                      |
-| `layerUnlock`      | `Unlock {name}`       | The unlock button                                    |
-| `layerOpacity`     | `{name} opacity`      | A layer's opacity slider                             |
-| `layerMoveUp`      | `Move {name} up`      | The move up button                                   |
-| `layerMoveDown`    | `Move {name} down`    | The move down button                                 |
-| `layerDelete`      | `Delete {name}`       | The delete button                                    |
-| `layerDrag`        | `Reorder {name}`      | The drag handle                                      |
-| `selectRectangle`  | `Rectangle selection` | The select tool's rectangle variant                  |
-| `selectLasso`      | `Lasso selection`     | The select tool's lasso variant                      |
-| `shapeRectangle`   | `Rectangle`           | The shape tool's rectangle variant                   |
-| `shapeEllipse`     | `Ellipse`             | The shape tool's ellipse variant                     |
-| `shapeLine`        | `Line`                | The shape tool's line variant                        |
-| `zoomPercent`      | `{percent}%`          | The zoom level in the zoom bar                       |
+| Key                   | Default                                                       | Used for                                              |
+| --------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
+| `toolbar`             | `Tools`                                                       | The toolbar's accessible name                         |
+| `zoomBar`             | `Zoom and history`                                            | The zoom bar's accessible name                        |
+| `themeSwitch`         | `Theme`                                                       | The theme switch's accessible name                    |
+| `themeLight`          | `Light theme`                                                 | The light radio                                       |
+| `themeDark`           | `Dark theme`                                                  | The dark radio                                        |
+| `themeSystem`         | `System theme`                                                | The system radio                                      |
+| `formatPanel`         | `Format`                                                      | The format panel's accessible name and toggle         |
+| `layersPanel`         | `Layers`                                                      | The layers panel's title, accessible name and toggle  |
+| `styleColor`          | `Stroke`                                                      | The stroke colour picker                              |
+| `styleFill`           | `Fill`                                                        | The fill colour picker                                |
+| `styleStrokeWidth`    | `Width`                                                       | The stroke width slider                               |
+| `styleOpacity`        | `Opacity`                                                     | The opacity slider                                    |
+| `styleFontSize`       | `Font size`                                                   | The font size field                                   |
+| `styleStrokeStyle`    | `Line`                                                        | The line style choices                                |
+| `strokeSolid`         | `Solid`                                                       | A line style                                          |
+| `strokeDashed`        | `Dashed`                                                      | A line style                                          |
+| `strokeDotted`        | `Dotted`                                                      | A line style                                          |
+| `mixed`               | `Mixed`                                                       | A control whose selected elements disagree            |
+| `colorNone`           | `None`                                                        | The no-fill swatch                                    |
+| `colorMore`           | `More colours`                                                | The browser's colour input                            |
+| `colorHex`            | `Hex colour`                                                  | The hex field                                         |
+| `arrange`             | `Arrange`                                                     | The arrange buttons                                   |
+| `eraser`              | `Eraser`                                                      | The eraser's options                                  |
+| `eraserSize`          | `Size`                                                        | The eraser's size slider                              |
+| `eraserPartial`       | `Partial`                                                     | An eraser mode                                        |
+| `eraserStroke`        | `Whole stroke`                                                | An eraser mode                                        |
+| `arrowRouting`        | `Routing`                                                     | The arrow tool's routing                              |
+| `routingBezier`       | `Curved`                                                      | An arrow routing                                      |
+| `routingElbow`        | `Elbow`                                                       | An arrow routing                                      |
+| `textAlign`           | `Alignment`                                                   | The text tool's alignment                             |
+| `alignLeft`           | `Left`                                                        | A text alignment                                      |
+| `alignCenter`         | `Centre`                                                      | A text alignment                                      |
+| `alignRight`          | `Right`                                                       | A text alignment                                      |
+| `noteSize`            | `Note size`                                                   | The note tool's size                                  |
+| `sizeSmall`           | `Small`                                                       | A note size                                           |
+| `sizeMedium`          | `Medium`                                                      | A note size                                           |
+| `sizeLarge`           | `Large`                                                       | A note size                                           |
+| `imageAlt`            | `Alt text`                                                    | The image alt text field                              |
+| `layerList`           | `Layer list`                                                  | The layers panel's list of layers                     |
+| `layerAdd`            | `Add layer`                                                   | The add layer button                                  |
+| `layerName`           | `Layer name`                                                  | The rename field                                      |
+| `layerNew`            | `Layer {n}`                                                   | A new layer                                           |
+| `layerHide`           | `Hide {name}`                                                 | The hide button                                       |
+| `layerShow`           | `Show {name}`                                                 | The show button                                       |
+| `layerLock`           | `Lock {name}`                                                 | The lock button                                       |
+| `layerUnlock`         | `Unlock {name}`                                               | The unlock button                                     |
+| `layerOpacity`        | `{name} opacity`                                              | A layer's opacity slider                              |
+| `layerMoveUp`         | `Move {name} up`                                              | The move up button                                    |
+| `layerMoveDown`       | `Move {name} down`                                            | The move down button                                  |
+| `layerDelete`         | `Delete {name}`                                               | The delete button                                     |
+| `layerDrag`           | `Reorder {name}`                                              | The drag handle                                       |
+| `selectRectangle`     | `Rectangle selection`                                         | The select tool's rectangle variant                   |
+| `selectLasso`         | `Lasso selection`                                             | The select tool's lasso variant                       |
+| `shapeRectangle`      | `Rectangle`                                                   | The shape tool's rectangle variant                    |
+| `shapeEllipse`        | `Ellipse`                                                     | The shape tool's ellipse variant                      |
+| `shapeDiamond`        | `Diamond`                                                     | The shape tool's diamond variant                      |
+| `shapeLine`           | `Line`                                                        | The shape tool's line variant                         |
+| `zoomPercent`         | `{percent}%`                                                  | The zoom level in the zoom bar                        |
+| `libraryPanel`        | `Library`                                                     | The library panel's title, accessible name and toggle |
+| `libraryItems`        | `Library items`                                               | The library panel's grid of items                     |
+| `libraryItem`         | `Item {n}`                                                    | An item without a name                                |
+| `libraryAdd`          | `Add selection`                                               | The add selection button                              |
+| `libraryImport`       | `Import`                                                      | The import button                                     |
+| `libraryExport`       | `Export`                                                      | The export button                                     |
+| `libraryRemove`       | `Remove {name}`                                               | An item's remove button                               |
+| `libraryEmpty`        | `Select something and add it here, or import a library file.` | The empty library                                     |
+| `libraryInserted`     | `Inserted {name}`                                             | Announced after an insert                             |
+| `libraryAdded`        | `Added {name} to the library`                                 | Announced after Add selection                         |
+| `libraryRemoved`      | `Removed {name}`                                              | Announced after a remove                              |
+| `libraryImported`     | `Imported {count} items; {skipped} elements skipped`          | Announced after an import                             |
+| `libraryImportFailed` | `This file is not a library Field Notes can read.`            | Announced when an import fails                        |
 
 ```ts
 createThemeSwitch(viewport, { strings: { themeSystem: 'Match my device' } });
@@ -528,6 +599,9 @@ createLayersPanel(viewport, { strings: { layerHide: ({ name }) => `Masquer ${nam
 - Fields do not run shortcuts: keys typed in the hex, font size, alt text or layer name field stay
   in the field, and `Ctrl+Z` there does not undo a board step.
 - On a layer's name, Alt+ArrowUp and Alt+ArrowDown move the layer, and Enter or F2 renames it.
+- The library grid is one tab stop. Left and right arrows move one item, up and down one row, Home
+  and End go to the ends, and Delete or Backspace removes the focused item. These keys stay in the
+  grid, so Delete there never deletes the board selection.
 - Escape closes an open panel from inside it or from its toggle. In the hex field and the layer
   name field, Escape stays in the field.
 
@@ -536,10 +610,10 @@ createLayersPanel(viewport, { strings: { layerHide: ({ name }) => `Masquer ${nam
 The pieces read their direction from the computed style, so `dir="rtl"` on the page, the container
 or a shadow host, or a CSS `direction: rtl`, lays them out right to left. The stylesheet uses
 logical properties: in the wide layout the format panel and the zoom bar sit on the right and the
-layers panel and panel toggles on the left, and the toolbar stays centred. Left and right arrows
-reverse in the toolbar and the theme switch, a flyout lines up with its button's right edge, and
-the `undo` and `redo` icons are mirrored. Up and down in a flyout, the other icons and the board's
-content stay as they are.
+layers and library panels and the panel toggles on the left, and the toolbar stays centred. Left and
+right arrows reverse in the toolbar, the theme switch and the library grid, a flyout lines up with
+its button's right edge, and the `undo` and `redo` icons are mirrored. Up and down in a flyout, the
+other icons and the board's content stay as they are.
 
 ## Stacking
 

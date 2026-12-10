@@ -110,6 +110,8 @@ A library file holds named sets of elements. Its extension is `LIBRARY_FILE_EXTE
 
 `createLibraryItem(viewport, ids, name)` makes an item from `ids` (the selection when left out), their frame children and their bound text. HTML elements and the host fields `editor`, `ownerId` and `audience` are left out, and the elements move so their bounding box starts at (0, 0). It returns `null` when nothing is left. `serializeLibrary(items)` writes the file.
 
+The [library panel](/docs/libraries/) in `@fieldnotes/ui` gives users these items as thumbnails to drag or tap onto the board, and imports and exports library files.
+
 `parseLibrary(input, registry)` reads a file as text or as parsed JSON. Treat any library file as untrusted. It returns `null` when the file:
 
 - is text longer than 16 MiB (16 × 1024 × 1024 characters);
