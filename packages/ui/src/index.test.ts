@@ -12,6 +12,7 @@ describe('@fieldnotes/ui exports', () => {
       'createFormatPanel',
       'createIcon',
       'createLayersPanel',
+      'createLocalLibrary',
       'createThemeSwitch',
       'createToolbar',
       'createZoomBar',
