@@ -239,7 +239,7 @@ function checkReferences(
         if (!('id' in end)) continue;
         const { type } = target(end.id);
         if (type === 'frame' || type === 'arrow' || type === 'stroke')
-          fail(index, `an arrow cannot bind to a ${type}`);
+          fail(index, `an arrow cannot bind to ${type === 'arrow' ? 'an' : 'a'} ${type}`);
       }
     }
     if (skeleton.type !== 'frame') return;
@@ -299,7 +299,8 @@ function buildArrow(
       from: from.point,
       to: to.point,
       position: from.point,
-      bend: skeleton.bend,
+      // An elbow route ignores bend, as a tool-drawn elbow arrow has none.
+      bend: skeleton.routing === 'elbow' ? 0 : skeleton.bend,
       color: skeleton.color,
       width: skeleton.width,
       strokeStyle: skeleton.strokeStyle,
@@ -483,11 +484,12 @@ export function buildElements(
     const children = (skeleton.children ?? []).map((name) => named(name, index));
     record(index, skeleton, buildFrame(skeleton, baseOf(skeleton), children, options, registry));
   });
-  // Frames first: a child must follow its parent.
-  const isFrame = (_: unknown, index: number) => skeletons[index]?.type === 'frame';
+  // A child follows its parent; an arrow follows its targets so a store derives its label alike.
+  const typeAt = (index: number) => skeletons[index]?.type;
   const out = [
-    ...built.filter(isFrame),
-    ...built.filter((elements, index) => !isFrame(elements, index)),
+    ...built.filter((_, index) => typeAt(index) === 'frame'),
+    ...built.filter((_, index) => typeAt(index) !== 'frame' && typeAt(index) !== 'arrow'),
+    ...built.filter((_, index) => typeAt(index) === 'arrow'),
   ].flat();
   const keys = generateNKeysBetween(null, null, out.length);
   out.forEach((element, i) => {

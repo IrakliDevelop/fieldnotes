@@ -416,7 +416,7 @@ describe('buildElements arrows and frames', () => {
     const arrow = arrowOf(
       buildElements([
         ...nodes,
-        { type: 'arrow', from: { id: 'a' }, to: { id: 'b' }, routing: 'elbow' },
+        { type: 'arrow', from: { id: 'a' }, to: { id: 'b' }, routing: 'elbow', bend: 30 },
       ]),
     );
     expect(arrow).toMatchObject({ routing: 'elbow', bend: 0 });
@@ -465,6 +465,15 @@ describe('buildElements arrows and frames', () => {
         { type: 'arrow', from: { x: 0, y: 200 }, to: { id: 'b' }, bend: 40, label: 'go' },
       ]),
     );
+  });
+
+  it('arrows listed before their targets still keep their labels in a store', () => {
+    const out = buildElements([
+      { type: 'arrow', from: { x: 0, y: 200 }, to: { id: 'b' }, bend: 40, label: 'go' },
+      ...nodes,
+    ]);
+    expect(out.map((e) => e.type)).toEqual(['shape', 'shape', 'text', 'arrow', 'text']);
+    expectStoreKeeps(out);
   });
 
   it('a frame fits its children with 24 px padding under a 24 px header', () => {
@@ -530,7 +539,7 @@ describe('buildElements arrows and frames', () => {
         { type: 'arrow', id: 'r', from: { x: 0, y: 0 }, to: { x: 1, y: 0 } },
         { type: 'arrow', from: { id: 'r' }, to: { x: 500, y: 0 } },
       ],
-      'Skeleton 1: an arrow cannot bind to a arrow',
+      'Skeleton 1: an arrow cannot bind to an arrow',
     ],
     [
       'zero length',
@@ -599,20 +608,21 @@ describe('buildElements arrows and frames', () => {
       { type: 'frame', id: 'f', x: 0, y: 0, children: ['start', 'ask', 'e1'], title: 'Flow' },
       { type: 'note', id: 'start', x: 0, y: 0, text: 'Start' },
       { type: 'shape', id: 'ask', shape: 'diamond', x: 300, y: 0, label: 'Ready?' },
-      { type: 'text', id: 'end', x: 600, y: 0, text: 'Done' },
       { type: 'arrow', id: 'e1', from: { id: 'start' }, to: { id: 'ask' }, label: 'go' },
       { type: 'arrow', from: { id: 'ask' }, to: { id: 'end' }, routing: 'elbow', label: 'yes' },
+      { type: 'text', id: 'end', x: 600, y: 0, text: 'Done' },
     ]);
-    expect(out.map((e) => e.type)).toEqual([
-      'extension',
-      'note',
-      'shape',
-      'text',
-      'text',
-      'arrow',
-      'text',
-      'arrow',
-      'text',
+    // Frames, then the other non-arrows with their labels, then arrows with theirs.
+    expect(out.map((e) => [e.type, 'text' in e ? e.text : undefined])).toEqual([
+      ['extension', undefined],
+      ['note', 'Start'],
+      ['shape', undefined],
+      ['text', 'Ready?'],
+      ['text', 'Done'],
+      ['arrow', undefined],
+      ['text', 'go'],
+      ['arrow', undefined],
+      ['text', 'yes'],
     ]);
     expectStoreKeeps(out);
     expect(parseElements(out, CANVAS_STATE_VERSION, getDefaultElementRegistry())).toHaveLength(9);
