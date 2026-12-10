@@ -8,7 +8,7 @@ React bindings for the [Field Notes](https://github.com/IrakliDevelop/fieldnotes
 npm install @fieldnotes/core @fieldnotes/react
 ```
 
-Requires React 18 or 19 (`react >=18 <20`) and `@fieldnotes/core >=0.113.0 <1.0.0`. Using Vue, Svelte or Angular? See [`@fieldnotes/vue`](../vue), [`@fieldnotes/svelte`](../svelte) and [`@fieldnotes/angular`](../angular).
+Requires React 18 or 19 (`react >=18 <20`) and `@fieldnotes/core >=0.115.0 <1.0.0`. Using Vue, Svelte or Angular? See [`@fieldnotes/vue`](../vue), [`@fieldnotes/svelte`](../svelte) and [`@fieldnotes/angular`](../angular).
 
 ## Quick Start
 
@@ -384,7 +384,7 @@ import { FieldNotesCanvas, Minimap } from '@fieldnotes/react';
 npm install @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.113.0`.
+`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.115.0`.
 Render the components inside `<FieldNotesCanvas>`:
 
 ```tsx

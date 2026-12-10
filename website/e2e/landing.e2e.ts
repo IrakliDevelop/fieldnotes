@@ -86,7 +86,6 @@ test.describe('landing without JavaScript', () => {
 
     const notBuilt = page.getByRole('region', { name: 'Not built yet' }).getByRole('listitem');
     await expect(notBuilt).toHaveText([
-      'Vector PDF with selectable text',
       'Animated effects for tabletop tokens, starting with a teleport effect',
     ]);
 

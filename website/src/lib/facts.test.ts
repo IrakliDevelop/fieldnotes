@@ -46,7 +46,6 @@ describe('getFacts', () => {
       source: 'npm',
     });
     expect(facts.docs.notBuilt).toEqual([
-      'Vector PDF with selectable text',
       'Animated effects for tabletop tokens, starting with a teleport effect',
     ]);
   });

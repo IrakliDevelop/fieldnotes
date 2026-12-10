@@ -46,12 +46,12 @@
 - A ready-made editor interface in @fieldnotes/ui: toolbar, zoom bar, theme switch, format panel and layers panel, with components for React, Vue, Svelte and Angular
 - Lasso selection, flipping the selection, setting the selection from code in every binding, a plain wheel that pans (Ctrl or ⌘ and the wheel zooms), and boards that stay sharp when the pixel density changes
 - Keyboard navigation of the board, announcements for screen readers, reduced motion, focus rings and image alt text
+- Translations: one string table for everything the board and the editor interface say, switchable while the board is open, and an editor interface that lays out right to left
 
 ## Next
 
-- I'm working on translations: one string table for the editor interface, the command palette and the board's announcements.
+- I'm working on vector PDF export with selectable text.
 
 ## Not built yet
 
-- Vector PDF with selectable text
 - Animated effects for tabletop tokens, starting with a teleport effect
