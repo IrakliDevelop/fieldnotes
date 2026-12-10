@@ -337,7 +337,7 @@ describe('core public surface', () => {
       items: FN.LibraryItem[];
     }>();
     expect(FN.parseLibrary('nope')).toBeNull();
-    for (const name of ['decodeElements', 'isAllowedImageSrc']) {
+    for (const name of ['decodeElements', 'isAllowedImageSrc', 'withinBounds', 'MAX_NAME_LENGTH']) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
     }
   });

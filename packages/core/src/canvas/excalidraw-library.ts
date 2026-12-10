@@ -9,6 +9,7 @@ import type {
 } from '../elements/skeleton';
 import type { CanvasElement } from '../elements/types';
 import type { LibraryItem } from './library-file';
+import { MAX_NAME_LENGTH, withinBounds } from './library-file';
 import { buildElements } from '../elements/skeleton';
 import { createId } from '../elements/create-id';
 import { normalizeLink } from '../elements/link';
@@ -36,6 +37,7 @@ const MAX_ITEMS = 1000;
 const MAX_ITEM_ELEMENTS = 2000;
 const MAX_STROKE_POINTS = 100_000;
 const MAX_MAGNITUDE = 1e9;
+const MAX_STYLE = 1000;
 const MAX_COLOUR_LENGTH = 256;
 const MAX_KEY_LENGTH = 64;
 
@@ -87,7 +89,9 @@ export function convertExcalidrawLibrary(input: unknown): ExcalidrawConversion |
         : createId('library');
     seen.add(id);
     items.push(
-      typeof entry.name === 'string' ? { id, name: entry.name, elements } : { id, elements },
+      typeof entry.name === 'string'
+        ? { id, name: entry.name.slice(0, MAX_NAME_LENGTH), elements }
+        : { id, elements },
     );
   }
   return { items, skipped: Object.fromEntries(skipped) };
@@ -188,12 +192,14 @@ function convertElements(
   });
 
   try {
-    return buildElements(skeletons);
+    const built = buildElements(skeletons);
+    // The library file would refuse the item on reload, so it is counted now instead.
+    if (built.every(withinBounds)) return built;
   } catch {
     // One element the converter missed must not fail the file, only its item.
-    skip('error', order.length);
-    return [];
   }
+  skip('error', order.length);
+  return [];
 }
 
 function draft(raw: Raw, type: string, name: string): ElementSkeleton | null {
@@ -240,6 +246,7 @@ function draft(raw: Raw, type: string, name: string): ElementSkeleton | null {
     case 'freedraw': {
       const points = readPoints(raw.points);
       if (!points || points.length === 0 || (type === 'line' && points.length < 2)) return null;
+      if (isFar(points, x, y)) return null;
       const [a, b] = points;
       if (type === 'line' && points.length === 2 && a && b) {
         const line = lineFromEndpoints({ x: x + a.x, y: y + a.y }, { x: x + b.x, y: y + b.y });
@@ -321,6 +328,7 @@ function arrow(
   const points = readPoints(raw.points);
   if (!points || points.length < 2) return null;
   const turned = rotatePoints(points, angle).map((p) => ({ x: x + p.x, y: y + p.y }));
+  if (isFar(turned, 0, 0)) return null;
   const from = turned[0];
   const to = turned[turned.length - 1];
   const middle = turned[Math.floor(turned.length / 2)];
@@ -382,7 +390,6 @@ function readPoints(value: unknown): Point[] | null {
     if (!Array.isArray(pair)) return null;
     const [px, py]: unknown[] = pair;
     if (!isFiniteNumber(px) || !isFiniteNumber(py)) return null;
-    if (Math.abs(px) > MAX_MAGNITUDE || Math.abs(py) > MAX_MAGNITUDE) return null;
     points.push({ x: px, y: py });
   }
   return points;
@@ -392,6 +399,10 @@ function readPoints(value: unknown): Point[] | null {
 function isHuge(element: unknown): boolean {
   if (!isRecord(element) || (element.type !== 'freedraw' && element.type !== 'line')) return false;
   return Array.isArray(element.points) && element.points.length > MAX_STROKE_POINTS;
+}
+
+function isFar(points: readonly Point[], x: number, y: number): boolean {
+  return points.some((p) => Math.abs(x + p.x) > MAX_MAGNITUDE || Math.abs(y + p.y) > MAX_MAGNITUDE);
 }
 
 function samePoint(a: Point, b: Point): boolean {
@@ -411,7 +422,7 @@ function isSize(value: unknown): value is number {
 }
 
 function positive(value: unknown): number | undefined {
-  return isFiniteNumber(value) && value > 0 && value <= MAX_MAGNITUDE ? value : undefined;
+  return isFiniteNumber(value) && value > 0 && value <= MAX_STYLE ? value : undefined;
 }
 
 function unit(value: unknown): number | undefined {

@@ -22,7 +22,8 @@ const MAX_LIBRARY_CHARS = 16 * 1024 * 1024;
 const MAX_ITEMS = 1000;
 const MAX_ITEM_ELEMENTS = 2000;
 const MAX_COORDINATE = 1e9;
-const MAX_NAME_LENGTH = 200;
+/** Longest item name a library file keeps. */
+export const MAX_NAME_LENGTH = 200;
 const HOST_FIELDS = ['editor', 'ownerId', 'audience'];
 
 /** A reusable set of elements in a library. */
@@ -115,7 +116,8 @@ function parseItem(
     : { id, elements };
 }
 
-function withinBounds(el: CanvasElement): boolean {
+/** Whether every coordinate, size and bend of `el` is within the library file's bounds. */
+export function withinBounds(el: CanvasElement): boolean {
   const values = [el.position.x, el.position.y];
   if ('size' in el && el.size) values.push(el.size.w, el.size.h);
   if (el.type === 'arrow') {

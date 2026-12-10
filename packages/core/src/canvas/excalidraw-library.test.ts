@@ -425,6 +425,86 @@ describe('convertExcalidrawLibrary', () => {
     }
   });
 
+  const box = { type: 'rectangle', x: 0, y: 0, width: 10, height: 10 };
+  it.each([
+    ['a huge font size', [{ type: 'text', x: 0, y: 0, text: 'big', fontSize: 1e9 }, box], {}, 2],
+    [
+      'an arrow whose offset end passes 1e9',
+      [
+        {
+          type: 'arrow',
+          x: 9e8,
+          y: 0,
+          points: [
+            [0, 0],
+            [9e8, 0],
+          ],
+        },
+        box,
+      ],
+      { arrow: 1 },
+      1,
+    ],
+    [
+      'a curve whose bend passes 1e9',
+      [
+        {
+          type: 'arrow',
+          x: 0,
+          y: 0,
+          points: [
+            [-1e9, 0],
+            [0, 1e9],
+            [1e9, 0],
+          ],
+        },
+        box,
+      ],
+      { error: 2 },
+      0,
+    ],
+    [
+      'a turned arrow whose rotated end passes 1e9',
+      [
+        {
+          type: 'arrow',
+          x: 0,
+          y: 0,
+          angle: Math.PI / 4,
+          points: [
+            [0, 0],
+            [1e9, 1e9],
+          ],
+        },
+        box,
+      ],
+      { arrow: 1 },
+      1,
+    ],
+  ])('keeps every item through the library file with %s', (_, elements, skipped, count) => {
+    const result = convertExcalidrawLibrary(libWith(elements));
+    expect(result?.skipped).toEqual(skipped);
+    const items = result?.items ?? [];
+    expect(items.flatMap((item) => item.elements)).toHaveLength(count);
+    expect(parseLibrary(serializeLibrary(items))).toEqual(
+      items.map((item) => ({
+        ...item,
+        elements: item.elements.map((e) => ({ ...e, layerId: 'default-layer' })),
+      })),
+    );
+  });
+
+  it('cuts a long item name as the library file does', () => {
+    const result = convertExcalidrawLibrary({
+      type: 'excalidrawlib',
+      version: 2,
+      libraryItems: [{ id: 'long', name: 'n'.repeat(300), elements: [box] }],
+    });
+    const items = result?.items ?? [];
+    expect(items[0]?.name).toBe('n'.repeat(200));
+    expect(parseLibrary(serializeLibrary(items))?.[0]?.name).toBe('n'.repeat(200));
+  });
+
   it('returns null for anything that is not an Excalidraw library', () => {
     for (const input of [
       '',
