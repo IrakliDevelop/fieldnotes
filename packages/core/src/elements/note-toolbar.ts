@@ -3,6 +3,7 @@ import { setFontSize, getActiveFormats } from './note-formatting';
 import { DEFAULT_THEME, LIGHT_THEME_TOKENS } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
 import type { BoardStrings } from '../canvas/board-strings';
+import { isRtl } from '../canvas/direction';
 
 const TOOLBAR_HEIGHT = 52;
 const TOOLBAR_GAP = 4;
@@ -57,6 +58,7 @@ export class NoteToolbar {
     this.anchor = anchor;
     this.positionProvider = positionProvider ?? null;
     this.el = this.createToolbarElement();
+    if (isRtl(anchor)) this.el.dir = 'rtl';
     document.body.appendChild(this.el);
     this.positionToolbar();
     this.selectionListener = () => this.updateActiveStates();
@@ -181,7 +183,7 @@ export class NoteToolbar {
       padding: '2px',
       fontSize: '12px',
       height: '44px',
-      marginLeft: '4px',
+      marginInlineStart: '4px',
     });
     for (const preset of this.fontSizePresets) {
       const option = document.createElement('option');

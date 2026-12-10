@@ -1,6 +1,7 @@
 import type { Point } from '../core/types';
 import type { ResolvedTheme } from './theme';
 import { ensureContextMenuStyles } from './context-menu-styles';
+import { isRtl } from './direction';
 
 export type ContextMenuItem =
   { label: string; action: string; disabled?: boolean } | { separator: true };
@@ -34,6 +35,8 @@ export class ContextMenu {
     const el = document.createElement('div');
     el.className = 'fieldnotes-context-menu';
     el.setAttribute('role', 'menu');
+    const rtl = this.options.board !== undefined && isRtl(this.options.board);
+    if (rtl) el.dir = 'rtl';
     Object.assign(el.style, {
       position: 'fixed',
       left: `${screenPos.x}px`,
@@ -80,7 +83,7 @@ export class ContextMenu {
     this.unsubscribeTheme = this.options.onThemeChange?.((t) => applyTheme(el, t)) ?? null;
     document.body.appendChild(el);
     this.el = el;
-    this.clampToViewport(el, screenPos);
+    this.clampToViewport(el, screenPos, rtl);
     const enabled = [...el.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
     if (options?.focus) enabled[0]?.focus({ preventScroll: true });
 
@@ -150,9 +153,12 @@ export class ContextMenu {
     if (hadFocus) this.options.onReturnFocus?.();
   }
 
-  private clampToViewport(el: HTMLElement, screenPos: Point): void {
+  private clampToViewport(el: HTMLElement, screenPos: Point, rtl: boolean): void {
     const rect = el.getBoundingClientRect();
-    if (rect.width > 0 && screenPos.x + rect.width > window.innerWidth) {
+    // Under rtl the menu's top-right corner sits at the pointer.
+    if (rtl) {
+      el.style.left = `${Math.max(0, screenPos.x - rect.width)}px`;
+    } else if (rect.width > 0 && screenPos.x + rect.width > window.innerWidth) {
       el.style.left = `${Math.max(0, screenPos.x - rect.width)}px`;
     }
     if (rect.height > 0 && screenPos.y + rect.height > window.innerHeight) {

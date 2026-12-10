@@ -276,4 +276,18 @@ describe('NoteToolbar', () => {
     expect(bold?.getAttribute('title')).toBe('Fett');
     german.hide();
   });
+
+  it('rtl: follows a right-to-left anchor', () => {
+    const page = document.createElement('div');
+    page.dir = 'rtl';
+    document.body.appendChild(page);
+    page.appendChild(container);
+    const toolbar = new NoteToolbar(undefined, () => DEFAULT_BOARD_STRINGS);
+    toolbar.show(container);
+    const element = toolbar.getElement();
+    expect(element?.dir).toBe('rtl');
+    expect(element?.querySelector('select')?.style.marginInlineStart).toBe('4px');
+    toolbar.hide();
+    page.remove();
+  });
 });

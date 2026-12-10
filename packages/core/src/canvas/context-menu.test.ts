@@ -324,3 +324,55 @@ describe('ContextMenu keyboard', () => {
     cleanup();
   });
 });
+
+describe('ContextMenu rtl', () => {
+  const items = [{ label: 'Copy', action: 'copy' }];
+
+  function open(dir: 'rtl' | 'ltr', pos: { x: number; y: number }, height = 30) {
+    const page = document.createElement('div');
+    page.dir = dir;
+    const board = document.createElement('div');
+    page.appendChild(board);
+    document.body.appendChild(page);
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ width: 120, height } as DOMRect);
+    const menu = new ContextMenu({ onCommand: vi.fn(), board });
+    menu.open(items, pos);
+    const el = menuEl();
+    return {
+      el,
+      cleanup: () => {
+        menu.dispose();
+        rect.mockRestore();
+        page.remove();
+      },
+    };
+  }
+
+  it('opens toward inline-start with its right edge at the pointer', () => {
+    const { el, cleanup } = open('rtl', { x: 300, y: 40 });
+    expect(el.style.left).toBe('180px');
+    expect(el.dir).toBe('rtl');
+    cleanup();
+  });
+
+  it('clamps an rtl menu at the left edge', () => {
+    const { el, cleanup } = open('rtl', { x: 50, y: 40 });
+    expect(el.style.left).toBe('0px');
+    cleanup();
+  });
+
+  it('leaves an ltr menu at the pointer with no dir', () => {
+    const { el, cleanup } = open('ltr', { x: 300, y: 40 });
+    expect(el.style.left).toBe('300px');
+    expect(el.hasAttribute('dir')).toBe(false);
+    cleanup();
+  });
+
+  it('clamps an rtl menu vertically as before', () => {
+    const { el, cleanup } = open('rtl', { x: 300, y: window.innerHeight - 50 }, 200);
+    expect(el.style.top).toBe(`${window.innerHeight - 250}px`);
+    cleanup();
+  });
+});
