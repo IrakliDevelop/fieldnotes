@@ -11,9 +11,9 @@ import type { ArrowElement, CanvasElement, ShapeElement, TextElement } from './t
 
 export const BOUND_TEXT_PADDING = 8;
 
-type BoundTextShape = ShapeElement & { readonly shape: 'rectangle' | 'ellipse' };
+type BoundTextShape = ShapeElement & { readonly shape: 'rectangle' | 'ellipse' | 'diamond' };
 
-/** An element that can hold bound text: an arrow, a rectangle, an ellipse, or an extension whose definition returns a `boundTextLayout`. */
+/** An element that can hold bound text: an arrow, a rectangle, an ellipse, a diamond, or an extension whose definition returns a `boundTextLayout`. */
 export type BoundTextContainer =
   BoundTextShape | ArrowElement | Extract<CanvasElement, { type: 'extension' }>;
 
@@ -27,13 +27,16 @@ export interface CreateBoundTextOptions {
   readonly version?: number;
 }
 
-/** Returns whether an element can hold bound text: an arrow, a rectangle, an ellipse, or an extension whose `boundTextLayout` returns a layout. */
+/** Returns whether an element can hold bound text: an arrow, a rectangle, an ellipse, a diamond, or an extension whose `boundTextLayout` returns a layout. */
 export function isBoundTextContainer(
   element: CanvasElement,
   registry: ElementRegistry,
 ): element is BoundTextContainer {
   if (element.type === 'arrow') return true;
-  if (element.type === 'shape') return element.shape === 'rectangle' || element.shape === 'ellipse';
+  if (element.type === 'shape')
+    return (
+      element.shape === 'rectangle' || element.shape === 'ellipse' || element.shape === 'diamond'
+    );
   if (element.type !== 'extension') return false;
   const layout = registry.getAdapter(element.extensionType)?.boundTextLayout?.(element);
   return layout !== null && layout !== undefined;
@@ -90,10 +93,21 @@ function shapeBox(shape: BoundTextShape): Bounds {
       h: Math.max(0, shape.size.h - BOUND_TEXT_PADDING * 2),
     });
   }
+  if (shape.shape === 'diamond') {
+    const { w, h } = shape.size;
+    return withMinimumWidth({ x: x + w / 4, y: y + h / 4, w: w / 2, h: h / 2 });
+  }
   const factor = Math.SQRT1_2;
   const w = shape.size.w * factor;
   const h = shape.size.h * factor;
   return withMinimumWidth({ x: x + (shape.size.w - w) / 2, y: y + (shape.size.h - h) / 2, w, h });
+}
+
+function shapeMinHeight(shape: BoundTextShape, textHeight: number): number {
+  if (shape.shape === 'ellipse') return textHeight * Math.SQRT2;
+  // The inscribed box is half the diamond's height, so it holds the text plus the padding.
+  if (shape.shape === 'diamond') return 2 * textHeight + BOUND_TEXT_PADDING * 2;
+  return textHeight + BOUND_TEXT_PADDING * 2;
 }
 
 export function getBoundTextBox(
@@ -127,10 +141,7 @@ export function getBoundTextMinHeight(
     Math.abs(currentWidth - candidateInnerWidth) < 1e-6
       ? text.size.h
       : measureText(text.text, text.fontSize, candidateInnerWidth).h;
-  if (container.type === 'shape') {
-    return container.shape === 'ellipse' ? height * Math.SQRT2 : height + BOUND_TEXT_PADDING * 2;
-  }
-  return height;
+  return container.type === 'shape' ? shapeMinHeight(container, height) : height;
 }
 
 export function layoutBoundText(
@@ -160,9 +171,7 @@ export function layoutBoundText(
   const height = measured.h;
   let containerPatch: Partial<BoundTextContainer> | null = null;
   if (!isNoteContentEmpty(text.text) && current.type === 'shape') {
-    const minHeight =
-      current.shape === 'ellipse' ? height * Math.SQRT2 : height + BOUND_TEXT_PADDING * 2;
-    const delta = Math.max(0, minHeight - current.size.h);
+    const delta = Math.max(0, shapeMinHeight(current, height) - current.size.h);
     if (delta > 1e-6) {
       const rotation = current.rotation ?? 0;
       const offsetX = (-Math.sin(rotation) * delta) / 2;
