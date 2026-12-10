@@ -100,7 +100,7 @@ The [tabletop tools](/docs/tabletop-maps/) take their names from `tools.measure`
 
 ## Names of new frames and layers
 
-A frame you draw or make from the selection is named with `names.frame`, and a new layer with `names.layer`, including the first layer of a new board. The name is stored like a name you typed: switching language later does not rename anything, and other people on a shared board see the stored name. A saved board with no layers still loads with one layer named "Layer 1". In the editor's layers panel, a `layerNew` entry in the editor's own `strings` wins over `names.layer`.
+A frame you draw or make from the selection is named with `names.frame`, and a new layer with `names.layer`, including the first layer of a new board when the table arrives as the `strings` option or the canvas component's `strings` prop. `mountEditor({ boardStrings })` and the `Editor` components set the table after the viewport exists, so the first layer stays "Layer 1" while later layers and frames use the table. The name is stored like a name you typed: switching language later does not rename anything, and other people on a shared board see the stored name. A saved board with no layers still loads with one layer named "Layer 1". In the editor's layers panel, a `layerNew` entry in the editor's own `strings` wins over `names.layer`.
 
 ## Right to left
 
@@ -124,4 +124,5 @@ These stay as they are:
 - Developer errors and console warnings.
 - The key names in `aria-keyshortcuts`.
 - VTT template labels in [exported](/docs/export/) images, SVG and PDF, which are drawn in English.
+- VTT template labels in the built-in minimap, whose canvas draws elements without the table and so stays in English, as exports do.
 - The placeholder of an HTML element already on the board, which keeps its text until it mounts again.

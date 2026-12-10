@@ -28,7 +28,8 @@ Entries are added when a pull request merges, newest first. A version is publish
 - A name argument on `LayerManager`'s constructor for the first and new layers. New frames and
   layers, including a new board's first layer, are named from `names.frame` and `names.layer` and
   stored like a name the user typed. `CANVAS_STATE_VERSION` stays 6.
-- Accessible names on the note toolbar's bold, italic, underline and strikethrough buttons.
+- Accessible names on the note toolbar's bold, italic, underline and strikethrough buttons, and
+  tooltips (`title`) with the same names.
 - `dir="auto"` on a note or text element while it is edited.
 
 **Changed**
@@ -79,6 +80,9 @@ Entries are added when a pull request merges, newest first. A version is publish
   from the board's `extra` entries `vtt.distance`, `vtt.movementLeft` and `vtt.placementHint`, and
   tool names from its `tools` section. Template labels in exported images, SVG and PDF stay in
   English.
+- An optional `strings` parameter on `formatMeasureLabel(feet, strings)` and
+  `formatMovementLabel(feet, bands, strings)`, and a `strings` field in `drawMeasurement`'s
+  options. Calls without it return English as before.
 
 **Changed**
 
@@ -91,7 +95,8 @@ Entries are added when a pull request merges, newest first. A version is publish
 - A reactive `strings` prop on `FieldNotesCanvas`. A new object calls `setStrings` unless every
   section is the same object as before; `undefined` leaves the viewport's table alone.
 - The `Minimap` expand and collapse labels come from the board's `minimap` strings and follow
-  `setStrings`. `Editor` passes `boardStrings` through with its options.
+  `setStrings`. `Editor` passes `boardStrings` through with its options (needs
+  `@fieldnotes/ui` 0.5.0).
 
 **Changed**
 
