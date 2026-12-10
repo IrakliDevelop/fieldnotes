@@ -46,7 +46,7 @@
 - A ready-made editor interface in @fieldnotes/ui: toolbar, zoom bar, theme switch, format panel and layers panel, with components for React, Vue, Svelte and Angular
 - Lasso selection, flipping the selection, setting the selection from code in every binding, a plain wheel that pans (Ctrl or ⌘ and the wheel zooms), and boards that stay sharp when the pixel density changes
 - Keyboard navigation of the board, announcements for screen readers, reduced motion, focus rings and image alt text
-- Translations: one string table for everything the board and the editor interface say, switchable while the board is open, and an editor interface that lays out right to left
+- Translations: strings tables for the board and the editor interface that switch language while the board is open, and a board and editor interface that lay out right to left
 
 ## Next
 

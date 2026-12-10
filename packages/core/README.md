@@ -552,12 +552,13 @@ properties to style the dialogs. They mount in the host container with `position
 
 ## Translations
 
-Everything core writes or speaks comes from one strings table. `DEFAULT_BOARD_STRINGS` is the
-English table; pass a translated copy, or only the keys you change, as `strings`. A missing key
-falls back on its own: the `strings` table, then the older option for that key (`a11y.strings`,
-the palette's `strings`, `placeholder`, `fontSizePresets` labels), then English. The
-[Translations](https://fieldnotesjs.dev/docs/translations/) page lists the sections and what
-switching does.
+The text core shows or speaks comes from one strings table; the
+[Translations](https://fieldnotesjs.dev/docs/translations/#not-translated) page lists what it leaves
+out. `DEFAULT_BOARD_STRINGS` is the English table; pass a translated copy, or only the keys you
+change, as `strings`. A missing key falls back on its own: the `strings` table, then the older
+option for that key (`a11y.strings`, the palette's `strings`, `placeholder`, `fontSizePresets`
+labels), then English. The [Translations](https://fieldnotesjs.dev/docs/translations/) page lists
+the sections and what switching does.
 
 ```ts
 const viewport = new Viewport(el, {
@@ -573,8 +574,8 @@ viewport.actions.label('edit.undo'); // what the action shows now
 ```
 
 - An entry is a template with `{name}` slots or a function of its values, for plurals.
-  `formatString(entry, values)` fills one; a function that throws is passed to `reportError` and
-  gives `''`.
+  `formatString(entry, values)` fills one; a function that throws is reported (`reportError`, else
+  the console) and gives `''`.
 - `resolveBoardStrings(input, fallback?)` resolves a table without a viewport.
 - `formatBinding(binding, { mac, keys })` prints a shortcut binding such as `'mod+z'` as key text,
   with key names from the table's `keys`.

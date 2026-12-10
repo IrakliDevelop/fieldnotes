@@ -1,11 +1,11 @@
 ---
 title: Translations
-description: By the end of this page your board, its editor controls and your plugins use your own strings, switch language while the board runs, and lay out right to left.
+description: By the end of this page your board, its editor interface and your plugins show your own strings and switch language while the board runs, and the board and editor interface lay out right to left.
 group: Guides
 order: 14
 ---
 
-Everything `@fieldnotes/core` writes or speaks comes from one strings table: action and tool names, key names in shortcut hints, the command palette and shortcuts help, the live region, the note editor, and the names of new frames and layers. `@fieldnotes/ui` has a second table for its own labels, and plugins add entries of their own. No translations ship with the packages. English is the default, and you supply the rest.
+The text `@fieldnotes/core` shows or speaks comes from one strings table: action and tool names, key names in shortcut hints, the command palette and shortcuts help, the live region, the note editor, and the names of new frames and layers. [Not translated](#not-translated) lists the exceptions. `@fieldnotes/ui` has a second table for its own labels, and plugins add entries of their own. No translations ship with the packages. English is the default, and you supply the rest.
 
 ## Pass a table
 
@@ -18,7 +18,7 @@ Each key you leave out falls back on its own, so a partial table never blanks a 
 The sections are:
 
 - `actions`: action labels by id, such as `edit.undo`. Lock and Unlock are `arrange.toggle-lock:lock` and `arrange.toggle-lock:unlock`, and Add link and Edit link are `link.set:add` and `link.set:edit`. An entry under the plain id, such as `arrange.toggle-lock`, replaces both. An action with no entry keeps its own `label`.
-- `tools`: tool names by tool name, such as `pencil`. They label toolbar buttons and are spoken when a shortcut, a toolbar button or the command palette switches tools. `actions['tool.pencil']` wins over `tools.pencil`.
+- `tools`: tool names by tool name, such as `pencil`. They label toolbar buttons, and the live region speaks `tools[name]` when a shortcut, a toolbar button or the command palette switches tools. In labels, `actions['tool.pencil']` wins over `tools.pencil`.
 - `keys`: the key names in shortcut hints, such as `ctrl` and `escape`. The arrows, and on a Mac the modifier symbols and ⌫, are not entries. `formatBinding(binding, { mac, keys })` prints a binding the same way.
 - `help`: the fixed rows of the [shortcuts help](/docs/tools-and-input/#shortcuts-help), such as Paste and the presentation keys.
 - `palette`: the [command palette](/docs/tools-and-input/#command-palette-and-find-on-the-board) and help dialog text. `groups` holds the help headings by action namespace, and `types` the result badges by element type.
@@ -51,7 +51,7 @@ The entries that take values, and what they get:
 | `editor.htmlTypeWidget`                                                 | `type`                    |
 | `names.layer`                                                           | `n`                       |
 
-`elements` is `a11y.one` for one element, and `a11y.many` filled with the count otherwise. A function that throws is passed to `reportError` and its string is empty. `formatString(entry, values)` fills an entry the same way for your own code.
+`elements` is `a11y.one` for one element, and `a11y.many` filled with the count otherwise. A function that throws is reported (`reportError`, else the console) and its string is empty. `formatString(entry, values)` fills an entry the same way for your own code.
 
 ## Switch language
 
@@ -76,7 +76,7 @@ The table belongs to one viewport, like its [theme](/docs/theming/). Peers on a 
 
 `mountEditor` calls `setStrings(boardStrings)` when it mounts, and again when `update()` gets a different object. The toolbar, zoom bar and format panel change their labels in place.
 
-The canvas components of the React, Vue, Svelte and Angular bindings take a `strings` prop with the same table. It is reactive: a new object calls `setStrings`, unless every section is the same object as before, and `undefined` leaves the viewport's table alone. The framework `Editor` components pass `boardStrings` through with the rest of their options.
+The canvas components of the React, Vue, Svelte and Angular bindings take a `strings` prop with the same table. It is reactive: a new object calls `setStrings`, unless every section is the same object as before, and `undefined` leaves the viewport's table alone. The `Editor` components of the React, Vue and Svelte bindings pass `boardStrings` through with the rest of their options.
 
 Use one of the two. Both replace the table, so a board given `strings` on its canvas component and `boardStrings` in its editor ends up with whichever was set last. Keep the table in a constant or a field that is set once.
 
@@ -107,7 +107,7 @@ A frame you draw or make from the selection is named with `names.frame`, and a n
 The board and the editor read their direction from the computed style, so `dir="rtl"` on the page, the board's container or a shadow host, or a CSS `direction: rtl`, all lay them out right to left.
 
 - The context menu opens to the left of the pointer, and the menu and the note toolbar take the board's direction.
-- The minimap sits in the bottom-left corner.
+- The built-in minimap sits in the bottom-left corner.
 - In the editor interface's wide layout, the format panel and the zoom bar move to the right and the layers panel to the left. Left and Right reverse in the toolbar and the theme switch, a flyout lines up with its button's right edge, and the undo and redo icons are mirrored.
 - A note or text element being edited takes its direction from its own text.
 

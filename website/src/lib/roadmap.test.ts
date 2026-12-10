@@ -78,7 +78,7 @@ describe('parseRoadmap', () => {
     expect(camera).toBeLessThan(frames);
     expect(frames).toBeLessThan(shortcuts);
     expect(roadmap.built.at(-1)).toBe(
-      'Translations: one string table for everything the board and the editor interface say, switchable while the board is open, and an editor interface that lays out right to left',
+      'Translations: strings tables for the board and the editor interface that switch language while the board is open, and a board and editor interface that lay out right to left',
     );
     expect(roadmap.built.at(-2)).toBe(
       'Keyboard navigation of the board, announcements for screen readers, reduced motion, focus rings and image alt text',

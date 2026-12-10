@@ -13,7 +13,7 @@ Entries are added when a pull request merges, newest first. A version is publish
 **Added**
 
 - The `strings` viewport option, plus `setStrings`, `getStrings`, `onStringsChange` and
-  `viewport.string(key, values, fallback)`. One table holds everything core writes or speaks:
+  `viewport.string(key, values, fallback)`. One table holds the text core shows or speaks:
   action and tool names, key names in shortcut hints, the shortcuts help, the command palette, the
   live region, the note editor, and the names of new frames and layers. A missing key falls back
   to the older option for it, then to English. `setStrings` replaces the table, is never an undo
