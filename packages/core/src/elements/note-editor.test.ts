@@ -613,6 +613,20 @@ describe('NoteEditor', () => {
       expect(node.hasAttribute('aria-label')).toBe(false);
     });
 
+    it.each(cases)('dir auto while editing %s', async (_, elements) => {
+      const editor = new NoteEditor();
+      const store = new ElementStore();
+      for (const element of elements) store.add(element);
+      const edited = elements[elements.length - 1];
+      if (!edited) throw new Error('no element');
+      const node = makeNode('');
+      editor.startEditing(node, edited.id, store);
+      await flushRAF();
+      expect(node.getAttribute('dir')).toBe('auto');
+      editor.stopEditing(store);
+      expect(node.hasAttribute('dir')).toBe(false);
+    });
+
     it('uses custom a11y strings', async () => {
       const editor = new NoteEditor({
         strings: () => resolveBoardStrings({ a11y: { editNote: 'Notiztext' } }),

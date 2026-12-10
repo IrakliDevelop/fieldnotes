@@ -153,6 +153,7 @@ export class NoteEditor {
     this.editingNode.removeAttribute('role');
     this.editingNode.removeAttribute('aria-multiline');
     this.editingNode.removeAttribute('aria-label');
+    this.editingNode.removeAttribute('dir');
 
     const text = sanitizeNoteHtml(this.editingNode.innerHTML);
     const current = store.getById(this.editingId);
@@ -225,6 +226,8 @@ export class NoteEditor {
     node.setAttribute('role', 'textbox');
     node.setAttribute('aria-multiline', 'true');
     node.setAttribute('aria-label', strings.a11y[this.editingLabel]);
+    // The dom layer is forced ltr; typed text picks its own direction.
+    node.setAttribute('dir', 'auto');
     Object.assign(node.style, {
       userSelect: 'text',
       cursor: 'text',
