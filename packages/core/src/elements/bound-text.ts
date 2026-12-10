@@ -245,3 +245,40 @@ export function createBoundText(
   });
   return result.text ? { ...text, ...result.text } : text;
 }
+
+export interface BoundTextWriteDeps {
+  readonly store: ElementStore;
+  readonly registry: ElementRegistry;
+  isLayerLocked(layerId: string): boolean;
+  transaction(run: () => void): void;
+  requestRender(): void;
+}
+
+export function writeBoundText(
+  containerId: string,
+  html: string,
+  deps: BoundTextWriteDeps,
+): string | undefined {
+  const { store } = deps;
+  const container = store.getById(containerId);
+  if (!container || !isBoundTextContainer(container, deps.registry)) return undefined;
+  if (container.locked || deps.isLayerLocked(container.layerId)) return undefined;
+  const existing = getBoundText(container, store);
+  deps.transaction(() => {
+    if (container.type === 'arrow' && container.label) {
+      store.update(container.id, { label: undefined });
+    }
+    if (isNoteContentEmpty(html)) {
+      if (existing) store.remove(existing.id);
+      return;
+    }
+    if (existing) {
+      store.update(existing.id, { text: html });
+    } else {
+      const text = createBoundText(container, { text: html }, deps.registry);
+      store.add(text);
+    }
+  });
+  deps.requestRender();
+  return getBoundText(container, store)?.id;
+}

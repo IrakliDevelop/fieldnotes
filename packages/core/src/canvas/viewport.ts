@@ -31,14 +31,8 @@ import { HistoryStack } from '../history/history-stack';
 import { HistoryRecorder } from '../history/history-recorder';
 import { InsertQueue } from './insert-queue';
 import { ContentInserter, textToolStyle } from './content-inserter';
-import { createImage, createHtmlElement, createShape } from '../elements/element-factory';
-import {
-  createBoundText,
-  getBoundText,
-  getBoundTextContainerId,
-  isBoundTextContainer,
-} from '../elements/bound-text';
-import { isNoteContentEmpty } from '../elements/note-sanitizer';
+import { createImage, createShape } from '../elements/element-factory';
+import { getBoundText, getBoundTextContainerId, writeBoundText } from '../elements/bound-text';
 import { exportState as exportCanvasState, parseState } from '../core/state-serializer';
 import type { ExportImageOptions } from './export-image';
 import type { ExportSvgOptions } from './export-svg';
@@ -58,6 +52,7 @@ import { HtmlElements } from './html-elements';
 import { loadViewportState } from './state-loader';
 import { ElementRegistry } from '../elements/element-registry';
 import { getDefaultElementRegistry } from '../elements/default-registry';
+import { logRenderStats } from './render-stats';
 import type { RenderStatsSnapshot } from './render-stats';
 import { LayerCache } from './layer-cache';
 import { MarginViewport } from './margin-viewport';
@@ -84,7 +79,6 @@ import type { ServiceKey } from '../core/service-key';
 import { notifyEach, reportFailure } from '../core/report-failure';
 import { ContextLossGuard } from './context-loss-guard';
 import { getHierarchyClosure } from '../elements/hierarchy-ops';
-import { normalizeLink } from '../elements/link';
 import { LinkController } from './link-controller';
 import { watchPixelDensity } from './pixel-density';
 import { MotionSource, type MotionSetting } from './motion';
@@ -457,7 +451,8 @@ export class Viewport {
         if (this.toolManager.activeTool?.name !== 'select') this.toolContext.switchTool?.('select');
         this.getSelectTool()?.setSelection([id]);
       },
-      setLink: (ids, link) => this.setLink(ids, link),
+      transaction: (run) => this.transaction(run),
+      requestRender: () => this.requestRender(),
       reducedMotion: () => this.motion.isReduced(),
     });
     const coreActions = [
@@ -752,24 +747,7 @@ export class Viewport {
 
   /** Mutations in the window arrive as one `batch` event, unrecorded in history and without origin. */
   suspendNotifications(): NotificationController {
-    const controllers = [
-      this.store.suspendNotifications(),
-      this.layerManager.suspendNotifications(),
-      this.camera.suspendNotifications(),
-      this.history.suspendNotifications(),
-    ];
-    this.pluginHost.beginNotificationSuspend();
-    let settled = false;
-    const settle = (flush: boolean): void => {
-      if (settled) return;
-      settled = true;
-      for (const controller of controllers) {
-        if (flush) controller.resume();
-        else controller.discard();
-      }
-      this.pluginHost.endNotificationSuspend(flush);
-    };
-    return { resume: () => settle(true), discard: () => settle(false) };
+    return this.pluginHost.suspendNotifications();
   }
 
   get snapToGrid(): boolean {
@@ -1124,26 +1102,8 @@ export class Viewport {
       interactive?: boolean;
     },
   ): string {
-    const domId = dom.id || undefined;
-    const el = createHtmlElement({
-      position,
-      size,
-      domId,
-      htmlType: opts?.htmlType,
-      data: opts?.data,
-      transient: opts?.transient,
-      interactive: opts?.interactive,
-      layerId: this.layerManager.activeLayerId,
-    });
-    this.domNodeManager.storeHtmlContent(el.id, dom);
-    const external = opts?.origin !== undefined && opts.origin !== 'local';
-    if (external) {
-      this.store.add(el, { origin: opts.origin });
-    } else {
-      this.transaction(() => this.store.add(el));
-    }
-    this.requestRender();
-    return el.id;
+    const layerId = this.layerManager.activeLayerId;
+    return this.html.add(dom, position, size, opts, layerId, (run) => this.transaction(run));
   }
 
   addShape(
@@ -1179,27 +1139,13 @@ export class Viewport {
   }
 
   setBoundText(containerId: string, html: string): string | undefined {
-    const container = this.store.getById(containerId);
-    if (!container || !isBoundTextContainer(container, this.elementRegistry)) return undefined;
-    if (container.locked || this.layerManager.isLayerLocked(container.layerId)) return undefined;
-    const existing = getBoundText(container, this.store);
-    this.transaction(() => {
-      if (container.type === 'arrow' && container.label) {
-        this.store.update(container.id, { label: undefined });
-      }
-      if (isNoteContentEmpty(html)) {
-        if (existing) this.store.remove(existing.id);
-        return;
-      }
-      if (existing) {
-        this.store.update(existing.id, { text: html });
-      } else {
-        const text = createBoundText(container, { text: html }, this.elementRegistry);
-        this.store.add(text);
-      }
+    return writeBoundText(containerId, html, {
+      store: this.store,
+      registry: this.elementRegistry,
+      isLayerLocked: (layerId) => this.layerManager.isLayerLocked(layerId),
+      transaction: (run) => this.transaction(run),
+      requestRender: () => this.requestRender(),
     });
-    this.requestRender();
-    return getBoundText(container, this.store)?.id;
   }
 
   editBoundText(containerId: string): boolean {
@@ -1425,19 +1371,7 @@ export class Viewport {
 
   /** Sets or clears (null) the link on every id as one undo step; throws before mutating. */
   setLink(ids: readonly string[], link: string | null): void {
-    const normalized = link === null ? null : normalizeLink(link);
-    if (link !== null && normalized === null) throw new RangeError('link is not allowed');
-    for (const id of ids) {
-      const el = this.store.getById(id);
-      if (!el) throw new Error(`Element not found: ${id}`);
-      if (el.locked || this.layerManager.isLayerLocked(el.layerId)) {
-        throw new Error(`Element ${id} is locked`);
-      }
-    }
-    this.transaction(() => {
-      for (const id of ids) this.store.update(id, { link: normalized ?? undefined });
-    });
-    this.requestRender();
+    this.links.setLink(ids, link);
   }
 
   getRenderStats(): RenderStatsSnapshot {
@@ -1445,13 +1379,7 @@ export class Viewport {
   }
 
   logPerformance(intervalMs = 2000): () => void {
-    const id = setInterval(() => {
-      const s = this.getRenderStats(); // eslint-disable-next-line no-console -- logPerformance exists to print to the console
-      console.log(
-        `[FieldNotes] fps=${s.fps} frame=${s.avgFrameMs}ms p95=${s.p95FrameMs}ms layers=${s.layersMs}ms comp=${s.compositeMs}ms bg=${s.backgroundMs}ms overlay=${s.overlayMs}ms`,
-      );
-    }, intervalMs);
-    return () => clearInterval(id);
+    return logRenderStats(() => this.getRenderStats(), intervalMs);
   }
 
   /** Engages or disengages an embedded board; a no-op when not embedded or after `destroy()`. */

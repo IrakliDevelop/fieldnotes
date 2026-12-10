@@ -80,3 +80,13 @@ export class RenderStats {
     this.frameCount = 0;
   }
 }
+
+export function logRenderStats(read: () => RenderStatsSnapshot, intervalMs: number): () => void {
+  const id = setInterval(() => {
+    const s = read(); // eslint-disable-next-line no-console -- logPerformance exists to print to the console
+    console.log(
+      `[FieldNotes] fps=${s.fps} frame=${s.avgFrameMs}ms p95=${s.p95FrameMs}ms layers=${s.layersMs}ms comp=${s.compositeMs}ms bg=${s.backgroundMs}ms overlay=${s.overlayMs}ms`,
+    );
+  }, intervalMs);
+  return () => clearInterval(id);
+}

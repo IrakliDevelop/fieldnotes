@@ -10,7 +10,9 @@ import {
   getBoundTextMinHeight,
   isBoundTextContainer,
   layoutBoundText,
+  writeBoundText,
 } from './bound-text';
+import { getDefaultElementRegistry } from './default-registry';
 import { ElementRegistry } from './element-registry';
 import { setTextMeasurer } from './text-measure';
 import type { ExtensionElementEnvelope, ElementTypeDefinition } from './types';
@@ -380,5 +382,30 @@ describe('bound text', () => {
     });
 
     expect(result.container).toBeNull();
+  });
+
+  it('writeBoundText leaves a locked container alone', () => {
+    const store = new ElementStore();
+    const rectangle = {
+      ...createShape({ position: { x: 0, y: 0 }, size: { w: 100, h: 50 } }),
+      locked: true,
+    };
+    store.add(rectangle);
+    const before = store.snapshot();
+    const transaction = vi.fn((run: () => void) => run());
+    const requestRender = vi.fn();
+
+    const id = writeBoundText(rectangle.id, '<p>hi</p>', {
+      store,
+      registry: getDefaultElementRegistry(),
+      isLayerLocked: () => false,
+      transaction,
+      requestRender,
+    });
+
+    expect(id).toBeUndefined();
+    expect(transaction).not.toHaveBeenCalled();
+    expect(requestRender).not.toHaveBeenCalled();
+    expect(store.snapshot()).toEqual(before);
   });
 });
