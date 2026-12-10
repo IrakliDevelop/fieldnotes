@@ -195,8 +195,9 @@ step and resolves to the ids of the copies with no parent in the set:
   removed; anything else invalid, or an `at` that moves a coordinate out of the finite range,
   rejects the promise with the board unchanged.
 - Images are re-hosted as on paste (`blob:` sources, and `data:` sources when `assets` is set). A
-  failed upload leaves the image out and calls `onImageError`. Sources are not otherwise checked,
-  as on paste.
+  failed upload leaves the image out and calls `onImageError`. The board does not otherwise check
+  image sources, as on paste; the sync relay refuses disallowed schemes and runs its
+  `allowImageSrc` hook when set.
 - It resolves to `[]` without changes during a pointer gesture, inside `viewport.transaction` or
   after `destroy()`. An insert that becomes busy after an upload has already uploaded its files.
 
@@ -249,7 +250,7 @@ JSON) into `{ items, skipped }`, or `null` when it is not one. It fetches nothin
 freedraw, text, labels, arrows with their bindings, and frames convert; `skipped` counts what was
 left out by key (`deleted`, the element type, `unknown`, and `error` for an item that could not be
 built). The conversion loses the hand-drawn look, hachure and cross-hatch fills (they become
-solid), dashed shape outlines, rounded corners, fonts, opacity except on strokes, start arrowheads
+solid), dashed and dotted shape outlines, rounded corners, fonts, opacity except on strokes, start arrowheads
 and arrowhead styles, fills of closed multi-point lines and nested groups, and arrow ends point at
 element centres. [Creating elements](https://fieldnotesjs.dev/docs/creating-elements/#convert-an-excalidraw-library)
 has the full mapping. Library content keeps the licence its author gave it.

@@ -25,7 +25,7 @@ The options:
 
 The promise resolves to the ids of those top-level elements. The elements are checked as a paste is: extension elements your board did not register are removed, and anything else that fails the check rejects the promise with the board unchanged. It also rejects when `at` would move a coordinate out of the finite range.
 
-Images are re-hosted as they are on paste. A `blob:` source is read into a data URL, or uploaded through the `assets` resolver when the board has one, and with a resolver a `data:` source is uploaded too. An image whose upload fails is left out and reported to `onImageError` with `reason: 'upload'`. Image sources are not otherwise checked here, as on paste: the store and the sync relay apply their own rules. Because of re-hosting, `insertElements` is asynchronous. With no image to re-host, the board changes before the promise settles.
+Images are re-hosted as they are on paste. A `blob:` source is read into a data URL, or uploaded through the `assets` resolver when the board has one, and with a resolver a `data:` source is uploaded too. An image whose upload fails is left out and reported to `onImageError` with `reason: 'upload'`. The board does not otherwise check image sources, here or on paste. The sync relay refuses an image whose source is not `http:`, `https:`, `data:image/` or relative, and runs its `allowImageSrc` hook when one is set. Because of re-hosting, `insertElements` is asynchronous. With no image to re-host, the board changes before the promise settles.
 
 The insert resolves to `[]` and changes nothing while a pointer gesture is in progress, inside `viewport.transaction`, or after `viewport.destroy()`. It is not queued for later. When the board becomes busy only after an upload, the files are already uploaded and go unused.
 
@@ -156,9 +156,9 @@ These are lost:
 - groups inside groups;
 - where an attached arrow meets its element: arrow ends point at the element's centre.
 
-A font size or stroke width above 1,000 takes the default, and so does a colour longer than 256 characters. An arrow attached to an element that was skipped, an arrow, a frame or a line with more than two points ends free at its drawn point. An arrow whose two ends meet is skipped.
+A font size or stroke width above 1,000 takes the default, and so does a colour longer than 256 characters. An arrow attached to an element that was skipped, an arrow, a frame or a line with more than two points ends free at its drawn point. An arrow attached at both ends to the same element, or to two elements with the same centre, ends free at its drawn points. An arrow whose drawn ends meet and that does not join two elements is skipped.
 
-`skipped` counts what was left out, by key: `deleted` for deleted elements, the element's type for images, embeds, unknown types, repeated ids, elements with missing or out-of-range geometry and undersized frames, and `unknown` for an element with no type. An item that still cannot be built, or would not survive a save and reload as a library file, is dropped and its elements counted under `error`. An item with nothing left is dropped. A skipped element never fails the file.
+`skipped` counts what was left out, by key: `deleted` for deleted elements, `arrow` for skipped arrows whose ends meet, the element's type for images, embeds, unknown types, repeated ids, elements with missing or out-of-range geometry and undersized frames, and `unknown` for an element with no type. An item that still cannot be built, or would not survive a save and reload as a library file, is dropped and its elements counted under `error`. An item with nothing left is dropped. A skipped element never fails the file.
 
 ## Diamonds
 
@@ -168,4 +168,4 @@ A font size or stroke width above 1,000 takes the default, and so does a colour 
 - A click hits anywhere in its box, as for an ellipse.
 - Curved and straight arrows attached to a diamond end on its outline, also when it is rotated.
 - Elbow arrows meet a corner. On a rotated diamond the elbow arrow lands where it would on a rotated rectangle: at the middle of a side of the unrotated box.
-- [Accessibility](/docs/accessibility/#what-the-board-announces) lists how the board describes it.
+- [Accessibility](/docs/accessibility/#how-an-element-is-described) lists how the board describes it.
