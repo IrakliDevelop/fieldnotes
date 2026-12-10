@@ -5,6 +5,8 @@ import type { FormatPanelOptions } from './format-panel';
 import { createLayersPanel } from './layers-panel';
 import type { LayersPanelOptions } from './layers-panel';
 import { layoutTier } from './layout-tier';
+import { createLibraryPanel } from './library-panel';
+import type { LibraryPanelOptions } from './library-panel';
 import { createPieceBase, nextId } from './piece';
 import { createThemeSwitch } from './theme-switch';
 import type { ThemeSwitchOptions } from './theme-switch';
@@ -22,6 +24,8 @@ export interface EditorOptions extends PieceOptions {
   themeSwitch?: ThemeSwitchOptions | false;
   formatPanel?: FormatPanelOptions | false;
   layersPanel?: LayersPanelOptions | false;
+  /** Adds the library panel and its toggle; absent, nothing is added. */
+  library?: LibraryPanelOptions;
   /** Passed to viewport.setStrings on mount and whenever update() gets a different object. */
   boardStrings?: BoardStringsInput;
 }
@@ -34,9 +38,12 @@ export interface MountedEditor {
   readonly themeSwitch: UiPiece<ThemeSwitchOptions> | null;
   readonly formatPanel: UiPiece<FormatPanelOptions> | null;
   readonly layersPanel: UiPiece<LayersPanelOptions> | null;
+  readonly libraryPanel: UiPiece<LibraryPanelOptions> | null;
   update(options?: EditorOptions): void;
   destroy(): void;
 }
+
+type Sheet = 'format' | 'layers' | 'library';
 
 // nodeType 11 (DOCUMENT_FRAGMENT_NODE), not instanceof: another frame has its own ShadowRoot class.
 const isShadowRoot = (node: Node): node is ShadowRoot => node.nodeType === 11 && 'host' in node;
@@ -75,7 +82,8 @@ export function mountEditor(
   let themeSwitch: UiPiece<ThemeSwitchOptions> | null = null;
   let formatPanel: UiPiece<FormatPanelOptions> | null = null;
   let layersPanel: UiPiece<LayersPanelOptions> | null = null;
-  let open: 'format' | 'layers' | null = null;
+  let libraryPanel: UiPiece<LibraryPanelOptions> | null = null;
+  let open: Sheet | null = null;
   let hasFormat = false;
   let boardStrings: BoardStringsInput | undefined;
 
@@ -88,16 +96,22 @@ export function mountEditor(
   formatToggle.classList.add('fieldnotes-ui-toggle-format');
   const layersToggle = createButton(doc, { label: '', icon: 'layers' });
   layersToggle.classList.add('fieldnotes-ui-toggle-layers');
+  const libraryToggle = createButton(doc, { label: '', icon: 'library' });
+  libraryToggle.classList.add('fieldnotes-ui-toggle-library');
   root.append(corner);
 
-  const panelOf = (which: 'format' | 'layers') => (which === 'format' ? formatPanel : layersPanel);
+  const panelOf = (which: Sheet) =>
+    ({ format: formatPanel, layers: layersPanel, library: libraryPanel })[which];
+  const toggleOf = (which: Sheet) =>
+    ({ format: formatToggle, layers: layersToggle, library: libraryToggle })[which];
   // A panel that rebuilds drops focus to the body before it reports, so remember where focus was.
   let focusedPanel: HTMLElement | null = null;
   const onFocusIn = (event: FocusEvent) => {
     const path = event.composedPath();
     focusedPanel =
-      [formatPanel?.element, layersPanel?.element].find((panel) => panel && path.includes(panel)) ??
-      null;
+      [formatPanel?.element, layersPanel?.element, libraryPanel?.element].find(
+        (panel) => panel && path.includes(panel),
+      ) ?? null;
   };
   const onFocusOut = (event: FocusEvent) => {
     if (event.relatedTarget) focusedPanel = null;
@@ -139,13 +153,15 @@ export function mountEditor(
     formatToggle.disabled = !hasFormat;
     formatToggle.setAttribute('aria-expanded', String(open === 'format'));
     layersToggle.setAttribute('aria-expanded', String(open === 'layers'));
-    toggles.hidden = ![formatToggle, layersToggle].some(
+    libraryToggle.setAttribute('aria-expanded', String(open === 'library'));
+    toggles.hidden = ![formatToggle, layersToggle, libraryToggle].some(
       (toggle) => toggle.parentElement === toggles && !toggle.hidden,
     );
     hide(formatPanel, formatToggle, !hasFormat || !(wide || open === 'format'));
     hide(layersPanel, layersToggle, open !== 'layers');
+    hide(libraryPanel, libraryToggle, open !== 'library');
   };
-  const onToggle = (which: 'format' | 'layers') => (event: MouseEvent) => {
+  const onToggle = (which: Sheet) => (event: MouseEvent) => {
     open = open === which ? null : which;
     refresh();
     // A keyboard click (detail 0) takes focus into the panel it opened.
@@ -155,7 +171,7 @@ export function mountEditor(
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || open === null) return;
-    const toggle = open === 'format' ? formatToggle : layersToggle;
+    const toggle = toggleOf(open);
     const path = event.composedPath();
     const panel = panelOf(open)?.element;
     if (!path.includes(toggle) && !(panel && path.includes(panel))) return;
@@ -167,6 +183,7 @@ export function mountEditor(
   };
   formatToggle.addEventListener('click', onToggle('format'));
   layersToggle.addEventListener('click', onToggle('layers'));
+  libraryToggle.addEventListener('click', onToggle('library'));
   root.addEventListener('keydown', onKeyDown);
   root.addEventListener('focusin', onFocusIn);
   root.addEventListener('focusout', onFocusOut);
@@ -250,17 +267,48 @@ export function mountEditor(
       next.layersPanel !== false && merge(common, next.layersPanel),
       createLayersPanel,
     );
+    const library = next.library;
+    // Hiding the sheet mid-drag would drop pointer capture and focus, so CSS only makes it invisible.
+    libraryPanel = place(
+      libraryPanel,
+      library !== undefined && {
+        // merge spreads an optional generic, which drops the required items and onItemsChange.
+        ...library,
+        ...merge(common, library),
+        onDragStart: () => {
+          root.dataset.fieldnotesUiDragging = '';
+          library.onDragStart?.();
+        },
+        onDragEnd: () => {
+          delete root.dataset.fieldnotesUiDragging;
+          if (!destroyed && root.dataset.fieldnotesUiLayout !== 'wide') {
+            open = null;
+            refresh();
+          }
+          library.onDragEnd?.();
+        },
+      },
+      createLibraryPanel,
+    );
     relate(formatPanel, formatToggle, 'format');
     relate(layersPanel, layersToggle, 'layers');
-    const { formatPanel: formatLabel, layersPanel: layersLabel } = base.strings;
+    relate(libraryPanel, libraryToggle, 'library');
+    const {
+      formatPanel: formatLabel,
+      layersPanel: layersLabel,
+      libraryPanel: libraryLabel,
+    } = base.strings;
     formatToggle.setAttribute('aria-label', formatLabel);
     formatToggle.title = formatLabel;
     layersToggle.setAttribute('aria-label', layersLabel);
     layersToggle.title = layersLabel;
+    libraryToggle.setAttribute('aria-label', libraryLabel);
+    libraryToggle.title = libraryLabel;
     if (open !== null && !panelOf(open)) open = null;
     toggles.replaceChildren(
       ...(formatPanel ? [formatToggle] : []),
       ...(layersPanel ? [layersToggle] : []),
+      ...(libraryPanel ? [libraryToggle] : []),
     );
     if (toggles.childElementCount > 0) corner.prepend(toggles);
     else toggles.remove();
@@ -294,6 +342,7 @@ export function mountEditor(
     themeSwitch?.destroy();
     formatPanel?.destroy();
     layersPanel?.destroy();
+    libraryPanel?.destroy();
   });
 
   return {
@@ -312,6 +361,9 @@ export function mountEditor(
     },
     get layersPanel() {
       return layersPanel;
+    },
+    get libraryPanel() {
+      return libraryPanel;
     },
     update: (next = {}) => {
       if (!destroyed) apply(next);
