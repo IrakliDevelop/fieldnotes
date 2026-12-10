@@ -7,9 +7,10 @@ import {
   parseLibrary,
   serializeLibrary,
 } from '@fieldnotes/core';
-import type { LibraryItem, Viewport } from '@fieldnotes/core';
+import type { LibraryItem, Point, Viewport } from '@fieldnotes/core';
 import { createButton } from './button';
 import { isRtl } from './direction';
+import { createLibraryDrag } from './library-drag';
 import { createThumbnails } from './library-thumbnails';
 import { createPieceBase } from './piece';
 import type { PieceOptions, UiPiece } from './types';
@@ -83,6 +84,8 @@ export function createLibraryPanel(
       : null;
 
   let destroyed = false;
+  // A render mid-press would replace the captured button, so it waits for the press to end.
+  let stale = false;
   // The roving tab stop, kept by position so it survives a render.
   let active = 0;
   const itemButtons = () => [
@@ -95,6 +98,26 @@ export function createLibraryPanel(
     current.onItemsChange(current.items.filter((_, i) => i !== index));
     viewport.announce(formatString(base.strings.libraryRemoved, { name }));
   };
+  const insertItem = (item: LibraryItem, name: string, at: Point) => {
+    void viewport.insertElements(item.elements, { at }).then((ids) => {
+      if (ids.length > 0 && !destroyed)
+        viewport.announce(formatString(base.strings.libraryInserted, { name }));
+    });
+  };
+  const drag = createLibraryDrag(viewport, {
+    thumbnail: (item) => thumbnails.get(item),
+    onStart: () => {
+      root.dataset.dragging = '';
+      current.onDragStart?.();
+    },
+    onEnd: (started) => {
+      if (started) {
+        delete root.dataset.dragging;
+        current.onDragEnd?.();
+      }
+      if (stale && !destroyed) render();
+    },
+  });
 
   const readLibrary = (text: string) => {
     let data: unknown;
@@ -111,7 +134,9 @@ export function createLibraryPanel(
     return { items: converted.items, skipped };
   };
   const importFile = async (file: File) => {
-    const read = file.size > MAX_FILE_BYTES ? null : readLibrary(await file.text());
+    // A file removed or unreadable since it was picked rejects; that is a failed import too.
+    const text = file.size > MAX_FILE_BYTES ? null : await file.text().catch(() => null);
+    const read = text === null ? null : readLibrary(text);
     if (destroyed) return;
     if (!read) {
       viewport.announce(base.strings.libraryImportFailed);
@@ -167,13 +192,13 @@ export function createLibraryPanel(
     img.alt = '';
     img.draggable = false;
     insert.append(img);
+    drag.attach(insert, item, (at) => {
+      insertItem(item, name, at);
+      base.focusBoard();
+    });
     insert.addEventListener('click', () => {
       const rect = viewport.getVisibleRect();
-      const at = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
-      void viewport.insertElements(item.elements, { at }).then((ids) => {
-        if (ids.length > 0 && !destroyed)
-          viewport.announce(formatString(base.strings.libraryInserted, { name }));
-      });
+      insertItem(item, name, { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
     });
     const remove = createButton(doc, {
       label: formatString(strings.libraryRemove, { name }),
@@ -232,6 +257,11 @@ export function createLibraryPanel(
   });
 
   const render = () => {
+    if (drag.pressing) {
+      stale = true;
+      return;
+    }
+    stale = false;
     const { strings } = base;
     root.setAttribute('aria-label', strings.libraryPanel);
     title.textContent = strings.libraryPanel;
@@ -268,6 +298,7 @@ export function createLibraryPanel(
   );
   base.onCleanup(() => {
     destroyed = true;
+    drag.destroy();
     observer?.disconnect();
   });
   render();

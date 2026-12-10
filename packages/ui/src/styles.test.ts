@@ -139,6 +139,14 @@ describe('UI_STYLES', () => {
     expect(widths).toEqual(['var(--fieldnotes-ui-layers-width, 300px)']);
   });
 
+  it('lets a library item scroll the grid vertically but never select text or open a callout', () => {
+    const item = styleRules(rules()).find((r) => r.selectorText === '.fieldnotes-ui-library-item');
+    expect(item?.style.getPropertyValue('touch-action')).toBe('pan-y');
+    expect(item?.style.getPropertyValue('user-select')).toBe('none');
+    // jsdom's CSSOM drops the prefixed property, so it is read from the text.
+    expect(UI_STYLES).toMatch(/\n\.fieldnotes-ui-library-item \{[^}]*-webkit-touch-callout: none;/);
+  });
+
   it('hides a hidden island or toggle in the editor', () => {
     const hidden = styleRules(rules()).filter(
       (r) => r.style.getPropertyValue('display') === 'none',

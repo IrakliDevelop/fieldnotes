@@ -305,6 +305,9 @@ export const UI_STYLES = `.fieldnotes-ui {
   border-radius: var(--fieldnotes-ui-control-radius, 8px);
   background: transparent;
   cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .fieldnotes-ui-library-thumb {
   display: block;

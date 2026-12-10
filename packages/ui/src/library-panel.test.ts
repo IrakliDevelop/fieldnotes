@@ -440,6 +440,34 @@ describe('createLibraryPanel', () => {
       expect(names(panel.element)).toEqual(['Item 1']);
     });
 
+    it('refuses a file whose text cannot be read', async () => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn();
+      const panel = mount({ items: [box()], onItemsChange });
+      const file = libraryFile([box()]);
+      file.text = () => Promise.reject(new DOMException('gone', 'NotFoundError'));
+      pick(panel.element, file);
+      await vi.waitFor(() =>
+        expect(announce).toHaveBeenCalledWith('This file is not a library Field Notes can read.'),
+      );
+      expect(onItemsChange).not.toHaveBeenCalled();
+    });
+
+    it('merges an import with the items the panel has when the text arrives', async () => {
+      const onItemsChange = vi.fn();
+      const panel = mount({ items: [box('Old')], onItemsChange });
+      const file = libraryFile([pair('Pair')]);
+      const text = await file.text();
+      let arrive: ((value: string) => void) | undefined;
+      file.text = () => new Promise((resolve) => (arrive = resolve));
+      pick(panel.element, file);
+      panel.update({ items: [box('A'), box('B')], onItemsChange });
+      arrive?.(text);
+      await vi.waitFor(() => expect(onItemsChange).toHaveBeenCalledTimes(1));
+      const [items] = onItemsChange.mock.calls[0] ?? [];
+      expect(items.map((item: LibraryItem) => item.name)).toEqual(['A', 'B', 'Pair']);
+    });
+
     it('imports the same file twice, each time after the items it then has', async () => {
       const announce = vi.spyOn(viewport, 'announce');
       const onItemsChange = vi.fn((items: LibraryItem[]) => panel.update({ items, onItemsChange }));
