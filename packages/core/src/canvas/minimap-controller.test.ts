@@ -327,6 +327,26 @@ function clipElement(
 // ---------------------------------------------------------------------------
 
 describe('MinimapController', () => {
+  it('hides its canvas from assistive technology until disposed', () => {
+    const { viewport } = makeViewportHarness();
+    const canvas = document.createElement('canvas');
+    const controller = makeController(viewport, canvas, makeFrameQueue());
+    expect(canvas.getAttribute('aria-hidden')).toBe('true');
+    controller.dispose();
+    expect(canvas.hasAttribute('aria-hidden')).toBe(false);
+    viewport.destroy();
+  });
+
+  it('leaves a host aria-hidden in place on dispose', () => {
+    const { viewport } = makeViewportHarness();
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+    const controller = makeController(viewport, canvas, makeFrameQueue());
+    controller.dispose();
+    expect(canvas.getAttribute('aria-hidden')).toBe('true');
+    viewport.destroy();
+  });
+
   it('does not receive a stale theme after an earlier listener switches back to light', () => {
     const { viewport } = makeViewportHarness({ theme: 'light' });
     viewport.onThemeChange((theme) => {

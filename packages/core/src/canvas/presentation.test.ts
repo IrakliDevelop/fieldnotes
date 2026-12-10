@@ -317,6 +317,20 @@ describe('PresentationMode', () => {
     expect(reduced.camera.position.x).toBe(-2000);
   });
 
+  it('the reducedMotion dep makes steps jump; an explicit animate still animates', () => {
+    const reduced = makeDeps({ reducedMotion: () => true });
+    const reducedMode = makeMode(reduced.deps);
+    reducedMode.start({ fullscreen: false });
+    reducedMode.next();
+    expect(reduced.camera.position.x).toBe(-2000);
+
+    const animated = makeDeps({ reducedMotion: () => true });
+    const animatedMode = makeMode(animated.deps);
+    animatedMode.start({ fullscreen: false, animate: true });
+    animatedMode.next();
+    expect(animated.camera.position.x).toBe(0);
+  });
+
   it('goTo rejects out-of-range and non-integer indices', () => {
     const h = makeDeps();
     const mode = makeMode(h.deps);
@@ -682,6 +696,25 @@ describe('PresentationMode keys', () => {
     button.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
 
     expect(mode.getState().index).toBe(0);
+  });
+
+  it('navigates from the focused application wrapper but not from a button inside it', () => {
+    const h = makeDeps();
+    const mode = makeMode(h.deps);
+    h.container.append(h.wrapper);
+    h.wrapper.setAttribute('role', 'application');
+    h.wrapper.tabIndex = 0;
+    const button = document.createElement('button');
+    h.wrapper.append(button);
+    mode.start({ fullscreen: false, animate: false });
+    h.wrapper.focus();
+
+    h.wrapper.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(mode.getState().index).toBe(1);
+
+    button.focus();
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(mode.getState().index).toBe(1);
   });
 
   it.each([

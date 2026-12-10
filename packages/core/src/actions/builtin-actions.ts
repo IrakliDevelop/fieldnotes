@@ -13,6 +13,8 @@ export interface BuiltinActionDeps {
   zoomToLevel: (level: number) => void;
   canPaste: () => boolean;
   clipboard: { copy(): void; cut(): void };
+  /** Returns false when nothing happened, so a keyboard Tab keeps its default. */
+  cycleSelection(direction: 1 | -1, requireFocus: boolean): boolean;
 }
 
 /** Context-menu groups emitted by the built-in table, in display order. */
@@ -85,7 +87,8 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       shortcut: ['delete', 'backspace'],
       menu: menu('clipboard', 50),
       enabled: hasSelection,
-      perform: () => ka.deleteSelected(),
+      // true is "done" for announcements; undefined, unlike false, keeps the key prevented.
+      perform: () => ka.deleteSelected() || undefined,
     },
     // --- select.none (was 'deselect') ---
     {
@@ -105,7 +108,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       keywords: ['revert', 'back'],
       icon: 'undo',
       shortcut: ['mod+z'],
-      perform: () => ka.undo(),
+      perform: () => ka.undo() || undefined,
     },
     // --- edit.redo ---
     {
@@ -114,7 +117,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       keywords: ['repeat', 'forward'],
       icon: 'redo',
       shortcut: ['mod+y', 'mod+shift+z'],
-      perform: () => ka.redo(),
+      perform: () => ka.redo() || undefined,
     },
     // --- select.all ---
     {
@@ -132,7 +135,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       keywords: ['next', 'cycle'],
       icon: 'cycle',
       shortcut: ['tab'],
-      perform: () => ka.cycleSelection(1),
+      perform: (_ctx, inv) => deps.cycleSelection(1, inv.source === 'keyboard'),
     },
     // --- select.cycle-reverse ---
     {
@@ -141,7 +144,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       keywords: ['previous', 'cycle back'],
       icon: 'cycle-reverse',
       shortcut: ['shift+tab'],
-      perform: () => ka.cycleSelection(-1),
+      perform: (_ctx, inv) => deps.cycleSelection(-1, inv.source === 'keyboard'),
     },
     // --- edit.copy ---
     {
@@ -162,7 +165,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       icon: 'paste',
       menu: menu('clipboard', 30),
       enabled: () => deps.canPaste(),
-      perform: () => ka.paste(),
+      perform: () => ka.paste() || undefined,
     },
     // --- edit.duplicate ---
     {
@@ -173,7 +176,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       shortcut: ['mod+d'],
       menu: menu('clipboard', 40),
       enabled: hasSelection,
-      perform: () => ka.duplicate(),
+      perform: () => ka.duplicate() || undefined,
     },
     // --- arrange.bring-forward (was 'z-forward') ---
     {
@@ -341,7 +344,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       icon: 'group',
       shortcut: ['mod+g'],
       enabled: hasSelection,
-      perform: () => ka.group(),
+      perform: () => ka.group() || undefined,
     },
     // --- arrange.ungroup ---
     {
@@ -351,7 +354,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       icon: 'ungroup',
       shortcut: ['mod+shift+g'],
       enabled: hasSelection,
-      perform: () => ka.ungroup(),
+      perform: () => ka.ungroup() || undefined,
     },
     // --- edit.cut ---
     {
@@ -377,7 +380,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
       shortcut: ['mod+shift+l'],
       menu: menu('lock', 10),
       enabled: hasSelection,
-      perform: () => ka.toggleLock(),
+      perform: () => ka.toggleLock() || undefined,
     },
     // --- arrange.rotate-cw ---
     {

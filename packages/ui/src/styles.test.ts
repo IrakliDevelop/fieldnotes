@@ -54,7 +54,7 @@ describe('UI_STYLES', () => {
     },
   );
 
-  it('declares the same eight theme variables for light and dark', () => {
+  it('declares the same nine theme variables for light and dark', () => {
     const all = styleRules(rules());
     const light = themeVariables(all.find((r) => r.selectorText === '.fieldnotes-ui'));
     const dark = themeVariables(all.find((r) => oneLine(r.selectorText) === DARK_SELECTOR));
@@ -62,6 +62,7 @@ describe('UI_STYLES', () => {
       '--fieldnotes-ui-theme-accent',
       '--fieldnotes-ui-theme-accent-ink',
       '--fieldnotes-ui-theme-border',
+      '--fieldnotes-ui-theme-focus-ring',
       '--fieldnotes-ui-theme-hover',
       '--fieldnotes-ui-theme-ink',
       '--fieldnotes-ui-theme-ink-muted',
@@ -69,6 +70,57 @@ describe('UI_STYLES', () => {
       '--fieldnotes-ui-theme-surface',
     ]);
     expect(dark).toEqual(light);
+  });
+
+  it('draws every focus-visible outline from the focus ring variable', () => {
+    const outlined = styleRules(rules()).filter(
+      (r) => r.selectorText.includes(':focus-visible') && r.style.getPropertyValue('outline'),
+    );
+    expect(outlined).toHaveLength(4);
+    for (const rule of outlined) {
+      expect(rule.style.getPropertyValue('outline')).toBe(
+        '2px solid var(--fieldnotes-ui-focus-ring, var(--fieldnotes-ui-board-focus-ring, var(--fieldnotes-ui-theme-focus-ring, #3730a3)))',
+      );
+    }
+  });
+
+  it('never declares the board focus ring, so a nested piece inherits it', () => {
+    const declared = styleRules(rules()).filter((r) =>
+      r.style.getPropertyValue('--fieldnotes-ui-board-focus-ring'),
+    );
+    expect(declared).toEqual([]);
+  });
+
+  it('rings the alt text field from the focus ring variable', () => {
+    const rule = styleRules(rules()).find((r) =>
+      r.selectorText.split(',').some((s) => s.trim() === '.fieldnotes-ui-alt:focus-visible'),
+    );
+    expect(rule?.style.getPropertyValue('outline')).toContain('var(--fieldnotes-ui-focus-ring');
+  });
+
+  it('stops every transition under reduced motion, from the media query and the board', () => {
+    const all = styleRules(rules());
+    const parts = (r: CSSStyleRule) => r.selectorText.split(',').map((s) => oneLine(s.trim()));
+    const stopped = all.filter((r) => r.style.getPropertyValue('transition') === 'none');
+    const media = stopped
+      .filter(
+        (r) =>
+          r.parentRule instanceof CSSMediaRule &&
+          r.parentRule.media.mediaText === '(prefers-reduced-motion: reduce)',
+      )
+      .flatMap(parts);
+    const board = stopped.filter((r) => r.parentRule === null).flatMap(parts);
+    const moving = all
+      .filter((r) => {
+        const transition = r.style.getPropertyValue('transition');
+        return transition !== '' && transition !== 'none';
+      })
+      .flatMap(parts);
+    expect(moving.length).toBeGreaterThan(0);
+    for (const selector of moving) {
+      expect(media).toContain(`.fieldnotes-ui:not([data-fieldnotes-motion='full']) ${selector}`);
+      expect(board).toContain(`.fieldnotes-ui[data-fieldnotes-motion='reduced'] ${selector}`);
+    }
   });
 
   it('gives a nested piece without its own theme the dark variables', () => {

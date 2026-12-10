@@ -51,6 +51,7 @@ export function paletteFeature(options?: PaletteOptions): ViewportPlugin {
         isMac: () => host.isMac(),
         strings,
         getTheme,
+        hasContextMenu: () => host.hasContextMenu(),
         closeOthers: () => {
           host.closeContextMenu();
           slot.palette?.close();
@@ -76,6 +77,7 @@ export function paletteFeature(options?: PaletteOptions): ViewportPlugin {
         isMac: () => host.isMac(),
         strings,
         getTheme,
+        reducedMotion: () => host.isMotionReduced(),
       });
       slot.palette = created;
       slot.help = help;

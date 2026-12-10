@@ -28,7 +28,6 @@ interface SpyKeyboardActions {
   undo: ReturnType<typeof vi.fn>;
   redo: ReturnType<typeof vi.fn>;
   selectAll: ReturnType<typeof vi.fn>;
-  cycleSelection: ReturnType<typeof vi.fn>;
   copy: ReturnType<typeof vi.fn>;
   paste: ReturnType<typeof vi.fn>;
   duplicate: ReturnType<typeof vi.fn>;
@@ -49,7 +48,6 @@ function makeSpyKeyboardActions(): SpyKeyboardActions {
     undo: vi.fn(),
     redo: vi.fn(),
     selectAll: vi.fn(),
-    cycleSelection: vi.fn(),
     copy: vi.fn(),
     paste: vi.fn(),
     duplicate: vi.fn(),
@@ -71,6 +69,7 @@ function makeDeps(overrides?: Partial<BuiltinActionDeps>): BuiltinActionDeps {
     zoomToLevel: vi.fn(),
     canPaste: vi.fn().mockReturnValue(false),
     clipboard: { copy: vi.fn(), cut: vi.fn() },
+    cycleSelection: vi.fn().mockReturnValue(false),
     ...overrides,
   };
 }
@@ -193,8 +192,6 @@ describe('createBuiltinActions', () => {
     ['edit.undo', 'undo', []],
     ['edit.redo', 'redo', []],
     ['select.all', 'selectAll', []],
-    ['select.cycle', 'cycleSelection', [1]],
-    ['select.cycle-reverse', 'cycleSelection', [-1]],
     ['edit.paste', 'paste', []],
     ['edit.duplicate', 'duplicate', []],
     ['arrange.bring-forward', 'zOrder', ['forward']],
@@ -220,6 +217,48 @@ describe('createBuiltinActions', () => {
     action.perform(ctx, defaultInvocation);
     expect(spies[method]).toHaveBeenCalledWith(...args);
   });
+
+  it.each([
+    ['select.cycle', 'keyboard', [1, true]],
+    ['select.cycle', 'menu', [1, false]],
+    ['select.cycle-reverse', 'keyboard', [-1, true]],
+    ['select.cycle-reverse', 'api', [-1, false]],
+  ] as const)(
+    '%s from %s calls deps.cycleSelection with %j and returns its result',
+    (id, source, args) => {
+      const cycleSelection = vi.fn().mockReturnValue(false);
+      const action = findAction(createBuiltinActions(makeDeps({ cycleSelection })), id);
+      const invocation = { ...defaultInvocation, source };
+      expect(action.perform(makeCtx(), invocation)).toBe(false);
+      cycleSelection.mockReturnValue(true);
+      expect(action.perform(makeCtx(), invocation)).toBe(true);
+      expect(cycleSelection).toHaveBeenCalledWith(...args);
+    },
+  );
+
+  it.each([
+    ['edit.delete', 'deleteSelected'],
+    ['edit.duplicate', 'duplicate'],
+    ['edit.paste', 'paste'],
+    ['arrange.group', 'group'],
+    ['arrange.ungroup', 'ungroup'],
+    ['arrange.toggle-lock', 'toggleLock'],
+    ['edit.undo', 'undo'],
+    ['edit.redo', 'redo'],
+  ] as const)(
+    '%s perform returns true when %s did something and undefined, not false, when it did not',
+    (id, method) => {
+      const spies = makeSpyKeyboardActions();
+      const actions = createBuiltinActions(
+        makeDeps({ keyboardActions: spies as unknown as KeyboardActions }),
+      );
+      const action = findAction(actions, id);
+      spies[method].mockReturnValue(false);
+      expect(action.perform(makeCtx(), defaultInvocation)).toBeUndefined();
+      spies[method].mockReturnValue(true);
+      expect(action.perform(makeCtx(), defaultInvocation)).toBe(true);
+    },
+  );
 
   it.each(['copy', 'cut'] as const)(
     'edit.%s calls the clipboard bridge, not keyboardActions',

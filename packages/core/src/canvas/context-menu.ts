@@ -7,9 +7,13 @@ export type ContextMenuItem =
 
 export interface ContextMenuOptions {
   onCommand: (action: string) => void;
-  onClose: () => void;
+  onClose?: () => void;
   getTheme?: () => ResolvedTheme;
   onThemeChange?: (listener: (theme: ResolvedTheme) => void) => () => void;
+  /** Called after Escape, Tab or a choice closes a menu that held focus. */
+  onReturnFocus?: () => void;
+  /** Keys reach the menu only while focus is in it, on this board, or nowhere. */
+  board?: HTMLElement;
 }
 
 export class ContextMenu {
@@ -24,16 +28,18 @@ export class ContextMenu {
     return this.el !== null;
   }
 
-  open(items: ContextMenuItem[], screenPos: Point): void {
+  open(items: ContextMenuItem[], screenPos: Point, options?: { focus?: boolean }): void {
     this.close();
     ensureContextMenuStyles(document);
     const el = document.createElement('div');
     el.className = 'fieldnotes-context-menu';
+    el.setAttribute('role', 'menu');
     Object.assign(el.style, {
       position: 'fixed',
       left: `${screenPos.x}px`,
       top: `${screenPos.y}px`,
-      zIndex: '10000',
+      // Matches @fieldnotes/ui's editor layer; appended later to body, so the menu paints above it.
+      zIndex: '2147483647',
       display: 'flex',
       flexDirection: 'column',
     });
@@ -57,12 +63,14 @@ export class ContextMenu {
         'fieldnotes-context-menu-item' +
         (item.disabled ? ' fieldnotes-context-menu-item--disabled' : '');
       btn.textContent = item.label;
+      btn.setAttribute('role', 'menuitem');
       if (item.disabled) {
         btn.disabled = true;
+        btn.setAttribute('aria-disabled', 'true');
       } else {
         btn.addEventListener('click', () => {
           this.options.onCommand(item.action);
-          this.close();
+          this.dismiss(el);
         });
       }
       el.appendChild(btn);
@@ -73,12 +81,24 @@ export class ContextMenu {
     document.body.appendChild(el);
     this.el = el;
     this.clampToViewport(el, screenPos);
+    const enabled = [...el.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    if (options?.focus) enabled[0]?.focus({ preventScroll: true });
 
     this.keyListener = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      // Consumed so later Escape listeners see it as handled.
+      if (!this.ownsKeys(el)) return;
+      const n = enabled.length;
+      const at = enabled.findIndex((b) => b === document.activeElement);
+      let next: number | null = null;
+      if (e.key === 'ArrowDown') next = (at + 1) % n;
+      else if (e.key === 'ArrowUp') next = at <= 0 ? n - 1 : at - 1;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = n - 1;
+      else if (e.key === 'Escape' || e.key === 'Tab') this.dismiss(el);
+      else if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      // Handled here only, so the board's window shortcuts never see the key.
       e.preventDefault();
-      this.close();
+      e.stopPropagation();
+      if (next !== null) enabled[next]?.focus({ preventScroll: true });
     };
     document.addEventListener('keydown', this.keyListener);
 
@@ -105,12 +125,28 @@ export class ContextMenu {
     if (this.el) {
       this.el.remove();
       this.el = null;
-      this.options.onClose();
+      this.options.onClose?.();
     }
   }
 
   dispose(): void {
     this.close();
+  }
+
+  private ownsKeys(el: HTMLElement): boolean {
+    const active = document.activeElement;
+    if (active === null || active === document.body || el.contains(active)) return true;
+    // Read from the board's root so a shadow-root mount counts as the board.
+    const root = this.options.board?.getRootNode();
+    return (
+      root !== undefined && 'activeElement' in root && root.activeElement === this.options.board
+    );
+  }
+
+  private dismiss(el: HTMLElement): void {
+    const hadFocus = el.contains(document.activeElement);
+    this.close();
+    if (hadFocus) this.options.onReturnFocus?.();
   }
 
   private clampToViewport(el: HTMLElement, screenPos: Point): void {
@@ -130,6 +166,7 @@ function applyTheme(el: HTMLElement, { tokens }: ResolvedTheme): void {
     ['border', tokens.toolbarBorder],
     ['active', tokens.toolbarActive],
     ['fg', tokens.chromeText],
+    ['focus-ring', tokens.focusRing],
   ];
   for (const [name, value] of vars) {
     // An empty token (light chromeText) falls back to the stylesheet default.

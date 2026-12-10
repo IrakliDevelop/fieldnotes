@@ -446,6 +446,14 @@ describe('createLayersPanel', () => {
     expect(button(panel.element, 'Add layer')).toBeTruthy();
   });
 
+  it('labels the layer list and relabels it from its strings', () => {
+    const list = (root: HTMLElement) => root.querySelector('ul.fieldnotes-ui-layers-list');
+    const panel = mount();
+    expect(list(panel.element)?.getAttribute('aria-label')).toBe('Layer list');
+    panel.update({ strings: { layerList: 'Calques' } });
+    expect(list(panel.element)?.getAttribute('aria-label')).toBe('Calques');
+  });
+
   it('removes every subscription and listener on destroy', () => {
     const tracker = trackSubscriptions(viewport);
     threeLayers();

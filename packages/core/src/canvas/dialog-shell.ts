@@ -55,6 +55,9 @@ export function openDialogShell(options: DialogShellOptions): () => void {
   if (theme.tokens.paletteMuted !== LIGHT_THEME_TOKENS.paletteMuted) {
     root.style.setProperty('--fieldnotes-palette-theme-muted', theme.tokens.paletteMuted);
   }
+  if (theme.tokens.focusRing !== LIGHT_THEME_TOKENS.focusRing) {
+    root.style.setProperty('--fieldnotes-palette-theme-focus-ring', theme.tokens.focusRing);
+  }
   Object.assign(root.style, {
     position: 'fixed',
     top: '10vh',
@@ -148,15 +151,17 @@ export function openDialogShell(options: DialogShellOptions): () => void {
   };
 }
 
-/** Focuses the board after a dialog closes unless focus moved outside the dialog. */
-export function focusBoard(wrapper: HTMLElement, root: HTMLElement): void {
-  const active = root.ownerDocument.activeElement;
-  if (
-    active === null ||
-    active === root.ownerDocument.body ||
-    active === root ||
-    root.contains(active)
-  ) {
-    wrapper.focus({ preventScroll: true });
-  }
+/** Focuses `opener` when it is a connected element other than body and outside `root`, else the board, unless focus already moved outside the dialog. */
+export function focusBoard(wrapper: HTMLElement, root: HTMLElement, opener: Element | null): void {
+  const doc = root.ownerDocument;
+  const active = doc.activeElement;
+  if (active !== null && active !== doc.body && active !== root && !root.contains(active)) return;
+  const returnTo =
+    opener instanceof HTMLElement &&
+    opener.isConnected &&
+    opener !== doc.body &&
+    !root.contains(opener)
+      ? opener
+      : wrapper;
+  returnTo.focus({ preventScroll: true });
 }

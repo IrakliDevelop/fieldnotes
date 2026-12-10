@@ -1,4 +1,4 @@
-export const VERSION = '0.113.0';
+export const VERSION = '0.114.0';
 
 export { resolveTheme, DEFAULT_THEME, LIGHT_THEME_TOKENS, DARK_THEME_TOKENS } from './canvas/theme';
 export type {
@@ -11,6 +11,7 @@ export type {
   ThemeTokens,
   ResolvedTheme,
 } from './canvas/theme';
+export type { MotionSetting } from './canvas/motion';
 
 export type { Point, StrokePoint, Size, Bounds } from './core/types';
 /** Context passed to extension element renderers. */
@@ -210,6 +211,7 @@ export { defaultFeatures } from './canvas/features/default-feature';
 export type { PaletteApi } from './canvas/command-palette';
 export type { ShortcutsHelpApi } from './canvas/shortcuts-help';
 export type { PaletteOptions, PaletteStrings } from './canvas/palette-model';
+export type { A11yOptions, A11yStrings } from './canvas/a11y-strings';
 export { CameraAnimator } from './canvas/camera-animator';
 export type {
   CameraAnimatorOptions,
@@ -352,7 +354,7 @@ export type {
   ElementTypeKey,
   BoundTextLayout,
 } from './elements/types';
-export { MAX_ARROW_FIXED_SEGMENTS } from './elements/types';
+export { MAX_ARROW_FIXED_SEGMENTS, MAX_IMAGE_ALT_LENGTH } from './elements/types';
 export type { BoundTextContainer, CreateBoundTextOptions } from './elements/bound-text';
 export { ElementRegistry } from './elements/element-registry';
 export { getDefaultElementRegistry, setDefaultElementRegistry } from './elements/default-registry';

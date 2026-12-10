@@ -425,7 +425,9 @@ describe('Viewport', () => {
     const wrapper = wrapperOf(container);
     expect(wrapper).not.toBeNull();
     expect(wrapper.querySelector('canvas')).not.toBeNull();
-    expect(wrapper.children.length).toBe(3);
+    expect(wrapper.children.length).toBe(5);
+    expect(wrapper.querySelectorAll('.fieldnotes-board-hint')).toHaveLength(1);
+    expect(wrapper.querySelectorAll('.fieldnotes-board-status')).toHaveLength(1);
     viewport.destroy();
   });
 
@@ -7562,6 +7564,7 @@ describe('Viewport links', () => {
       const { viewport, wrapper } = harness;
       const id = addShape(viewport, { x: 0, y: 0 }, 'https://old.example');
       viewport.toolContext.setSelection?.([id]);
+      expect(document.activeElement).toBe(document.body);
       viewport.actions.run('link.set');
       const input = promptInput();
       expect(input?.value).toBe('https://old.example');

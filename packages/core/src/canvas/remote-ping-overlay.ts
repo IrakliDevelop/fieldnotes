@@ -75,6 +75,8 @@ export interface RemotePingOverlayHost {
   requestRender(): void;
   /** Repaints only overlays; the overlay falls back to requestRender when absent. */
   requestOverlayRender?(): void;
+  /** Pings created while this is true hold still instead of expanding. */
+  isMotionReduced?(): boolean;
 }
 
 export interface RemotePingOverlayOptions {
@@ -93,6 +95,7 @@ interface RemotePing {
   color: string;
   durationMs: number;
   radius: number;
+  still: boolean;
 }
 
 const DEFAULT_COLOR = '#ff3b30';
@@ -152,6 +155,7 @@ export class RemotePingOverlay {
       color: data.color ?? this.color,
       durationMs: data.durationMs ?? this.durationMs,
       radius: data.radius ?? this.radius,
+      still: this.host.isMotionReduced?.() === true,
     });
     const excess = senderPings.length - this.maxPingsPerSender;
     if (excess > 0) senderPings.splice(0, excess);
@@ -220,6 +224,7 @@ export class RemotePingOverlay {
           color: ping.color,
           durationMs: ping.durationMs,
           radius: ping.radius,
+          still: ping.still,
         });
       }
     }

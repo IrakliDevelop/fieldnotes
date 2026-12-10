@@ -83,10 +83,11 @@ export function exportState(
         if (clone.type === 'arrow') {
           delete clone.cachedControlPoint;
         }
-        // Only true flags are written so an unflipped image saves exactly as before.
+        // Only true flags and non-empty alt are written so a plain image saves exactly as before.
         if (clone.type === 'image') {
           if (clone.flipX !== true) delete clone.flipX;
           if (clone.flipY !== true) delete clone.flipY;
+          if (typeof clone.alt !== 'string' || clone.alt === '') delete clone.alt;
         }
         if (clone.type === 'extension' && clone.dataVersion === undefined) {
           const dataVersion = registry.getAdapter(clone.extensionType)?.dataVersion;
@@ -551,7 +552,8 @@ function validateTypeFields(
         isSize(el['size']) &&
         isString(el['src']) &&
         isOptional(el['flipX'], isBoolean) &&
-        isOptional(el['flipY'], isBoolean)
+        isOptional(el['flipY'], isBoolean) &&
+        isOptional(el['alt'], isString)
       );
     case 'html':
       return (

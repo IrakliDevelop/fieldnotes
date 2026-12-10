@@ -41,6 +41,7 @@ interface LocalPing {
   x: number;
   y: number;
   t: number;
+  still: boolean;
 }
 
 const DEFAULT_COLOR = '#ff3b30';
@@ -146,7 +147,7 @@ export class PingTool implements Tool {
     this.lastEmitAt = t;
 
     const world = ctx.camera.screenToWorld({ x: state.x, y: state.y });
-    this.pings.push({ x: world.x, y: world.y, t });
+    this.pings.push({ x: world.x, y: world.y, t, still: ctx.isMotionReduced?.() === true });
     const emission: PingEmission = {
       x: world.x,
       y: world.y,
@@ -181,6 +182,7 @@ export class PingTool implements Tool {
         color: this.color,
         durationMs: this.durationMs,
         radius: this.radius,
+        still: ping.still,
       });
     }
   }

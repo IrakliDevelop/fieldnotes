@@ -7,6 +7,7 @@ import { frameContentBounds, isFrameElement } from '../elements/frame-element';
 import { isLiveControlTarget } from './live-control';
 import type { ActionDefinition } from '../actions/types';
 import { reportFailure } from '../core/report-failure';
+import { systemPrefersReducedMotion } from './motion';
 
 /** One slide: the world rectangle to frame, contain-fit on any screen. */
 export interface PresentationSlide {
@@ -22,7 +23,7 @@ export interface PresentationStartOptions {
   readonly index?: number;
   /** Request fullscreen on the host container. Default `true`. */
   readonly fullscreen?: boolean;
-  /** Animate steps between slides; `prefers-reduced-motion: reduce` forces jumps. Default `true`. */
+  /** Animate steps between slides. Default: jump when motion is reduced, else animate. */
   readonly animate?: boolean;
 }
 
@@ -104,6 +105,8 @@ export interface PresentationModeDeps {
   /** Animator timing seams, as `CameraAnimatorOptions`; production omits them. */
   frames?: FrameScheduler;
   now?: () => number;
+  /** Absent: the system query, sampled on start. */
+  reducedMotion?: () => boolean;
 }
 
 const INACTIVE: PresentationState = { active: false, index: -1, count: 0, fullscreen: false };
@@ -155,7 +158,8 @@ export class PresentationMode implements PresentationApi {
     this.previousTool = null;
     this.session = {};
     this.slides = slides;
-    this.animate = options.animate !== false && !this.prefersReducedMotion();
+    this.animate =
+      options.animate ?? !(this.deps.reducedMotion?.() ?? systemPrefersReducedMotion());
     this.animator = new CameraAnimator(this.deps.wrapper, this.deps.camera, {
       getCanvasSize: this.deps.getCanvasSize,
       interactive: false,
@@ -237,12 +241,6 @@ export class PresentationMode implements PresentationApi {
     this.exitFullscreen();
     this.reset();
     this.listeners.clear();
-  }
-
-  private prefersReducedMotion(): boolean {
-    return (
-      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-    );
   }
 
   private refit(): void {
@@ -350,7 +348,12 @@ export class PresentationMode implements PresentationApi {
     }
     const tag = element?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return false;
-    if (element?.matches('button, a[href], [role]') && this.deps.container.contains(element)) {
+    // The wrapper's own role="application" marks the board, not a control.
+    if (
+      element !== this.deps.wrapper &&
+      element?.matches('button, a[href], [role]') &&
+      this.deps.container.contains(element)
+    ) {
       return false;
     }
     if (!this.state.fullscreen) {

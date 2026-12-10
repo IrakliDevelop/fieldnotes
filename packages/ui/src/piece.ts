@@ -13,6 +13,12 @@ const POINTER_INPUT_TYPES = new Set(['range', 'checkbox', 'radio', 'color']);
 const isInput = (target: EventTarget | null): target is HTMLInputElement =>
   target !== null && 'tagName' in target && target.tagName === 'INPUT';
 
+let idCount = 0;
+/** `fieldnotes-ui-<prefix>-<n>`, unique per page. */
+export function nextId(prefix: string): string {
+  return `fieldnotes-ui-${prefix}-${++idCount}`;
+}
+
 export interface PieceBase {
   readonly element: HTMLDivElement;
   readonly strings: UiStrings;
@@ -40,6 +46,12 @@ export function createPieceBase(
   const applyTheme = (theme: ResolvedTheme) => {
     element.dataset.fieldnotesTheme = theme.base;
     element.style.colorScheme = theme.base;
+    // Undeclared in the stylesheet, so nested pieces inherit it instead of resetting it.
+    element.style.setProperty('--fieldnotes-ui-board-focus-ring', theme.tokens.focusRing);
+  };
+  // ui chrome sits beside the board wrapper, so it mirrors the wrapper's motion attribute.
+  const applyMotion = (reduced: boolean) => {
+    element.dataset.fieldnotesMotion = reduced ? 'reduced' : 'full';
   };
   const isolateKeys = (event: KeyboardEvent) => {
     if (ISOLATED_KEYS.has(event.key)) event.stopPropagation();
@@ -76,6 +88,8 @@ export function createPieceBase(
 
   applyTheme(viewport.getTheme());
   cleanups.push(viewport.onThemeChange(applyTheme));
+  applyMotion(viewport.isMotionReduced());
+  cleanups.push(viewport.onMotionChange(applyMotion));
   if (options.injectStyles !== false) injectStyles(options.styleRoot ?? doc);
   cleanups.push(viewport.addKeyboardScope(element));
   element.addEventListener('keydown', isolateKeys);

@@ -1556,181 +1556,6 @@ describe('KeyboardActions.zOrder single-undo', () => {
   });
 });
 
-describe('KeyboardActions.cycleSelection', () => {
-  function makeNote(x: number, z: number, extra: Record<string, unknown> = {}) {
-    return createNote({ position: { x, y: 0 }, size: { w: 50, h: 50 }, index: `a${z}`, ...extra });
-  }
-
-  it('selects the first eligible (lowest render order) from an empty selection on +1', () => {
-    const { actions, ctx, tool } = makeActions();
-    const a = makeNote(0, 0);
-    const b = makeNote(100, 1);
-    const c = makeNote(200, 2);
-    for (const el of [c, a, b]) ctx.store.add(el);
-
-    actions.cycleSelection(1);
-
-    expect(tool.selectedIds).toEqual([a.id]);
-  });
-
-  it('selects the last eligible (highest render order) from an empty selection on -1', () => {
-    const { actions, ctx, tool } = makeActions();
-    const a = makeNote(0, 0);
-    const b = makeNote(100, 1);
-    const c = makeNote(200, 2);
-    for (const el of [c, a, b]) ctx.store.add(el);
-
-    actions.cycleSelection(-1);
-
-    expect(tool.selectedIds).toEqual([c.id]);
-  });
-
-  it('moves to the next element in render order on +1', () => {
-    const { actions, ctx, tool } = makeActions();
-    const a = makeNote(0, 0);
-    const b = makeNote(100, 1);
-    const c = makeNote(200, 2);
-    for (const el of [a, b, c]) ctx.store.add(el);
-    tool.setSelection([a.id]);
-
-    actions.cycleSelection(1);
-
-    expect(tool.selectedIds).toEqual([b.id]);
-  });
-
-  it('moves to the previous element in render order on -1', () => {
-    const { actions, ctx, tool } = makeActions();
-    const a = makeNote(0, 0);
-    const b = makeNote(100, 1);
-    const c = makeNote(200, 2);
-    for (const el of [a, b, c]) ctx.store.add(el);
-    tool.setSelection([c.id]);
-
-    actions.cycleSelection(-1);
-
-    expect(tool.selectedIds).toEqual([b.id]);
-  });
-
-  it('wraps from the last to the first on +1', () => {
-    const { actions, ctx, tool } = makeActions();
-    const a = makeNote(0, 0);
-    const b = makeNote(100, 1);
-    const c = makeNote(200, 2);
-    for (const el of [a, b, c]) ctx.store.add(el);
-    tool.setSelection([c.id]);
-
-    actions.cycleSelection(1);
-
-    expect(tool.selectedIds).toEqual([a.id]);
-  });
-
-  it('wraps from the first to the last on -1', () => {
-    const { actions, ctx, tool } = makeActions();
-    const a = makeNote(0, 0);
-    const b = makeNote(100, 1);
-    const c = makeNote(200, 2);
-    for (const el of [a, b, c]) ctx.store.add(el);
-    tool.setSelection([a.id]);
-
-    actions.cycleSelection(-1);
-
-    expect(tool.selectedIds).toEqual([c.id]);
-  });
-
-  it('collapses a multi-selection to the one after the highest-ordered member on +1', () => {
-    const { actions, ctx, tool } = makeActions();
-    const a = makeNote(0, 0);
-    const b = makeNote(100, 1);
-    const c = makeNote(200, 2);
-    const d = makeNote(300, 3);
-    for (const el of [a, b, c, d]) ctx.store.add(el);
-    tool.setSelection([a.id, c.id]);
-
-    actions.cycleSelection(1);
-
-    expect(tool.selectedIds).toEqual([d.id]);
-  });
-
-  it('collapses a multi-selection to the one before the lowest-ordered member on -1', () => {
-    const { actions, ctx, tool } = makeActions();
-    const a = makeNote(0, 0);
-    const b = makeNote(100, 1);
-    const c = makeNote(200, 2);
-    const d = makeNote(300, 3);
-    for (const el of [a, b, c, d]) ctx.store.add(el);
-    tool.setSelection([b.id, d.id]);
-
-    actions.cycleSelection(-1);
-
-    expect(tool.selectedIds).toEqual([a.id]);
-  });
-
-  it('never cycles onto locked or hidden-layer elements', () => {
-    const ctx = makeCtx({
-      isLayerVisible: (layerId: string) => layerId !== 'hidden-layer',
-    });
-    const { actions, tool } = makeActions({ ctx });
-    const a = makeNote(0, 0);
-    const locked = makeNote(100, 1, { locked: true });
-    const hidden = makeNote(300, 3, { layerId: 'hidden-layer' });
-    const b = makeNote(400, 4);
-    for (const el of [a, locked, hidden, b]) ctx.store.add(el);
-    tool.setSelection([a.id]);
-
-    actions.cycleSelection(1);
-    expect(tool.selectedIds).toEqual([b.id]);
-
-    actions.cycleSelection(1); // wraps back to a, skipping all the excluded ones
-    expect(tool.selectedIds).toEqual([a.id]);
-  });
-
-  it('is a no-op (selection unchanged) when there are no eligible elements', () => {
-    const { actions, ctx, tool } = makeActions();
-    const locked = makeNote(100, 1, { locked: true });
-    ctx.store.add(locked);
-    tool.setSelection([]);
-
-    actions.cycleSelection(1);
-
-    expect(tool.selectedIds).toEqual([]);
-  });
-
-  it('is a no-op when isToolActive returns true', () => {
-    const { actions, ctx, tool } = makeActions({ isToolActive: () => true });
-    const a = makeNote(0, 0);
-    ctx.store.add(a);
-
-    actions.cycleSelection(1);
-
-    expect(tool.selectedIds).toEqual([]);
-  });
-
-  it('switches to the select tool first when another tool is active', () => {
-    const ctx = makeCtx();
-    const selectTool = new SelectTool();
-    selectTool.onActivate(ctx);
-    const tm = { activeTool: { name: 'pencil' } } as unknown as ToolManager;
-    ctx.switchTool = vi.fn(() => {
-      (tm as { activeTool: unknown }).activeTool = selectTool;
-    });
-    const deps: KeyboardActionsDeps = {
-      getToolManager: () => tm,
-      getToolContext: () => ctx,
-      getHistoryRecorder: () => null,
-      getHistoryStack: () => null,
-      isToolActive: () => false,
-    };
-    const actions = new KeyboardActions(deps);
-    const note = makeNote(0, 0);
-    ctx.store.add(note);
-
-    actions.cycleSelection(1);
-
-    expect(ctx.switchTool).toHaveBeenCalledWith('select');
-    expect(selectTool.selectedIds).toEqual([note.id]);
-  });
-});
-
 interface LinkElement extends BaseElement {
   type: 'link';
   targetId: string;
@@ -2309,4 +2134,100 @@ describe('KeyboardActions.copyableElements', () => {
     expect(busy.actions.copyableElements()).toEqual([]);
     expect(makeActions().actions.copyableElements()).toEqual([]);
   });
+});
+
+describe('KeyboardActions results', () => {
+  function setup() {
+    const ctx = makeCtx();
+    const stack = new HistoryStack();
+    const recorder = new HistoryRecorder(ctx.store, stack);
+    const made = makeActions({
+      ctx,
+      recorder,
+      stack,
+      group: vi.fn(),
+      ungroup: vi.fn(),
+      toggleLock: vi.fn(),
+    });
+    const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
+    const b = createShape({ position: { x: 50, y: 0 }, size: { w: 10, h: 10 } });
+    ctx.store.add(a);
+    ctx.store.add(b);
+    stack.clear();
+    return { ...made, stack, a, b };
+  }
+
+  it.each(['deleteSelected', 'duplicate', 'toggleLock'] as const)(
+    '%s returns true with a selection and false without one',
+    (method) => {
+      const { actions, tool, a } = setup();
+      expect(actions[method]()).toBe(false);
+      tool.setSelection([a.id]);
+      expect(actions[method]()).toBe(true);
+    },
+  );
+
+  it('paste returns false with an empty clipboard and true after a copy', () => {
+    const { actions, tool, a } = setup();
+    expect(actions.paste()).toBe(false);
+    tool.setSelection([a.id]);
+    actions.copy();
+    expect(actions.paste()).toBe(true);
+  });
+
+  it('group returns false for one selected element and true for two', () => {
+    const { actions, tool, a, b } = setup();
+    tool.setSelection([a.id]);
+    expect(actions.group()).toBe(false);
+    tool.setSelection([a.id, b.id]);
+    expect(actions.group()).toBe(true);
+  });
+
+  it('ungroup returns false for an ungrouped selection and true when one is grouped', () => {
+    const { actions, tool, ctx, a, b } = setup();
+    tool.setSelection([a.id, b.id]);
+    expect(actions.ungroup()).toBe(false);
+    ctx.store.update(a.id, { groupId: 'g1' });
+    expect(actions.ungroup()).toBe(true);
+  });
+
+  it('undo and redo return false on an empty stack and true when they replay', () => {
+    const { actions, tool, a } = setup();
+    expect(actions.undo()).toBe(false);
+    expect(actions.redo()).toBe(false);
+    tool.setSelection([a.id]);
+    actions.deleteSelected();
+    expect(actions.undo()).toBe(true);
+    expect(actions.redo()).toBe(true);
+  });
+
+  it.each([
+    'deleteSelected',
+    'duplicate',
+    'paste',
+    'group',
+    'ungroup',
+    'toggleLock',
+    'undo',
+    'redo',
+  ] as const)('%s returns false during a gesture', (method) => {
+    const { actions } = makeActions({ isToolActive: () => true });
+    expect(actions[method]()).toBe(false);
+  });
+});
+
+describe('KeyboardActions results without the selection deps', () => {
+  it.each(['group', 'ungroup', 'toggleLock'] as const)(
+    '%s returns false when its dep is absent',
+    (method) => {
+      const { actions, ctx, tool } = makeActions();
+      const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
+      const b = createShape({ position: { x: 50, y: 0 }, size: { w: 10, h: 10 } });
+      ctx.store.add(a);
+      ctx.store.add(b);
+      ctx.store.update(a.id, { groupId: 'g1' });
+      tool.setSelection([a.id, b.id]);
+      expect(actions[method]()).toBe(false);
+    },
+  );
 });

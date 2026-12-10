@@ -1,7 +1,7 @@
 import type { Tool, Viewport } from '@fieldnotes/core';
 import { canRunNow, createActionButton, createButton } from './button';
 import { createIcon } from './icons';
-import { createPieceBase } from './piece';
+import { createPieceBase, nextId } from './piece';
 import { defaultToolbarItems } from './toolbar-items';
 import type { ToolVariant, ToolbarItem } from './toolbar-items';
 import type { PieceOptions, UiPiece } from './types';
@@ -25,8 +25,12 @@ interface Control {
 interface Flyout {
   readonly button: HTMLButtonElement;
   readonly menu: HTMLElement;
+  readonly onFocusOut: (event: FocusEvent) => void;
   sync(): void;
 }
+
+const isNode = (target: EventTarget | null): target is Node =>
+  target !== null && 'nodeType' in target;
 
 function isCurrent(tool: Tool, variant: ToolVariant): boolean {
   const actual = new Map<string, unknown>(Object.entries(tool.getOptions?.() ?? {}));
@@ -61,6 +65,8 @@ export function createToolbar(
     if (!flyout) return;
     flyout.menu.remove();
     flyout.button.setAttribute('aria-expanded', 'false');
+    flyout.button.removeAttribute('aria-controls');
+    flyout.button.removeEventListener('focusout', flyout.onFocusOut);
     flyout = null;
     doc.removeEventListener('pointerdown', onOutside);
   };
@@ -95,6 +101,7 @@ export function createToolbar(
     const menu = doc.createElement('div');
     menu.className = 'fieldnotes-ui-flyout fieldnotes-ui-island';
     menu.setAttribute('role', 'menu');
+    menu.id = nextId('flyout');
     const entries = variants.map((variant) => {
       const entry = createButton(doc, { label: variant.label, icon: variant.icon });
       entry.setAttribute('role', 'menuitemradio');
@@ -141,8 +148,16 @@ export function createToolbar(
       }
     };
     sync();
-    flyout = { button, menu, sync };
+    // A null target is a press on something unfocusable (Safari buttons); onOutside handles presses.
+    const onFocusOut = (event: FocusEvent) => {
+      const to = event.relatedTarget;
+      if (isNode(to) && to !== button && !menu.contains(to)) closeFlyout();
+    };
+    menu.addEventListener('focusout', onFocusOut);
+    button.addEventListener('focusout', onFocusOut);
+    flyout = { button, menu, onFocusOut, sync };
     button.setAttribute('aria-expanded', 'true');
+    button.setAttribute('aria-controls', menu.id);
     doc.addEventListener('pointerdown', onOutside);
     const checked = entries.find(({ entry }) => entry.getAttribute('aria-checked') === 'true');
     (checked ?? entries[0])?.entry.focus();

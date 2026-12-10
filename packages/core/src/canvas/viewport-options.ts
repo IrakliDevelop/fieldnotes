@@ -2,6 +2,8 @@ import type { CameraOptions } from './camera';
 import type { ShortcutOptions } from './shortcut-map';
 import type { BackgroundOptions } from './background';
 import type { Theme } from './theme';
+import type { MotionSetting } from './motion';
+import type { A11yOptions } from './a11y-strings';
 import type { FontSizePreset } from '../elements/note-toolbar';
 import type { CanvasElement } from '../elements/types';
 import type { Tool } from '../tools/types';
@@ -44,6 +46,10 @@ export interface ViewportOptions {
   contextMenu?: boolean;
   /** Coast (inertial glide) after a pan flick. Default `true`. */
   panInertia?: boolean;
+  /** `'system'` (default) follows prefers-reduced-motion; `'reduced'` turns off pan inertia and animated camera moves. An explicit `panInertia` or a feature's `animate` wins. */
+  motion?: MotionSetting;
+  /** Board label, announcement strings, and whether the live region exists. */
+  a11y?: A11yOptions;
   /** Element type registry; defaults to a per-viewport registry layered over the global default. */
   elementRegistry?: ElementRegistry;
   /** Domain plugins to install. Each plugin self-wires via the host API. */

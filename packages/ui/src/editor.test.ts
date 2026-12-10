@@ -291,6 +291,20 @@ describe('mountEditor', () => {
     expect(format?.hidden).toBe(true);
   });
 
+  it('points each toggle at its panel with ids unique across two editors', () => {
+    const ids = [setup(), setup()].flatMap(({ viewport, container }) => {
+      const editor = mountEditor(viewport, container);
+      const format = editor.formatPanel?.element.id;
+      const layers = editor.layersPanel?.element.id;
+      expect(format).toBeTruthy();
+      expect(layers).toBeTruthy();
+      expect(toggle(container, 'format')?.getAttribute('aria-controls')).toBe(format);
+      expect(toggle(container, 'layers')?.getAttribute('aria-controls')).toBe(layers);
+      return [format, layers];
+    });
+    expect(new Set(ids).size).toBe(4);
+  });
+
   it('labels the toggles and starts them collapsed', () => {
     const { viewport, container } = setup();
     mountEditor(viewport, container);

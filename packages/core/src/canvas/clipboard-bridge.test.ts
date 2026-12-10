@@ -8,7 +8,7 @@ import type { ClipboardHost } from './clipboard-bridge';
 import { encodeClipboard, FIELDNOTES_CLIPBOARD_TYPE, MAX_CLIPBOARD_CHARS } from './clipboard-codec';
 import { KeyboardActions } from './keyboard-actions';
 import { getDefaultElementRegistry } from '../elements/default-registry';
-import { createNote, createShape } from '../elements/element-factory';
+import { createImage, createNote, createShape } from '../elements/element-factory';
 import { ElementStore } from '../elements/element-store';
 import { HistoryRecorder } from '../history/history-recorder';
 import { HistoryStack } from '../history/history-stack';
@@ -328,6 +328,27 @@ describe('ClipboardBridge.paste', () => {
 
     expect(handled.defaultPrevented).toBe(true);
     expect(memory.defaultPrevented).toBe(false);
+  });
+
+  it('an envelope image with a 2,001-character alt is inserted with 2,000', () => {
+    const { store, ka, host, bridge } = setup();
+    host.insertElements.mockImplementation((els, at) => {
+      ka.insertElements(els, at);
+    });
+    const image = {
+      ...createImage({
+        position: { x: 0, y: 0 },
+        size: { w: 10, h: 10 },
+        src: 'a.png',
+        index: 'a0',
+      }),
+      alt: 'a'.repeat(2001),
+    };
+
+    bridge.paste(pasteEvent({ vendor: encodeClipboard([image]).vendor }), anchor);
+
+    const pasted = store.getAll().find((el) => el.type === 'image');
+    expect(pasted?.type === 'image' && pasted.alt).toBe('a'.repeat(2000));
   });
 
   it('a paste during a gesture or an open transaction is ignored', () => {

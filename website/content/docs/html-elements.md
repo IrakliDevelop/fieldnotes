@@ -62,10 +62,6 @@ The viewport reads `embedded` once, when it is created. `setEmbeddedEngaged(enga
 
 `onWheelPassThrough(listener)` fires for every plain wheel the board leaves to the page, for a "Hold Ctrl to zoom" hint. It is not throttled.
 
-:::margin
-Disable `select.cycle` and `select.cycle-reverse`, or Tab moves between elements and never leaves the board.
-:::
-
 ::code{example="html-elements" region="embedded"}
 
 A board without `embedded` reports `true` from `isEmbeddedEngaged()`, ignores `setEmbeddedEngaged` and never calls the listeners. The boards in these docs are embedded; on a touch screen, Draw on this board engages one.

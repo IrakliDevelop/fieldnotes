@@ -249,6 +249,7 @@ export function createLayersPanel(
     title.textContent = strings.layersPanel;
     add.setAttribute('aria-label', strings.layerAdd);
     add.title = strings.layerAdd;
+    list.setAttribute('aria-label', strings.layerList);
     // Remember the focused control by layer and position, to focus its replacement.
     const focused = doc.activeElement;
     const before = [...rows];

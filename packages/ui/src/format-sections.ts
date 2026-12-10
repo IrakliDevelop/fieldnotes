@@ -1,3 +1,4 @@
+import { MAX_IMAGE_ALT_LENGTH } from '@fieldnotes/core';
 import type { ArrowTool, EraserTool, NoteTool, TextTool, Tool, Viewport } from '@fieldnotes/core';
 import { createActionButton } from './button';
 import { createChoices, createField, createSlider } from './controls';
@@ -69,6 +70,60 @@ function toolSection<T extends OptionsTool>(
       field.body.append(...controls);
       show();
       return { element: field.element, destroy: tool.onOptionsChange(show) };
+    },
+  };
+}
+
+const imageOf = (viewport: Viewport, id: string | undefined) => {
+  const element = id === undefined ? undefined : viewport.store.getById(id);
+  return element?.type === 'image' ? element : undefined;
+};
+
+const editableImage = (viewport: Viewport, id: string | undefined) => {
+  const image = imageOf(viewport, id);
+  return image && !image.locked && !viewport.layerManager.isLayerLocked(image.layerId)
+    ? image
+    : undefined;
+};
+
+function altSection(label: string): FormatSection {
+  return {
+    id: 'image-alt',
+    when: (ctx) =>
+      ctx.selectedIds.length === 1 && editableImage(ctx.viewport, ctx.selectedIds[0]) !== undefined,
+    render: ({ viewport, selectedIds: [id] }) => {
+      const doc = viewport.domLayer.ownerDocument;
+      const field = createField(doc, label);
+      const input = doc.createElement('textarea');
+      input.className = 'fieldnotes-ui-alt';
+      input.rows = 2;
+      input.maxLength = MAX_IMAGE_ALT_LENGTH;
+      const show = () => {
+        input.value = imageOf(viewport, id)?.alt ?? '';
+      };
+      const commit = () => {
+        const image = editableImage(viewport, id);
+        const alt = input.value.trim();
+        if (!image || alt === (image.alt ?? '')) return;
+        viewport.transaction(() => viewport.store.update(image.id, { alt }));
+      };
+      input.addEventListener('change', commit);
+      field.body.append(input);
+      show();
+      // Undo, redo and remote edits refresh the text, except under the caret.
+      const unsubscribe = viewport.store.on('update', ({ current }) => {
+        if (current.id === id && !input.matches(':focus')) show();
+      });
+      // Capture runs before the board's pointerdown opens a gesture, so the edit is its own step.
+      const onPress = (event: PointerEvent) => {
+        if (event.target !== input) commit();
+      };
+      doc.addEventListener('pointerdown', onPress, true);
+      const destroy = () => {
+        unsubscribe();
+        doc.removeEventListener('pointerdown', onPress, true);
+      };
+      return { element: field.element, destroy };
     },
   };
 }
@@ -149,6 +204,7 @@ export function builtinSections(strings: UiStrings): FormatSection[] {
         },
       };
     }),
+    altSection(strings.imageAlt),
   ];
 }
 

@@ -9,6 +9,7 @@ import { featureHostOf } from '../feature-host';
 import { createFrame } from '../../elements/frame-element';
 import { createNote } from '../../elements/element-factory';
 import { SelectTool } from '../../tools/select-tool';
+import { createDefaultTools } from '../../tools/default-tools';
 import type * as PresentationModule from '../presentation';
 
 const failStart = vi.hoisted(() => ({ value: false }));
@@ -210,5 +211,85 @@ describe('presentationFeature', () => {
     expect(
       ids.slice(0, firstPresentation).some((id) => /^(link|selection\.edit|tool)/.test(id)),
     ).toBe(false);
+  });
+});
+
+describe('presentation announcements', () => {
+  function spokenViewport(): { viewport: Viewport; said: string[]; regionTexts: string[] } {
+    vi.useFakeTimers();
+    const viewport = createViewport({
+      plugins: [presentationFeature()],
+      tools: createDefaultTools(),
+    });
+    const said: string[] = [];
+    vi.spyOn(viewport, 'announce').mockImplementation((message) => {
+      said.push(message);
+    });
+    const regionTexts: string[] = [];
+    const region = container.querySelector('[role="status"]');
+    if (!region) throw new Error('status region not found');
+    new MutationObserver(() => regionTexts.push(region.textContent ?? '')).observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return { viewport, said, regionTexts };
+  }
+
+  it('speaks each frame slide with its title and never the tool presentation switches to', async () => {
+    const { viewport, said, regionTexts } = spokenViewport();
+    for (const [index, title] of ['Intro', 'Plan'].entries()) {
+      viewport.store.add(
+        createFrame({
+          position: { x: index * 1000, y: 0 },
+          size: { w: 400, h: 324 },
+          layerId: viewport.layerManager.activeLayerId,
+          index: `a${index}`,
+          title,
+        }),
+      );
+    }
+    expect(start(viewport)).toBe(true);
+    expect(viewport.toolManager.activeTool?.name).toBe('hand');
+    expect(said).toEqual(['Slide 1 of 2: Intro']);
+    viewport.presentation.next();
+    expect(said).toEqual(['Slide 1 of 2: Intro', 'Slide 2 of 2: Plan']);
+    viewport.presentation.exit();
+    expect(viewport.toolManager.activeTool?.name).toBe('select');
+    vi.advanceTimersByTime(1000);
+    await Promise.resolve();
+    expect(said).toHaveLength(2);
+    expect(regionTexts.join(' ')).not.toMatch(/tool/);
+  });
+
+  it('speaks a slide without a frame by its number', () => {
+    const { viewport, said } = spokenViewport();
+    viewport.presentation.start({
+      fullscreen: false,
+      animate: false,
+      slides: [{ view: { x: 0, y: 0, w: 400, h: 300 } }],
+    });
+    expect(said).toEqual(['Slide 1 of 1']);
+  });
+});
+
+describe('presentation announcements for blank titles', () => {
+  it('speaks a frame with a blank title by its number', () => {
+    vi.useFakeTimers();
+    const viewport = createViewport({ plugins: [presentationFeature()] });
+    const said: string[] = [];
+    vi.spyOn(viewport, 'announce').mockImplementation((message) => {
+      said.push(message);
+    });
+    viewport.store.add(
+      createFrame({
+        position: { x: 0, y: 0 },
+        size: { w: 400, h: 324 },
+        layerId: viewport.layerManager.activeLayerId,
+        title: '   ',
+      }),
+    );
+    expect(start(viewport)).toBe(true);
+    expect(said).toEqual(['Slide 1 of 1']);
   });
 });

@@ -21,6 +21,8 @@ export interface SelectionTrackerDeps {
 
 export class SelectionTracker {
   private readonly selectionListeners = new Set<() => void>();
+  private readonly localListeners = new Set<() => void>();
+  private pruning = false;
   private detachSelectionSource: (() => void) | null = null;
   private pendingSelectionPrune = false;
 
@@ -38,12 +40,26 @@ export class SelectionTracker {
     };
   }
 
+  /** Like onChange, but not for changes made by prune() (removals the viewer did not make). */
+  onLocalChange(listener: () => void): () => void {
+    this.localListeners.add(listener);
+    return () => {
+      this.localListeners.delete(listener);
+    };
+  }
+
   prune(): void {
     const tool = this.deps.getSelectTool();
     if (!tool) return;
     const ids = tool.selectedIds;
     const filtered = ids.filter((id) => this.deps.store.getById(id) !== undefined);
-    if (filtered.length !== ids.length) tool.setSelection(filtered);
+    if (filtered.length === ids.length) return;
+    this.pruning = true;
+    try {
+      tool.setSelection(filtered);
+    } finally {
+      this.pruning = false;
+    }
   }
 
   handleRemoved(id: string): void {
@@ -66,10 +82,14 @@ export class SelectionTracker {
     this.detachSelectionSource?.();
     this.detachSelectionSource = null;
     this.selectionListeners.clear();
+    this.localListeners.clear();
   }
 
   private emitSelectionChange(): void {
-    for (const listener of this.selectionListeners) {
+    const listeners = this.pruning
+      ? this.selectionListeners
+      : [...this.selectionListeners, ...this.localListeners];
+    for (const listener of listeners) {
       try {
         listener();
       } catch {

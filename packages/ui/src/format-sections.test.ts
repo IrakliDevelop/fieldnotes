@@ -222,3 +222,134 @@ describe('tool option sections', () => {
     expect(panel.element.querySelector('[data-section="text"]')).toBeNull();
   });
 });
+
+describe('image alt section', () => {
+  const select = (...ids: string[]) =>
+    viewport.toolManager.getTool<SelectTool>('select')?.setSelection(ids);
+  const addImage = () => viewport.addImage('data:image/png;base64,', { x: 0, y: 0 });
+  const altField = (root: HTMLElement) =>
+    root.querySelector<HTMLTextAreaElement>('[role="group"][aria-label="Alt text"] textarea');
+  const commit = (field: HTMLTextAreaElement, value: string) => {
+    field.value = value;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const altOf = (id: string) => {
+    const element = viewport.store.getById(id);
+    return element?.type === 'image' ? element.alt : 'not an image';
+  };
+
+  it('shows the alt of one selected image, capped at 2000 characters', () => {
+    const id = addImage();
+    viewport.store.update(id, { alt: 'A barn' });
+    select(id);
+    const field = altField(mount().element);
+    expect(field?.value).toBe('A barn');
+    expect(field?.maxLength).toBe(2000);
+  });
+
+  it('commits the trimmed value in one undo step and clears with an empty string', () => {
+    const id = addImage();
+    select(id);
+    const field = altField(mount().element);
+    if (!field) throw new Error('no alt field');
+    const steps = viewport.history.undoCount;
+    commit(field, '  A red barn ');
+    expect(altOf(id)).toBe('A red barn');
+    expect(viewport.history.undoCount).toBe(steps + 1);
+    viewport.undo();
+    expect(altOf(id)).toBeUndefined();
+    viewport.redo();
+    commit(field, '');
+    expect(altOf(id)).toBe('');
+  });
+
+  it('adds no history step when the value is unchanged', () => {
+    const id = addImage();
+    viewport.store.update(id, { alt: 'A barn' });
+    select(id);
+    const field = altField(mount().element);
+    if (!field) throw new Error('no alt field');
+    const steps = viewport.history.undoCount;
+    commit(field, ' A barn ');
+    expect(viewport.history.undoCount).toBe(steps);
+  });
+
+  it('shows no field for a locked image, two images or a rectangle', () => {
+    const locked = addImage();
+    viewport.store.update(locked, { locked: true });
+    select(locked);
+    const panel = mount();
+    expect(altField(panel.element)).toBeNull();
+    select(addImage(), addImage());
+    expect(altField(panel.element)).toBeNull();
+    select(viewport.addShape());
+    expect(altField(panel.element)).toBeNull();
+  });
+
+  // A press outside the field; the board's own gesture is stood in for by a transaction below.
+  const pressOutside = () =>
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+
+  it('commits typed text as its own undo step on a press outside, before the gesture it starts', () => {
+    const id = addImage();
+    select(id);
+    const field = altField(mount().element);
+    if (!field) throw new Error('no alt field');
+    const steps = viewport.history.undoCount;
+    field.focus();
+    field.value = ' A red barn ';
+    pressOutside();
+    viewport.transaction(() => {
+      select();
+      viewport.store.update(id, { position: { x: 40, y: 0 } });
+    });
+    expect(altOf(id)).toBe('A red barn');
+    expect(viewport.history.undoCount).toBe(steps + 2);
+    viewport.undo();
+    expect(viewport.store.getById(id)?.position.x).toBe(0);
+    expect(altOf(id)).toBe('A red barn');
+  });
+
+  it('writes nothing when the viewport is destroyed with typed text', () => {
+    const id = addImage();
+    select(id);
+    const field = altField(mount().element);
+    if (!field) throw new Error('no alt field');
+    field.focus();
+    field.value = 'A red barn';
+    const updates = vi.fn();
+    viewport.store.on('update', updates);
+    viewport.destroy();
+    expect(updates).not.toHaveBeenCalled();
+    expect(altOf(id)).toBeUndefined();
+  });
+
+  it('stores nothing when the image was locked before the change or a press outside', () => {
+    const id = addImage();
+    select(id);
+    const field = altField(mount().element);
+    if (!field) throw new Error('no alt field');
+    field.focus();
+    field.value = 'A red barn';
+    viewport.store.update(id, { locked: true });
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    pressOutside();
+    expect(altOf(id)).toBeUndefined();
+  });
+
+  it('follows undo and outside updates, and stops after the section goes', () => {
+    const id = addImage();
+    select(id);
+    const field = altField(mount().element);
+    if (!field) throw new Error('no alt field');
+    commit(field, 'First');
+    commit(field, 'Second');
+    viewport.undo();
+    expect(field.value).toBe('First');
+    viewport.store.update(id, { alt: 'Remote' });
+    expect(field.value).toBe('Remote');
+    select();
+    viewport.store.update(id, { alt: 'Later' });
+    expect(field.value).toBe('Remote');
+  });
+});

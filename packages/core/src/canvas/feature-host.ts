@@ -1,6 +1,9 @@
 import type { ActionRegistry } from '../actions/action-registry';
+import { notifyEach } from '../core/report-failure';
 import type { ActionContext, ActionDefinition } from '../actions/types';
 import type { Bounds } from '../core/types';
+import type { A11yStrings } from './a11y-strings';
+import type { AnnouncementKind } from './announcer';
 import type { PaletteApi } from './command-palette';
 import type { Minimap } from './minimap';
 import type { PresentationApi, PresentationSlide, PresentationState } from './presentation';
@@ -13,11 +16,14 @@ export interface FeatureHost {
   readonly container: HTMLElement;
   readonly wrapper: HTMLElement;
   readonly actions: ActionRegistry;
+  readonly a11yStrings: A11yStrings;
   getActionContext(): ActionContext;
   getBindings(): Record<string, string[]>;
   matchShortcut(event: KeyboardEvent): string | null;
   stopCameraMotion(): void;
+  isMotionReduced(): boolean;
   closeContextMenu(): void;
+  hasContextMenu(): boolean;
   selectionColor(): string;
   clearSelection(): void;
   isMac(): boolean;
@@ -28,9 +34,31 @@ export interface FeatureHost {
   setPresentation(api: PresentationApi | null): void;
   setPalette(palette: PaletteApi | null, help: ShortcutsHelpApi | null): void;
   setMinimap(minimap: Minimap | null): void;
+  /** Selection changes the viewer made; removals by others are left out. */
+  onLocalSelectionChange(listener: () => void): () => void;
+  isGestureActive(): boolean;
+  /** Speaks through the live region; does nothing without one. */
+  announce(message: string, kind: AnnouncementKind): void;
+  setAnnouncer(say: ((message: string, kind: AnnouncementKind) => void) | null): void;
+  /** The board handled a native paste event. */
+  boardPasted(): void;
+  onBoardPaste(listener: () => void): () => void;
+  /** Runs `run` with tool-change announcements muted. */
+  silently(run: () => void): void;
+  isSilent(): boolean;
 }
 
-export type FeatureHostDeps = Omit<FeatureHost, 'hasOpenOverlay' | 'trackOverlay'> & {
+export type FeatureHostDeps = Omit<
+  FeatureHost,
+  | 'hasOpenOverlay'
+  | 'trackOverlay'
+  | 'announce'
+  | 'setAnnouncer'
+  | 'boardPasted'
+  | 'onBoardPaste'
+  | 'silently'
+  | 'isSilent'
+> & {
   viewport: Viewport;
   /** Overlays the viewport owns directly. */
   hasViewportOverlay(): boolean;
@@ -55,6 +83,9 @@ export function createFeatureHost({
   ...deps
 }: FeatureHostDeps): FeatureHost {
   const overlays = new Set<() => boolean>();
+  let say: ((message: string, kind: AnnouncementKind) => void) | null = null;
+  const pasteListeners = new Set<() => void>();
+  let silent = 0;
   const host: FeatureHost = {
     ...deps,
     hasOpenOverlay: () => hasViewportOverlay() || [...overlays].some((isOpen) => isOpen()),
@@ -62,6 +93,24 @@ export function createFeatureHost({
       overlays.add(isOpen);
       return () => overlays.delete(isOpen);
     },
+    announce: (message, kind) => say?.(message, kind),
+    setAnnouncer: (next) => {
+      say = next;
+    },
+    boardPasted: () => notifyEach(pasteListeners, 'board paste listener failed'),
+    onBoardPaste: (listener) => {
+      pasteListeners.add(listener);
+      return () => pasteListeners.delete(listener);
+    },
+    silently: (run) => {
+      silent++;
+      try {
+        run();
+      } finally {
+        silent--;
+      }
+    },
+    isSilent: () => silent > 0,
   };
   hosts.set(viewport, host);
   return host;
@@ -87,6 +136,18 @@ const INERT_STATE: PresentationState = Object.freeze({
   fullscreen: false,
 });
 const NO_SLIDES: readonly PresentationSlide[] = Object.freeze([]);
+
+export const INERT_PALETTE: PaletteApi = {
+  open: noop,
+  close: noop,
+  isOpen: () => false,
+};
+
+export const INERT_SHORTCUTS_HELP: ShortcutsHelpApi = {
+  open: noop,
+  close: noop,
+  isOpen: () => false,
+};
 
 export const INERT_PRESENTATION: PresentationApi = {
   getState: () => INERT_STATE,

@@ -262,6 +262,7 @@ describe('buildContextMenuItems', () => {
       zoomToLevel: () => undefined,
       canPaste: () => false,
       clipboard: { copy: () => undefined, cut: () => undefined },
+      cycleSelection: () => false,
     });
     const labels = buildContextMenuItems(fakeRegistry(defs, ctx), ctx)
       .filter((item) => 'label' in item)
@@ -305,6 +306,7 @@ describe('buildContextMenuItems', () => {
       zoomToLevel: () => undefined,
       canPaste: () => false,
       clipboard: { copy: () => undefined, cut: () => undefined },
+      cycleSelection: () => false,
     });
 
     for (const selectedIds of [[], ['locked'], ['member', 'locked']]) {
@@ -378,6 +380,7 @@ describe('buildContextMenuItems', () => {
         zoomToLevel: () => undefined,
         canPaste: () => false,
         clipboard: { copy: () => undefined, cut: () => undefined },
+        cycleSelection: () => false,
       });
       const items = buildContextMenuItems(fakeRegistry(defs, ctx), ctx);
       expect(items).toEqual([

@@ -83,6 +83,7 @@ describe('dialog shell', () => {
     expect(root.style.getPropertyValue('--fieldnotes-palette-theme-fg')).toBe('#e8eaed');
     expect(root.style.getPropertyValue('--fieldnotes-palette-theme-active')).toBe('#1c3a5e');
     expect(root.style.getPropertyValue('--fieldnotes-palette-theme-muted')).toBe('#9aa0a6');
+    expect(root.style.getPropertyValue('--fieldnotes-palette-theme-focus-ring')).toBe('#a5b4fc');
   });
 
   it('supplies overridden light palette tokens without marking the shell dark', () => {
@@ -129,6 +130,7 @@ describe('dialog shell', () => {
       '--fieldnotes-palette-theme-muted',
       '--fieldnotes-palette-theme-active',
       '--fieldnotes-palette-theme-shadow',
+      '--fieldnotes-palette-theme-focus-ring',
     ]) {
       expect(root.style.getPropertyValue(property)).toBe('');
     }
@@ -157,8 +159,20 @@ describe('dialog shell', () => {
       'box-shadow: var(--fieldnotes-palette-shadow, var(--fieldnotes-palette-theme-shadow, 0 8px 24px rgba(0, 0, 0, 0.18)))',
     );
     expect(styles).toContain('font: var(--fieldnotes-palette-font, 14px system-ui, sans-serif)');
+    expect(styles).toContain(
+      'outline: 2px solid var(--fieldnotes-palette-focus-ring, var(--fieldnotes-palette-theme-focus-ring, #3730a3))',
+    );
     expect(styles).toContain('.fieldnotes-palette-option--active');
     expect(styles).not.toMatch(/--fieldnotes-palette-[\w-]+:/);
+  });
+
+  it('gives the highlighted row its shortcut keys in the main text colour', () => {
+    const { container, root, input } = setup();
+    open(container, root, input);
+    const styles = document.head.querySelector('style[data-fieldnotes-palette]')?.textContent;
+    expect(styles).toContain(
+      '.fieldnotes-palette-option--active .fieldnotes-palette-keys { color: var(--fieldnotes-palette-fg, var(--fieldnotes-palette-theme-fg, #1a1a1a)); }',
+    );
   });
 
   it('mounts the root in the container, appends the stylesheet once and focuses the initial element', () => {
@@ -476,12 +490,36 @@ describe('dialog shell', () => {
     const { container, wrapper, root, input } = setup();
     container.append(root);
     input.focus();
-    focusBoard(wrapper, root);
+    focusBoard(wrapper, root, null);
     expect(document.activeElement).toBe(wrapper);
     const outside = document.createElement('input');
     document.body.append(outside);
     outside.focus();
-    focusBoard(wrapper, root);
+    focusBoard(wrapper, root, null);
     expect(document.activeElement).toBe(outside);
+  });
+
+  it('focusBoard returns focus to a connected opener', () => {
+    const { container, wrapper, root, input } = setup();
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    container.append(root);
+    input.focus();
+    focusBoard(wrapper, root, opener);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('focusBoard falls back to the board for a removed opener or body', () => {
+    const { container, wrapper, root, input } = setup();
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.remove();
+    container.append(root);
+    input.focus();
+    focusBoard(wrapper, root, opener);
+    expect(document.activeElement).toBe(wrapper);
+    input.focus();
+    focusBoard(wrapper, root, document.body);
+    expect(document.activeElement).toBe(wrapper);
   });
 });

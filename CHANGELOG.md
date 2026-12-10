@@ -8,6 +8,95 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### Core 0.114.0 — accessibility baseline
+
+**Added**
+
+- The `motion` viewport option (`'system'`, the default, `'reduced'` or `'full'`), plus
+  `setMotion`, `getMotion`, `isMotionReduced` and `onMotionChange`. `'system'` follows
+  `prefers-reduced-motion`. The wrapper carries `data-fieldnotes-motion="full"` or `"reduced"`.
+- The `a11y` viewport option with `label`, `strings`, `announce` and `application`, and
+  `viewport.announce(message)`.
+- A visually hidden `role="status"` region inside the wrapper that speaks the local selection,
+  the result of delete, duplicate, paste, group, lock, unlock, ungroup, the flips, undo and redo
+  when they changed something, tool switches from a shortcut, a toolbar or the command palette,
+  and presentation slides. A native paste on the board is announced. Edits from other people are
+  never announced.
+- `role="application"`, the label "Board" and a visually hidden key hint on the wrapper.
+  `a11y.application: false` leaves out the role and the hint.
+- Enter with nothing selected selects the first element in view, or the first on the board when
+  none is in view. Shift+F10 and the context menu key open the context menu at the selection, and
+  the menu is now a keyboard menu: Up, Down, Home and End move through the items, and Escape or
+  Tab closes it.
+- `Viewport.openContextMenu(screenPos, { focus })` puts focus on the first item when `focus` is
+  true, and returns whether a menu opened.
+- The `focusRing` theme token (`#3730a3` light, `#a5b4fc` dark) and a 2px focus ring on the board,
+  drawn when the board gets focus from the keyboard. A mouse, touch or pen press focuses the board
+  without the ring in browsers that support `focusVisible`.
+- `ImageElement.alt`, saved only when it is not empty, and `MAX_IMAGE_ALT_LENGTH` (2,000). An SVG
+  export writes the alt text as the image's `<title>`. `CANVAS_STATE_VERSION` stays 6.
+- `describe?` on `ElementInteractionAdapter` and `ElementTypeAdapter`, so an extension element type
+  says what it is.
+- `isMotionReduced?` on `ToolContext` and `RemotePingOverlayHost`.
+- While a note or text element is edited, its text is a multi-line textbox named "Note text",
+  "Text" or "Label".
+
+**Changed**
+
+- Tab moves between elements only while the board has focus and something is selected; with
+  nothing selected it leaves the board.
+- The board no longer sets an inline `outline: none` and is a tab stop in both shortcut scopes; it
+  draws its own focus ring. Set `--fieldnotes-focus-ring` to restyle it.
+- With reduced motion, pan inertia, the find outline's fade and ping pulses stop, and core's camera
+  moves jump instead of gliding; an explicit `panInertia` or `animate` still wins, so
+  `presentation.start({ animate: true })` now animates under reduced motion.
+- Dialogs return focus to what opened them.
+- The context menu handles keys only while focus is in the menu, on the board or on nothing, so a
+  menu opened with the pointer never takes keys typed elsewhere on the page. When focus was in the
+  menu, Escape, Tab or choosing an item returns focus to the board unless the chosen command moves
+  it elsewhere, such as into a dialog.
+- The minimap canvas has `aria-hidden="true"`.
+- `ElementStore` drops a non-string image `alt` and cuts a longer one to 2,000 characters.
+- `parseState` rejects a file whose image `alt` is not a string.
+
+**Fixed**
+
+- The highlighted command palette row shows its shortcut keys in the main text colour, which
+  meets 4.5:1 contrast in both themes.
+- The context menu paints above the `@fieldnotes/ui` editor interface instead of under its panels.
+
+### Sync 0.33.0 — image alt text
+
+**Changed**
+
+- `isValidElement` checks the optional image field `alt`: an image whose `alt` is not a string or
+  is longer than 2,000 characters is rejected. The `@fieldnotes/core` peer floor stays `>=0.108.0`.
+
+### Sync server 0.34.2 — sync 0.33.0
+
+- Depends on `@fieldnotes/sync` 0.33.0, which validates image `alt`.
+
+### UI 0.4.0 — focus rings, motion and alt text
+
+**Added**
+
+- An Alt text field in the format panel while one unlocked image is selected. It sets the image's
+  `alt` in one undo step when it changes or on a press anywhere outside it; an empty field clears
+  the alt text.
+- `--fieldnotes-ui-focus-ring`, which colours every control's focus ring. Without it the ring
+  follows the board's `focusRing` token.
+- `data-fieldnotes-motion` on every ui root, mirroring the board's resolved motion setting.
+  Buttons drop their colour transition when it is `"reduced"`.
+- The `imageAlt` and `layerList` strings, a label on the layers list, and `aria-controls` on the
+  format and layers panel toggles.
+
+**Changed**
+
+- `--fieldnotes-ui-accent-ink` no longer colours ui focus rings; `--fieldnotes-ui-focus-ring` does,
+  defaulting to the board's `focusRing` token.
+- A toolbar flyout closes when focus moves outside it.
+- The `@fieldnotes/core` peer floor rises to `>=0.114.0 <1.0.0`.
+
 ### Core 0.113.0 — selection and input polish
 
 **Added**

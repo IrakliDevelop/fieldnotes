@@ -222,6 +222,11 @@ describe('isValidElement', () => {
     ['with boolean flip fields is valid', { flipX: true, flipY: false }, true],
     ['with a string flipX is invalid', { flipX: 'yes' }, false],
     ['with a numeric flipY is invalid', { flipY: 1 }, false],
+    ['with alt text is valid', { alt: 'A red barn' }, true],
+    ['with empty alt is valid', { alt: '' }, true],
+    ['with alt at the length limit is valid', { alt: 'x'.repeat(2000) }, true],
+    ['with alt over the length limit is invalid', { alt: 'x'.repeat(2001) }, false],
+    ['with a numeric alt is invalid', { alt: 3 }, false],
   ])('image %s', (_name, fields, expected) => {
     const image = createImage({
       index: 'a0',

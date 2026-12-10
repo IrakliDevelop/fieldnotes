@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { reportFailure } from './report-failure';
+import { notifyEach, reportFailure } from './report-failure';
 
 describe('reportFailure', () => {
   afterEach(() => {
@@ -27,5 +27,42 @@ describe('reportFailure', () => {
     reportFailure(error, 'render failed');
 
     expect(errorSpy).toHaveBeenCalledWith('[fieldnotes] render failed', error);
+  });
+});
+
+describe('notifyEach', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reports a throwing listener and still calls the next one', () => {
+    const reportSpy = vi.fn();
+    vi.stubGlobal('reportError', reportSpy);
+    const error = new Error('boom');
+    const calls: string[] = [];
+    const listeners = new Set<() => void>([
+      () => {
+        throw error;
+      },
+      () => calls.push('second'),
+    ]);
+
+    notifyEach(listeners, 'listener failed');
+
+    expect(reportSpy).toHaveBeenCalledWith(error);
+    expect(calls).toEqual(['second']);
+  });
+
+  it('does not call a listener added during the notification', () => {
+    const calls: string[] = [];
+    const listeners = new Set<() => void>();
+    listeners.add(() => {
+      calls.push('first');
+      listeners.add(() => calls.push('added'));
+    });
+
+    notifyEach(listeners, 'listener failed');
+
+    expect(calls).toEqual(['first']);
   });
 });

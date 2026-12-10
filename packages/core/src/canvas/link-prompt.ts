@@ -33,7 +33,7 @@ export function openLinkPrompt(deps: LinkPromptDeps): () => void {
     if (disposeShell === null) return;
     disposeShell();
     disposeShell = null;
-    focusBoard(deps.wrapper, root);
+    focusBoard(deps.wrapper, root, opener);
     deps.onClose();
   };
   const onKeyDown = (event: KeyboardEvent) => {
@@ -56,6 +56,7 @@ export function openLinkPrompt(deps: LinkPromptDeps): () => void {
     deps.onSubmit(link);
     close();
   };
+  const opener = root.ownerDocument.activeElement;
   disposeShell = openDialogShell({
     container: deps.container,
     root,

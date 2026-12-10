@@ -123,8 +123,12 @@ describe('core public surface', () => {
     ])
       expect(name in FN).toBe(false);
   });
-  it('reports VERSION 0.113.0', () => {
-    expect(FN.VERSION).toBe('0.113.0');
+  it('reports VERSION 0.114.0', () => {
+    expect(FN.VERSION).toBe('0.114.0');
+  });
+
+  it('exports MAX_IMAGE_ALT_LENGTH as 2000', () => {
+    expect(FN.MAX_IMAGE_ALT_LENGTH).toBe(2000);
   });
 
   it('exports the elbow arrow document model without routing helpers', () => {
@@ -223,6 +227,14 @@ describe('core public surface', () => {
     >();
     expectTypeOf<FN.ImageErrorInfo['reason']>().toEqualTypeOf<'load' | 'upload' | undefined>();
     for (const name of ['ContentInserter', 'textHtmlFromPlain', 'MAX_PASTE_TEXT_CHARS']) {
+      expect(name in FN, `${name} should not be exported`).toBe(false);
+    }
+  });
+
+  it('exports the motion setting type and keeps the motion source internal', () => {
+    expectTypeOf<FN.ViewportOptions['motion']>().toEqualTypeOf<FN.MotionSetting | undefined>();
+    expectTypeOf<FN.MotionSetting>().toEqualTypeOf<'system' | 'full' | 'reduced'>();
+    for (const name of ['MotionSource', 'REDUCED_MOTION_QUERY', 'systemPrefersReducedMotion']) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
     }
   });
@@ -418,6 +430,18 @@ describe('core public surface', () => {
       'DEFAULT_PALETTE_STRINGS',
       'FIXED_HELP_ROWS',
       'SceneSearch',
+      'describeElement',
+      'describeSelection',
+      'excerpt',
+      'DEFAULT_A11Y_STRINGS',
+      'resolveA11yStrings',
+      'fillTemplate',
+      'Announcer',
+      'boardA11yFeature',
+      'ANNOUNCE_DELAY_MS',
+      'KeyboardNavigation',
+      'readingOrder',
+      'minimalRevealView',
     ];
     for (const name of removed) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
@@ -600,9 +624,9 @@ describe('core public surface', () => {
     expect([presence.kind, options.staleMs, host]).toEqual(['stroke', 1, null]);
   });
 
-  it('reads VERSION 0.113.0 from a dynamic import', async () => {
+  it('reads VERSION 0.114.0 from a dynamic import', async () => {
     const { VERSION } = await import('./index');
-    expect(VERSION).toBe('0.113.0');
+    expect(VERSION).toBe('0.114.0');
   });
 
   it('does not re-export VTT-domain symbols (moved to @fieldnotes/vtt)', () => {

@@ -14,6 +14,7 @@ import { getBoundTextBox, isBoundTextContainer, layoutBoundText } from './bound-
 import { sanitizeNoteHtml } from './note-sanitizer';
 import { isAllowedLink } from './link';
 import { computeStrokeSegments, transferStrokeRenderData } from './stroke-cache';
+import { MAX_IMAGE_ALT_LENGTH } from './types';
 import type { CanvasElement, ElementType } from './types';
 import { getRegistryToken, type ElementRegistry } from './element-registry';
 import { getDefaultElementRegistry } from './default-registry';
@@ -43,6 +44,16 @@ function sanitizeLink(element: CanvasElement): CanvasElement {
   if (link === undefined || (typeof link === 'string' && isAllowedLink(link))) return element;
   const copy = { ...element };
   delete copy.link;
+  return copy;
+}
+
+function sanitizeAlt(element: CanvasElement): CanvasElement {
+  if (element.type !== 'image' || !('alt' in element)) return element;
+  const alt: unknown = element.alt;
+  if (typeof alt === 'string' && alt.length <= MAX_IMAGE_ALT_LENGTH) return element;
+  const copy = { ...element };
+  if (typeof alt === 'string') copy.alt = alt.slice(0, MAX_IMAGE_ALT_LENGTH);
+  else delete copy.alt;
   return copy;
 }
 
@@ -279,7 +290,7 @@ export class ElementStore {
 
   add(element: CanvasElement, meta?: ElementChangeMeta): void {
     this.refreshRegistry();
-    element = stampDataVersion(sanitizeLink(sanitizeRichText(element)), this.registry);
+    element = stampDataVersion(sanitizeAlt(sanitizeLink(sanitizeRichText(element))), this.registry);
     if (element.type === 'arrow') element = { ...element };
     validateExtensionEnvelope(element, this.registry);
     if (element.index === '') {
@@ -497,7 +508,8 @@ export class ElementStore {
       delete updated.link;
     }
 
-    return stampDataVersion(updated, this.registry);
+    const sanitized = 'alt' in partial ? sanitizeAlt(updated) : updated;
+    return stampDataVersion(sanitized, this.registry);
   }
 
   private prepareBoundArrowUpdates(
@@ -846,7 +858,10 @@ export class ElementStore {
       if (el.index !== '' && (top === undefined || el.index > top)) tops.set(el.layerId, el.index);
     }
     const sanitizedElements = elements.map((el) => {
-      let element = stampDataVersion(sanitizeLink(sanitizeRichText(el)), this.registry);
+      let element = stampDataVersion(
+        sanitizeAlt(sanitizeLink(sanitizeRichText(el))),
+        this.registry,
+      );
       if (element.type === 'arrow') element = { ...element };
       validateExtensionEnvelope(element, this.registry);
       if (element.index !== '') return element;

@@ -30,7 +30,7 @@ const BUILT = [
 ];
 
 const NEXT = [
-  "I'm working on accessibility for the editor interface: keyboard navigation of the selection, focus rings and reduced motion.",
+  "I'm working on translations: one string table for the editor interface, the command palette and the board's announcements.",
 ];
 
 const BUILT_FRAMES = 'Frames that group and clip elements';

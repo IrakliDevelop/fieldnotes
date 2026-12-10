@@ -37,6 +37,8 @@ export interface UiStrings {
   sizeSmall: string;
   sizeMedium: string;
   sizeLarge: string;
+  imageAlt: string;
+  layerList: string;
   layerAdd: string;
   layerName: string;
   layerNew: string;
@@ -90,6 +92,8 @@ export const DEFAULT_UI_STRINGS: UiStrings = {
   sizeSmall: 'Small',
   sizeMedium: 'Medium',
   sizeLarge: 'Large',
+  imageAlt: 'Alt text',
+  layerList: 'Layer list',
   layerAdd: 'Add layer',
   layerName: 'Layer name',
   layerNew: 'Layer {n}',

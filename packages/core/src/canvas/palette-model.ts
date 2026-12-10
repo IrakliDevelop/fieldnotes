@@ -54,11 +54,14 @@ interface HelpFixedRow {
   readonly group: string;
   readonly label: string;
   readonly keys: readonly string[];
+  readonly requires?: 'select.cycle' | 'context-menu';
 }
 
 /** Fixed shortcut rows that do not correspond to registered actions. */
 export const FIXED_HELP_ROWS: readonly HelpFixedRow[] = [
   { group: 'edit', label: 'Paste', keys: ['mod+v'] },
+  { group: 'select', label: 'Select the first element', keys: ['enter'], requires: 'select.cycle' },
+  { group: 'edit', label: 'Open the context menu', keys: ['shift+f10'], requires: 'context-menu' },
   { group: 'palette', label: 'Move through results', keys: ['arrowup', 'arrowdown'] },
   { group: 'palette', label: 'Run the action or go to the element', keys: ['enter'] },
   { group: 'palette', label: 'Close the palette', keys: ['escape'] },
@@ -204,6 +207,7 @@ export function buildHelpSections(
   bindings: Readonly<Record<string, readonly string[]>>,
   label: (def: ActionDefinition) => string,
   strings: PaletteStrings,
+  options?: { readonly contextMenu?: boolean },
 ): HelpSection[] {
   const groups = new Map<string, { label: string; keys: readonly string[] }[]>();
   for (const definition of definitions) {
@@ -219,6 +223,8 @@ export function buildHelpSections(
   const presenting = definitions.some((definition) => definition.id.startsWith('presentation.'));
   for (const fixed of FIXED_HELP_ROWS) {
     if (fixed.group === 'presentation' && !presenting) continue;
+    if (fixed.requires === 'select.cycle' && !bindings['select.cycle']?.length) continue;
+    if (fixed.requires === 'context-menu' && options?.contextMenu === false) continue;
     const rows = groups.get(fixed.group);
     const row = { label: fixed.label, keys: fixed.keys };
     if (rows) rows.push(row);

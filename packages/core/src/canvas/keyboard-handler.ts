@@ -7,6 +7,7 @@ import type { ActionRegistry } from '../actions/action-registry';
 import type { ClipboardBridge } from './clipboard-bridge';
 import { createBuiltinActions } from '../actions/builtin-actions';
 import { isLiveControlTarget } from './live-control';
+import type { KeyboardNavigation } from './keyboard-navigation';
 
 export interface KeyboardHandlerDeps {
   element: HTMLElement;
@@ -25,6 +26,8 @@ export interface KeyboardHandlerDeps {
   dispatchToolHover: (e: PointerEvent) => void;
   getLastPointerWorld: () => { x: number; y: number } | null;
   getCenteredWorld: () => { x: number; y: number };
+  onBoardPaste?: () => void;
+  navigation?: Pick<KeyboardNavigation, 'handleKey' | 'cycle'>;
 }
 
 export class KeyboardHandler {
@@ -42,6 +45,7 @@ export class KeyboardHandler {
       zoomToLevel: (l) => this.zoomToLevel(l),
       canPaste: () => ka.hasClipboard(),
       clipboard: deps.clipboard,
+      cycleSelection: (d, focus) => this.deps.navigation?.cycle(d, focus) ?? false,
     })) {
       deps.actions.register(def);
     }
@@ -122,6 +126,10 @@ export class KeyboardHandler {
       e.preventDefault();
       return;
     }
+    if (this.deps.navigation?.handleKey(e)) {
+      e.preventDefault();
+      return;
+    }
 
     const id = this.shortcutMap.match(e);
     if (id !== null) {
@@ -153,6 +161,8 @@ export class KeyboardHandler {
 
   onPaste = (e: ClipboardEvent): void => {
     if (!this.shouldHandle(e.target)) return;
+    // Before the paste: a memory paste changes the selection synchronously.
+    this.deps.onBoardPaste?.();
     this.deps.clipboard.paste(e, this.deps.getLastPointerWorld() ?? this.deps.getCenteredWorld());
   };
 

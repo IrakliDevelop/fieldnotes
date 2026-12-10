@@ -13,7 +13,7 @@ order: 12
 npm install @fieldnotes/core @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is plain DOM with no runtime dependencies, runs nothing at import, and needs `@fieldnotes/core` 0.113.0 or later.
+`@fieldnotes/ui` is plain DOM with no runtime dependencies, runs nothing at import, and needs `@fieldnotes/core` 0.114.0 or later.
 
 ## Mount the editor
 
@@ -24,7 +24,7 @@ npm install @fieldnotes/core @fieldnotes/ui
 - The layout follows the container's width. At 901px or more with a fine pointer, the toolbar sits top centre, the format panel on the left and the layers panel on the right. Below that, or with a coarse pointer, the toolbar moves to the bottom and both panels open as sheets above it, one at a time.
 - Each option takes a piece's options, or `false` to leave the piece out. `update(options)` replaces them, and `destroy()` removes the controls.
 - The select button opens a flyout with Rectangle selection and [Lasso selection](/docs/tools-and-input/#lasso-and-flip), so touch and pen can draw a lasso without Alt. The shape button's flyout has rectangle, ellipse and line.
-- The format panel shows the style controls of the selection, or of the active tool when nothing is selected, followed by the tool's other options and the arrange buttons. The arrange buttons include [flip](/docs/tools-and-input/#lasso-and-flip) horizontally and vertically. `keys` limits which style controls appear. A slider applies when you let go, so one drag is one [undo step](/docs/undo-and-history/).
+- The format panel shows the style controls of the selection, or of the active tool when nothing is selected, followed by the tool's other options and the arrange buttons. The arrange buttons include [flip](/docs/tools-and-input/#lasso-and-flip) horizontally and vertically. `keys` limits which style controls appear. A slider applies when you let go, so one drag is one [undo step](/docs/undo-and-history/). With one unlocked image selected, an Alt text field sets the image's [alt text](/docs/accessibility/#alt-text-for-images); it saves when it changes or when you press anywhere else, as one undo step.
 - The layers panel lists the [layers](/docs/layers/) top first. Each row can rename, hide, lock, move or delete its layer, or set its opacity, and dragging the handle reorders it.
 
 ## Place the pieces yourself
@@ -58,6 +58,8 @@ Every piece's root has the class `fieldnotes-ui` and `data-fieldnotes-theme="lig
   --fieldnotes-ui-surface: #1e1e22;
 }
 ```
+
+Keyboard focus on a control shows a 2px ring in the board theme's `focusRing` colour; `--fieldnotes-ui-focus-ring` replaces it. Each root also carries `data-fieldnotes-motion="full"` or `"reduced"` from the board's [motion setting](/docs/accessibility/#motion), and buttons drop their colour transition when it is `reduced`.
 
 The [`@fieldnotes/ui` README](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/ui/README.md#theming) lists every variable with its light and dark value, and the class names, which stay the same across releases.
 

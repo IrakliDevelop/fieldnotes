@@ -15,7 +15,7 @@ export interface RemoteFocusReceiverOptions {
   pulseColor?: string;
   pulseDurationMs?: number;
   pulseRadius?: number;
-  /** Animate the camera (default) or jump instantly. */
+  /** Animate the camera or jump instantly. Default: jump when the host reports reduced motion. */
   animate?: boolean;
 }
 
@@ -41,7 +41,8 @@ function audienceIncludes(audience: FocusAudience, role: FocusRole): boolean {
 export class RemoteFocusReceiver {
   private readonly role: FocusRole;
   private readonly animator: CameraAnimator;
-  private readonly animate: boolean;
+  private readonly host: RemoteFocusReceiverHost;
+  private readonly animate: boolean | undefined;
   private readonly pulseColor: string | undefined;
   private readonly overlay: RemotePingOverlay | null;
   private disposed = false;
@@ -49,7 +50,8 @@ export class RemoteFocusReceiver {
   constructor(host: RemoteFocusReceiverHost, options: RemoteFocusReceiverOptions) {
     this.role = options.role;
     this.animator = options.animator;
-    this.animate = options.animate ?? true;
+    this.host = host;
+    this.animate = options.animate;
     this.pulseColor = options.pulseColor;
     this.overlay =
       (options.pulse ?? true)
@@ -76,7 +78,7 @@ export class RemoteFocusReceiver {
     const view = { x: data.x, y: data.y, w: data.w, h: data.h };
     // `isFocusPresence` enforces the same rules as CameraView validation, so
     // wire data cannot make the animator's synchronous validation throw here.
-    if (this.animate) {
+    if (this.animate ?? !(this.host.isMotionReduced?.() ?? false)) {
       this.animator.animateTo(view);
     } else {
       this.animator.jumpTo(view);

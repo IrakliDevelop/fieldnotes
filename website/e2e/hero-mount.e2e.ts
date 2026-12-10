@@ -142,6 +142,13 @@ test('Tab leaves the board', async ({ page }) => {
   expect(await insideBoard()).toBe(false);
 });
 
+test('the hero board is labelled but is not an application', async ({ page }) => {
+  await openHero(page);
+  const wrapper = page.locator(HERO_WRAPPER);
+  await expect(wrapper).not.toHaveAttribute('role');
+  await expect(wrapper).toHaveAttribute('aria-label', /\S/);
+});
+
 test('phone keeps text static', async ({ page }) => {
   test.skip(test.info().project.name !== 'phone', 'phone layout only');
   await openHero(page);

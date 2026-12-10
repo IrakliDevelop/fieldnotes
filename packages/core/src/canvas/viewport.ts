@@ -20,21 +20,17 @@ import type { Point, Bounds } from '../core/types';
 import { ContextMenu } from './context-menu';
 import type { Minimap } from './minimap';
 import { createWrapper, createCanvas, createDomLayer, createPaintStack } from './viewport-dom';
+import { applyBoardTheme } from './viewport-dom';
 import { HybridRenderSurface } from './hybrid-render-surface';
 import { getElementsBoundingBox } from '../elements/bounds';
 import { ToolManager } from '../tools/tool-manager';
 import type { ToolContext } from '../tools/types';
 import type { SelectTool } from '../tools/select-tool';
-import {
-  hitTest,
-  hitTestResizeHandle,
-  hitTestRotateHandle,
-  selectableIds,
-} from '../tools/select-hit';
+import { hitTest, selectableIds } from '../tools/select-hit';
 import { HistoryStack } from '../history/history-stack';
 import { HistoryRecorder } from '../history/history-recorder';
 import { InsertQueue } from './insert-queue';
-import { ContentInserter } from './content-inserter';
+import { ContentInserter, textToolStyle } from './content-inserter';
 import { createImage, createHtmlElement, createShape } from '../elements/element-factory';
 import {
   createBoundText,
@@ -47,6 +43,7 @@ import { exportState as exportCanvasState, parseState } from '../core/state-seri
 import type { ExportImageOptions } from './export-image';
 import type { ExportSvgOptions } from './export-svg';
 import type { ExportPdfOptions } from './export-pdf';
+import { completeExportOptions } from './export-viewport';
 import type { CanvasState, ImportableCanvasState } from '../core/state-serializer';
 import { LayerManager } from '../layers/layer-manager';
 import { InteractMode } from './interact-mode';
@@ -75,7 +72,7 @@ import { ViewportInteractions } from './viewport-interactions';
 import type { RotateDirection } from './selection-rotate';
 import { ActivationController } from './activation-controller';
 import type { ActivationOptions, ElementActivationEvent } from './element-activation';
-import { createRenderHooks } from './render-hooks';
+import { createRenderHooks, registerOverlayHook } from './render-hooks';
 import type { RenderHooks } from './render-hooks';
 import { configureRenderer } from './renderer-setup';
 import { bindStoreListeners } from './store-bindings';
@@ -84,14 +81,24 @@ import type { NotificationController } from '../core/plugin-state-manager';
 import { PluginHost } from './plugin-host';
 import type { HitTestOptions, ViewportOptions } from './viewport-options';
 import type { ServiceKey } from '../core/service-key';
-import { reportFailure } from '../core/report-failure';
+import { notifyEach, reportFailure } from '../core/report-failure';
 import { ContextLossGuard } from './context-loss-guard';
 import { getHierarchyClosure } from '../elements/hierarchy-ops';
 import { normalizeLink } from '../elements/link';
 import { LinkController } from './link-controller';
 import { watchPixelDensity } from './pixel-density';
+import { MotionSource, type MotionSetting } from './motion';
 import type { PresentationApi } from './presentation';
-import { coreActionsPlugin, createFeatureHost, INERT_PRESENTATION } from './feature-host';
+import {
+  coreActionsPlugin,
+  createFeatureHost,
+  INERT_PALETTE,
+  INERT_PRESENTATION,
+  INERT_SHORTCUTS_HELP,
+  type FeatureHost,
+} from './feature-host';
+import { resolveA11yStrings } from './a11y-strings';
+import { boardA11yFeature } from './features/a11y-feature';
 import type { PaletteApi } from './command-palette';
 import type { ShortcutsHelpApi } from './shortcuts-help';
 export type {
@@ -121,18 +128,6 @@ function noop(): void {
   // Stable unsubscribe handle for listeners that can never fire.
 }
 
-const INERT_PALETTE: PaletteApi = {
-  open: noop,
-  close: noop,
-  isOpen: () => false,
-};
-
-const INERT_SHORTCUTS_HELP: ShortcutsHelpApi = {
-  open: noop,
-  close: noop,
-  isOpen: () => false,
-};
-
 export class Viewport {
   readonly camera: Camera;
   readonly store: ElementStore;
@@ -144,6 +139,7 @@ export class Viewport {
   private readonly canvasEl: HTMLCanvasElement;
   private readonly paintStack: HTMLDivElement;
   private readonly wrapper: HTMLDivElement;
+  private readonly motion: MotionSource;
   private readonly contextLossGuard: ContextLossGuard;
   private readonly disposers: (() => void)[] = [];
   private readonly actionRegistry: ActionRegistry;
@@ -193,6 +189,7 @@ export class Viewport {
   private readonly activationController: ActivationController;
   private readonly resizeListeners = new Set<() => void>();
   private readonly selectionTracker: SelectionTracker;
+  private readonly features: FeatureHost;
   private readonly stateChangeListeners = new Set<() => void>();
 
   constructor(
@@ -262,6 +259,7 @@ export class Viewport {
       fontSizePresets: options.fontSizePresets,
       toolbar: options.toolbar,
       placeholder: options.placeholder,
+      a11yStrings: resolveA11yStrings(options.a11y?.strings),
     });
     this.noteEditor.setTheme(this.theme);
     this.noteEditor.setOnInput((id) => this.interactions.liveFitHeight(id));
@@ -301,8 +299,10 @@ export class Viewport {
       setSelection: (ids) => this.getSelectTool()?.setSelection(ids),
     });
 
-    this.wrapper = createWrapper();
-    this.wrapper.dataset.fieldnotesTheme = this.theme.base;
+    this.wrapper = createWrapper(container.getRootNode());
+    applyBoardTheme(this.wrapper, this.theme);
+    this.motion = new MotionSource(options.motion ?? 'system', this.wrapper);
+    this.disposers.push(() => this.motion.dispose());
     this.noteEditor.setFocusReturnTarget(this.wrapper);
     this.canvasEl = createCanvas();
     this.paintStack = createPaintStack();
@@ -363,6 +363,7 @@ export class Viewport {
       setSelection: (ids: string[]) => this.getSelectTool()?.setSelection(ids),
       editElement: (id: string) => this.interactions.startEditingElement(id),
       fitNoteHeight: (id: string) => this.interactions.fitNoteHeight(id),
+      isMotionReduced: () => this.motion.isReduced(),
       setCursor: (cursor: string) => {
         this.wrapper.style.cursor = cursor;
       },
@@ -407,16 +408,8 @@ export class Viewport {
         insertText: (t, a, l) => this.inserter.insertText(t, a, l),
       },
       panInertia: options.panInertia,
-      isOnSelectionHandle: (clientX, clientY) => {
-        if (this.toolManager.activeTool?.name !== 'select') return false;
-        const rect = this.wrapper.getBoundingClientRect();
-        const world = this.camera.screenToWorld({ x: clientX - rect.left, y: clientY - rect.top });
-        const ids = this.getSelectedIds();
-        return (
-          hitTestResizeHandle(world, this.toolContext, ids) !== null ||
-          hitTestRotateHandle(world, this.toolContext, ids) !== null
-        );
-      },
+      isMotionReduced: () => this.motion.isReduced(),
+      isOnSelectionHandle: (x, y) => this.interactions.isOnSelectionHandle(x, y),
       actions: this.actionRegistry,
       embeddedWheel: options.embedded,
       wheel: options.wheel,
@@ -425,22 +418,17 @@ export class Viewport {
       },
       acceptsPointer,
       onToolGestureChange: () => this.actionRegistry.notifyStateChange(),
+      onBoardPaste: () => this.features.boardPasted(),
+      isKeyboardNavigationBlocked: () =>
+        this.presentation.getState().active || this.features.hasOpenOverlay(),
+      openKeyboardContextMenu: (p) => this.openContextMenu(p, { focus: true }),
     });
     this.disposers.push(() => this.inputHandler.destroy());
     this.inserter = new ContentInserter({
       store: this.store,
       elementRegistry: this.elementRegistry,
       getActiveLayerId: () => this.layerManager.activeLayerId,
-      getTextStyle: () => {
-        const o = this.toolManager.getTool('text')?.getOptions?.();
-        return o &&
-          'fontSize' in o &&
-          typeof o.fontSize === 'number' &&
-          'color' in o &&
-          typeof o.color === 'string'
-          ? { fontSize: o.fontSize, color: o.color }
-          : null;
-      },
+      getTextStyle: () => textToolStyle(this.toolManager.getTool('text')),
       insertElements: (els, a) => this.inputHandler.insertElements(els, a),
       insertWhenIdle: (run) => this.insertQueue.insertWhenIdle(run),
       transaction: (run) => this.transaction(run),
@@ -470,6 +458,7 @@ export class Viewport {
         this.getSelectTool()?.setSelection([id]);
       },
       setLink: (ids, link) => this.setLink(ids, link),
+      reducedMotion: () => this.motion.isReduced(),
     });
     const coreActions = [
       ...createLinkActions({
@@ -511,7 +500,8 @@ export class Viewport {
         onCommand: (id) => {
           this.actionRegistry.run(id, { source: 'menu' });
         },
-        onClose: noop,
+        board: this.wrapper,
+        onReturnFocus: () => this.wrapper.focus({ preventScroll: true }),
         getTheme: () => this.theme,
         onThemeChange: (listener) => this.themes.onChange(listener),
       });
@@ -525,16 +515,21 @@ export class Viewport {
       () => this.insertQueue.destroy(),
     );
 
-    createFeatureHost({
+    this.features = createFeatureHost({
       viewport: this,
       container: this.container,
       wrapper: this.wrapper,
       actions: this.actionRegistry,
+      a11yStrings: resolveA11yStrings(options.a11y?.strings),
+      onLocalSelectionChange: (l) => this.selectionTracker.onLocalChange(l),
+      isGestureActive: () => this.inputHandler.isToolGestureActive,
       getActionContext: () => this.currentActionContext(),
       getBindings: () => this.inputHandler.shortcuts.getBindings(),
       matchShortcut: (event) => this.inputHandler.matchShortcut(event),
       stopCameraMotion: () => this.inputHandler.stopPanInertia(),
+      isMotionReduced: () => this.motion.isReduced(),
       closeContextMenu: () => this.contextMenu?.close(),
+      hasContextMenu: () => this.contextMenu !== null,
       selectionColor: () => options.selectionColor ?? this.theme.tokens.selection,
       clearSelection: () => this.getSelectTool()?.setSelection([]),
       isMac,
@@ -555,6 +550,7 @@ export class Viewport {
     try {
       this.pluginHost.configurePlugins([
         coreActionsPlugin(coreActions),
+        boardA11yFeature(options.a11y),
         ...(options.plugins ?? []),
       ]);
     } catch (error) {
@@ -678,6 +674,7 @@ export class Viewport {
       isMac,
       activeToolName: () => this.toolManager.activeTool?.name ?? null,
       openLink: (id, e) => this.links.open(id, e),
+      getSelectedIds: () => this.getSelectedIds(),
     });
     // Editing commits while the recorder and store listeners are still attached.
     this.disposers.push(
@@ -700,15 +697,8 @@ export class Viewport {
       throw error;
     }
 
-    const emitStateChange = () => {
-      for (const listener of [...this.stateChangeListeners]) {
-        try {
-          listener();
-        } catch (error) {
-          reportFailure(error, 'onStateChange listener failed');
-        }
-      }
-    };
+    const emitStateChange = () =>
+      notifyEach(this.stateChangeListeners, 'onStateChange listener failed');
     this.disposers.push(
       this.store.onChange(emitStateChange),
       this.camera.onChange(emitStateChange),
@@ -888,6 +878,31 @@ export class Viewport {
     return this.themes.onSpecChange(listener);
   }
 
+  /** Sets the motion preference; `'system'` follows prefers-reduced-motion. */
+  setMotion(motion: MotionSetting): void {
+    this.motion.set(motion);
+  }
+
+  /** What was last passed to setMotion, or the constructor option. */
+  getMotion(): MotionSetting {
+    return this.motion.setting;
+  }
+
+  /** True when core skips animations. */
+  isMotionReduced(): boolean {
+    return this.motion.isReduced();
+  }
+
+  /** Fires when isMotionReduced() changes. */
+  onMotionChange(listener: (reduced: boolean) => void): () => void {
+    return this.motion.onChange(listener);
+  }
+
+  /** Speaks `message` through the board's live region; does nothing with `a11y: { announce: false }`. */
+  announce(message: string): void {
+    this.features.announce(message, 'host');
+  }
+
   /** Focus inside `element` counts as inside the viewport for shortcuts. Returns a disposer. */
   addKeyboardScope(element: HTMLElement): () => void {
     return this.inputHandler.addKeyboardScope(element);
@@ -915,26 +930,7 @@ export class Viewport {
    * unsubscribe that also erases the overlay's last frame.
    */
   registerOverlay(draw: OverlayRenderer): () => void {
-    const dispose = this._renderHooks.viewport.register({
-      overlay: (ctx) => {
-        ctx.save();
-        try {
-          draw(ctx);
-        } catch {
-          // One faulty overlay must not take down the frame or its siblings.
-        } finally {
-          ctx.restore();
-        }
-      },
-    });
-    this.requestOverlayRender();
-    let disposed = false;
-    return () => {
-      if (disposed) return;
-      disposed = true;
-      dispose();
-      this.requestOverlayRender();
-    };
+    return registerOverlayHook(this._renderHooks, draw, () => this.requestOverlayRender());
   }
 
   exportState(): CanvasState {
@@ -962,22 +958,13 @@ export class Viewport {
       layerManager: this.layerManager,
       options: <T extends ExportImageOptions | ExportSvgOptions | ExportPdfOptions>(
         options?: T,
-      ): T => {
-        const base = (options ?? {}) as T;
-        const htmlPainters = base.htmlPainters ?? this.html.painters;
-        const declared = htmlPainters.canvasTypes;
-        const expectedCanvasTypes = base.expectedCanvasTypes
-          ? new Set([...declared, ...base.expectedCanvasTypes])
-          : declared;
-        return {
-          ...base,
-          htmlPainters,
-          expectedCanvasTypes,
-          elementRegistry: base.elementRegistry ?? this.elementRegistry,
-          renderHooks: base.renderHooks ?? this._renderHooks,
-          theme: base.theme ?? { base: this.theme.base, tokens: this.theme.tokens },
-        };
-      },
+      ): T =>
+        completeExportOptions(options, {
+          htmlPainters: this.html.painters,
+          elementRegistry: this.elementRegistry,
+          renderHooks: this._renderHooks,
+          theme: this.theme,
+        }),
     };
   }
 
@@ -1360,11 +1347,11 @@ export class Viewport {
     return this.inputHandler.hasClipboard();
   }
 
-  openContextMenu(screenPos: Point): void {
-    if (!this.contextMenu) return;
+  openContextMenu(screenPos: Point, options?: { focus?: boolean }): boolean {
+    if (!this.contextMenu) return false;
     const items = buildContextMenuItems(this.actionRegistry, this.currentActionContext());
-    if (items.length === 0) return;
-    this.contextMenu.open(items, screenPos);
+    if (items.length > 0) this.contextMenu.open(items, screenPos, options);
+    return items.length > 0;
   }
 
   /**
@@ -1519,7 +1506,7 @@ export class Viewport {
   }
 
   private applyTheme(theme: ResolvedTheme): void {
-    this.wrapper.dataset.fieldnotesTheme = theme.base;
+    applyBoardTheme(this.wrapper, theme);
     this.background.setTheme(theme);
     this.renderer.setTheme(theme);
     this.toolContext.theme = theme;

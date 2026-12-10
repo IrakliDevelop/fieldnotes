@@ -25,6 +25,7 @@ export interface LinkControllerDeps {
   /** Switches to the select tool if needed and selects the one element. */
   selectElement: (id: string) => void;
   setLink: (ids: readonly string[], link: string | null) => void;
+  reducedMotion: () => boolean;
 }
 
 export class LinkController {
@@ -93,8 +94,7 @@ export class LinkController {
         interactive: true,
       });
     }
-    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
-      this.linkAnimator.jumpTo(view);
+    if (this.deps.reducedMotion()) this.linkAnimator.jumpTo(view);
     else this.linkAnimator.animateTo(view);
     this.deps.selectElement(id);
   }

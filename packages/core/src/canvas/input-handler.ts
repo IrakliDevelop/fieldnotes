@@ -14,6 +14,7 @@ import { ClipboardBridge } from './clipboard-bridge';
 import { getDefaultElementRegistry } from '../elements/default-registry';
 import { KeyboardActions } from './keyboard-actions';
 import { KeyboardHandler } from './keyboard-handler';
+import { KeyboardNavigation } from './keyboard-navigation';
 import { PanInertia } from './pan-inertia';
 import { isLiveControlTarget } from './live-control';
 import { normalizeWheel, wheelZoomFactor } from './wheel';
@@ -54,6 +55,8 @@ export interface InputHandlerOptions {
   getCenteredWorld?: () => { x: number; y: number };
   clipboardHost?: ClipboardHost;
   panInertia?: boolean;
+  /** Read at each flick; ignored when `panInertia` is given. */
+  isMotionReduced?: () => boolean;
   /** True when the client point is on a selection handle, which wins over a live control. */
   isOnSelectionHandle?: (clientX: number, clientY: number) => boolean;
   /** Plain wheel scrolls the page and calls `onWheelPassThrough`; Ctrl/⌘+wheel and Safari gestures zoom. */
@@ -66,6 +69,12 @@ export interface InputHandlerOptions {
   actions: ActionRegistry;
   /** Called whenever a tool gesture starts or ends. */
   onToolGestureChange?: () => void;
+  /** Called when the board handles a native paste event (KeyboardHandler.onPaste). */
+  onBoardPaste?: () => void;
+  /** A presentation is running or an overlay is open; keyboard navigation stands aside. */
+  isKeyboardNavigationBlocked?: () => boolean;
+  /** Shift+F10 / ContextMenu key; client coordinates; returns whether a menu opened. */
+  openKeyboardContextMenu?: (clientPos: Point) => boolean;
 }
 
 export class InputHandler {
@@ -95,10 +104,10 @@ export class InputHandler {
   private readonly actions: KeyboardActions;
   private readonly clipboard: ClipboardBridge;
   private readonly keyboard: KeyboardHandler;
+  private readonly navigation: KeyboardNavigation;
   private readonly scope: 'focus' | 'window';
   private readonly openContextMenu?: (screenPos: Point, world: Point) => void;
   private readonly panInertia: PanInertia;
-  private readonly panInertiaEnabled: boolean;
   private readonly isOnSelectionHandle?: (clientX: number, clientY: number) => boolean;
   private coastStoppedByPointer = false;
   private readonly embeddedWheel: boolean;
@@ -139,7 +148,6 @@ export class InputHandler {
     this.onWheelPassThrough = options.onWheelPassThrough;
     this.acceptsPointer = options.acceptsPointer;
     this.onToolGestureChange = options.onToolGestureChange;
-    this.panInertiaEnabled = options.panInertia ?? true;
     this.panInertia = new PanInertia({
       pan: (dx, dy) => this.camera.pan(dx, dy),
       now: () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
@@ -148,7 +156,7 @@ export class InputHandler {
       cancelFrame: (id) => {
         if (typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(id);
       },
-      enabled: () => this.panInertiaEnabled,
+      enabled: () => options.panInertia ?? !(options.isMotionReduced?.() ?? false),
     });
     this.scope = options.shortcuts?.scope ?? 'focus';
     this.clipboard = new ClipboardBridge({
@@ -169,6 +177,18 @@ export class InputHandler {
         insertText: () => undefined,
       },
     });
+    this.navigation = new KeyboardNavigation({
+      element: this.element,
+      camera: this.camera,
+      getToolManager: () => this.toolManager,
+      getToolContext: () => this.toolContext,
+      isToolActive: () => this.isToolActive,
+      isMotionReduced: options.isMotionReduced ?? (() => false),
+      stopCameraMotion: () => this.panInertia.cancel(),
+      isBlocked: options.isKeyboardNavigationBlocked ?? (() => false),
+      isCycleBound: () => (this.keyboard.shortcuts.getBindings()['select.cycle']?.length ?? 0) > 0,
+      openContextMenu: options.openKeyboardContextMenu,
+    });
     this.keyboard = new KeyboardHandler({
       element: this.element,
       camera: this.camera,
@@ -188,13 +208,11 @@ export class InputHandler {
       dispatchToolHover: (e) => this.dispatchToolHover(e),
       getLastPointerWorld: () => this.lastPointerWorld(),
       getCenteredWorld: options.getCenteredWorld ?? (() => ({ x: 0, y: 0 })),
+      onBoardPaste: options.onBoardPaste,
+      navigation: this.navigation,
     });
     this.element.style.touchAction = 'none';
-    if (this.scope === 'focus') {
-      this.element.tabIndex = 0;
-      // Suppressed like other canvas SDKs; consumers needing a focus ring style their container.
-      this.element.style.outline = 'none';
-    }
+    this.element.tabIndex = 0;
     this.bind();
   }
 
@@ -242,15 +260,13 @@ export class InputHandler {
     this.panInertia.cancel();
     this.coastStoppedByPointer = false;
     this.actions.dispose();
+    this.navigation.dispose();
     this.abortController.abort();
     this.inputFilter.reset();
     this.cancelLongPress();
     this.deferredDown = null;
     this.lastPointerEvent = null;
-    if (this.scope === 'focus') {
-      this.element.removeAttribute('tabindex');
-      this.element.style.outline = '';
-    }
+    this.element.removeAttribute('tabindex');
   }
 
   private bind(): void {
@@ -728,7 +744,7 @@ export class InputHandler {
 
   private focusSelf(): void {
     if (this.scope !== 'focus' || this.isInScope()) return;
-    this.element.focus({ preventScroll: true });
+    this.element.focus({ preventScroll: true, focusVisible: false });
   }
 
   private cancelToolIfActive(e: PointerEvent): void {

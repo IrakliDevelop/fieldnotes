@@ -93,6 +93,7 @@ export class MinimapController {
   private dragging = false;
   private disposed = false;
   private readonly unsubs: (() => void)[] = [];
+  private readonly ownsAriaHidden: boolean;
 
   constructor(
     private readonly viewport: Viewport,
@@ -126,6 +127,9 @@ export class MinimapController {
     this.renderer.setHtmlPainters(this.htmlPainters);
     this.renderer.setRenderTarget('minimap');
     this.applyCanvasSize();
+    // A pointer-only overview; the board itself carries the accessible state.
+    this.ownsAriaHidden = !canvas.hasAttribute('aria-hidden');
+    canvas.setAttribute('aria-hidden', 'true');
 
     const onScene = () => this.markSceneDirty();
     this.unsubs.push(
@@ -205,6 +209,7 @@ export class MinimapController {
       this.frameId = null;
     }
     for (const unsub of this.unsubs.splice(0)) unsub();
+    if (this.ownsAriaHidden) this.canvas.removeAttribute('aria-hidden');
     if (this.interactive) {
       this.canvas.removeEventListener('pointerdown', this.onPointerDown);
       this.canvas.removeEventListener('pointermove', this.onPointerMove);

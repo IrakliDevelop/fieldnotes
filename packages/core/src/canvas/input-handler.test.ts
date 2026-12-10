@@ -2913,7 +2913,7 @@ describe('InputHandler', () => {
 
     it('makes the element focusable and focuses it on pointer down', () => {
       expect(element.tabIndex).toBe(0);
-      expect(element.style.outline).toBe('none');
+      expect(element.style.outline).toBe('');
       const outside = document.createElement('button');
       document.body.appendChild(outside);
       outside.focus();
@@ -2948,6 +2948,18 @@ describe('InputHandler', () => {
       expect(document.activeElement).toBe(child);
       pointerUp(element, { button: 0 });
       element.removeChild(child);
+    });
+
+    it('pointer down focuses the element without a visible focus ring', () => {
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      outside.focus();
+      const focus = vi.spyOn(element, 'focus');
+
+      pointerDown(element, { button: 0, clientX: 5, clientY: 5, pointerType: 'mouse' });
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true, focusVisible: false });
+      pointerUp(element, { button: 0 });
+      document.body.removeChild(outside);
     });
   });
 
@@ -3002,25 +3014,26 @@ describe('InputHandler', () => {
   });
 
   describe('destroy DOM cleanup', () => {
-    it('removes the tabindex and outline it set in focus scope', () => {
+    it('removes the tabindex it set', () => {
       const el = document.createElement('div');
       document.body.appendChild(el);
       const h = new InputHandler(el, new Camera(), { actions: stubActionRegistry() });
       expect(el.tabIndex).toBe(0);
+      expect(el.style.outline).toBe('');
       h.destroy();
       expect(el.hasAttribute('tabindex')).toBe(false);
       expect(el.style.outline).toBe('');
       document.body.removeChild(el);
     });
 
-    it('leaves the element untouched in window scope', () => {
+    it('makes the element a tab stop in window scope too', () => {
       const el = document.createElement('div');
       document.body.appendChild(el);
       const h = new InputHandler(el, new Camera(), {
         shortcuts: { scope: 'window' },
         actions: stubActionRegistry(),
       });
-      expect(el.hasAttribute('tabindex')).toBe(false);
+      expect(el.tabIndex).toBe(0);
       h.destroy();
       expect(el.hasAttribute('tabindex')).toBe(false);
       document.body.removeChild(el);
@@ -3171,6 +3184,28 @@ describe('InputHandler', () => {
 
       expect(panSpy.mock.calls.length).toBe(liveCalls);
     });
+
+    it.each([
+      { panInertia: undefined, coasts: false },
+      { panInertia: true, coasts: true },
+    ])(
+      'with reduced motion and panInertia $panInertia, a flick coasts: $coasts',
+      ({ panInertia, coasts }) => {
+        handler.destroy();
+        handler = new InputHandler(element, camera, {
+          panInertia,
+          isMotionReduced: () => true,
+          actions: stubActionRegistry(),
+        });
+        const panSpy = vi.spyOn(camera, 'pan');
+
+        flickMousePan();
+        const liveCalls = panSpy.mock.calls.length;
+        flushFrames();
+
+        expect(panSpy.mock.calls.length > liveCalls).toBe(coasts);
+      },
+    );
 
     it('cancels an in-flight coast on the next pointer down', () => {
       handler.destroy();

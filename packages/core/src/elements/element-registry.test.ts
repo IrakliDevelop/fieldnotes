@@ -213,6 +213,33 @@ describe('ElementRegistry', () => {
     expect(registry.getAdapter('test:no-search-text')?.searchText).toBeUndefined();
   });
 
+  it('register forwards describe with the unwrapped element', () => {
+    const registry = new ElementRegistry(getDefaultElementRegistry());
+    const envelope: ExtensionElementEnvelope = {
+      id: 'token-1',
+      type: 'extension',
+      extensionType: 'test:token',
+      position: { x: 0, y: 0 },
+      index: 'a0',
+      version: 1,
+      locked: false,
+      layerId: 'default',
+      data: { name: 'Goblin' },
+    };
+    registry.register<{ id: string; type: string; name: string } & ExtensionElementEnvelope>({
+      type: 'test:token',
+      legacyTypes: [],
+      decodeLegacy: () => ({ ...envelope, name: 'Goblin' }),
+      validateData: () => true,
+      unwrap: (el) => ({ ...el, name: String(el.data['name']) }),
+      wrap: (el) => el,
+      bounds: () => null,
+      describe: (el) => `${el.name}, unwrapped`,
+    });
+
+    expect(registry.getAdapter('test:token')?.describe?.(envelope)).toBe('Goblin, unwrapped');
+  });
+
   it('keeps cache tokens internal and advances only for successful local or parent changes', () => {
     const parent = new ElementRegistry();
     const child = new ElementRegistry(parent);

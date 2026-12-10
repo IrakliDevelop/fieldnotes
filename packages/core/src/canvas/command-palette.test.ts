@@ -706,6 +706,18 @@ describe('command palette', () => {
     expect(rows(container)[0]?.textContent).toContain('Roadmap');
   });
 
+  it('Escape returns focus to the toolbar button that opened it', () => {
+    const { container, palette } = makeDeps();
+    const button = document.createElement('button');
+    document.body.append(button);
+    cleanup.push(() => button.remove());
+    button.focus();
+    palette.open();
+    key(input(container), 'Escape');
+    expect(palette.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
   it('close preserves focus moved to an outside input', () => {
     const { palette } = makeDeps();
     const outside = document.createElement('input');
@@ -915,6 +927,40 @@ describe('CommandPalette reveal', () => {
     expect(fixture.calls.stop).toHaveBeenCalledOnce();
   });
 
+  it('the reducedMotion dep jumps the camera and drops the find outline without a fade', () => {
+    let clock = 0;
+    const overlayFrames: (() => void)[] = [];
+    const overlay = makeHost();
+    const fixture = makeDeps({
+      reducedMotion: () => true,
+      overlayHost: overlay.host,
+      now: () => clock,
+    });
+    addAction(fixture.harness, 'test.ping', 'Ping test');
+    fixture.harness.viewport.store.add({
+      ...createNote({ position: { x: 100, y: 100 }, size: { w: 50, h: 20 }, text: 'Budget ping' }),
+      id: 'budget',
+    });
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => {
+      overlayFrames.push(callback);
+      return overlayFrames.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    fixture.palette.open('ping');
+    key(input(fixture.container), 'ArrowDown');
+    expect(fixture.deps.camera.position).toEqual({ x: 275, y: 190 });
+    fixture.palette.close();
+    clock = 1500;
+    const held = recordingCanvas();
+    overlay.getRenderer()?.(held.ctx);
+    expect(held.strokes).toEqual([{ style: '#2196F3', alpha: 1 }]);
+    clock = 1501;
+    for (const frame of overlayFrames.splice(0)) frame();
+    const gone = recordingCanvas();
+    overlay.getRenderer()?.(gone.ctx);
+    expect(gone.strokes).toEqual([]);
+  });
+
   it('re-opening while open resamples reduced motion', () => {
     let reducedMotion = false;
     const media = vi.fn(() => ({ matches: reducedMotion }));
@@ -922,6 +968,7 @@ describe('CommandPalette reveal', () => {
       query === '(prefers-reduced-motion: reduce)' ? media() : { matches: false },
     );
     const fixture = makeDeps();
+    media.mockClear();
     addAction(fixture.harness, 'test.ping', 'Ping test');
     fixture.harness.viewport.store.add({
       ...createNote({ position: { x: 100, y: 100 }, size: { w: 50, h: 20 }, text: 'Budget ping' }),

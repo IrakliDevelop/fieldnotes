@@ -11,11 +11,13 @@ import { CameraAnimator } from './camera-animator';
 import type { FrameScheduler } from './camera-animator';
 import { focusBoard, openDialogShell } from './dialog-shell';
 import { LingerOverlay } from './linger-overlay';
+import { systemPrefersReducedMotion } from './motion';
 import type { LingerOverlayHost } from './linger-overlay';
 import { formatBinding, revealView, searchActions } from './palette-model';
 import type { PaletteActionRow, PaletteStrings } from './palette-model';
 import type { ShortcutsHelpApi } from './shortcuts-help';
 import type { ResolvedTheme } from './theme';
+import { visuallyHidden } from './viewport-dom';
 
 export interface PaletteApi {
   /** Opens the palette with `query` in the input (empty by default); re-opening replaces it. */
@@ -46,6 +48,8 @@ export interface CommandPaletteDeps {
   frames?: FrameScheduler;
   now?: () => number;
   getTheme?: () => ResolvedTheme;
+  /** Absent: the system query, sampled on open as today. */
+  reducedMotion?: () => boolean;
 }
 
 interface HitExcerpt {
@@ -118,10 +122,12 @@ export class CommandPalette implements PaletteApi {
   private activeKey: string | null = null;
   private rowSignature: string | null = null;
   private disposeShell: (() => void) | null = null;
+  private opener: Element | null = null;
   private unsubscribers: (() => void)[] = [];
   private scheduled = false;
   private animator: CameraAnimator | null = null;
   private highlight: LingerOverlay<Bounds> | null = null;
+  private highlightReduced = false;
   private highlightedElementId: string | null = null;
   private reduceMotion = false;
 
@@ -131,8 +137,7 @@ export class CommandPalette implements PaletteApi {
   }
 
   open(query = ''): void {
-    this.reduceMotion =
-      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reduceMotion = this.deps.reducedMotion?.() ?? systemPrefersReducedMotion();
     if (this.input) {
       this.input.value = query;
       this.render();
@@ -165,17 +170,7 @@ export class CommandPalette implements PaletteApi {
     const status = document.createElement('div');
     status.className = 'fieldnotes-palette-status';
     status.setAttribute('aria-live', 'polite');
-    Object.assign(status.style, {
-      position: 'absolute',
-      width: '1px',
-      height: '1px',
-      padding: '0',
-      margin: '-1px',
-      overflow: 'hidden',
-      clip: 'rect(0, 0, 0, 0)',
-      whiteSpace: 'nowrap',
-      border: '0',
-    });
+    visuallyHidden(status);
     input.value = query;
     input.addEventListener('input', () => this.render());
     root.append(input, list, status);
@@ -183,6 +178,7 @@ export class CommandPalette implements PaletteApi {
     this.input = input;
     this.list = list;
     this.status = status;
+    this.opener = root.ownerDocument.activeElement;
     this.disposeShell = openDialogShell({
       container: this.deps.container,
       root,
@@ -202,7 +198,7 @@ export class CommandPalette implements PaletteApi {
     this.highlight?.linger('find');
     this.highlightedElementId = null;
     this.teardown();
-    focusBoard(this.deps.wrapper, root);
+    focusBoard(this.deps.wrapper, root, this.opener);
   }
 
   isOpen(): boolean {
@@ -468,10 +464,12 @@ export class CommandPalette implements PaletteApi {
     }
     if (this.reduceMotion) this.animator.jumpTo(view);
     else this.animator.animateTo(view);
-    if (this.highlight === null) {
+    if (this.highlight === null || this.highlightReduced !== this.reduceMotion) {
+      this.highlight?.dispose();
+      this.highlightReduced = this.reduceMotion;
       this.highlight = new LingerOverlay(
         this.deps.overlayHost,
-        { holdMs: 1500, fadeMs: 400 },
+        { holdMs: 1500, fadeMs: this.reduceMotion ? 0 : 400 },
         (ctx, entry, alpha) => {
           const pad = 4 / this.deps.camera.zoom;
           ctx.globalAlpha = alpha;

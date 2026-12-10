@@ -105,17 +105,18 @@ export class KeyboardActions {
     this.nudgeTxId = null;
   }
 
-  deleteSelected(): void {
-    if (this.deps.isToolActive()) return;
+  deleteSelected(): boolean {
+    if (this.deps.isToolActive()) return false;
     this.flushPendingNudge();
     const sel = this.selectTool();
-    if (!sel) return;
+    if (!sel) return false;
     const elements = getHierarchyClosure(sel.tool.selectedIds, sel.ctx.store).elements;
-    if (elements.length === 0) return;
+    if (elements.length === 0) return false;
     this.inHistory(() => {
       for (const element of [...elements].reverse()) sel.ctx.store.remove(element.id);
     });
     sel.ctx.requestRender();
+    return true;
   }
 
   private inHistory(fn: () => void): void {
@@ -124,30 +125,32 @@ export class KeyboardActions {
     else fn();
   }
 
-  undo(): void {
-    if (this.deps.isToolActive()) return;
+  undo(): boolean {
+    if (this.deps.isToolActive()) return false;
     this.flushPendingNudge();
     const ctx = this.deps.getToolContext();
     const stack = this.deps.getHistoryStack();
-    if (!stack || !ctx) return;
+    if (!stack || !ctx) return false;
     const recorder = this.deps.getHistoryRecorder();
     recorder?.pause();
-    stack.undo(ctx.store);
+    const replayed = stack.undo(ctx.store);
     recorder?.resume();
     ctx.requestRender();
+    return replayed;
   }
 
-  redo(): void {
-    if (this.deps.isToolActive()) return;
+  redo(): boolean {
+    if (this.deps.isToolActive()) return false;
     this.flushPendingNudge();
     const ctx = this.deps.getToolContext();
     const stack = this.deps.getHistoryStack();
-    if (!stack || !ctx) return;
+    if (!stack || !ctx) return false;
     const recorder = this.deps.getHistoryRecorder();
     recorder?.pause();
-    stack.redo(ctx.store);
+    const replayed = stack.redo(ctx.store);
     recorder?.resume();
     ctx.requestRender();
+    return replayed;
   }
 
   /** The selection's hierarchy closure; `[]` during a gesture or without a selection. */
@@ -175,12 +178,12 @@ export class KeyboardActions {
     return this.clipboard.length > 0;
   }
 
-  paste(): void {
-    if (this.deps.isToolActive()) return;
+  paste(): boolean {
+    if (this.deps.isToolActive()) return false;
     this.flushPendingNudge();
-    if (this.clipboard.length === 0) return;
+    if (this.clipboard.length === 0) return false;
     const sel = this.selectTool();
-    if (!sel) return;
+    if (!sel) return false;
 
     const cursor = this.deps.getLastPointerWorld?.() ?? null;
     if (cursor) {
@@ -192,22 +195,24 @@ export class KeyboardActions {
         const centerX = bbox.x + bbox.w / 2;
         const centerY = bbox.y + bbox.h / 2;
         this.insertClones(this.clipboard, { x: cursor.x - centerX, y: cursor.y - centerY }, sel);
-        return;
+        return true;
       }
     }
 
     this.pasteCount++;
     this.insertClones(this.clipboard, { x: this.pasteCount * 20, y: this.pasteCount * 20 }, sel);
+    return true;
   }
 
-  duplicate(): void {
-    if (this.deps.isToolActive()) return;
+  duplicate(): boolean {
+    if (this.deps.isToolActive()) return false;
     this.flushPendingNudge();
     const sel = this.selectTool();
-    if (!sel) return;
+    if (!sel) return false;
     const source = getHierarchyClosure(sel.tool.selectedIds, sel.ctx.store).elements;
-    if (source.length === 0) return;
+    if (source.length === 0) return false;
     this.insertClones(source, { x: 20, y: 20 }, sel);
+    return true;
   }
 
   /** Inserts clones of `source` centred on `anchor`; returns the selected root ids. */
@@ -261,52 +266,36 @@ export class KeyboardActions {
     sel.ctx.requestRender();
   }
 
-  cycleSelection(direction: 1 | -1): void {
-    if (this.deps.isToolActive()) return;
-    const tm = this.deps.getToolManager();
-    const ctx = this.deps.getToolContext();
-    if (!tm || !ctx) return;
-    if (tm.activeTool?.name !== 'select') ctx.switchTool?.('select');
-    const sel = this.selectTool();
-    if (!sel) return;
-    const eligible = this.selectableElements(sel.ctx);
-    if (eligible.length === 0) return;
-    const idxs = sel.tool.selectedIds
-      .map((id) => eligible.findIndex((e) => e.id === id))
-      .filter((i) => i >= 0);
-    const anchor =
-      idxs.length === 0
-        ? direction > 0
-          ? -1
-          : 0
-        : direction > 0
-          ? Math.max(...idxs)
-          : Math.min(...idxs);
-    const next = (anchor + direction + eligible.length) % eligible.length;
-    const target = eligible[next];
-    if (!target) return;
-    sel.tool.setSelection([target.id]);
-    sel.ctx.requestRender();
-  }
-
   zoomToFit(): void {
     if (this.deps.isToolActive()) return;
     this.deps.fitToContent?.();
   }
 
-  group(): void {
-    if (this.deps.isToolActive()) return;
-    this.deps.group?.();
+  // The deps decide on the same selection; it is read first to report whether they acted.
+  group(): boolean {
+    if (this.deps.isToolActive()) return false;
+    if (!this.deps.group) return false;
+    const count = this.selectTool()?.tool.selectedIds.length ?? 0;
+    this.deps.group();
+    return count >= 2;
   }
 
-  ungroup(): void {
-    if (this.deps.isToolActive()) return;
-    this.deps.ungroup?.();
+  ungroup(): boolean {
+    if (this.deps.isToolActive()) return false;
+    if (!this.deps.ungroup) return false;
+    const sel = this.selectTool();
+    const grouped =
+      sel?.tool.selectedIds.some((id) => sel.ctx.store.getById(id)?.groupId !== undefined) ?? false;
+    this.deps.ungroup();
+    return grouped;
   }
 
-  toggleLock(): void {
-    if (this.deps.isToolActive()) return;
-    this.deps.toggleLock?.();
+  toggleLock(): boolean {
+    if (this.deps.isToolActive()) return false;
+    if (!this.deps.toggleLock) return false;
+    const count = this.selectTool()?.tool.selectedIds.length ?? 0;
+    this.deps.toggleLock();
+    return count > 0;
   }
 
   rotate(direction: RotateDirection): void {

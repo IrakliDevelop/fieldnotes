@@ -244,7 +244,9 @@ function emitImage(image: ImageElement | HtmlElement, dataUri: string | undefine
   const { x, y } = image.position;
   const { w, h } = image.size;
   const flip = image.type === 'image' ? svgMirror(image) : '';
-  return `<image href="${attr(href)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"${flip} />`;
+  const tag = `<image href="${attr(href)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"${flip}`;
+  const alt = image.type === 'image' ? image.alt : undefined;
+  return alt ? `${tag}><title>${esc(xmlText(alt))}</title></image>` : `${tag} />`;
 }
 
 function svgMirror(image: ImageElement): string {

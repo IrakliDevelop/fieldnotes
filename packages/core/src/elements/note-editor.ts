@@ -3,7 +3,10 @@ import { NoteToolbar } from './note-toolbar';
 import type { FontSizePreset } from './note-toolbar';
 import { sanitizeNoteHtml } from './note-sanitizer';
 import { toggleBold, toggleItalic, toggleUnderline } from './note-formatting';
+import { DEFAULT_THEME } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
+import { DEFAULT_A11Y_STRINGS } from '../canvas/a11y-strings';
+import type { A11yStrings } from '../canvas/a11y-strings';
 
 const FORMAT_SHORTCUTS: Record<string, () => void> = {
   b: toggleBold,
@@ -15,6 +18,8 @@ export interface NoteEditorOptions {
   fontSizePresets?: FontSizePreset[];
   toolbar?: boolean;
   placeholder?: string;
+  /** DEFAULT_A11Y_STRINGS when absent. */
+  a11yStrings?: A11yStrings;
 }
 
 function ensureEditorStyles(): void {
@@ -50,12 +55,15 @@ export class NoteEditor {
   private commitHistory: ((id: string) => void) | null = null;
   private onAbandonCallback: ((id: string) => void) | null = null;
   private focusReturnTarget: HTMLElement | null = null;
+  private theme: ResolvedTheme = DEFAULT_THEME;
   private toolbar: NoteToolbar | null;
   private readonly placeholder: string;
+  private readonly a11yStrings: A11yStrings;
 
   constructor(options?: NoteEditorOptions) {
     this.toolbar = options?.toolbar === false ? null : new NoteToolbar(options?.fontSizePresets);
     this.placeholder = options?.placeholder ?? 'Type…';
+    this.a11yStrings = options?.a11yStrings ?? DEFAULT_A11Y_STRINGS;
   }
 
   get isEditing(): boolean {
@@ -88,7 +96,9 @@ export class NoteEditor {
   }
 
   setTheme(theme: ResolvedTheme): void {
+    this.theme = theme;
     this.toolbar?.setTheme(theme);
+    if (this.editingNode) this.editingNode.style.outline = `2px solid ${theme.tokens.focusRing}`;
   }
 
   startEditing(
@@ -141,6 +151,9 @@ export class NoteEditor {
     }
     this.editingNode.removeAttribute('data-fn-placeholder');
     this.editingNode.removeAttribute('data-fn-empty');
+    this.editingNode.removeAttribute('role');
+    this.editingNode.removeAttribute('aria-multiline');
+    this.editingNode.removeAttribute('aria-label');
 
     const text = sanitizeNoteHtml(this.editingNode.innerHTML);
     const current = store.getById(this.editingId);
@@ -151,6 +164,8 @@ export class NoteEditor {
     Object.assign(this.editingNode.style, {
       userSelect: 'none',
       cursor: 'default',
+      outline: '',
+      outlineOffset: '',
     });
 
     this.toolbar?.hide();
@@ -194,10 +209,18 @@ export class NoteEditor {
     this.beginHistory?.(elementId);
 
     node.contentEditable = 'true';
+    const element = store.getById(elementId);
+    let label = this.a11yStrings.editText;
+    if (element?.type === 'note') label = this.a11yStrings.editNote;
+    else if (element?.type === 'text' && element.containerId) label = this.a11yStrings.editLabel;
+    node.setAttribute('role', 'textbox');
+    node.setAttribute('aria-multiline', 'true');
+    node.setAttribute('aria-label', label);
     Object.assign(node.style, {
       userSelect: 'text',
       cursor: 'text',
-      outline: 'none',
+      outline: `2px solid ${this.theme.tokens.focusRing}`,
+      outlineOffset: '2px',
     });
     node.focus();
 

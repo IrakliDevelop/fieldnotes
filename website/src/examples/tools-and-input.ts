@@ -51,7 +51,7 @@ export function pens(viewport: Viewport): void {
   // #endregion options
 }
 
-export function keyboardBoard(): void {
+export function keyboardBoard(): Viewport {
   // #region shortcuts
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- // #hide
   const viewport = new Viewport(document.getElementById('board')!, {
@@ -64,7 +64,6 @@ export function keyboardBoard(): void {
       },
     },
   });
-  viewport.shortcuts.disable('select.cycle');
-  viewport.shortcuts.disable('select.cycle-reverse');
   // #endregion shortcuts
+  return viewport;
 }
