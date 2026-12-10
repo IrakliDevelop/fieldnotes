@@ -86,6 +86,8 @@ const drag = (target: Element, x: number, y: number, pointerType = 'mouse') => {
   pointer(target, 'pointerdown', { clientX: 300, clientY: 300, pointerType });
   pointer(target, 'pointermove', { clientX: x, clientY: y, pointerType });
 };
+const keydown = (target: Element, key: string) =>
+  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('library drag', () => {
@@ -215,5 +217,149 @@ describe('library drag', () => {
   it('keeps the thumbnail from starting a native image drag', () => {
     const panel = mount();
     expect(item(panel.element).querySelector('img')?.draggable).toBe(false);
+  });
+
+  describe('touch', () => {
+    beforeEach(() => vi.useFakeTimers());
+
+    it('starts only 300 ms after a still touch press', () => {
+      const onDragStart = vi.fn();
+      const panel = mount({ onDragStart });
+      drag(item(panel.element), 304, 304, 'touch');
+      vi.advanceTimersByTime(299);
+      expect(ghost()).toBeNull();
+      vi.advanceTimersByTime(1);
+      expect(ghost()).not.toBeNull();
+      expect(onDragStart).toHaveBeenCalledTimes(1);
+    });
+
+    it('never starts a touch that moved 10 px first, and inserts nothing', async () => {
+      const insert = vi.spyOn(viewport, 'insertElements');
+      const onDragStart = vi.fn();
+      const panel = mount({ onDragStart });
+      const button = item(panel.element);
+      drag(button, 310, 300, 'touch');
+      vi.advanceTimersByTime(300);
+      pointer(button, 'pointerup', { clientX: 110, clientY: 120, pointerType: 'touch' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ghost()).toBeNull();
+      expect(onDragStart).not.toHaveBeenCalled();
+      expect(insert).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ['mouse press', 'mouse', false, false],
+    ['pen press', 'pen', false, true],
+    ['touch press', 'touch', false, false],
+    ['touch drag', 'touch', true, true],
+  ])('prevents the grid touchmove during a %s: %s', (_, pointerType, started, prevented) => {
+    vi.useFakeTimers();
+    const panel = mount();
+    const button = item(panel.element);
+    pointer(button, 'pointerdown', { clientX: 300, clientY: 300, pointerType });
+    if (started) vi.advanceTimersByTime(300);
+    const move = new Event('touchmove', { bubbles: true, cancelable: true });
+    button.dispatchEvent(move);
+    expect(move.defaultPrevented).toBe(prevented);
+    pointer(button, 'pointerup', { clientX: 300, clientY: 300, pointerType });
+    const after = new Event('touchmove', { bubbles: true, cancelable: true });
+    button.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+  });
+
+  it('prevents the context menu during a press only', () => {
+    const panel = mount();
+    const button = item(panel.element);
+    const menu = () => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      button.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(menu()).toBe(false);
+    pointer(button, 'pointerdown', { clientX: 300, clientY: 300, pointerType: 'touch' });
+    expect(menu()).toBe(true);
+    pointer(button, 'pointerup', { clientX: 300, clientY: 300, pointerType: 'touch' });
+    expect(menu()).toBe(false);
+  });
+
+  it.each([
+    ['Escape', (button: Element) => keydown(button, 'Escape')],
+    ['pointercancel', (button: Element) => pointer(button, 'pointercancel')],
+    ['lostpointercapture', (button: Element) => pointer(button, 'lostpointercapture')],
+    [
+      'a second pointer',
+      () => pointer(document.body, 'pointerdown', { pointerId: 2, isPrimary: false }),
+    ],
+  ])('cancels a drag on %s, inserting nothing', async (_, cancel) => {
+    const insert = vi.spyOn(viewport, 'insertElements');
+    const onDragEnd = vi.fn();
+    const panel = mount({ onDragEnd });
+    const button = item(panel.element);
+    drag(button, 110, 120);
+    cancel(button);
+    pointer(button, 'pointerup', { clientX: 110, clientY: 120 });
+    click(button);
+    await settle();
+    expect(insert).not.toHaveBeenCalled();
+    expect(ghost()).toBeNull();
+    expect(panel.element.hasAttribute('data-dragging')).toBe(false);
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the Escape that cancels a drag from reaching the board', () => {
+    const panel = mount();
+    drag(item(panel.element), 110, 120);
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    wrapper.dispatchEvent(escape);
+    window.removeEventListener('keydown', heard);
+    expect(heard).not.toHaveBeenCalled();
+    expect(escape.defaultPrevented).toBe(true);
+  });
+
+  it('removes the ghost and every document listener when destroyed mid-drag', () => {
+    const onDragEnd = vi.fn();
+    const panel = mount({ onDragEnd });
+    const button = item(panel.element);
+    drag(button, 110, 120);
+    panel.destroy();
+    expect(ghost()).toBeNull();
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    document.body.dispatchEvent(escape);
+    document.body.dispatchEvent(menu);
+    pointer(document.body, 'pointerdown', { pointerId: 2, isPrimary: false });
+    expect([escape.defaultPrevented, menu.defaultPrevented]).toEqual([false, false]);
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders a stale grid after a cancelled press', () => {
+    vi.useFakeTimers();
+    const onItemsChange = vi.fn();
+    const panel = mount({ onItemsChange });
+    const button = item(panel.element);
+    pointer(button, 'pointerdown', { clientX: 300, clientY: 300 });
+    panel.update({ items: [pair(), { ...pair(), name: 'Other' }], onItemsChange });
+    pointer(button, 'pointercancel');
+    vi.advanceTimersByTime(0);
+    expect(panel.element.querySelectorAll('.fieldnotes-ui-library-item')).toHaveLength(2);
+  });
+
+  it('lets a tap during a host update still insert, then renders', async () => {
+    vi.useFakeTimers();
+    const onItemsChange = vi.fn();
+    const panel = mount({ onItemsChange });
+    const button = item(panel.element);
+    pointer(button, 'pointerdown', { clientX: 300, clientY: 300 });
+    panel.update({ items: [pair(), { ...pair(), name: 'Other' }], onItemsChange });
+    pointer(button, 'pointerup', { clientX: 300, clientY: 300 });
+    expect(button.isConnected).toBe(true);
+    click(button);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(viewport.store.count).toBe(2);
+    expect(panel.element.querySelectorAll('.fieldnotes-ui-library-item')).toHaveLength(2);
   });
 });

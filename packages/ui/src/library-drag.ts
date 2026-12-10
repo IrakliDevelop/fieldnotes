@@ -1,6 +1,8 @@
 import type { LibraryItem, Point, Viewport } from '@fieldnotes/core';
 
 const START_DISTANCE = 4;
+const TOUCH_SLOP = 8;
+const TOUCH_DELAY_MS = 300;
 const GHOST_SIZE = 72;
 
 export interface LibraryDragOptions {
@@ -16,6 +18,8 @@ export interface LibraryDrag {
   attach(button: HTMLButtonElement, item: LibraryItem, onDrop: (at: Point) => void): void;
   /** True from pointerdown until the press or drag ends. */
   readonly pressing: boolean;
+  /** True while a grid touchmove must not scroll: a pen press or a started touch drag. */
+  readonly holdsScroll: boolean;
   destroy(): void;
 }
 
@@ -28,6 +32,7 @@ interface Press {
   x: number;
   y: number;
   ghost: HTMLImageElement | null;
+  timer: ReturnType<typeof setTimeout> | undefined;
 }
 
 const canPick = (node: Node): node is Document | ShadowRoot => 'elementFromPoint' in node;
@@ -76,10 +81,27 @@ export function createLibraryDrag(viewport: Viewport, options: LibraryDragOption
     return viewport.camera.screenToWorld({ x: x - rect.left, y: y - rect.top });
   };
 
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !press?.ghost) return;
+    // Core's select.none must not also run.
+    event.preventDefault();
+    event.stopPropagation();
+    end(null);
+  };
+  const onOtherPointer = (event: PointerEvent) => {
+    if (event.pointerId !== press?.pointerId) end(null);
+  };
+  const onContextMenu = (event: Event) => event.preventDefault();
+
   const end = (drop: { x: number; y: number } | null) => {
     if (!press) return;
-    const { button, ghost, onDrop } = press;
+    const { button, ghost, onDrop, timer } = press;
     press = null;
+    clearTimeout(timer);
+    const doc = button.ownerDocument;
+    doc.removeEventListener('keydown', onKeyDown, true);
+    doc.removeEventListener('pointerdown', onOtherPointer, true);
+    doc.removeEventListener('contextmenu', onContextMenu, true);
     if (!ghost) {
       options.onEnd(false);
       return;
@@ -106,7 +128,7 @@ export function createLibraryDrag(viewport: Viewport, options: LibraryDragOption
         swallow = null;
         if (press || !event.isPrimary || event.button !== 0) return;
         button.setPointerCapture(event.pointerId);
-        press = {
+        const next: Press = {
           pointerId: event.pointerId,
           pointerType: event.pointerType,
           button,
@@ -115,7 +137,16 @@ export function createLibraryDrag(viewport: Viewport, options: LibraryDragOption
           x: event.clientX,
           y: event.clientY,
           ghost: null,
+          timer: undefined,
         };
+        if (next.pointerType === 'touch') {
+          next.timer = setTimeout(() => start(next, next.x, next.y), TOUCH_DELAY_MS);
+        }
+        press = next;
+        const doc = button.ownerDocument;
+        doc.addEventListener('keydown', onKeyDown, true);
+        doc.addEventListener('pointerdown', onOtherPointer, true);
+        doc.addEventListener('contextmenu', onContextMenu, true);
       });
       button.addEventListener('pointermove', (event) => {
         if (event.pointerId !== press?.pointerId) return;
@@ -124,9 +155,13 @@ export function createLibraryDrag(viewport: Viewport, options: LibraryDragOption
           place(press.ghost, x, y);
           return;
         }
+        const moved = Math.hypot(x - press.x, y - press.y);
         // A moving finger scrolls the grid, so touch never starts a drag by movement.
-        if (press.pointerType === 'touch') return;
-        if (Math.hypot(x - press.x, y - press.y) >= START_DISTANCE) start(press, x, y);
+        if (press.pointerType === 'touch') {
+          if (moved > TOUCH_SLOP) end(null);
+          return;
+        }
+        if (moved >= START_DISTANCE) start(press, x, y);
       });
       button.addEventListener('pointerup', (event) => {
         if (event.pointerId === press?.pointerId) end({ x: event.clientX, y: event.clientY });
@@ -139,6 +174,9 @@ export function createLibraryDrag(viewport: Viewport, options: LibraryDragOption
     },
     get pressing() {
       return press !== null;
+    },
+    get holdsScroll() {
+      return press !== null && (press.pointerType === 'pen' || press.ghost !== null);
     },
     destroy: () => end(null),
   };

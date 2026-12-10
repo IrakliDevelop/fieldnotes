@@ -115,7 +115,15 @@ export function createLibraryPanel(
         delete root.dataset.dragging;
         current.onDragEnd?.();
       }
-      if (stale && !destroyed) render();
+      if (!stale || destroyed) return;
+      if (started) {
+        render();
+        return;
+      }
+      // The release's click must reach the pressed button before a render replaces it.
+      setTimeout(() => {
+        if (!destroyed) render();
+      }, 0);
     },
   });
 
@@ -221,6 +229,13 @@ export function createLibraryPanel(
     return li;
   };
 
+  grid.addEventListener(
+    'touchmove',
+    (event) => {
+      if (drag.holdsScroll) event.preventDefault();
+    },
+    { passive: false },
+  );
   grid.addEventListener('focusin', (event) => {
     const buttons = itemButtons();
     const index = buttons.findIndex((b) => b === event.target);
