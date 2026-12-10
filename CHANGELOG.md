@@ -13,8 +13,8 @@ Entries are added when a pull request merges, newest first. A version is publish
 **Fixed**
 
 - A horizontal or vertical arrow, or a perfectly straight stroke, inside a frame is drawn on the
-  board again; its zero-height or zero-width bounds were treated as outside the frame. Export
-  already kept these.
+  board; its zero-height or zero-width bounds were treated as outside the frame. Export already
+  kept these.
 
 ### Core 0.116.0 — skeletons, diamonds and library files
 
