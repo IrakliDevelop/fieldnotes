@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createImage, createShape } from '@fieldnotes/core';
 import type { CanvasElement, LibraryItem } from '@fieldnotes/core';
 import { createThumbnails } from './library-thumbnails';
@@ -27,7 +27,23 @@ function decode(url: string): string {
   return decodeURIComponent(url.slice(prefix.length));
 }
 
-afterEach(destroyViewports);
+// jsdom never loads images, so fail each load at once and record what was requested.
+function stubImageLoads(): string[] {
+  const requested: string[] = [];
+  vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (
+    this: HTMLImageElement,
+    src: string,
+  ) {
+    requested.push(src);
+    queueMicrotask(() => this.dispatchEvent(new Event('error')));
+  });
+  return requested;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  destroyViewports();
+});
 
 describe('createThumbnails', () => {
   it('draws the item as an SVG data URL', async () => {
@@ -58,12 +74,20 @@ describe('createThumbnails', () => {
   });
 
   it('leaves out images with a remote src and keeps data: ones', async () => {
+    const requested = stubImageLoads();
     const svg = decode(
       await createThumbnails(createViewport()).get(
         item(image('https://example.com/a.png', 0), image(PIXEL, 20)),
       ),
     );
+    expect(requested.filter((src) => src.startsWith('https:'))).toEqual([]);
     expect(svg).not.toContain('example.com');
     expect(svg.match(/<image/g)).toHaveLength(1);
+  });
+
+  it('keeps images with a blob: src', async () => {
+    const requested = stubImageLoads();
+    await createThumbnails(createViewport()).get(item(image('blob:local/1', 0)));
+    expect(requested).toContain('blob:local/1');
   });
 });
