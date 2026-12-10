@@ -7,6 +7,8 @@ import type {
   ActionInvocation,
   ActionMenuPlacement,
   ActionSource,
+  BoardStrings,
+  BoardStringsInput,
   CreateFrameOptions,
   FrameData,
   FrameElement,
@@ -18,6 +20,9 @@ import type {
   PaletteOptions,
   PaletteStrings,
   ShortcutsHelpApi,
+  KeyStrings,
+  StringEntry,
+  StringValues,
   MountAutoSaveOptions,
   ExportImageOptions,
   ExportPdfOptions,
@@ -123,8 +128,8 @@ describe('core public surface', () => {
     ])
       expect(name in FN).toBe(false);
   });
-  it('reports VERSION 0.114.0', () => {
-    expect(FN.VERSION).toBe('0.114.0');
+  it('reports VERSION 0.115.0', () => {
+    expect(FN.VERSION).toBe('0.115.0');
   });
 
   it('exports MAX_IMAGE_ALT_LENGTH as 2000', () => {
@@ -325,6 +330,19 @@ describe('core public surface', () => {
     expect([palette, help, strings, options]).toEqual([undefined, undefined, undefined, undefined]);
   });
 
+  it('exports the board strings table and its types', () => {
+    const table: BoardStrings = FN.resolveBoardStrings();
+    const input: BoardStringsInput = { keys: { ctrl: 'Strg' } };
+    const keys: KeyStrings = FN.resolveBoardStrings(input).keys;
+    const entry: StringEntry = '{n}';
+    const values: StringValues = { n: 1 };
+    expect([table.keys.ctrl, keys.ctrl, FN.formatString(entry, values)]).toEqual([
+      'Ctrl',
+      'Strg',
+      '1',
+    ]);
+  });
+
   it('does not export internal machinery (trimmed before 1.0)', () => {
     const removed = [
       'ElementRenderer',
@@ -421,7 +439,6 @@ describe('core public surface', () => {
       'focusBoard',
       'searchActions',
       'buildHelpSections',
-      'formatBinding',
       'revealView',
       'resolvePaletteStrings',
       'foldText',
@@ -434,7 +451,6 @@ describe('core public surface', () => {
       'describeSelection',
       'excerpt',
       'DEFAULT_A11Y_STRINGS',
-      'resolveA11yStrings',
       'fillTemplate',
       'Announcer',
       'boardA11yFeature',
@@ -442,6 +458,8 @@ describe('core public surface', () => {
       'KeyboardNavigation',
       'readingOrder',
       'minimalRevealView',
+      'BoardStringsSource',
+      'legacyStrings',
     ];
     for (const name of removed) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
@@ -489,6 +507,10 @@ describe('core public surface', () => {
       'getActiveFormats',
       'styleToPatch',
       'getElementStyle',
+      'DEFAULT_BOARD_STRINGS',
+      'resolveBoardStrings',
+      'formatString',
+      'formatBinding',
     ];
     for (const name of kept) {
       expect(name in FN, `${name} should be exported`).toBe(true);
@@ -624,9 +646,9 @@ describe('core public surface', () => {
     expect([presence.kind, options.staleMs, host]).toEqual(['stroke', 1, null]);
   });
 
-  it('reads VERSION 0.114.0 from a dynamic import', async () => {
+  it('reads VERSION 0.115.0 from a dynamic import', async () => {
     const { VERSION } = await import('./index');
-    expect(VERSION).toBe('0.114.0');
+    expect(VERSION).toBe('0.115.0');
   });
 
   it('does not re-export VTT-domain symbols (moved to @fieldnotes/vtt)', () => {

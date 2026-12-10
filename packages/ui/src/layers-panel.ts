@@ -1,9 +1,9 @@
+import { formatString } from '@fieldnotes/core';
 import type { Layer, Viewport } from '@fieldnotes/core';
 import { createButton } from './button';
 import { createSlider } from './controls';
 import { moveLayer } from './layer-order';
 import { createPieceBase } from './piece';
-import { fill } from './strings';
 import type { PieceOptions, UiPiece } from './types';
 
 /** Options for createLayersPanel. */
@@ -29,6 +29,8 @@ export function createLayersPanel(
     options,
   );
   const { layerManager } = viewport;
+  // A piece override names new layers; without one the board's own layer name does.
+  let overrides = options.strings;
   const root = base.element;
   const doc = root.ownerDocument;
   root.setAttribute('role', 'region');
@@ -38,10 +40,11 @@ export function createLayersPanel(
   const add = createButton(doc, { label: '', icon: 'plus' });
   add.addEventListener('click', () => {
     const used = new Set(layerManager.getLayers().map((layer) => layer.name));
+    const entry = overrides?.layerNew ?? viewport.getStrings().names.layer;
     let n = 1;
-    while (used.has(fill(base.strings.layerNew, { n }))) n++;
+    while (used.has(formatString(entry, { n }))) n++;
     viewport.transaction(() => {
-      const layer = layerManager.createLayer(fill(base.strings.layerNew, { n }));
+      const layer = layerManager.createLayer(formatString(entry, { n }));
       layerManager.setActiveLayer(layer.id);
     });
   });
@@ -167,7 +170,10 @@ export function createLayersPanel(
     // Bottom-first index, the order moveLayer takes.
     const at = count - 1 - index;
 
-    const handle = createButton(doc, { label: fill(strings.layerDrag, { name }), icon: 'grip' });
+    const handle = createButton(doc, {
+      label: formatString(strings.layerDrag, { name }),
+      icon: 'grip',
+    });
     handle.classList.add('fieldnotes-ui-layer-grip');
     grip(handle, id);
 
@@ -198,17 +204,17 @@ export function createLayersPanel(
     });
 
     const visible = createButton(doc, {
-      label: fill(layer.visible ? strings.layerHide : strings.layerShow, { name }),
+      label: formatString(layer.visible ? strings.layerHide : strings.layerShow, { name }),
       icon: layer.visible ? 'eye' : 'eye-off',
     });
     press(visible, () => layerManager.setLayerVisible(id, !layer.visible));
     const lock = createButton(doc, {
-      label: fill(layer.locked ? strings.layerUnlock : strings.layerLock, { name }),
+      label: formatString(layer.locked ? strings.layerUnlock : strings.layerLock, { name }),
       icon: layer.locked ? 'lock' : 'unlock',
     });
     press(lock, () => layerManager.setLayerLocked(id, !layer.locked));
     const opacity = createSlider(doc, {
-      label: fill(strings.layerOpacity, { name }),
+      label: formatString(strings.layerOpacity, { name }),
       min: 0,
       max: 100,
       step: 5,
@@ -216,18 +222,21 @@ export function createLayersPanel(
     });
     opacity.show(Math.round(layer.opacity * 100));
     const up = createButton(doc, {
-      label: fill(strings.layerMoveUp, { name }),
+      label: formatString(strings.layerMoveUp, { name }),
       icon: 'chevron-up',
     });
     up.disabled = index === 0;
     press(up, () => moveLayer(viewport, id, at + 1));
     const down = createButton(doc, {
-      label: fill(strings.layerMoveDown, { name }),
+      label: formatString(strings.layerMoveDown, { name }),
       icon: 'chevron-down',
     });
     down.disabled = index === count - 1;
     press(down, () => moveLayer(viewport, id, at - 1));
-    const remove = createButton(doc, { label: fill(strings.layerDelete, { name }), icon: 'trash' });
+    const remove = createButton(doc, {
+      label: formatString(strings.layerDelete, { name }),
+      icon: 'trash',
+    });
     remove.disabled = count === 1;
     press(remove, () => viewport.removeLayer(id));
 
@@ -281,7 +290,8 @@ export function createLayersPanel(
     element: root,
     update: (next) => {
       if (destroyed) return;
-      base.setStrings(next?.strings);
+      overrides = next?.strings;
+      base.setStrings(overrides);
       render();
     },
     destroy: base.destroy,

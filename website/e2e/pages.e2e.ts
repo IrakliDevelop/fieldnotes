@@ -14,10 +14,7 @@ const [oldestBuilt] = ROADMAP.built;
 const newestBuilt = ROADMAP.built.at(-1);
 if (!oldestBuilt || !newestBuilt) throw new Error('roadmap.md has no Built item');
 
-const NOT_BUILT = [
-  'Vector PDF with selectable text',
-  'Animated effects for tabletop tokens, starting with a teleport effect',
-];
+const NOT_BUILT = ['Animated effects for tabletop tokens, starting with a teleport effect'];
 
 const BUILT = [
   'Command palette on Ctrl or ⌘+K to search and run actions',
@@ -29,9 +26,7 @@ const BUILT = [
   'PDF export with one page per frame or one for the board, keeping element links, and SVG export with selectable text and embedded fonts',
 ];
 
-const NEXT = [
-  "I'm working on translations: one string table for the editor interface, the command palette and the board's announcements.",
-];
+const NEXT = ["I'm working on vector PDF export with selectable text."];
 
 const BUILT_FRAMES = 'Frames that group and clip elements';
 

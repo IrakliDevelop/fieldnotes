@@ -1,7 +1,7 @@
 import { Component, NgZone, effect, inject, input, signal, viewChild } from '@angular/core';
 import type { ElementRef, OnInit } from '@angular/core';
-import { LIGHT_THEME_TOKENS, MinimapController } from '@fieldnotes/core';
-import type { ThemeTokens } from '@fieldnotes/core';
+import { DEFAULT_BOARD_STRINGS, LIGHT_THEME_TOKENS, MinimapController } from '@fieldnotes/core';
+import type { BoardStrings, ThemeTokens } from '@fieldnotes/core';
 import { injectViewport } from './inject-viewport';
 
 /**
@@ -15,7 +15,7 @@ import { injectViewport } from './inject-viewport';
   template: `@if (collapsed()) {
       <button
         type="button"
-        aria-label="Expand minimap"
+        [attr.aria-label]="labels().expand"
         style="min-width: 44px; min-height: 44px; border: 1px solid rgba(0,0,0,0.15); border-radius: 8px; background: rgba(255,255,255,0.85); cursor: pointer; font: 18px/1 system-ui, sans-serif"
         [style.background]="tokens().minimapBackground"
         [style.border]="'1px solid ' + tokens().minimapBorder"
@@ -34,7 +34,7 @@ import { injectViewport } from './inject-viewport';
         ></canvas>
         <button
           type="button"
-          aria-label="Collapse minimap"
+          [attr.aria-label]="labels().collapse"
           style="position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; padding: 0; border: none; border-radius: 4px; background: rgba(0,0,0,0.35); color: #fff; font: 14px/1 system-ui, sans-serif; cursor: pointer"
           (click)="collapsed.set(true)"
         >
@@ -59,6 +59,9 @@ export class Minimap implements OnInit {
   protected readonly collapsed = signal(false);
   protected readonly tokens = signal<ThemeTokens>(
     injectViewport()()?.getTheme().tokens ?? LIGHT_THEME_TOKENS,
+  );
+  protected readonly labels = signal<BoardStrings['minimap']>(
+    injectViewport()()?.getStrings().minimap ?? DEFAULT_BOARD_STRINGS.minimap,
   );
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
 
@@ -86,6 +89,13 @@ export class Minimap implements OnInit {
       if (!vp) return;
       this.tokens.set(vp.getTheme().tokens);
       onCleanup(vp.onThemeChange((theme) => this.tokens.set(theme.tokens)));
+    });
+
+    effect((onCleanup) => {
+      const vp = viewport();
+      if (!vp) return;
+      this.labels.set(vp.getStrings().minimap);
+      onCleanup(vp.onStringsChange((strings) => this.labels.set(strings.minimap)));
     });
   }
 

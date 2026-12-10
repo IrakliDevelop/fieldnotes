@@ -1,37 +1,8 @@
+import { formatBinding } from '@fieldnotes/core';
+import type { KeyStrings } from '@fieldnotes/core';
+
 type Labels = readonly (readonly [string, string])[];
 
-// Mirrors core's formatBinding (palette-model.ts), which is not exported, so hints read the same.
-const MAC_HINT: Labels = [
-  ['ctrl', '⌃'],
-  ['alt', '⌥'],
-  ['shift', '⇧'],
-  ['mod', '⌘'],
-  ['meta', '⌘'],
-];
-const HINT: Labels = [
-  ['ctrl', 'Ctrl'],
-  ['mod', 'Ctrl'],
-  ['alt', 'Alt'],
-  ['shift', 'Shift'],
-  ['meta', 'Win'],
-];
-const HINT_KEYS: Readonly<Record<string, string>> = {
-  arrowleft: '←',
-  arrowright: '→',
-  arrowup: '↑',
-  arrowdown: '↓',
-  ' ': 'Space',
-  space: 'Space',
-  escape: 'Esc',
-  delete: 'Del',
-  backspace: 'Backspace',
-  enter: 'Enter',
-  tab: 'Tab',
-  home: 'Home',
-  end: 'End',
-  pageup: 'PgUp',
-  pagedown: 'PgDn',
-};
 const ARIA_KEYS: Readonly<Record<string, string>> = {
   arrowleft: 'ArrowLeft',
   arrowright: 'ArrowRight',
@@ -72,7 +43,11 @@ function format(
 export const isMac = (): boolean => /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 
 /** Shows a binding such as `mod+shift+z` as the palette's key text and as `aria-keyshortcuts` names. */
-export function shortcutText(binding: string, mac: boolean): { hint: string; aria: string } {
+export function shortcutText(
+  binding: string,
+  mac: boolean,
+  keys?: Partial<KeyStrings>,
+): { hint: string; aria: string } {
   const aria: Labels = [
     ['ctrl', 'Control'],
     ['mod', mac ? 'Meta' : 'Control'],
@@ -80,9 +55,8 @@ export function shortcutText(binding: string, mac: boolean): { hint: string; ari
     ['alt', 'Alt'],
     ['shift', 'Shift'],
   ];
-  const hintKeys = mac ? { ...HINT_KEYS, backspace: '⌫' } : HINT_KEYS;
   return {
-    hint: format(binding, mac ? MAC_HINT : HINT, hintKeys, mac ? '' : '+'),
+    hint: formatBinding(binding, { mac, keys }),
     aria: format(binding, aria, ARIA_KEYS, '+'),
   };
 }

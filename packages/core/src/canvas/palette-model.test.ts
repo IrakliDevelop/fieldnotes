@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ActionDefinition } from '../actions/types';
-import {
-  buildHelpSections,
-  DEFAULT_PALETTE_STRINGS,
-  FIXED_HELP_ROWS,
-  formatBinding,
-  resolvePaletteStrings,
-  revealView,
-  searchActions,
-} from './palette-model';
+import { buildHelpSections, FIXED_HELP_ROWS, revealView, searchActions } from './palette-model';
+import { DEFAULT_BOARD_STRINGS } from './board-strings';
+import { DEFAULT_PALETTE_STRINGS } from './palette-strings';
 
 function action(
   id: string,
@@ -93,30 +87,6 @@ describe('palette model', () => {
     ]);
   });
 
-  it.each([
-    ['mod+k', true, '⌘K'],
-    ['mod+k', false, 'Ctrl+K'],
-    ['mod+shift+z', true, '⇧⌘Z'],
-    ['mod+shift+z', false, 'Ctrl+Shift+Z'],
-    ['alt+mod+x', false, 'Ctrl+Alt+X'],
-    ['ctrl+alt+shift+meta+x', false, 'Ctrl+Alt+Shift+Win+X'],
-    ['ctrl+alt+x', true, '⌃⌥X'],
-    ['shift+1', false, 'Shift+1'],
-    ['arrowleft', false, '←'],
-    [' ', false, 'Space'],
-    ['space', false, 'Space'],
-    ['escape', false, 'Esc'],
-    ['backspace', true, '⌫'],
-    ['backspace', false, 'Backspace'],
-    ['pagedown', false, 'PgDn'],
-    ['?', false, '?'],
-    ['mod+]', false, 'Ctrl+]'],
-    ['meta+k', false, 'Win+K'],
-    ['enter', false, 'Enter'],
-  ])('formatBinding renders %s on mac=%s as %s', (binding, mac, expected) => {
-    expect(formatBinding(binding, mac)).toBe(expected);
-  });
-
   it('buildHelpSections groups by namespace, appends fixed rows and shows rebinds', () => {
     const rename = action('edit.rename', () => 'Definition rename');
     const disabled = { ...action('edit.disabled', 'Disabled'), enabled: () => false };
@@ -142,7 +112,7 @@ describe('palette model', () => {
         if (definition === rename) return 'Visible rename';
         return typeof definition.label === 'string' ? definition.label : '';
       },
-      DEFAULT_PALETTE_STRINGS,
+      DEFAULT_BOARD_STRINGS,
       { contextMenu: false },
     );
 
@@ -175,7 +145,7 @@ describe('palette model', () => {
       [action('edit.undo', 'Undo'), action('tool.pencil', 'Pencil')],
       bindings,
       label,
-      DEFAULT_PALETTE_STRINGS,
+      DEFAULT_BOARD_STRINGS,
     );
     expect(without.map((section) => section.title)).not.toContain('While presenting');
 
@@ -183,7 +153,7 @@ describe('palette model', () => {
       [action('edit.undo', 'Undo'), action('presentation.start', 'Present')],
       bindings,
       label,
-      DEFAULT_PALETTE_STRINGS,
+      DEFAULT_BOARD_STRINGS,
     );
     const presenting = withPresentation.find((section) => section.title === 'While presenting');
     expect(presenting?.rows.map((row) => row.label)).toEqual([
@@ -200,7 +170,7 @@ describe('palette model', () => {
       [action('edit.undo', 'Undo'), action('select.cycle', 'Next element')],
       { 'edit.undo': ['mod+z'], 'select.cycle': ['tab'] },
       (definition) => (typeof definition.label === 'string' ? definition.label : ''),
-      DEFAULT_PALETTE_STRINGS,
+      DEFAULT_BOARD_STRINGS,
     );
     expect(sections.find((section) => section.title === 'Select')?.rows).toEqual([
       { label: 'Next element', keys: ['tab'] },
@@ -214,55 +184,76 @@ describe('palette model', () => {
 
   it('FIXED_HELP_ROWS fixes every fixed help row', () => {
     expect(FIXED_HELP_ROWS).toEqual([
-      { group: 'edit', label: 'Paste', keys: ['mod+v'] },
-      {
-        group: 'select',
-        label: 'Select the first element',
-        keys: ['enter'],
-        requires: 'select.cycle',
-      },
-      {
-        group: 'edit',
-        label: 'Open the context menu',
-        keys: ['shift+f10'],
-        requires: 'context-menu',
-      },
-      {
-        group: 'palette',
-        label: 'Move through results',
-        keys: ['arrowup', 'arrowdown'],
-      },
-      {
-        group: 'palette',
-        label: 'Run the action or go to the element',
-        keys: ['enter'],
-      },
-      { group: 'palette', label: 'Close the palette', keys: ['escape'] },
+      { group: 'edit', key: 'paste', keys: ['mod+v'] },
+      { group: 'select', key: 'selectFirst', keys: ['enter'], requires: 'select.cycle' },
+      { group: 'edit', key: 'contextMenu', keys: ['shift+f10'], requires: 'context-menu' },
+      { group: 'palette', key: 'resultsMove', keys: ['arrowup', 'arrowdown'] },
+      { group: 'palette', key: 'resultsRun', keys: ['enter'] },
+      { group: 'palette', key: 'paletteClose', keys: ['escape'] },
       {
         group: 'presentation',
-        label: 'Next slide',
+        key: 'slideNext',
         keys: ['arrowright', 'arrowdown', 'pagedown', 'space'],
       },
       {
         group: 'presentation',
-        label: 'Previous slide',
+        key: 'slidePrevious',
         keys: ['arrowleft', 'arrowup', 'pageup', 'shift+space'],
       },
-      { group: 'presentation', label: 'First slide', keys: ['home'] },
-      { group: 'presentation', label: 'Last slide', keys: ['end'] },
-      { group: 'presentation', label: 'End the presentation', keys: ['escape'] },
+      { group: 'presentation', key: 'slideFirst', keys: ['home'] },
+      { group: 'presentation', key: 'slideLast', keys: ['end'] },
+      { group: 'presentation', key: 'presentationEnd', keys: ['escape'] },
     ]);
   });
 
-  it('resolvePaletteStrings merges top-level strings and groups and types per key', () => {
-    const strings = resolvePaletteStrings({
-      groups: { zoo: 'Zoo' },
-      types: { 'zoo:cat': 'Cat' },
-      placeholder: 'Suche',
-      results: '{count} Treffer',
-      close: 'Schließen',
+  it('fixed rows from the help table', () => {
+    const sections = buildHelpSections([], {}, () => '', {
+      palette: DEFAULT_PALETTE_STRINGS,
+      help: { ...DEFAULT_BOARD_STRINGS.help, paste: 'Coller' },
     });
+    expect(sections.find((section) => section.title === 'Edit')?.rows).toContainEqual({
+      label: 'Coller',
+      keys: ['mod+v'],
+    });
+  });
 
+  it("selection and link groups keep today's text", () => {
+    const definitions = [
+      action('selection.edit-text', 'Edit text'),
+      action('link.open', 'Open link'),
+      action('arrange.group', 'Group'),
+      action('view.zoom-in', 'Zoom in'),
+      action('tool.hand', 'Hand tool'),
+      action('palette.open', 'Command palette'),
+    ];
+    const bindings = {
+      'selection.edit-text': ['enter'],
+      'link.open': ['mod+l'],
+      'arrange.group': ['mod+g'],
+      'view.zoom-in': ['mod+='],
+      'tool.hand': ['h'],
+      'palette.open': ['mod+k'],
+    };
+    const titles = (groups: Readonly<Record<string, string>>) =>
+      buildHelpSections(definitions, bindings, () => '', {
+        palette: { ...DEFAULT_PALETTE_STRINGS, groups },
+        help: DEFAULT_BOARD_STRINGS.help,
+      }).map((section) => section.title);
+    expect(titles(DEFAULT_PALETTE_STRINGS.groups)).toEqual([
+      'Edit',
+      'Arrange',
+      'View',
+      'Tools',
+      'Palette',
+      'Selection',
+      'Link',
+    ]);
+    expect(titles({ ...DEFAULT_PALETTE_STRINGS.groups, selection: 'Auswahl' })).toContain(
+      'Auswahl',
+    );
+  });
+
+  it('DEFAULT_PALETTE_STRINGS holds the English palette text', () => {
     expect(DEFAULT_PALETTE_STRINGS).toEqual({
       placeholder: 'Search actions and the board',
       noResults: 'No matches. Try a shorter search.',
@@ -279,51 +270,8 @@ describe('palette model', () => {
         tool: 'Tools',
         palette: 'Palette',
         presentation: 'While presenting',
-      },
-      types: { note: 'Note', text: 'Text', arrow: 'Arrow', 'core:frame': 'Frame' },
-    });
-    expect(strings).toEqual({
-      placeholder: 'Suche',
-      noResults: 'No matches. Try a shorter search.',
-      actions: 'Actions',
-      board: 'On the board',
-      helpTitle: 'Keyboard shortcuts',
-      close: 'Schließen',
-      results: '{count} Treffer',
-      groups: {
-        edit: 'Edit',
-        select: 'Select',
-        arrange: 'Arrange',
-        view: 'View',
-        tool: 'Tools',
-        palette: 'Palette',
-        presentation: 'While presenting',
-        zoo: 'Zoo',
-      },
-      types: {
-        note: 'Note',
-        text: 'Text',
-        arrow: 'Arrow',
-        'core:frame': 'Frame',
-        'zoo:cat': 'Cat',
-      },
-    });
-    expect(resolvePaletteStrings(undefined)).toEqual({
-      placeholder: 'Search actions and the board',
-      noResults: 'No matches. Try a shorter search.',
-      actions: 'Actions',
-      board: 'On the board',
-      helpTitle: 'Keyboard shortcuts',
-      close: 'Close',
-      results: 'Results: {count}',
-      groups: {
-        edit: 'Edit',
-        select: 'Select',
-        arrange: 'Arrange',
-        view: 'View',
-        tool: 'Tools',
-        palette: 'Palette',
-        presentation: 'While presenting',
+        selection: 'Selection',
+        link: 'Link',
       },
       types: { note: 'Note', text: 'Text', arrow: 'Arrow', 'core:frame': 'Frame' },
     });

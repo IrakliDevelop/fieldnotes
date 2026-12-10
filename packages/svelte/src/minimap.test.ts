@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
-import { MinimapController, type Viewport } from '@fieldnotes/core';
+import { MinimapController, Viewport } from '@fieldnotes/core';
 import { Minimap, type MinimapProps } from './index.js';
 import CanvasChildren from './test-fixtures/CanvasChildren.svelte';
 
@@ -79,6 +79,40 @@ describe('Minimap', () => {
     expect(button.style.background).toBe('rgba(30, 31, 34, 0.85)');
     expect(button.style.border).toBe('1px solid rgba(255, 255, 255, 0.15)');
     expect(button.style.color).toBe('rgb(232, 234, 237)');
+  });
+
+  it('labels', async () => {
+    const disposers = vi.fn();
+    const original = Viewport.prototype.onStringsChange;
+    const subscribe = vi.spyOn(Viewport.prototype, 'onStringsChange').mockImplementation(function (
+      this: Viewport,
+      listener,
+    ) {
+      const dispose = original.call(this, listener);
+      return () => {
+        disposers();
+        dispose();
+      };
+    });
+    const onready = vi.fn<(viewport: Viewport) => void>();
+    const { unmount } = render(CanvasChildren, {
+      props: { minimap: { defaultCollapsed: true }, onready },
+    });
+    const viewport = onready.mock.calls[0]?.[0];
+    if (!viewport) throw new Error('viewport not mounted');
+    expect(expandButton()).not.toBeNull();
+
+    viewport.setStrings({ minimap: { expand: 'Karte öffnen', collapse: 'Karte schließen' } });
+    flushSync();
+    const expand = screen.queryByRole('button', { name: 'Karte öffnen' });
+    if (!expand) throw new Error('no translated expand button');
+    await fireEvent.click(expand);
+    expect(screen.queryByRole('button', { name: 'Karte schließen' })).not.toBeNull();
+
+    const subscribed = subscribe.mock.calls.length;
+    unmount();
+    expect(subscribed).toBeGreaterThan(0);
+    expect(disposers).toHaveBeenCalledTimes(subscribed);
   });
 
   it('constructs no controller while collapsed', () => {

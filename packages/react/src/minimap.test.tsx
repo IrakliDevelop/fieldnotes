@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, screen, fireEvent, act } from '@testing-library/react';
 import { FieldNotesCanvas } from './field-notes-canvas';
 import { Minimap } from './minimap';
-import { MinimapController, type Viewport } from '@fieldnotes/core';
+import { MinimapController, Viewport } from '@fieldnotes/core';
 
 // ---------------------------------------------------------------------------
 // Permissive fake 2D context: every read of an unset property returns a
@@ -145,6 +145,41 @@ describe('Minimap', () => {
     );
     unmount();
     expect(disposeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('labels', () => {
+    const disposers = vi.fn();
+    const original = Viewport.prototype.onStringsChange;
+    vi.spyOn(Viewport.prototype, 'onStringsChange').mockImplementation(function (
+      this: Viewport,
+      listener,
+    ) {
+      const dispose = original.call(this, listener);
+      return () => {
+        disposers();
+        dispose();
+      };
+    });
+    const onReady = vi.fn<(viewport: Viewport) => void>();
+    const { unmount } = render(
+      <FieldNotesCanvas onReady={onReady}>
+        <Minimap defaultCollapsed />
+      </FieldNotesCanvas>,
+    );
+    const mounted = onReady.mock.calls[0]?.[0];
+    if (!mounted) throw new Error('viewport not mounted');
+    expect(screen.getByRole('button', { name: 'Expand minimap' })).not.toBeNull();
+
+    act(() =>
+      mounted.setStrings({ minimap: { expand: 'Karte öffnen', collapse: 'Karte schließen' } }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Karte öffnen' }));
+    expect(screen.getByRole('button', { name: 'Karte schließen' })).not.toBeNull();
+
+    const subscribed = vi.mocked(Viewport.prototype.onStringsChange).mock.calls.length;
+    unmount();
+    expect(subscribed).toBeGreaterThan(0);
+    expect(disposers).toHaveBeenCalledTimes(subscribed);
   });
 
   it('throws outside the provider', () => {

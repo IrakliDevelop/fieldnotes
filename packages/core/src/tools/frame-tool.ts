@@ -3,6 +3,7 @@ import { createFrame } from '../elements/frame-element';
 import type { PointerState, Tool, ToolContext } from './types';
 import { DEFAULT_THEME } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
+import { DEFAULT_TOOL_NAMES } from '../canvas/board-strings';
 
 const MIN_WIDTH = 80;
 const MIN_HEIGHT = 48;
@@ -11,7 +12,7 @@ const FRAME_COLOR = '#64748b';
 /** Draws an empty frame around a dragged rectangle. */
 export class FrameTool implements Tool {
   readonly name = 'frame';
-  readonly label = 'Frame tool';
+  readonly label = DEFAULT_TOOL_NAMES.frame;
   readonly icon = 'frame';
   private start: Point | null = null;
   private end: Point | null = null;
@@ -48,7 +49,7 @@ export class FrameTool implements Tool {
       return;
     }
 
-    const frame = createFrame({ ...rect, layerId });
+    const frame = createFrame({ ...rect, layerId, title: ctx.getStrings?.().names.frame });
     ctx.store.add(frame);
     ctx.requestRender();
     ctx.switchTool?.('select');

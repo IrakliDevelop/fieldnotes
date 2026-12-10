@@ -11,6 +11,7 @@ import type { ResolvedTheme } from '../canvas/theme';
 import type { ElementStyle } from '../elements/element-style';
 import { readToolStyle, toToolOptions } from './tool-style';
 import type { ToolStyleMap } from './tool-style';
+import { DEFAULT_TOOL_NAMES } from '../canvas/board-strings';
 
 const BIND_THRESHOLD = 20;
 
@@ -29,7 +30,7 @@ const ARROW_STYLE: ToolStyleMap = {
 
 export class ArrowTool implements Tool {
   readonly name = 'arrow';
-  readonly label = 'Arrow tool';
+  readonly label = DEFAULT_TOOL_NAMES.arrow;
   readonly icon = 'arrow';
   private drawing = false;
   private start: Point = { x: 0, y: 0 };

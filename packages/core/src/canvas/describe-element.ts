@@ -5,8 +5,9 @@ import type { ElementRegistry } from '../elements/element-registry';
 import type { ElementStore } from '../elements/element-store';
 import { parseStyledRuns } from '../elements/note-sanitizer';
 import type { ArrowElement, CanvasElement, ExtensionElementEnvelope } from '../elements/types';
-import { fillTemplate } from './a11y-strings';
 import type { A11yStrings } from './a11y-strings';
+import { formatString } from './board-strings';
+import type { StringEntry } from './board-strings';
 
 /** Longest excerpt of element text spoken in a description. */
 export const EXCERPT_MAX_CHARS = 80;
@@ -34,9 +35,9 @@ function kindOf(key: string, strings: A11yStrings): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-function withText(kind: string, text: string | null | undefined): string {
+function withText(kind: string, text: string | null | undefined, strings: A11yStrings): string {
   const short = excerpt(text ?? '');
-  return short ? `${kind}: ${short}` : kind;
+  return short ? formatString(strings.description, { kind, text: short }) : kind;
 }
 
 function plainText(text: string, fontSize: number): string {
@@ -52,19 +53,22 @@ function boundTextOf(element: CanvasElement, ctx: DescribeContext): string | und
 
 function describeArrow(arrow: ArrowElement, ctx: DescribeContext): string {
   const ends: string[] = [];
-  const pushEnd = (elementId: string | undefined, template: string): void => {
+  const pushEnd = (
+    elementId: string | undefined,
+    template: StringEntry<{ element: string }>,
+  ): void => {
     const end = elementId === undefined ? undefined : ctx.store.getById(elementId);
     if (!end || !ctx.isLayerVisible(end.layerId)) return;
     // An arrow end is named by kind only, so arrow chains never recurse.
     const element = end.type === 'arrow' ? kindOf('arrow', ctx.strings) : describeElement(end, ctx);
-    ends.push(fillTemplate(template, { element }));
+    ends.push(formatString(template, { element }));
   };
   pushEnd(arrow.fromBinding?.elementId, ctx.strings.arrowFrom);
   pushEnd(arrow.toBinding?.elementId, ctx.strings.arrowTo);
   const kind = kindOf('arrow', ctx.strings);
   const label = excerpt(boundTextOf(arrow, ctx) ?? '');
-  const head = label ? `${kind}: ${label},` : kind;
-  return ends.length === 0 ? withText(kind, label) : `${head} ${ends.join(' ')}`;
+  const head = label ? `${formatString(ctx.strings.description, { kind, text: label })},` : kind;
+  return ends.length === 0 ? withText(kind, label, ctx.strings) : `${head} ${ends.join(' ')}`;
 }
 
 function describeExtension(element: ExtensionElementEnvelope, ctx: DescribeContext): string {
@@ -81,7 +85,7 @@ function describeExtension(element: ExtensionElementEnvelope, ctx: DescribeConte
   } catch (error) {
     reportFailure(error, `searchText failed for "${element.extensionType}"`);
   }
-  return withText(kindOf(element.extensionType, ctx.strings), text);
+  return withText(kindOf(element.extensionType, ctx.strings), text, ctx.strings);
 }
 
 /** The phrase a screen reader hears when `element` is the selection. */
@@ -91,17 +95,23 @@ export function describeElement(element: CanvasElement, ctx: DescribeContext): s
       return withText(
         kindOf('note', ctx.strings),
         plainText(element.text, element.fontSize ?? DEFAULT_NOTE_FONT_SIZE),
+        ctx.strings,
       );
     case 'text':
-      return withText(kindOf('text', ctx.strings), plainText(element.text, element.fontSize));
+      return withText(
+        kindOf('text', ctx.strings),
+        plainText(element.text, element.fontSize),
+        ctx.strings,
+      );
     case 'shape':
-      return withText(kindOf(element.shape, ctx.strings), boundTextOf(element, ctx));
+      return withText(kindOf(element.shape, ctx.strings), boundTextOf(element, ctx), ctx.strings);
     case 'arrow':
       return describeArrow(element, ctx);
     case 'image': {
       // Alt is spoken whole, never cut to an excerpt.
       const alt = element.alt?.replace(/\s+/g, ' ').trim();
-      return alt ? `${kindOf('image', ctx.strings)}: ${alt}` : kindOf('image', ctx.strings);
+      const kind = kindOf('image', ctx.strings);
+      return alt ? formatString(ctx.strings.description, { kind, text: alt }) : kind;
     }
     case 'extension':
       return describeExtension(element, ctx);
@@ -116,5 +126,5 @@ export function describeSelection(ids: readonly string[], ctx: DescribeContext):
   const [first] = elements;
   if (!first) return ctx.strings.selectionCleared;
   if (elements.length === 1) return describeElement(first, ctx);
-  return fillTemplate(ctx.strings.selected, { count: elements.length });
+  return formatString(ctx.strings.selected, { count: elements.length });
 }

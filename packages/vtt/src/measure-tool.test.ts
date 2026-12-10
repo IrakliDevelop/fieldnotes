@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ElementStore, Camera, ConstraintServiceProxy } from '@fieldnotes/core';
+import {
+  ElementStore,
+  Camera,
+  ConstraintServiceProxy,
+  Viewport,
+  resolveBoardStrings,
+} from '@fieldnotes/core';
 import type { ToolContext, PointerState } from '@fieldnotes/core';
 import { MeasureTool } from './measure-tool';
 import type { MeasureEmission } from './measure-tool';
@@ -305,6 +311,19 @@ describe('MeasureTool', () => {
       expect(canvas.stroke).toHaveBeenCalled();
     });
 
+    it("draws the label from the context's board strings", () => {
+      const tool = new MeasureTool();
+      const strings = resolveBoardStrings({ extra: { 'vtt.distance': '{feet} pi' } });
+      const ctx = makeCtx({ constraintService: makeGridProxy(50), getStrings: () => strings });
+
+      tool.onPointerDown(pt(0, 0), ctx);
+      tool.onPointerMove(pt(100, 0), ctx);
+      const canvas = mockCanvasCtx();
+      tool.renderOverlay(canvas);
+
+      expect(canvas.fillText).toHaveBeenCalledWith('10 pi', expect.any(Number), expect.any(Number));
+    });
+
     it('renders start and end dots', () => {
       const tool = new MeasureTool();
       const ctx = makeCtx({ constraintService: makeGridProxy(50) });
@@ -543,5 +562,19 @@ describe('MeasureTool style', () => {
     tool.onOptionsChange(changes);
     tool.setStyle({ strokeWidth: 6 });
     expect(changes).not.toHaveBeenCalled();
+  });
+});
+
+describe('MeasureTool on a viewport', () => {
+  it("is labelled from the board's tools section", () => {
+    const viewport = new Viewport(document.createElement('div'), {
+      tools: [new MeasureTool()],
+      strings: { tools: { measure: 'Mesurer' } },
+    });
+    try {
+      expect(viewport.actions.label('tool.measure')).toBe('Mesurer');
+    } finally {
+      viewport.destroy();
+    }
   });
 });

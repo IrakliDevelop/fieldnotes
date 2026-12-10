@@ -274,6 +274,7 @@ export function createFormatPanel(
   base.onCleanup(viewport.onSelectionChange(render));
   base.onCleanup(toolManager.onChange(render));
   base.onCleanup(toolManager.onRegister(render));
+  base.onCleanup(viewport.onStringsChange(() => arrange?.sync()));
   base.onCleanup(viewport.history.onChange(sync));
   base.onCleanup(viewport.store.on('update', scheduleSync));
   base.onCleanup(

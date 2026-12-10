@@ -1,9 +1,6 @@
-import type { Point } from '@fieldnotes/core';
+import type { BoardStrings, Point } from '@fieldnotes/core';
+import { formatMeasureLabel } from './measure-render';
 import { drawLabelPill, worldUnitsPerCssPx } from './screen-scale';
-
-function formatDistanceLabel(feet: number): string {
-  return `${Math.round(feet)} ft`;
-}
 
 export interface PathRenderModel {
   readonly points: readonly Point[];
@@ -38,7 +35,7 @@ export function resolveSegmentColors(
 export function drawPath(
   ctx: CanvasRenderingContext2D,
   m: PathRenderModel,
-  opts: { alpha?: number } = {},
+  opts: { alpha?: number; strings?: BoardStrings } = {},
 ): void {
   const first = m.points[0];
   if (first === undefined) return;
@@ -65,6 +62,6 @@ export function drawPath(
     ctx.arc(p.x, p.y, 4 * k, 0, Math.PI * 2);
     ctx.fill();
   }
-  if (m.points.length >= 2) drawLabelPill(ctx, formatDistanceLabel(m.feet), prev, {});
+  if (m.points.length >= 2) drawLabelPill(ctx, formatMeasureLabel(m.feet, opts.strings), prev, {});
   ctx.restore();
 }

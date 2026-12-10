@@ -20,14 +20,15 @@ function styleRules(list: CSSRule[]): CSSStyleRule[] {
 }
 
 const COMPOUND = /^\.fieldnotes-ui(-[a-z-]+)?(\[[^\]]+\]|::?[a-z-]+(\([^)]*\))?)*$/;
+const ICON = /^svg\[data-icon='[a-z-]+'\]$/;
 
-// Every compound in every comma part is a prefixed class, so element, id and global selectors fail.
+// Each compound is a prefixed class or an icon below one, so element, id and global selectors fail.
 function isScoped(selector: string): boolean {
   return selector.split(',').every((part) =>
     part
       .trim()
       .split(/\s*[\s>+~]\s*/)
-      .every((c) => COMPOUND.test(c)),
+      .every((c, i) => COMPOUND.test(c) || (i > 0 && ICON.test(c))),
   );
 }
 
@@ -47,12 +48,15 @@ describe('UI_STYLES', () => {
     for (const rule of all) expect(rule.selectorText).toSatisfy(isScoped);
   });
 
-  it.each(['.fieldnotes-ui button', '.fieldnotes-ui #x', '.fieldnotes-uix', 'div.fieldnotes-ui'])(
-    'the scope check rejects %s',
-    (selector) => {
-      expect(isScoped(selector)).toBe(false);
-    },
-  );
+  it.each([
+    '.fieldnotes-ui button',
+    '.fieldnotes-ui #x',
+    '.fieldnotes-uix',
+    'div.fieldnotes-ui',
+    "svg[data-icon='undo']",
+  ])('the scope check rejects %s', (selector) => {
+    expect(isScoped(selector)).toBe(false);
+  });
 
   it('declares the same nine theme variables for light and dark', () => {
     const all = styleRules(rules());
@@ -177,6 +181,18 @@ describe('UI_STYLES', () => {
     expect(pressed?.selectorText.split(',').map((s) => oneLine(s.trim()))).toContain(
       ".fieldnotes-ui-panel-toggles > .fieldnotes-ui-button[aria-expanded='true']",
     );
+  });
+
+  it('lays out with logical properties except the centred wide toolbar, and mirrors undo and redo', () => {
+    const physical =
+      /(^|[\s;{])(left|right|padding-left|padding-right|margin-left|margin-right)\s*:/gm;
+    expect([...UI_STYLES.matchAll(physical)].map((m) => m[0].trim())).toEqual(['left:']);
+    expect(UI_STYLES).toContain('\n  left: 50%;\n  transform: translateX(-50%);');
+    const mirror = styleRules(rules()).find((r) =>
+      r.selectorText.includes(":dir(rtl) svg[data-icon='undo']"),
+    );
+    expect(mirror?.selectorText).toContain(":dir(rtl) svg[data-icon='redo']");
+    expect(mirror?.style.getPropertyValue('transform')).toBe('scaleX(-1)');
   });
 
   it('places the theme switch through the corner, not as an editor child', () => {

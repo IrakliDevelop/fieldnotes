@@ -8,7 +8,7 @@ Angular bindings for the [Field Notes](https://github.com/IrakliDevelop/fieldnot
 npm install @fieldnotes/core @fieldnotes/angular
 ```
 
-Requires Angular 20 to 22 (`@angular/core >=20.0.0 <23.0.0`) and `@fieldnotes/core >=0.113.0 <1.0.0`.
+Requires Angular 20 to 22 (`@angular/core >=20.0.0 <23.0.0`) and `@fieldnotes/core >=0.115.0 <1.0.0`.
 Every component is standalone; there is no NgModule.
 
 ## Quick start
@@ -123,19 +123,20 @@ reference, and a new array registers whatever tools in it are new.
 The canvas is stateful, so some inputs are read only at mount. Changing a mount-only input
 afterwards has no effect:
 
-| Member             | Kind                        | Reactivity                                                                     |
-| ------------------ | --------------------------- | ------------------------------------------------------------------------------ |
-| `options`          | input `ViewportOptions`     | Mount-only. The canvas is stateful; construct it with the right options        |
-| `theme`            | input `Theme`               | Reactive; `undefined` leaves the viewport's theme alone; hoist a theme object. |
-| `tools`            | input `Tool[]`              | An array is append-only: a new array reference registers its new tools.        |
-| `initialData`      | input                       | Mount-only. Loaded once before `ready`                                         |
-| `changeDebounceMs` | input, default `250`        | Read each time a change is scheduled                                           |
-| `tool`             | model `string \| undefined` | Controlled; `[(tool)]` binds both ways                                         |
-| `defaultTool`      | input `string`              | Mount-only (uncontrolled initial tool); ignored when `tool` is set             |
-| `ready`            | output `Viewport`           | Once, after the viewport exists and `initialData` is loaded                    |
-| `stateChange`      | output `CanvasState`        | Trailing-debounced exported state; a pending one is emitted on destroy         |
-| `toolChange`       | output `string`             | The `tool` model's change event; see below                                     |
-| `viewport`         | `Signal<Viewport \| null>`  | Public field; `null` before mount, on the server and after destroy             |
+| Member             | Kind                        | Reactivity                                                                                                                                   |
+| ------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options`          | input `ViewportOptions`     | Mount-only. The canvas is stateful; construct it with the right options                                                                      |
+| `theme`            | input `Theme`               | Reactive; `undefined` leaves the viewport's theme alone; hoist a theme object.                                                               |
+| `strings`          | input `BoardStringsInput`   | Reactive; `undefined` leaves the viewport's strings alone; hoist the table. See [Translations](https://fieldnotesjs.dev/docs/translations/). |
+| `tools`            | input `Tool[]`              | An array is append-only: a new array reference registers its new tools.                                                                      |
+| `initialData`      | input                       | Mount-only. Loaded once before `ready`                                                                                                       |
+| `changeDebounceMs` | input, default `250`        | Read each time a change is scheduled                                                                                                         |
+| `tool`             | model `string \| undefined` | Controlled; `[(tool)]` binds both ways                                                                                                       |
+| `defaultTool`      | input `string`              | Mount-only (uncontrolled initial tool); ignored when `tool` is set                                                                           |
+| `ready`            | output `Viewport`           | Once, after the viewport exists and `initialData` is loaded                                                                                  |
+| `stateChange`      | output `CanvasState`        | Trailing-debounced exported state; a pending one is emitted on destroy                                                                       |
+| `toolChange`       | output `string`             | The `tool` model's change event; see below                                                                                                   |
+| `viewport`         | `Signal<Viewport \| null>`  | Public field; `null` before mount, on the server and after destroy                                                                           |
 
 `tools` as an array registers each tool once (tools cannot be unregistered). Only a new array
 reference is seen: pushing into the array you passed registers nothing, so pass
@@ -226,7 +227,7 @@ A collapsible thumbnail navigator. Inputs: `width` (default `200`), `height` (de
 `defaultCollapsed` (uncontrolled, default `false`), `background`, `viewportStroke`. Positioning is
 yours: style the `<fn-minimap>` host with `class` or `style`. While collapsed no controller exists:
 zero listeners, zero rendering. Works inside `<fn-canvas>` or under a host-provided
-`FIELDNOTES_VIEWPORT`.
+`FIELDNOTES_VIEWPORT`. The expand and collapse buttons are labelled from the board's `minimap` strings ("Expand minimap", "Collapse minimap") and follow `setStrings`.
 
 ## Editor interface
 
@@ -237,7 +238,7 @@ components.
 npm install @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.113.0`.
+`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.115.0`.
 Place the components inside `<fn-canvas>`:
 
 ```ts
@@ -371,7 +372,7 @@ helpers tolerate that order.
 
 `@fieldnotes/core` and `@fieldnotes/angular` are versioned independently. The package's
 `peerDependencies` declare the compatible ranges (`@angular/core >=20.0.0 <23.0.0`,
-`@fieldnotes/core >=0.113.0 <1.0.0`). Each new Angular major needs a peer-range check before the
+`@fieldnotes/core >=0.115.0 <1.0.0`). Each new Angular major needs a peer-range check before the
 upper bound moves. Pre-1.0, minor versions may contain breaking changes; if a core minor ever breaks
 the wrapper, a coordinated release raises the lower bound.
 

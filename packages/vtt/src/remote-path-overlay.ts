@@ -1,4 +1,4 @@
-import type { Point, OverlayRenderer } from '@fieldnotes/core';
+import type { BoardStrings, Point, OverlayRenderer } from '@fieldnotes/core';
 import { LingerOverlay } from '@fieldnotes/core';
 import type { PathEmission } from './path-tool';
 import { drawPath, resolveSegmentColors } from './path-render';
@@ -127,6 +127,8 @@ export interface RemotePathOverlayHost {
   requestRender(): void;
   /** Repaints only overlays; the overlay falls back to requestRender when absent. */
   requestOverlayRender?(): void;
+  /** The board's strings, read at draw. */
+  getStrings?(): BoardStrings;
 }
 
 export interface RemotePathOverlayOptions {
@@ -171,7 +173,7 @@ export class RemotePathOverlay {
     this.overlay = new LingerOverlay<RemotePath>(
       host,
       options,
-      (ctx, entry, alpha) => drawPath(ctx, entry, { alpha }),
+      (ctx, entry, alpha) => drawPath(ctx, entry, { alpha, strings: host.getStrings?.() }),
       () => this.now(),
     );
   }

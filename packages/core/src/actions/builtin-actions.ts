@@ -1,6 +1,8 @@
 import type { KeyboardActions } from '../canvas/keyboard-actions';
 import type { ActionContext, ActionDefinition, ActionMenuPlacement } from './types';
 import { toolLabel } from '../tools/tool-style';
+import type { BoardStrings } from '../canvas/board-strings';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
 import { canDissolveFrame, canFrameSelection, removableFrameId } from '../elements/frame-commands';
 
 /**
@@ -15,6 +17,7 @@ export interface BuiltinActionDeps {
   clipboard: { copy(): void; cut(): void };
   /** Returns false when nothing happened, so a keyboard Tab keeps its default. */
   cycleSelection(direction: 1 | -1, requireFocus: boolean): boolean;
+  labels: () => BoardStrings['actions'];
 }
 
 /** Context-menu groups emitted by the built-in table, in display order. */
@@ -76,12 +79,13 @@ function menu(group: string, order: number): ActionMenuPlacement {
  */
 export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[] {
   const ka = deps.keyboardActions;
+  const defaults = DEFAULT_BOARD_STRINGS.actions;
 
   return [
     // --- edit.delete (was 'delete') ---
     {
       id: 'edit.delete',
-      label: 'Delete',
+      label: defaults['edit.delete'],
       keywords: ['remove', 'trash'],
       icon: 'delete',
       shortcut: ['delete', 'backspace'],
@@ -93,7 +97,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- select.none (was 'deselect') ---
     {
       id: 'select.none',
-      label: 'Deselect',
+      label: defaults['select.none'],
       keywords: ['deselect', 'clear selection'],
       icon: 'none',
       shortcut: ['escape'],
@@ -104,7 +108,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- edit.undo ---
     {
       id: 'edit.undo',
-      label: 'Undo',
+      label: defaults['edit.undo'],
       keywords: ['revert', 'back'],
       icon: 'undo',
       shortcut: ['mod+z'],
@@ -113,7 +117,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- edit.redo ---
     {
       id: 'edit.redo',
-      label: 'Redo',
+      label: defaults['edit.redo'],
       keywords: ['repeat', 'forward'],
       icon: 'redo',
       shortcut: ['mod+y', 'mod+shift+z'],
@@ -122,7 +126,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- select.all ---
     {
       id: 'select.all',
-      label: 'Select all',
+      label: defaults['select.all'],
       keywords: ['all', 'everything'],
       icon: 'all',
       shortcut: ['mod+a'],
@@ -131,7 +135,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- select.cycle ---
     {
       id: 'select.cycle',
-      label: 'Next selection',
+      label: defaults['select.cycle'],
       keywords: ['next', 'cycle'],
       icon: 'cycle',
       shortcut: ['tab'],
@@ -140,7 +144,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- select.cycle-reverse ---
     {
       id: 'select.cycle-reverse',
-      label: 'Previous selection',
+      label: defaults['select.cycle-reverse'],
       keywords: ['previous', 'cycle back'],
       icon: 'cycle-reverse',
       shortcut: ['shift+tab'],
@@ -149,7 +153,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- edit.copy ---
     {
       id: 'edit.copy',
-      label: 'Copy',
+      label: defaults['edit.copy'],
       keywords: ['clipboard', 'copy'],
       icon: 'copy',
       shortcut: ['mod+c'],
@@ -160,7 +164,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- edit.paste (inserted after copy; no default shortcut) ---
     {
       id: 'edit.paste',
-      label: 'Paste',
+      label: defaults['edit.paste'],
       keywords: ['clipboard', 'insert'],
       icon: 'paste',
       menu: menu('clipboard', 30),
@@ -170,7 +174,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- edit.duplicate ---
     {
       id: 'edit.duplicate',
-      label: 'Duplicate',
+      label: defaults['edit.duplicate'],
       keywords: ['clone', 'copy in place'],
       icon: 'duplicate',
       shortcut: ['mod+d'],
@@ -181,7 +185,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.bring-forward (was 'z-forward') ---
     {
       id: 'arrange.bring-forward',
-      label: 'Bring Forward',
+      label: defaults['arrange.bring-forward'],
       keywords: ['forward', 'layer up'],
       icon: 'bring-forward',
       shortcut: [']'],
@@ -192,7 +196,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.send-backward (was 'z-backward') ---
     {
       id: 'arrange.send-backward',
-      label: 'Send Backward',
+      label: defaults['arrange.send-backward'],
       keywords: ['backward', 'layer down'],
       icon: 'send-backward',
       shortcut: ['['],
@@ -203,7 +207,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.bring-to-front (was 'z-front') ---
     {
       id: 'arrange.bring-to-front',
-      label: 'Bring to Front',
+      label: defaults['arrange.bring-to-front'],
       keywords: ['front', 'top'],
       icon: 'bring-to-front',
       shortcut: ['mod+]'],
@@ -214,7 +218,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.send-to-back (was 'z-back') ---
     {
       id: 'arrange.send-to-back',
-      label: 'Send to Back',
+      label: defaults['arrange.send-to-back'],
       keywords: ['back', 'bottom'],
       icon: 'send-to-back',
       shortcut: ['mod+['],
@@ -224,7 +228,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     },
     {
       id: 'selection.frame',
-      label: 'Frame selection',
+      label: defaults['selection.frame'],
       keywords: ['frame', 'container'],
       icon: 'frame',
       menu: menu('arrange', 50),
@@ -251,7 +255,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     },
     {
       id: 'selection.remove-from-frame',
-      label: 'Remove from frame',
+      label: defaults['selection.remove-from-frame'],
       keywords: ['frame', 'remove', 'container'],
       icon: 'frame-remove',
       menu: menu('arrange', 60),
@@ -275,7 +279,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     },
     {
       id: 'selection.dissolve-frame',
-      label: 'Dissolve frame',
+      label: defaults['selection.dissolve-frame'],
       keywords: ['frame', 'dissolve', 'container'],
       icon: 'frame-dissolve',
       menu: menu('arrange', 70),
@@ -303,7 +307,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- view.zoom-to-fit (was 'zoom-fit') ---
     {
       id: 'view.zoom-to-fit',
-      label: 'Zoom to fit',
+      label: defaults['view.zoom-to-fit'],
       keywords: ['fit', 'frame all'],
       icon: 'zoom-to-fit',
       shortcut: ['shift+1'],
@@ -312,7 +316,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- view.zoom-in ---
     {
       id: 'view.zoom-in',
-      label: 'Zoom in',
+      label: defaults['view.zoom-in'],
       keywords: ['magnify', 'enlarge'],
       icon: 'zoom-in',
       shortcut: ['mod+='],
@@ -321,7 +325,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- view.zoom-out ---
     {
       id: 'view.zoom-out',
-      label: 'Zoom out',
+      label: defaults['view.zoom-out'],
       keywords: ['shrink', 'reduce'],
       icon: 'zoom-out',
       shortcut: ['mod+-'],
@@ -330,7 +334,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- view.zoom-reset ---
     {
       id: 'view.zoom-reset',
-      label: 'Reset zoom',
+      label: defaults['view.zoom-reset'],
       keywords: ['100%', 'actual size'],
       icon: 'zoom-reset',
       shortcut: ['mod+0'],
@@ -339,7 +343,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.group ---
     {
       id: 'arrange.group',
-      label: 'Group',
+      label: defaults['arrange.group'],
       keywords: ['combine', 'merge'],
       icon: 'group',
       shortcut: ['mod+g'],
@@ -349,7 +353,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.ungroup ---
     {
       id: 'arrange.ungroup',
-      label: 'Ungroup',
+      label: defaults['arrange.ungroup'],
       keywords: ['split', 'separate'],
       icon: 'ungroup',
       shortcut: ['mod+shift+g'],
@@ -359,7 +363,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- edit.cut ---
     {
       id: 'edit.cut',
-      label: 'Cut',
+      label: defaults['edit.cut'],
       keywords: ['move', 'clip'],
       icon: 'cut',
       shortcut: ['mod+x'],
@@ -371,9 +375,13 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     {
       id: 'arrange.toggle-lock',
       label: (ctx: ActionContext): string => {
-        if (ctx.selectedIds.length === 0) return 'Lock';
-        const allLocked = ctx.selectedIds.every((id) => ctx.store.getById(id)?.locked === true);
-        return allLocked ? 'Unlock' : 'Lock';
+        const labels = deps.labels();
+        const allLocked =
+          ctx.selectedIds.length > 0 &&
+          ctx.selectedIds.every((id) => ctx.store.getById(id)?.locked === true);
+        return allLocked
+          ? labels['arrange.toggle-lock:unlock']
+          : labels['arrange.toggle-lock:lock'];
       },
       keywords: ['lock', 'freeze'],
       icon: 'toggle-lock',
@@ -385,7 +393,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.rotate-cw ---
     {
       id: 'arrange.rotate-cw',
-      label: 'Rotate 90° CW',
+      label: defaults['arrange.rotate-cw'],
       keywords: ['rotate', 'clockwise'],
       icon: 'rotate-cw',
       shortcut: ['r'],
@@ -396,7 +404,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.rotate-ccw ---
     {
       id: 'arrange.rotate-ccw',
-      label: 'Rotate 90° CCW',
+      label: defaults['arrange.rotate-ccw'],
       keywords: ['rotate', 'counter-clockwise'],
       icon: 'rotate-ccw',
       shortcut: ['shift+r'],
@@ -407,7 +415,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.nudge-left ---
     {
       id: 'arrange.nudge-left',
-      label: 'Nudge left',
+      label: defaults['arrange.nudge-left'],
       keywords: ['move', 'left'],
       icon: 'nudge-left',
       shortcut: ['arrowleft'],
@@ -420,7 +428,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.nudge-right ---
     {
       id: 'arrange.nudge-right',
-      label: 'Nudge right',
+      label: defaults['arrange.nudge-right'],
       keywords: ['move', 'right'],
       icon: 'nudge-right',
       shortcut: ['arrowright'],
@@ -433,7 +441,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.nudge-up ---
     {
       id: 'arrange.nudge-up',
-      label: 'Nudge up',
+      label: defaults['arrange.nudge-up'],
       keywords: ['move', 'up'],
       icon: 'nudge-up',
       shortcut: ['arrowup'],
@@ -446,7 +454,7 @@ export function createBuiltinActions(deps: BuiltinActionDeps): ActionDefinition[
     // --- arrange.nudge-down ---
     {
       id: 'arrange.nudge-down',
-      label: 'Nudge down',
+      label: defaults['arrange.nudge-down'],
       keywords: ['move', 'down'],
       icon: 'nudge-down',
       shortcut: ['arrowdown'],
@@ -468,6 +476,7 @@ export interface LinkActionDeps {
   setLink(ids: readonly string[], link: string | null): void;
   openLink(elementId: string): void;
   promptLink(ids: readonly string[], initial: string, label: string): void;
+  labels: () => BoardStrings['actions'];
 }
 
 function linkedIds(ctx: ActionContext): string[] {
@@ -488,8 +497,10 @@ function removableLinkIds(ctx: ActionContext): string[] {
 export function createLinkActions(deps: LinkActionDeps): ActionDefinition[] {
   const singleLink = (ctx: ActionContext) =>
     ctx.selectedIds.length === 1 ? ctx.store.getById(ctx.selectedIds[0] ?? '')?.link : undefined;
-  const setLabel = (ctx: ActionContext) =>
-    singleLink(ctx) === undefined ? 'Add link' : 'Edit link';
+  const setLabel = (ctx: ActionContext) => {
+    const labels = deps.labels();
+    return singleLink(ctx) === undefined ? labels['link.set:add'] : labels['link.set:edit'];
+  };
   return [
     {
       id: 'link.set',
@@ -498,11 +509,16 @@ export function createLinkActions(deps: LinkActionDeps): ActionDefinition[] {
       icon: 'link',
       menu: menu('link', 10),
       enabled: (ctx) => hasSelection(ctx) && ctx.selectedIds.every((id) => isEditable(ctx, id)),
-      perform: (ctx) => deps.promptLink(ctx.selectedIds, singleLink(ctx) ?? '', setLabel(ctx)),
+      perform: (ctx) =>
+        deps.promptLink(
+          ctx.selectedIds,
+          singleLink(ctx) ?? '',
+          deps.labels()['link.set'] ?? setLabel(ctx),
+        ),
     },
     {
       id: 'link.remove',
-      label: 'Remove link',
+      label: DEFAULT_BOARD_STRINGS.actions['link.remove'],
       icon: 'link-off',
       menu: menu('link', 20),
       enabled: (ctx) => removableLinkIds(ctx).length > 0,
@@ -510,7 +526,7 @@ export function createLinkActions(deps: LinkActionDeps): ActionDefinition[] {
     },
     {
       id: 'link.open',
-      label: 'Open link',
+      label: DEFAULT_BOARD_STRINGS.actions['link.open'],
       icon: 'external-link',
       menu: menu('link', 30),
       enabled: (ctx) => linkedIds(ctx).length === 1,

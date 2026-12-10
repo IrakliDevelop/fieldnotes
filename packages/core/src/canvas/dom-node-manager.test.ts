@@ -734,6 +734,35 @@ describe('DomNodeManager', () => {
       expect(node?.firstChild).toBe(content);
     });
 
+    it('placeholder text', () => {
+      const translated = new DomNodeManager({
+        domLayer,
+        onEditRequest,
+        isEditingElement,
+        htmlPlaceholders: true,
+        htmlPlaceholder: (t) => (t ? `${t} Widget` : 'HTML-Widget'),
+      });
+      const english = new DomNodeManager({
+        domLayer,
+        onEditRequest,
+        isEditingElement,
+        htmlPlaceholders: true,
+      });
+      const text = (manager: DomNodeManager, htmlType?: string) => {
+        const el = createHtmlElement({
+          position: { x: 0, y: 0 },
+          size: { w: 10, h: 10 },
+          htmlType,
+        });
+        manager.syncDomNode(el);
+        return manager.getNode(el.id)?.querySelector('.fn-html-placeholder')?.textContent;
+      };
+      expect(text(translated, 'chart')).toBe('chart Widget');
+      expect(text(translated)).toBe('HTML-Widget');
+      expect(text(english, 'chart')).toBe('chart widget');
+      expect(text(english)).toBe('HTML widget');
+    });
+
     it('is absent by default', () => {
       const el = createHtmlElement({ position: { x: 0, y: 0 }, size: { w: 100, h: 100 } });
       manager.syncDomNode(el);

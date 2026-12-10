@@ -53,6 +53,8 @@ export function createCanvas(): HTMLCanvasElement {
 
 export function createDomLayer(): HTMLDivElement {
   const el = document.createElement('div');
+  // Board content looks the same on an rtl page as on the canvas and in exports.
+  el.dir = 'ltr';
   Object.assign(el.style, {
     position: 'absolute',
     top: '0',

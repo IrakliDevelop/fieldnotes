@@ -8,6 +8,8 @@ import { DoubleTapDetector } from './double-tap-detector';
 import { LIVE_NODE_ATTR } from './live-control';
 import { DEFAULT_THEME } from './theme';
 import type { ResolvedTheme } from './theme';
+import { DEFAULT_BOARD_STRINGS, formatString } from './board-strings';
+import type { BoardStrings } from './board-strings';
 export interface DomNodeManagerDeps {
   domLayer: HTMLDivElement;
   onEditRequest: (id: string) => void;
@@ -16,6 +18,8 @@ export interface DomNodeManagerDeps {
   isInteracting?: (id: string) => boolean;
   /** Show a labelled placeholder in contentless html nodes; off when the host mounts its own. */
   htmlPlaceholders?: boolean;
+  /** The placeholder's text; English when absent. */
+  htmlPlaceholder?(htmlType: string | undefined): string;
   /** Gates the note and text double-tap edit listeners. */
   acceptsPointer?: (e: PointerEvent) => boolean;
   containerFill?: (element: CanvasElement) => string | null;
@@ -35,6 +39,7 @@ export class DomNodeManager {
   private readonly getVersion: ((id: string) => number) | null;
   private readonly isInteracting: (id: string) => boolean;
   private readonly htmlPlaceholders: boolean;
+  private readonly htmlPlaceholder: (htmlType: string | undefined) => string;
   private readonly acceptsPointer: (e: PointerEvent) => boolean;
   private readonly containerFill: (element: CanvasElement) => string | null;
   private theme = DEFAULT_THEME;
@@ -53,6 +58,8 @@ export class DomNodeManager {
     this.getVersion = deps.getVersion ?? null;
     this.isInteracting = deps.isInteracting ?? (() => false);
     this.htmlPlaceholders = deps.htmlPlaceholders ?? false;
+    this.htmlPlaceholder =
+      deps.htmlPlaceholder ?? ((t) => htmlPlaceholderText(DEFAULT_BOARD_STRINGS.editor, t));
     this.acceptsPointer = deps.acceptsPointer ?? (() => true);
     this.containerFill = deps.containerFill ?? (() => null);
   }
@@ -408,7 +415,9 @@ export class DomNodeManager {
           // unknown htmlType on an older client produces.
           node.style.pointerEvents = 'none';
           if (this.htmlPlaceholders && !node.firstChild) {
-            node.appendChild(createHtmlPlaceholder(element.htmlType, this.theme));
+            node.appendChild(
+              createHtmlPlaceholder(this.htmlPlaceholder(element.htmlType), this.theme),
+            );
           }
         }
       } else {
@@ -475,10 +484,18 @@ export class DomNodeManager {
   }
 }
 
-function createHtmlPlaceholder(htmlType: string | undefined, theme: ResolvedTheme): HTMLDivElement {
+/** The text of an html element's placeholder: its type's widget name, or the generic one. */
+export function htmlPlaceholderText(
+  editor: BoardStrings['editor'],
+  htmlType: string | undefined,
+): string {
+  return htmlType ? formatString(editor.htmlTypeWidget, { type: htmlType }) : editor.htmlWidget;
+}
+
+function createHtmlPlaceholder(text: string, theme: ResolvedTheme): HTMLDivElement {
   const placeholder = document.createElement('div');
   placeholder.className = 'fn-html-placeholder';
-  placeholder.textContent = htmlType ? `${htmlType} widget` : 'HTML widget';
+  placeholder.textContent = text;
   Object.assign(placeholder.style, {
     boxSizing: 'border-box',
     width: '100%',

@@ -11,6 +11,8 @@ import { paletteFeature } from './palette-feature';
 import { presentationFeature } from './presentation-feature';
 import { defaultFeatures } from './default-feature';
 import { createFrame } from '../../elements/frame-element';
+import { createShape } from '../../elements/element-factory';
+import { createBoundText } from '../../elements/bound-text';
 
 // Passthrough so a test can reach the slot proxy the feature hands to its actions.
 vi.mock('../command-palette', async (importOriginal) => {
@@ -25,6 +27,12 @@ function createViewport(options?: ViewportOptions): Viewport {
   const viewport = new Viewport(container, options);
   viewports.push(viewport);
   return viewport;
+}
+
+function wrapperOf(): HTMLElement {
+  const wrapper = container.firstElementChild;
+  if (!(wrapper instanceof HTMLElement)) throw new Error('viewport wrapper not found');
+  return wrapper;
 }
 
 function addFrames(viewport: Viewport): void {
@@ -149,5 +157,63 @@ describe('paletteFeature', () => {
     expect(second.palette.isOpen()).toBe(true);
     expect(second.runAction('palette.help')).toBe(true);
     expect(second.shortcutsHelp.isOpen()).toBe(true);
+  });
+
+  it('palette option under the table', () => {
+    const viewport = createViewport({
+      plugins: defaultFeatures({ palette: { strings: { close: 'old', helpTitle: 'Raccourcis' } } }),
+      strings: { palette: { close: 'Fermer' } },
+    });
+    viewport.shortcutsHelp.open();
+    expect(container.querySelector('.fieldnotes-help-title')?.textContent).toBe('Raccourcis');
+    expect(container.querySelector('.fieldnotes-help-close')?.textContent).toBe('Fermer');
+  });
+
+  it('results function', () => {
+    const viewport = createViewport({
+      plugins: defaultFeatures(),
+      strings: {
+        palette: {
+          results: ({ count }) => (count === 1 ? '1 résultat' : `${String(count)} résultats`),
+        },
+      },
+    });
+    const layerId = viewport.layerManager.activeLayerId;
+    const shape = createShape({
+      position: { x: 0, y: 0 },
+      size: { w: 100, h: 60 },
+      layerId,
+      index: 'a0',
+    });
+    viewport.store.add(shape);
+    viewport.store.add(createBoundText(shape, { text: 'Apple', layerId, index: 'a1' }));
+    viewport.palette.open('apple');
+    expect(container.querySelector('.fieldnotes-palette-status')?.textContent).toBe('1 résultat');
+  });
+
+  it('switch closes the palette, returns focus to the board and reopens translated', () => {
+    const viewport = createViewport({ plugins: defaultFeatures() });
+    const wrapper = wrapperOf();
+    wrapper.focus();
+    viewport.palette.open();
+    viewport.setStrings({ palette: { placeholder: 'Rechercher' } });
+    expect(viewport.palette.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(wrapper);
+    viewport.palette.open();
+    const input = container.querySelector('.fieldnotes-palette-input');
+    expect(input?.getAttribute('placeholder')).toBe('Rechercher');
+  });
+
+  it('switch closes the help, returns focus to the board and reopens translated', () => {
+    const viewport = createViewport({ plugins: defaultFeatures() });
+    const wrapper = wrapperOf();
+    wrapper.focus();
+    viewport.shortcutsHelp.open();
+    viewport.setStrings({ palette: { groups: { edit: 'Édition' } } });
+    expect(viewport.shortcutsHelp.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(wrapper);
+    viewport.shortcutsHelp.open();
+    const titles = [...container.querySelectorAll('h3')].map((node) => node.textContent);
+    expect(titles).toContain('Édition');
   });
 });

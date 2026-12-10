@@ -8,6 +8,7 @@ import { isLiveControlTarget } from './live-control';
 import type { ActionDefinition } from '../actions/types';
 import { reportFailure } from '../core/report-failure';
 import { systemPrefersReducedMotion } from './motion';
+import { DEFAULT_BOARD_STRINGS } from './board-strings';
 
 /** One slide: the world rectangle to frame, contain-fit on any screen. */
 export interface PresentationSlide {
@@ -58,7 +59,7 @@ export function createPresentationActions(mode: PresentationApi): ActionDefiniti
   return [
     {
       id: 'presentation.start',
-      label: 'Present',
+      label: DEFAULT_BOARD_STRINGS.actions['presentation.start'],
       keywords: ['presentation', 'slideshow', 'fullscreen'],
       icon: 'present',
       enabled: () => !mode.getState().active,
@@ -66,21 +67,21 @@ export function createPresentationActions(mode: PresentationApi): ActionDefiniti
     },
     {
       id: 'presentation.exit',
-      label: 'Exit presentation',
+      label: DEFAULT_BOARD_STRINGS.actions['presentation.exit'],
       icon: 'present-exit',
       enabled: () => mode.getState().active,
       perform: () => mode.exit(),
     },
     {
       id: 'presentation.next',
-      label: 'Next slide',
+      label: DEFAULT_BOARD_STRINGS.actions['presentation.next'],
       icon: 'present-next',
       enabled: () => mode.getState().active,
       perform: () => mode.next(),
     },
     {
       id: 'presentation.previous',
-      label: 'Previous slide',
+      label: DEFAULT_BOARD_STRINGS.actions['presentation.previous'],
       icon: 'present-previous',
       enabled: () => mode.getState().active,
       perform: () => mode.previous(),

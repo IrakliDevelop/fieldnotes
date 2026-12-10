@@ -108,6 +108,10 @@ export const UI_STYLES = `.fieldnotes-ui {
 .fieldnotes-ui-zoom-bar {
   font-variant-numeric: tabular-nums;
 }
+.fieldnotes-ui:dir(rtl) svg[data-icon='undo'],
+.fieldnotes-ui:dir(rtl) svg[data-icon='redo'] {
+  transform: scaleX(-1);
+}
 .fieldnotes-ui-editor {
   position: absolute;
   inset: 0;
@@ -134,7 +138,7 @@ export const UI_STYLES = `.fieldnotes-ui {
 .fieldnotes-ui-corner {
   position: absolute;
   top: var(--fieldnotes-ui-gap, 12px);
-  right: var(--fieldnotes-ui-gap, 12px);
+  inset-inline-end: var(--fieldnotes-ui-gap, 12px);
   display: flex;
   gap: var(--fieldnotes-ui-gap, 12px);
   pointer-events: none;
@@ -149,22 +153,21 @@ export const UI_STYLES = `.fieldnotes-ui {
 }
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='wide'] > .fieldnotes-ui-zoom-bar {
   bottom: var(--fieldnotes-ui-gap, 12px);
-  left: var(--fieldnotes-ui-gap, 12px);
+  inset-inline-start: var(--fieldnotes-ui-gap, 12px);
 }
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='wide'] > .fieldnotes-ui-format-panel {
   top: calc(var(--fieldnotes-ui-gap, 12px) + 52px + var(--fieldnotes-ui-gap, 12px));
-  left: var(--fieldnotes-ui-gap, 12px);
+  inset-inline-start: var(--fieldnotes-ui-gap, 12px);
   max-height: calc(100% - 152px);
 }
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='wide'] > .fieldnotes-ui-layers-panel {
   top: calc(var(--fieldnotes-ui-gap, 12px) + 52px + var(--fieldnotes-ui-gap, 12px));
-  right: var(--fieldnotes-ui-gap, 12px);
+  inset-inline-end: var(--fieldnotes-ui-gap, 12px);
   bottom: 164px;
 }
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='narrow'] > .fieldnotes-ui-toolbar,
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='compact'] > .fieldnotes-ui-toolbar {
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   bottom: calc(var(--fieldnotes-ui-gap, 12px) + env(safe-area-inset-bottom));
   max-width: calc(100% - 2 * var(--fieldnotes-ui-gap, 12px));
   margin: 0 auto;
@@ -172,7 +175,7 @@ export const UI_STYLES = `.fieldnotes-ui {
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='narrow'] > .fieldnotes-ui-zoom-bar,
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='compact'] > .fieldnotes-ui-zoom-bar {
   top: var(--fieldnotes-ui-gap, 12px);
-  left: var(--fieldnotes-ui-gap, 12px);
+  inset-inline-start: var(--fieldnotes-ui-gap, 12px);
 }
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='narrow'] .fieldnotes-ui-zoom-step,
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='compact'] .fieldnotes-ui-zoom-step {
@@ -182,8 +185,7 @@ export const UI_STYLES = `.fieldnotes-ui {
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='narrow'] > .fieldnotes-ui-layers-panel,
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='compact'] > .fieldnotes-ui-format-panel,
 .fieldnotes-ui-editor[data-fieldnotes-ui-layout='compact'] > .fieldnotes-ui-layers-panel {
-  left: var(--fieldnotes-ui-gap, 12px);
-  right: var(--fieldnotes-ui-gap, 12px);
+  inset-inline: var(--fieldnotes-ui-gap, 12px);
   bottom: calc(76px + env(safe-area-inset-bottom));
   width: auto;
   max-height: 45%;
@@ -215,7 +217,7 @@ export const UI_STYLES = `.fieldnotes-ui {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-left: 8px;
+  padding-inline-start: 8px;
   font-weight: 600;
 }
 .fieldnotes-ui-layers-list {

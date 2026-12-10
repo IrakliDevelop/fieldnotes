@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Viewport } from '../viewport';
 import type { ViewportOptions } from '../viewport';
 import { createDefaultTools } from '../../tools/default-tools';
+import { PencilTool } from '../../tools/pencil-tool';
 import { createNote, createShape } from '../../elements/element-factory';
 import { defaultFeatures } from './default-feature';
 
@@ -308,6 +309,25 @@ describe('result announcements', () => {
     observer.disconnect();
   });
 
+  it('speaks the translated tool', () => {
+    const viewport = createViewport({ strings: { tools: { hand: 'Hand-Werkzeug' } } });
+    vi.advanceTimersByTime(1000);
+    viewport.actions.run('tool.hand', { source: 'keyboard' });
+    expect(spoken()).toBe('Hand-Werkzeug');
+  });
+
+  it("speaks today's name without a table", () => {
+    const viewport = createViewport({
+      tools: [
+        ...createDefaultTools(),
+        new PencilTool({ name: 'highlighter', label: 'Highlighter' }),
+      ],
+    });
+    vi.advanceTimersByTime(1000);
+    viewport.actions.run('tool.highlighter', { source: 'keyboard' });
+    expect(spoken()).toBe('Highlighter tool');
+  });
+
   it('says how many elements a native paste added instead of the selection', () => {
     const viewport = createViewport();
     selectTwo(viewport);
@@ -361,5 +381,55 @@ describe('result announcements', () => {
     expect(spoken()).toBe('');
     viewport.setSelection([id]);
     expect(spoken()).toBe('Rectangle');
+  });
+});
+
+describe('strings table', () => {
+  function spoken(): string {
+    vi.advanceTimersByTime(150);
+    return statusOf().textContent ?? '';
+  }
+
+  it('plural functions', () => {
+    const viewport = createViewport({
+      strings: {
+        a11y: {
+          selected: ({ count }) => `n=${String(count)}`,
+          deleted: ({ count, elements }) => `${elements}/${String(count)} weg`,
+        },
+      },
+    });
+    viewport.setSelection([addShape(viewport, 100), addShape(viewport, 200)]);
+    expect(spoken()).toBe('n=2');
+    viewport.actions.run('edit.delete', { source: 'keyboard' });
+    expect(spoken()).toBe('2 elements/2 weg');
+    viewport.setSelection([addShape(viewport, 300)]);
+    vi.advanceTimersByTime(150);
+    viewport.actions.run('edit.delete', { source: 'keyboard' });
+    expect(spoken()).toBe('1 element/1 weg');
+  });
+
+  it('description pattern', () => {
+    const viewport = createViewport({ strings: { a11y: { description: '{text} ({kind})' } } });
+    viewport.setSelection([addNote(viewport, 'Hello')]);
+    expect(spoken()).toBe('Hello (Note)');
+  });
+
+  it('label and hint follow a switch, silently', () => {
+    const viewport = createViewport();
+    const id = addNote(viewport, 'Hello');
+    viewport.setSelection([id]);
+    expect(spoken()).toBe('Note: Hello');
+    expect(wrapperOf().getAttribute('aria-label')).toBe('Board');
+    viewport.setStrings({ a11y: { board: 'Tableau', hint: 'Indice' } });
+    expect(wrapperOf().getAttribute('aria-label')).toBe('Tableau');
+    expect(wrapperOf().querySelector('.fieldnotes-board-hint')?.textContent).toMatch(/^Indice/);
+    expect(spoken()).toBe('Note: Hello');
+  });
+
+  it('a host label survives a switch', () => {
+    const viewport = createViewport({ a11y: { label: 'Plan' } });
+    viewport.setStrings({ a11y: { board: 'Tableau' } });
+    expect(wrapperOf().getAttribute('aria-label')).toBe('Plan');
   });
 });

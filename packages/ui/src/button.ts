@@ -45,12 +45,10 @@ export function createActionButton(
 ): { action: ActionDefinition; label: string; button: HTMLButtonElement } | null {
   const action = viewport.actions.get(id);
   if (!action) return null;
-  const label =
-    typeof action.label === 'function'
-      ? action.label({ viewport, store: viewport.store, selectedIds: viewport.getSelectedIds() })
-      : action.label;
+  const label = viewport.actions.label(id);
   const binding = viewport.shortcuts.getBindings()[id]?.[0];
-  const keys = binding === undefined ? undefined : shortcutText(binding, isMac());
+  const keys =
+    binding === undefined ? undefined : shortcutText(binding, isMac(), viewport.getStrings().keys);
   const button = createButton(doc, {
     label,
     icon: face.icon ? action.icon : undefined,

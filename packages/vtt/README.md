@@ -26,7 +26,7 @@ template fill with `setOptions`.
 pnpm add @fieldnotes/vtt @fieldnotes/core
 ```
 
-Requires `@fieldnotes/core` `>=0.112.0 <1.0.0` (peer dependency).
+Requires `@fieldnotes/core` `>=0.115.0 <1.0.0` (peer dependency).
 
 ## Register element types
 
@@ -141,7 +141,7 @@ Managed authority rooms opt in with `createFogAuthorityClientExtension()` from
 `@fieldnotes/vtt/sync` and `createFogAuthorityServerExtension()` from
 `@fieldnotes/vtt/server`. These adapters require the managed-authority APIs shipped by
 `@fieldnotes/sync` and `@fieldnotes/sync-server` 0.26.0. The package peer ranges are
-`@fieldnotes/core` `>=0.112.0 <1.0.0`, `@fieldnotes/sync` `>=0.28.0 <1.0.0`,
+`@fieldnotes/core` `>=0.115.0 <1.0.0`, `@fieldnotes/sync` `>=0.28.0 <1.0.0`,
 `@fieldnotes/sync-server` `>=0.33.0 <1.0.0`, and `@fieldnotes/sync-redis` `>=0.14.0 <1.0.0`;
 the three sync peers are optional. The exact checkpoint requirement is `fog/fog/1`, and the
 server owns `fog-meta` and `fog-patch` only when the factory is installed.
@@ -275,6 +275,30 @@ import { TemplateTool } from '@fieldnotes/vtt';
 const template = new TemplateTool({ templateShape: 'cone', feetPerCell: 5 });
 viewport.toolManager.register(template);
 ```
+
+## Strings
+
+The text vtt draws on the board comes from the board's strings table, under `extra`.
+`DEFAULT_VTT_STRINGS` holds the English entries, and `VttStringKey` names the keys:
+
+| Key                 | Default                    | Values                                                     | Used for                                                 |
+| ------------------- | -------------------------- | ---------------------------------------------------------- | -------------------------------------------------------- |
+| `vtt.distance`      | `{feet} ft`                | `feet`, rounded                                            | Measure, path, template and movement distances           |
+| `vtt.movementLeft`  | `{distance} · {left} left` | `distance` (filled `vtt.distance`), `left` (feet, rounded) | A tracked token's movement within a band                 |
+| `vtt.placementHint` | `Click where to appear`    |                                                            | The `startPlacement` hint when `options.hint` is not set |
+
+An entry can be a function of its values, which it gets as `string | number`. Tool names come
+from the table's `tools` section, under `measure`, `path`, `fog` and `template`. Template labels
+in exported images, SVG and PDF stay in English.
+
+```typescript
+viewport.setStrings({
+  tools: { measure: 'Outil de mesure' },
+  extra: { 'vtt.distance': '{feet} pieds' },
+});
+```
+
+See [Translations](https://fieldnotesjs.dev/docs/translations/#plugins-and-tabletop-tools).
 
 ## Fog Redis persistence
 

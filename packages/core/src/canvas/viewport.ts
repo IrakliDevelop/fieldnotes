@@ -31,14 +31,8 @@ import { HistoryStack } from '../history/history-stack';
 import { HistoryRecorder } from '../history/history-recorder';
 import { InsertQueue } from './insert-queue';
 import { ContentInserter, textToolStyle } from './content-inserter';
-import { createImage, createHtmlElement, createShape } from '../elements/element-factory';
-import {
-  createBoundText,
-  getBoundText,
-  getBoundTextContainerId,
-  isBoundTextContainer,
-} from '../elements/bound-text';
-import { isNoteContentEmpty } from '../elements/note-sanitizer';
+import { createImage, createShape } from '../elements/element-factory';
+import { getBoundText, getBoundTextContainerId, writeBoundText } from '../elements/bound-text';
 import { exportState as exportCanvasState, parseState } from '../core/state-serializer';
 import type { ExportImageOptions } from './export-image';
 import type { ExportSvgOptions } from './export-svg';
@@ -49,7 +43,7 @@ import { LayerManager } from '../layers/layer-manager';
 import { InteractMode } from './interact-mode';
 import { EmbeddedMode } from './embedded-mode';
 import { bindWrapperEvents } from './wrapper-events';
-import { DomNodeManager } from './dom-node-manager';
+import { DomNodeManager, htmlPlaceholderText } from './dom-node-manager';
 import { RenderLoop } from './render-loop';
 import type { OverlayRenderer } from './render-loop';
 import type { HtmlPainter, HtmlPainterRegistry } from './html-painter-registry';
@@ -58,6 +52,7 @@ import { HtmlElements } from './html-elements';
 import { loadViewportState } from './state-loader';
 import { ElementRegistry } from '../elements/element-registry';
 import { getDefaultElementRegistry } from '../elements/default-registry';
+import { logRenderStats } from './render-stats';
 import type { RenderStatsSnapshot } from './render-stats';
 import { LayerCache } from './layer-cache';
 import { MarginViewport } from './margin-viewport';
@@ -84,7 +79,6 @@ import type { ServiceKey } from '../core/service-key';
 import { notifyEach, reportFailure } from '../core/report-failure';
 import { ContextLossGuard } from './context-loss-guard';
 import { getHierarchyClosure } from '../elements/hierarchy-ops';
-import { normalizeLink } from '../elements/link';
 import { LinkController } from './link-controller';
 import { watchPixelDensity } from './pixel-density';
 import { MotionSource, type MotionSetting } from './motion';
@@ -97,7 +91,8 @@ import {
   INERT_SHORTCUTS_HELP,
   type FeatureHost,
 } from './feature-host';
-import { resolveA11yStrings } from './a11y-strings';
+import { BoardStringsSource, formatString, legacyStrings, own } from './board-strings';
+import type { BoardStrings, BoardStringsInput, StringEntry, StringValues } from './board-strings';
 import { boardA11yFeature } from './features/a11y-feature';
 import type { PaletteApi } from './command-palette';
 import type { ShortcutsHelpApi } from './shortcuts-help';
@@ -149,6 +144,7 @@ export class Viewport {
   private shortcutsHelpDialog: ShortcutsHelpApi | null = null;
   private readonly background: Background;
   private readonly themes: ThemeController;
+  private readonly strings: BoardStringsSource;
   private destroyed = false;
   private readonly destroyListeners = new Set<() => void>();
   private readonly renderer: ElementRenderer;
@@ -196,6 +192,8 @@ export class Viewport {
     private readonly container: HTMLElement,
     options: ViewportOptions = {},
   ) {
+    this.strings = new BoardStringsSource(options.strings, legacyStrings(options));
+    this.disposers.push(() => this.strings.dispose());
     this.themes = new ThemeController(options.theme ?? 'light', (t) => this.applyTheme(t));
     this.disposers.push(() => this.themes.dispose());
     this.camera = new Camera(options.camera);
@@ -204,7 +202,8 @@ export class Viewport {
     this.elementRegistry =
       options.elementRegistry ?? new ElementRegistry(getDefaultElementRegistry());
     this.store = new ElementStore(this.elementRegistry);
-    this.layerManager = new LayerManager(this.store);
+    const names = (): BoardStrings['names'] => this.strings.get().names;
+    this.layerManager = new LayerManager(this.store, (n) => formatString(names().layer, { n }));
     this.html = new HtmlElements({
       store: this.store,
       getDomNodeManager: () => this.domNodeManager,
@@ -219,7 +218,11 @@ export class Viewport {
       getSelectedIds: () => this.getSelectedIds(),
       getCurrentTransactionId: () => this.historyRecorder.currentTransactionId,
     });
-    this.actionRegistry = new ActionRegistry(() => this.currentActionContext());
+    this.actionRegistry = new ActionRegistry(
+      () => this.currentActionContext(),
+      () => this.strings.get().actions,
+      (name) => own(this.strings.input()?.tools, name),
+    );
     const unsubToolRegister = this.toolManager.onRegister((tool) => {
       if (isSelectionSource(tool)) this.selectionTracker.attach(tool);
       if (!this.actionRegistry.get('tool.' + tool.name)) {
@@ -243,6 +246,7 @@ export class Viewport {
       this.selectionTracker.attach(existingSelect);
     }
     this.renderer = new ElementRenderer();
+    this.renderer.setStrings(this.strings.get());
     this.disposers.push(() => this.renderer.clearImageCache());
     const reportImageError = configureRenderer({
       renderer: this.renderer,
@@ -258,8 +262,8 @@ export class Viewport {
     this.noteEditor = new NoteEditor({
       fontSizePresets: options.fontSizePresets,
       toolbar: options.toolbar,
-      placeholder: options.placeholder,
-      a11yStrings: resolveA11yStrings(options.a11y?.strings),
+      strings: () => this.strings.get(),
+      board: () => this.wrapper,
     });
     this.noteEditor.setTheme(this.theme);
     this.noteEditor.setOnInput((id) => this.interactions.liveFitHeight(id));
@@ -297,6 +301,7 @@ export class Viewport {
       transaction: (operation) => this.transaction(operation),
       requestRender: () => this.requestRender(),
       setSelection: (ids) => this.getSelectTool()?.setSelection(ids),
+      frameTitle: () => names().frame,
     });
 
     this.wrapper = createWrapper(container.getRootNode());
@@ -364,6 +369,7 @@ export class Viewport {
       editElement: (id: string) => this.interactions.startEditingElement(id),
       fitNoteHeight: (id: string) => this.interactions.fitNoteHeight(id),
       isMotionReduced: () => this.motion.isReduced(),
+      getStrings: () => this.strings.get(),
       setCursor: (cursor: string) => {
         this.wrapper.style.cursor = cursor;
       },
@@ -457,14 +463,17 @@ export class Viewport {
         if (this.toolManager.activeTool?.name !== 'select') this.toolContext.switchTool?.('select');
         this.getSelectTool()?.setSelection([id]);
       },
-      setLink: (ids, link) => this.setLink(ids, link),
+      transaction: (run) => this.transaction(run),
+      requestRender: () => this.requestRender(),
       reducedMotion: () => this.motion.isReduced(),
+      linkPlaceholder: () => this.strings.get().editor.linkPlaceholder,
     });
     const coreActions = [
       ...createLinkActions({
         setLink: (ids, link) => this.setLink(ids, link),
         openLink: (id) => this.links.open(id, null),
         promptLink: (ids, initial, label) => this.links.prompt(ids, initial, label),
+        labels: () => this.actionRegistry.labels(),
       }),
       createEditTextAction({
         store: this.store,
@@ -513,6 +522,14 @@ export class Viewport {
       unsubRecorderEnd,
       () => this.historyRecorder.destroy(),
       () => this.insertQueue.destroy(),
+      this.strings.onChange((strings) => {
+        this.contextMenu?.dismiss();
+        this.links.closePrompt();
+        this.noteEditor.refreshStrings();
+        this.renderer.setStrings(strings);
+        this.renderLoop.markAllLayersDirty();
+        this.requestRender();
+      }),
     );
 
     this.features = createFeatureHost({
@@ -520,10 +537,9 @@ export class Viewport {
       container: this.container,
       wrapper: this.wrapper,
       actions: this.actionRegistry,
-      a11yStrings: resolveA11yStrings(options.a11y?.strings),
+      strings: this.strings,
       onLocalSelectionChange: (l) => this.selectionTracker.onLocalChange(l),
       isGestureActive: () => this.inputHandler.isToolGestureActive,
-      getActionContext: () => this.currentActionContext(),
       getBindings: () => this.inputHandler.shortcuts.getBindings(),
       matchShortcut: (event) => this.inputHandler.matchShortcut(event),
       stopCameraMotion: () => this.inputHandler.stopPanInertia(),
@@ -566,6 +582,7 @@ export class Viewport {
       getVersion: (id) => this.store.getVersion(id),
       isInteracting: (id) => this.interactMode.interactingId === id,
       htmlPlaceholders: !options.onHtmlElementMount,
+      htmlPlaceholder: (t) => htmlPlaceholderText(this.strings.get().editor, t),
       acceptsPointer,
       containerFill: (element) => {
         const containerId = getBoundTextContainerId(element);
@@ -752,24 +769,7 @@ export class Viewport {
 
   /** Mutations in the window arrive as one `batch` event, unrecorded in history and without origin. */
   suspendNotifications(): NotificationController {
-    const controllers = [
-      this.store.suspendNotifications(),
-      this.layerManager.suspendNotifications(),
-      this.camera.suspendNotifications(),
-      this.history.suspendNotifications(),
-    ];
-    this.pluginHost.beginNotificationSuspend();
-    let settled = false;
-    const settle = (flush: boolean): void => {
-      if (settled) return;
-      settled = true;
-      for (const controller of controllers) {
-        if (flush) controller.resume();
-        else controller.discard();
-      }
-      this.pluginHost.endNotificationSuspend(flush);
-    };
-    return { resume: () => settle(true), discard: () => settle(false) };
+    return this.pluginHost.suspendNotifications();
   }
 
   get snapToGrid(): boolean {
@@ -876,6 +876,26 @@ export class Viewport {
   /** Fires on every setTheme, including light to system on a light OS. */
   onThemeSpecChange(listener: (theme: Theme) => void): () => void {
     return this.themes.onSpecChange(listener);
+  }
+
+  /** Replaces the host strings table (not a merge); open menus and dialogs close. */
+  setStrings(strings?: BoardStringsInput): void {
+    if (!this.destroyed) this.strings.set(strings);
+  }
+
+  /** The resolved table. */
+  getStrings(): BoardStrings {
+    return this.strings.get();
+  }
+
+  /** Fires once per setStrings. */
+  onStringsChange(listener: (strings: BoardStrings) => void): () => void {
+    return this.destroyed ? noop : this.strings.onChange(listener);
+  }
+
+  /** An `extra` entry filled with `values`; `fallback`, then `key`, when the table has none. */
+  string(key: string, values?: StringValues, fallback?: StringEntry): string {
+    return formatString(own(this.strings.get().extra, key) ?? fallback ?? key, values ?? {});
   }
 
   /** Sets the motion preference; `'system'` follows prefers-reduced-motion. */
@@ -1124,26 +1144,8 @@ export class Viewport {
       interactive?: boolean;
     },
   ): string {
-    const domId = dom.id || undefined;
-    const el = createHtmlElement({
-      position,
-      size,
-      domId,
-      htmlType: opts?.htmlType,
-      data: opts?.data,
-      transient: opts?.transient,
-      interactive: opts?.interactive,
-      layerId: this.layerManager.activeLayerId,
-    });
-    this.domNodeManager.storeHtmlContent(el.id, dom);
-    const external = opts?.origin !== undefined && opts.origin !== 'local';
-    if (external) {
-      this.store.add(el, { origin: opts.origin });
-    } else {
-      this.transaction(() => this.store.add(el));
-    }
-    this.requestRender();
-    return el.id;
+    const layerId = this.layerManager.activeLayerId;
+    return this.html.add(dom, position, size, opts, layerId, (run) => this.transaction(run));
   }
 
   addShape(
@@ -1179,27 +1181,13 @@ export class Viewport {
   }
 
   setBoundText(containerId: string, html: string): string | undefined {
-    const container = this.store.getById(containerId);
-    if (!container || !isBoundTextContainer(container, this.elementRegistry)) return undefined;
-    if (container.locked || this.layerManager.isLayerLocked(container.layerId)) return undefined;
-    const existing = getBoundText(container, this.store);
-    this.transaction(() => {
-      if (container.type === 'arrow' && container.label) {
-        this.store.update(container.id, { label: undefined });
-      }
-      if (isNoteContentEmpty(html)) {
-        if (existing) this.store.remove(existing.id);
-        return;
-      }
-      if (existing) {
-        this.store.update(existing.id, { text: html });
-      } else {
-        const text = createBoundText(container, { text: html }, this.elementRegistry);
-        this.store.add(text);
-      }
+    return writeBoundText(containerId, html, {
+      store: this.store,
+      registry: this.elementRegistry,
+      isLayerLocked: (layerId) => this.layerManager.isLayerLocked(layerId),
+      transaction: (run) => this.transaction(run),
+      requestRender: () => this.requestRender(),
     });
-    this.requestRender();
-    return getBoundText(container, this.store)?.id;
   }
 
   editBoundText(containerId: string): boolean {
@@ -1349,7 +1337,7 @@ export class Viewport {
 
   openContextMenu(screenPos: Point, options?: { focus?: boolean }): boolean {
     if (!this.contextMenu) return false;
-    const items = buildContextMenuItems(this.actionRegistry, this.currentActionContext());
+    const items = buildContextMenuItems(this.actionRegistry);
     if (items.length > 0) this.contextMenu.open(items, screenPos, options);
     return items.length > 0;
   }
@@ -1425,19 +1413,7 @@ export class Viewport {
 
   /** Sets or clears (null) the link on every id as one undo step; throws before mutating. */
   setLink(ids: readonly string[], link: string | null): void {
-    const normalized = link === null ? null : normalizeLink(link);
-    if (link !== null && normalized === null) throw new RangeError('link is not allowed');
-    for (const id of ids) {
-      const el = this.store.getById(id);
-      if (!el) throw new Error(`Element not found: ${id}`);
-      if (el.locked || this.layerManager.isLayerLocked(el.layerId)) {
-        throw new Error(`Element ${id} is locked`);
-      }
-    }
-    this.transaction(() => {
-      for (const id of ids) this.store.update(id, { link: normalized ?? undefined });
-    });
-    this.requestRender();
+    this.links.setLink(ids, link);
   }
 
   getRenderStats(): RenderStatsSnapshot {
@@ -1445,13 +1421,7 @@ export class Viewport {
   }
 
   logPerformance(intervalMs = 2000): () => void {
-    const id = setInterval(() => {
-      const s = this.getRenderStats(); // eslint-disable-next-line no-console -- logPerformance exists to print to the console
-      console.log(
-        `[FieldNotes] fps=${s.fps} frame=${s.avgFrameMs}ms p95=${s.p95FrameMs}ms layers=${s.layersMs}ms comp=${s.compositeMs}ms bg=${s.backgroundMs}ms overlay=${s.overlayMs}ms`,
-      );
-    }, intervalMs);
-    return () => clearInterval(id);
+    return logRenderStats(() => this.getRenderStats(), intervalMs);
   }
 
   /** Engages or disengages an embedded board; a no-op when not embedded or after `destroy()`. */

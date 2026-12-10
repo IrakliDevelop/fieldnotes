@@ -60,6 +60,13 @@ describe('arrange section', () => {
     expect(shown(panel.element)).toEqual([...ORDER, ...FLIP, 'Group', 'Ungroup', 'Lock']);
   });
 
+  it('labels a button from the board table', () => {
+    viewport.setStrings({ actions: { 'arrange.bring-forward': 'Nach vorn' } });
+    viewport.addShape();
+    const panel = mount();
+    expect(button(panel.element, 'Nach vorn').getAttribute('aria-label')).toBe('Nach vorn');
+  });
+
   it('the lock button reads Unlock one frame after a click', () => {
     viewport.addShape();
     const panel = mount();

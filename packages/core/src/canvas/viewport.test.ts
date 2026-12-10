@@ -42,6 +42,7 @@ import { createViewportHarness } from '../test-helpers/viewport-harness';
 import { CameraAnimator } from './camera-animator';
 import { pointerDown, pointerMove, pointerUp } from '../test-helpers/pointer-helpers';
 import { LaserTool } from '../tools/laser-tool';
+import { DEFAULT_BOARD_STRINGS } from './board-strings';
 import { FIXED_HELP_ROWS } from './palette-model';
 import { setTextMeasurer } from '../elements/text-measure';
 import { ElementRegistry } from '../elements/element-registry';
@@ -989,6 +990,38 @@ describe('Viewport', () => {
 
       viewport.destroy();
     });
+
+    it.each([
+      { boardDir: 'rtl', text: 'Test', rtl: true },
+      { boardDir: 'ltr', text: 'مرحبا', rtl: false },
+    ])(
+      'note toolbar follows a $boardDir board, not the note text $text',
+      async ({ boardDir, text, rtl }) => {
+        container.dir = boardDir;
+        const recording = installRecordingContexts();
+        const viewport = new Viewport(container);
+        try {
+          const note = createNote({
+            position: { x: 10, y: 10 },
+            size: { w: 200, h: 100 },
+            text,
+            layerId: viewport.layerManager.activeLayerId,
+          });
+          viewport.store.add(note);
+          (
+            viewport as unknown as { interactions: { startEditingElement: (id: string) => void } }
+          ).interactions.startEditingElement(note.id);
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          const toolbar = document.querySelector<HTMLElement>('[data-note-toolbar]');
+          if (!toolbar) throw new Error('expected toolbar');
+          expect(toolbar.dir === 'rtl').toBe(rtl);
+          expect(toolbar.querySelector('select')?.style.marginInlineStart).toBe('4px');
+        } finally {
+          viewport.destroy();
+          recording.restore();
+        }
+      },
+    );
 
     it('ignores dblclick on non-note/text elements', () => {
       const viewport = new Viewport(container);
@@ -4366,7 +4399,7 @@ describe('Viewport', () => {
       };
       const wrapper = wrapperOf(container);
       const presentationRows = FIXED_HELP_ROWS.filter((row) => row.group === 'presentation');
-      expect(presentationRows.map((row) => row.label)).toEqual([
+      expect(presentationRows.map((row) => DEFAULT_BOARD_STRINGS.help[row.key])).toEqual([
         'Next slide',
         'Previous slide',
         'First slide',
@@ -4387,9 +4420,10 @@ describe('Viewport', () => {
         'escape',
       ]);
       for (const row of presentationRows) {
-        expect(labels).toHaveProperty(row.label);
-        const target = labels[row.label];
-        if (target === undefined) throw new Error(`missing label mapping: ${row.label}`);
+        const label = DEFAULT_BOARD_STRINGS.help[row.key];
+        expect(labels).toHaveProperty(label);
+        const target = labels[label];
+        if (target === undefined) throw new Error(`missing label mapping: ${label}`);
         for (const binding of row.keys) {
           expect(keys).toHaveProperty(binding);
           const expected = keys[binding];

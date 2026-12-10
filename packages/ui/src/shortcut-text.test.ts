@@ -25,6 +25,13 @@ describe('shortcutText', () => {
     expect(shortcutText(binding, true).hint).toBe(mac);
   });
 
+  it('prints key names from the given table and keeps the aria names', () => {
+    expect(shortcutText('mod+z', false, { ctrl: 'Strg' })).toEqual({
+      hint: 'Strg+Z',
+      aria: 'Control+Z',
+    });
+  });
+
   it.each([
     ['escape', 'Escape'],
     ['arrowleft', 'ArrowLeft'],

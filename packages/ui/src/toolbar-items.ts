@@ -1,4 +1,6 @@
 import type { Viewport } from '@fieldnotes/core';
+import { DEFAULT_UI_STRINGS } from './strings';
+import type { UiStrings } from './strings';
 
 /** One choice in a tool's flyout. */
 export interface ToolVariant {
@@ -21,17 +23,6 @@ export type ToolbarItem =
   | { readonly action: string }
   | { readonly separator: true };
 
-const SELECT_VARIANTS: readonly ToolVariant[] = [
-  { id: 'rect', label: 'Rectangle selection', icon: 'select', options: { marquee: 'rect' } },
-  { id: 'lasso', label: 'Lasso selection', icon: 'lasso', options: { marquee: 'lasso' } },
-];
-
-const SHAPE_VARIANTS: readonly ToolVariant[] = [
-  { id: 'rectangle', label: 'Rectangle', icon: 'rectangle', options: { shape: 'rectangle' } },
-  { id: 'ellipse', label: 'Ellipse', icon: 'ellipse', options: { shape: 'ellipse' } },
-  { id: 'line', label: 'Line', icon: 'line', options: { shape: 'line' } },
-];
-
 // `image` is left out: it needs a host-supplied source through beforeActivate.
 const ORDER = [
   'select',
@@ -47,11 +38,39 @@ const ORDER = [
   'ping',
 ];
 
+const variant = (id: string, label: string, icon: string, options: object): ToolVariant => ({
+  id,
+  label,
+  icon,
+  options,
+});
+
 /** The built-in tools that are registered on the viewport, in toolbar order. */
-export function defaultToolbarItems(viewport: Viewport): ToolbarItem[] {
+export function defaultToolbarItems(
+  viewport: Viewport,
+  strings: UiStrings = DEFAULT_UI_STRINGS,
+): ToolbarItem[] {
   return ORDER.filter((name) => viewport.toolManager.getTool(name) !== undefined).map((name) => {
-    if (name === 'select') return { tool: name, variants: SELECT_VARIANTS };
-    if (name === 'shape') return { tool: name, variants: SHAPE_VARIANTS };
+    if (name === 'select') {
+      return {
+        tool: name,
+        variants: [
+          variant('rect', strings.selectRectangle, 'select', { marquee: 'rect' }),
+          variant('lasso', strings.selectLasso, 'lasso', { marquee: 'lasso' }),
+        ],
+      };
+    }
+    if (name === 'shape') {
+      const shape = (id: string, label: string) => variant(id, label, id, { shape: id });
+      return {
+        tool: name,
+        variants: [
+          shape('rectangle', strings.shapeRectangle),
+          shape('ellipse', strings.shapeEllipse),
+          shape('line', strings.shapeLine),
+        ],
+      };
+    }
     return { tool: name };
   });
 }

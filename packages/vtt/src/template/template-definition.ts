@@ -300,7 +300,13 @@ export const templateElementTypeDefinition: ElementTypeDefinition<TemplateElemen
     _worldBounds,
     context,
   ): void {
-    renderTemplate(ctx, template, allElements, (context?.theme ?? DEFAULT_THEME).adapt);
+    renderTemplate(
+      ctx,
+      template,
+      allElements,
+      (context?.theme ?? DEFAULT_THEME).adapt,
+      context?.strings,
+    );
   },
 
   emitSvg(template, allElements, _viewBox, context): string {

@@ -2,6 +2,8 @@ import { DEFAULT_NOTE_FONT_SIZE } from './element-factory';
 import { setFontSize, getActiveFormats } from './note-formatting';
 import { DEFAULT_THEME, LIGHT_THEME_TOKENS } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
+import type { BoardStrings } from '../canvas/board-strings';
+import { isRtl } from '../canvas/direction';
 
 const TOOLBAR_HEIGHT = 52;
 const TOOLBAR_GAP = 4;
@@ -10,13 +12,14 @@ interface FormatButton {
   label: string;
   format: string;
   command: string;
+  name: 'bold' | 'italic' | 'underline' | 'strikethrough';
 }
 
 const FORMAT_BUTTONS: FormatButton[] = [
-  { label: 'B', format: 'bold', command: 'bold' },
-  { label: 'I', format: 'italic', command: 'italic' },
-  { label: 'U', format: 'underline', command: 'underline' },
-  { label: 'S', format: 'strikethrough', command: 'strikeThrough' },
+  { label: 'B', format: 'bold', command: 'bold', name: 'bold' },
+  { label: 'I', format: 'italic', command: 'italic', name: 'italic' },
+  { label: 'U', format: 'underline', command: 'underline', name: 'underline' },
+  { label: 'S', format: 'strikethrough', command: 'strikeThrough', name: 'strikethrough' },
 ];
 
 export interface FontSizePreset {
@@ -38,9 +41,17 @@ export class NoteToolbar {
   private selectionListener: (() => void) | null = null;
   private readonly fontSizePresets: FontSizePreset[];
   private theme: ResolvedTheme = DEFAULT_THEME;
+  private readonly strings: () => BoardStrings;
+  private readonly board: (() => Element) | undefined;
 
-  constructor(fontSizePresets?: FontSizePreset[]) {
+  constructor(
+    fontSizePresets: FontSizePreset[] | undefined,
+    strings: () => BoardStrings,
+    board?: () => Element,
+  ) {
     this.fontSizePresets = fontSizePresets ?? DEFAULT_FONT_SIZE_PRESETS;
+    this.strings = strings;
+    this.board = board;
   }
 
   setTheme(theme: ResolvedTheme): void {
@@ -53,6 +64,8 @@ export class NoteToolbar {
     this.anchor = anchor;
     this.positionProvider = positionProvider ?? null;
     this.el = this.createToolbarElement();
+    // The anchor sits in the ltr dom layer with dir="auto", so read the board instead.
+    if (this.board && isRtl(this.board())) this.el.dir = 'rtl';
     document.body.appendChild(this.el);
     this.positionToolbar();
     this.selectionListener = () => this.updateActiveStates();
@@ -74,6 +87,20 @@ export class NoteToolbar {
 
   getElement(): HTMLDivElement | null {
     return this.el;
+  }
+
+  /** Renames the buttons and presets of the shown toolbar in place. */
+  refreshStrings(): void {
+    if (!this.el) return;
+    for (const config of FORMAT_BUTTONS) {
+      const btn = this.el.querySelector<HTMLButtonElement>(`[data-format="${config.format}"]`);
+      if (btn) this.nameButton(btn, config);
+    }
+    const options = this.el.querySelectorAll('option');
+    this.fontSizePresets.forEach((preset, i) => {
+      const option = options[i];
+      if (option) option.textContent = this.presetLabel(preset);
+    });
   }
 
   updatePosition(): void {
@@ -114,6 +141,7 @@ export class NoteToolbar {
     const btn = document.createElement('button');
     btn.dataset['format'] = config.format;
     btn.textContent = config.label;
+    this.nameButton(btn, config);
     Object.assign(btn.style, {
       border: '1px solid transparent',
       borderRadius: '3px',
@@ -142,6 +170,16 @@ export class NoteToolbar {
     return btn;
   }
 
+  private nameButton(btn: HTMLButtonElement, config: FormatButton): void {
+    const name = this.strings().a11y[config.name];
+    btn.setAttribute('aria-label', name);
+    btn.title = name;
+  }
+
+  private presetLabel(preset: FontSizePreset): string {
+    return this.strings().editor.fontSizes[String(preset.size)] ?? preset.label;
+  }
+
   private createFontSizeSelect(): HTMLSelectElement {
     const select = document.createElement('select');
     Object.assign(select.style, {
@@ -152,12 +190,12 @@ export class NoteToolbar {
       padding: '2px',
       fontSize: '12px',
       height: '44px',
-      marginLeft: '4px',
+      marginInlineStart: '4px',
     });
     for (const preset of this.fontSizePresets) {
       const option = document.createElement('option');
       option.value = String(preset.size);
-      option.textContent = preset.label;
+      option.textContent = this.presetLabel(preset);
       select.appendChild(option);
     }
 

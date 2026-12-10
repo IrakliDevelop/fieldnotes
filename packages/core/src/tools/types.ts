@@ -4,6 +4,7 @@ import type { Bounds } from '../core/types';
 import type { ConstraintServiceAccess } from '../core/constraint-service';
 import type { ElementRegistry } from '../elements/element-registry';
 import type { ResolvedTheme } from '../canvas/theme';
+import type { BoardStrings } from '../canvas/board-strings';
 import type { ElementStyle } from '../elements/element-style';
 
 export interface ToolContext {
@@ -34,6 +35,8 @@ export interface ToolContext {
   openLink?: (elementId: string) => void;
   /** Absent means false. */
   isMotionReduced?: () => boolean;
+  /** The board's resolved strings; absent outside a viewport. */
+  getStrings?: () => BoardStrings;
 }
 
 export interface PointerState {

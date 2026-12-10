@@ -1,5 +1,5 @@
 import { pickBaseFields } from '@fieldnotes/core';
-import type { CanvasElement } from '@fieldnotes/core';
+import type { BoardStrings, CanvasElement } from '@fieldnotes/core';
 import type { GridElement, TemplateElement, HexOrientation } from '../elements/types';
 import {
   getHexCellsInRadius,
@@ -47,19 +47,21 @@ export function renderTemplate(
   template: TemplateElement,
   allElements: readonly CanvasElement[],
   adapt: (color: string) => string = (color) => color,
+  strings?: BoardStrings,
 ): void {
   const grid = findGridInStore(allElements);
   if (grid && grid.gridType === 'hex' && template.renderStyle !== 'geometric') {
-    renderHexTemplate(ctx, template, grid.cellSize, grid.hexOrientation, adapt);
+    renderHexTemplate(ctx, template, grid.cellSize, grid.hexOrientation, adapt, strings);
     return;
   }
-  renderGeometricTemplate(ctx, template, adapt);
+  renderGeometricTemplate(ctx, template, adapt, strings);
 }
 
 function renderGeometricTemplate(
   ctx: CanvasRenderingContext2D,
   template: TemplateElement,
   adapt: (color: string) => string,
+  strings: BoardStrings | undefined,
 ): void {
   const { x: cx, y: cy } = template.position;
   const r = template.radius;
@@ -138,6 +140,7 @@ function renderGeometricTemplate(
       templateShape: template.templateShape,
       feet: template.radiusFeet,
       color: adapt(template.strokeColor),
+      strings,
     });
   }
 
@@ -150,6 +153,7 @@ function renderHexTemplate(
   cellSize: number,
   orientation: HexOrientation,
   adapt: (color: string) => string,
+  strings: BoardStrings | undefined,
 ): void {
   const snapUnit = Math.sqrt(3) * cellSize;
   const radiusCells = template.radius / snapUnit;
@@ -220,6 +224,7 @@ function renderHexTemplate(
       templateShape: template.templateShape,
       feet: template.radiusFeet,
       color: adapt(template.strokeColor),
+      strings,
     });
   }
 

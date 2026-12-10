@@ -313,6 +313,26 @@ describe('FieldNotesCanvas', () => {
     expect(onThemeChange).not.toHaveBeenCalled();
     dispose();
   });
+
+  it('strings prop', async () => {
+    const onready = vi.fn<(viewport: Viewport) => void>();
+    const { rerender } = render(FieldNotesCanvas, {
+      props: { strings: { names: { frame: 'Rahmen' } }, onready },
+    });
+    const viewport = viewportAt(onready, 0);
+    expect(viewport.getStrings().names.frame).toBe('Rahmen');
+    const setStrings = vi.spyOn(viewport, 'setStrings');
+
+    const second = { names: { frame: 'Cadre' } };
+    await rerender({ strings: second });
+    expect(viewport.getStrings().names.frame).toBe('Cadre');
+    expect(setStrings).toHaveBeenCalledTimes(1);
+
+    await rerender({ strings: { ...second } });
+    await rerender({ strings: undefined });
+    expect(setStrings).toHaveBeenCalledTimes(1);
+    expect(viewport.getStrings().names.frame).toBe('Cadre');
+  });
 });
 
 describe('FieldNotesCanvas initialData and onchange', () => {

@@ -3,7 +3,7 @@ import type { ResolvedTheme } from './theme';
 import type { ElementStore } from '../elements/element-store';
 import type { LayerManager } from '../layers/layer-manager';
 import type { ElementRegistry } from '../elements/element-registry';
-import { parseElementLink } from '../elements/link';
+import { normalizeLink, parseElementLink } from '../elements/link';
 import { openLinkPrompt } from './link-prompt';
 import { getElementVisualBounds } from '../elements/element-bounds';
 import { CameraAnimator } from './camera-animator';
@@ -24,8 +24,10 @@ export interface LinkControllerDeps {
   closeContextMenu: () => void;
   /** Switches to the select tool if needed and selects the one element. */
   selectElement: (id: string) => void;
-  setLink: (ids: readonly string[], link: string | null) => void;
+  transaction: (run: () => void) => void;
+  requestRender: () => void;
   reducedMotion: () => boolean;
+  linkPlaceholder(): string;
 }
 
 export class LinkController {
@@ -56,6 +58,7 @@ export class LinkController {
       getTheme: this.deps.getTheme,
       initialValue: initial,
       label,
+      placeholder: this.deps.linkPlaceholder(),
       // A peer may delete or lock an id while the prompt is open.
       onSubmit: (link) => {
         const ids = frozen.filter((id) => {
@@ -64,12 +67,28 @@ export class LinkController {
             el !== undefined && !el.locked && !this.deps.layerManager.isLayerLocked(el.layerId)
           );
         });
-        if (ids.length > 0) this.deps.setLink(ids, link);
+        if (ids.length > 0) this.setLink(ids, link);
       },
       onClose: () => {
         this.linkPromptClose = null;
       },
     });
+  }
+
+  setLink(ids: readonly string[], link: string | null): void {
+    const normalized = link === null ? null : normalizeLink(link);
+    if (link !== null && normalized === null) throw new RangeError('link is not allowed');
+    for (const id of ids) {
+      const el = this.deps.store.getById(id);
+      if (!el) throw new Error(`Element not found: ${id}`);
+      if (el.locked || this.deps.layerManager.isLayerLocked(el.layerId)) {
+        throw new Error(`Element ${id} is locked`);
+      }
+    }
+    this.deps.transaction(() => {
+      for (const id of ids) this.deps.store.update(id, { link: normalized ?? undefined });
+    });
+    this.deps.requestRender();
   }
 
   closePrompt(): void {

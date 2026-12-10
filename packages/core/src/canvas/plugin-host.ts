@@ -1,7 +1,11 @@
 import type { ActionRegistry } from '../actions/action-registry';
 import type { Bounds } from '../core/types';
 import type { ServiceKey } from '../core/service-key';
-import type { PluginHandle, PluginStateManager } from '../core/plugin-state-manager';
+import type {
+  NotificationController,
+  PluginHandle,
+  PluginStateManager,
+} from '../core/plugin-state-manager';
 import type { ElementRegistry } from '../elements/element-registry';
 import type { ElementStore } from '../elements/element-store';
 import type { HistoryStack } from '../history/history-stack';
@@ -67,6 +71,27 @@ export class PluginHost {
       }
     }
     return combined;
+  }
+
+  suspendNotifications(): NotificationController {
+    const controllers = [
+      this.deps.store.suspendNotifications(),
+      this.deps.viewport.layerManager.suspendNotifications(),
+      this.deps.viewport.camera.suspendNotifications(),
+      this.deps.history.suspendNotifications(),
+    ];
+    this.beginNotificationSuspend();
+    let settled = false;
+    const settle = (flush: boolean): void => {
+      if (settled) return;
+      settled = true;
+      for (const controller of controllers) {
+        if (flush) controller.resume();
+        else controller.discard();
+      }
+      this.endNotificationSuspend(flush);
+    };
+    return { resume: () => settle(true), discard: () => settle(false) };
   }
 
   beginNotificationSuspend(): void {

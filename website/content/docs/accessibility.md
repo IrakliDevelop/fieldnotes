@@ -136,5 +136,5 @@ The store cuts `alt` to 2,000 characters (`MAX_IMAGE_ALT_LENGTH`) when an image 
 - The minimap is hidden from assistive technology (`aria-hidden="true"`).
 - There is no high-contrast theme. Custom [theme tokens](/docs/theming/) can raise contrast.
 - Changes made by other people are not announced.
-- The announcement strings default to English. `a11y.strings` replaces them, and no translations ship with the package.
+- The announcement strings default to English, and no translations ship with the package. The `strings` table in [Translations](/docs/translations/) replaces them, and `a11y.strings` still works under it.
 - The board has not been checked with a screen reader by hand.

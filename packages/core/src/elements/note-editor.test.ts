@@ -4,7 +4,7 @@ import { NoteEditor } from './note-editor';
 import { ElementStore } from './element-store';
 import { createNote, createShape, createText } from './element-factory';
 import type { CanvasElement } from './types';
-import { DEFAULT_A11Y_STRINGS } from '../canvas/a11y-strings';
+import { resolveBoardStrings } from '../canvas/board-strings';
 import { resolveTheme } from '../canvas/theme';
 
 function makeNode(text = ''): HTMLDivElement {
@@ -613,9 +613,23 @@ describe('NoteEditor', () => {
       expect(node.hasAttribute('aria-label')).toBe(false);
     });
 
+    it.each(cases)('dir auto while editing %s', async (_, elements) => {
+      const editor = new NoteEditor();
+      const store = new ElementStore();
+      for (const element of elements) store.add(element);
+      const edited = elements[elements.length - 1];
+      if (!edited) throw new Error('no element');
+      const node = makeNode('');
+      editor.startEditing(node, edited.id, store);
+      await flushRAF();
+      expect(node.getAttribute('dir')).toBe('auto');
+      editor.stopEditing(store);
+      expect(node.hasAttribute('dir')).toBe(false);
+    });
+
     it('uses custom a11y strings', async () => {
       const editor = new NoteEditor({
-        a11yStrings: { ...DEFAULT_A11Y_STRINGS, editNote: 'Notiztext' },
+        strings: () => resolveBoardStrings({ a11y: { editNote: 'Notiztext' } }),
       });
       const store = new ElementStore();
       const note = createNote({ position: { x: 0, y: 0 } });
@@ -652,7 +666,9 @@ describe('NoteEditor', () => {
     });
 
     it('uses a custom placeholder string', async () => {
-      const editor = new NoteEditor({ placeholder: 'Schreib…' });
+      const editor = new NoteEditor({
+        strings: () => resolveBoardStrings({ editor: { placeholder: 'Schreib…' } }),
+      });
       const store = new ElementStore();
       const note = createNote({ position: { x: 0, y: 0 }, text: '' });
       store.add(note);
@@ -901,6 +917,70 @@ describe('NoteEditor', () => {
       editor.stopEditing(store);
 
       expect(document.activeElement).toBe(target);
+    });
+  });
+
+  describe('strings', () => {
+    function optionLabels(): (string | null)[] {
+      const select = document.querySelector('[data-note-toolbar] select');
+      return [...(select?.querySelectorAll('option') ?? [])].map((o) => o.textContent);
+    }
+
+    it('preset labels', async () => {
+      const editor = new NoteEditor({
+        fontSizePresets: [
+          { label: 'Tiny', size: 10 },
+          { label: 'Small', size: 14 },
+        ],
+        strings: () => resolveBoardStrings({ editor: { fontSizes: { '14': 'Klein' } } }),
+      });
+      const store = new ElementStore();
+      const note = createNote({ position: { x: 0, y: 0 } });
+      store.add(note);
+      const node = makeNode('');
+      document.body.appendChild(node);
+      editor.startEditing(node, note.id, store);
+      await flushRAF();
+      expect(optionLabels()).toEqual(['Tiny', 'Klein']);
+      editor.stopEditing(store);
+      node.remove();
+    });
+
+    it('refresh while editing', async () => {
+      let strings = resolveBoardStrings();
+      const editor = new NoteEditor({ strings: () => strings });
+      const begin = vi.fn();
+      const commit = vi.fn();
+      editor.setHistoryHooks(begin, commit);
+      const store = new ElementStore();
+      const note = createNote({ position: { x: 0, y: 0 }, text: 'abc' });
+      store.add(note);
+      const node = makeNode('abc');
+      document.body.appendChild(node);
+      editor.startEditing(node, note.id, store);
+      await flushRAF();
+      expect(optionLabels()).toEqual(['Small', 'Normal', 'Large', 'Heading']);
+
+      strings = resolveBoardStrings({
+        a11y: { editNote: 'Notiztext', bold: 'Fett' },
+        editor: { placeholder: 'Leer', fontSizes: { '14': 'Klein' } },
+      });
+      editor.refreshStrings();
+
+      expect(node.getAttribute('aria-label')).toBe('Notiztext');
+      expect(node.getAttribute('data-fn-placeholder')).toBe('Leer');
+      expect(node.textContent).toBe('abc');
+      expect(window.getSelection()?.focusOffset).toBe(1);
+      expect(editor.isEditing).toBe(true);
+      expect(document.querySelectorAll('[data-note-toolbar]')).toHaveLength(1);
+      expect(optionLabels()).toEqual(['Klein', 'Normal', 'Large', 'Heading']);
+      const bold = document.querySelector('[data-note-toolbar] [data-format="bold"]');
+      expect(bold?.getAttribute('aria-label')).toBe('Fett');
+      expect(bold?.getAttribute('title')).toBe('Fett');
+      expect(begin).toHaveBeenCalledTimes(1);
+      expect(commit).not.toHaveBeenCalled();
+      editor.stopEditing(store);
+      node.remove();
     });
   });
 });

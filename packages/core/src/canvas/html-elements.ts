@@ -1,10 +1,15 @@
 import type { ElementStore } from '../elements/element-store';
+import { createHtmlElement } from '../elements/element-factory';
 import type { HtmlElement } from '../elements/types';
+import type { Point } from '../core/types';
+import type { Viewport } from './viewport';
 import type { DomNodeManager } from './dom-node-manager';
 import { HtmlPainterRegistry, resolveHtmlRouting } from './html-painter-registry';
 import type { HtmlRouting } from './html-painter-registry';
 import { HtmlPaintDiagnosticDeduper } from './html-paint-diagnostics';
 import type { HtmlPaintDiagnostic } from './html-paint-diagnostics';
+
+type AddHtmlOptions = NonNullable<Parameters<Viewport['addHtmlElement']>[3]>;
 
 export interface HtmlElementsDeps {
   store: ElementStore;
@@ -30,6 +35,36 @@ export class HtmlElements {
   private readonly diagnosticListeners = new Set<(d: HtmlPaintDiagnostic) => void>();
 
   constructor(private readonly deps: HtmlElementsDeps) {}
+
+  add(
+    dom: HTMLElement,
+    position: Point,
+    size: { w: number; h: number },
+    opts: AddHtmlOptions | undefined,
+    layerId: string,
+    transaction: (run: () => void) => void,
+  ): string {
+    const domId = dom.id || undefined;
+    const el = createHtmlElement({
+      position,
+      size,
+      domId,
+      htmlType: opts?.htmlType,
+      data: opts?.data,
+      transient: opts?.transient,
+      interactive: opts?.interactive,
+      layerId,
+    });
+    this.deps.getDomNodeManager().storeHtmlContent(el.id, dom);
+    const external = opts?.origin !== undefined && opts.origin !== 'local';
+    if (external) {
+      this.deps.store.add(el, { origin: opts.origin });
+    } else {
+      transaction(() => this.deps.store.add(el));
+    }
+    this.deps.requestRender();
+    return el.id;
+  }
 
   registerRenderer(htmlType: string, factory: (el: HtmlElement) => HTMLElement): void {
     this.renderers.set(htmlType, factory);

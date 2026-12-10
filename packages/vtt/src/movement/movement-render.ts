@@ -1,10 +1,12 @@
-import type { Point } from '@fieldnotes/core';
+import type { BoardStrings, Point } from '@fieldnotes/core';
 import type { HexOrientation } from '../elements/types';
 import type { GridMetric } from '../grid/grid-metric';
 import { drawHexPath } from '../grid/hex-fill';
 import type { Footprint } from '../grid/snap';
 import type { PathRangeBand } from '../path-tool';
+import { formatMeasureLabel } from '../measure-render';
 import { drawLabelPill, worldUnitsPerCssPx } from '../screen-scale';
+import { vttString } from '../strings';
 import { measureMove } from './movement-path';
 
 /** Default band colors for a walk budget and its dash: green, then yellow. */
@@ -51,10 +53,15 @@ function bandFor(feet: number, bands: readonly PathRangeBand[]): PathRangeBand |
 }
 
 /** `35 ft · 25 left` within a band; the total alone beyond the last. */
-export function formatMovementLabel(feet: number, bands: readonly PathRangeBand[]): string {
-  const total = `${Math.round(feet)} ft`;
+export function formatMovementLabel(
+  feet: number,
+  bands: readonly PathRangeBand[],
+  strings?: Pick<BoardStrings, 'extra'>,
+): string {
+  const distance = formatMeasureLabel(feet, strings);
   const band = bandFor(feet, bands);
-  return band ? `${total} · ${Math.round(band.feet - feet)} left` : total;
+  if (!band) return distance;
+  return vttString(strings, 'vtt.movementLeft', { distance, left: Math.round(band.feet - feet) });
 }
 
 interface Axial {
@@ -145,6 +152,7 @@ export function buildMovementModel(input: {
   footprint?: Footprint;
   /** Defaults to the last path point. */
   labelAnchor?: Point;
+  strings?: BoardStrings;
 }): MovementRenderModel {
   const { path, grid, feetPerCell, bands, overColor } = input;
   const cellSize = grid.gridSize;
@@ -201,7 +209,7 @@ export function buildMovementModel(input: {
     path,
     segmentColors,
     cells,
-    label: formatMovementLabel(start.feet, bands),
+    label: formatMovementLabel(start.feet, bands, input.strings),
     over: bandFor(start.feet, bands) === undefined,
     labelAnchor: input.labelAnchor ?? path.at(-1) ?? { x: 0, y: 0 },
   };

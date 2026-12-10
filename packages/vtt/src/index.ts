@@ -5,6 +5,9 @@ export type { MeasureToolOptions, Measurement, MeasureEmission } from './measure
 export { formatMeasureLabel, drawMeasurement } from './measure-render';
 export type { MeasureRenderModel } from './measure-render';
 
+export { DEFAULT_VTT_STRINGS } from './strings';
+export type { VttStringKey } from './strings';
+
 export {
   RemoteMeasureOverlay,
   isMeasurePresence,

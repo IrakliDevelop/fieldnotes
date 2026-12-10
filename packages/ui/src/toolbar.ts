@@ -1,5 +1,6 @@
 import type { Tool, Viewport } from '@fieldnotes/core';
 import { canRunNow, createActionButton, createButton } from './button';
+import { isRtl } from './direction';
 import { createIcon } from './icons';
 import { createPieceBase, nextId } from './piece';
 import { defaultToolbarItems } from './toolbar-items';
@@ -133,11 +134,16 @@ export function createToolbar(
       event.preventDefault();
       event.stopPropagation();
     });
-    menu.style.left = `${button.offsetLeft - strip.scrollLeft}px`;
-    // Open toward the larger visible part of the board, wherever the host wraps the toolbar.
     const r = root.getBoundingClientRect();
-    const a = (viewport.domLayer.parentElement ?? root).getBoundingClientRect();
     const win = doc.defaultView ?? window;
+    // Rects, not scrollLeft, under rtl: Chromium's rtl scrollLeft is negative.
+    // `right` counts from the padding edge, so the island's border comes off.
+    if (isRtl(root)) {
+      const border = parseFloat(win.getComputedStyle(root).borderRightWidth) || 0;
+      menu.style.right = `${r.right - border - button.getBoundingClientRect().right}px`;
+    } else menu.style.left = `${button.offsetLeft - strip.scrollLeft}px`;
+    // Open toward the larger visible part of the board, wherever the host wraps the toolbar.
+    const a = (viewport.domLayer.parentElement ?? root).getBoundingClientRect();
     const top = Math.max(a.top, 0);
     const bottom = Math.min(a.bottom, win.innerHeight);
     menu.dataset.side = r.top + r.bottom > top + bottom ? 'up' : 'down';
@@ -236,7 +242,7 @@ export function createToolbar(
     strip.setAttribute('aria-label', base.strings.toolbar);
     controls = [];
     const nodes: HTMLElement[] = [];
-    for (const item of current.items ?? defaultToolbarItems(viewport)) {
+    for (const item of current.items ?? defaultToolbarItems(viewport, base.strings)) {
       if ('separator' in item) {
         const separator = doc.createElement('div');
         separator.className = 'fieldnotes-ui-separator';
@@ -257,12 +263,13 @@ export function createToolbar(
   strip.addEventListener('keydown', (event) => {
     const buttons = controls.map((control) => control.button).filter((button) => !button.disabled);
     const index = buttons.findIndex((button) => button === doc.activeElement);
+    const rtl = isRtl(strip);
     let next: number;
     switch (event.key) {
-      case 'ArrowRight':
+      case rtl ? 'ArrowLeft' : 'ArrowRight':
         next = (index + 1) % buttons.length;
         break;
-      case 'ArrowLeft':
+      case rtl ? 'ArrowRight' : 'ArrowLeft':
         next = index - 1;
         break;
       case 'Home':
@@ -283,6 +290,7 @@ export function createToolbar(
   base.onCleanup(viewport.toolManager.onRegister(render));
   base.onCleanup(viewport.actions.onChange(render));
   base.onCleanup(viewport.shortcuts.onChange(render));
+  base.onCleanup(viewport.onStringsChange(render));
   base.onCleanup(viewport.actions.onStateChange(sync));
   base.onCleanup(viewport.history.onChange(sync));
   base.onCleanup(() => {

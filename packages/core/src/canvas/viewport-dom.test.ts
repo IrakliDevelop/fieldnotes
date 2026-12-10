@@ -46,4 +46,8 @@ describe('viewport-dom', () => {
     expect(el.dataset['fieldnotesPaintStack']).toBe('');
     expect(el.style.transformOrigin).toBe('');
   });
+  it('content stays ltr', () => {
+    expect(createDomLayer().dir).toBe('ltr');
+    expect(createPaintStack().dir).toBe('ltr');
+  });
 });

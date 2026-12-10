@@ -9,6 +9,8 @@ import { createShape } from '../elements/element-factory';
 import { createFrame } from '../elements/frame-element';
 import { LayerManager } from '../layers/layer-manager';
 import { createBuiltinActions } from './builtin-actions';
+import { resolveActionLabel } from './action-label';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
 
 function fakeContext(): ActionContext {
   return {
@@ -37,6 +39,10 @@ function fakeRegistry(definitions: ActionDefinition[], ctx: ActionContext): Acti
       }
       return true;
     },
+    label: (id: string) => {
+      const def = map.get(id);
+      return def ? resolveActionLabel(def, ctx) : '';
+    },
     run: () => true,
     onChange: () => () => undefined,
     isChecked: () => false,
@@ -63,7 +69,7 @@ describe('buildContextMenuItems', () => {
       },
     ];
     const api = fakeRegistry(defs, ctx);
-    expect(buildContextMenuItems(api, ctx)).toEqual([]);
+    expect(buildContextMenuItems(api)).toEqual([]);
   });
 
   it('orders built-in groups clipboard, arrange, transform, lock, then unknown groups in first-seen order, with one separator between groups and none at the ends', () => {
@@ -107,7 +113,7 @@ describe('buildContextMenuItems', () => {
       },
     ];
     const api = fakeRegistry(defs, ctx);
-    const items = buildContextMenuItems(api, ctx);
+    const items = buildContextMenuItems(api);
     expect(items).toEqual([
       { label: 'Clip A', action: 'clip.a' },
       { separator: true },
@@ -136,7 +142,7 @@ describe('buildContextMenuItems', () => {
       { id: 'a.m', label: 'M', menu: { group: 'clipboard', order: 20 }, perform: () => undefined },
     ];
     const api = fakeRegistry(defs, ctx);
-    const items = buildContextMenuItems(api, ctx);
+    const items = buildContextMenuItems(api);
     expect(items).toEqual([
       { label: 'A-1', action: 'a.a' },
       { label: 'M', action: 'a.m' },
@@ -165,7 +171,7 @@ describe('buildContextMenuItems', () => {
       },
     ];
     const api = fakeRegistry(defs, ctx);
-    const items = buildContextMenuItems(api, ctx);
+    const items = buildContextMenuItems(api);
     // The throwing action should be treated as disabled and omitted
     expect(items).toEqual([{ label: 'OK Action', action: 'clip.ok' }]);
     errorSpy.mockRestore();
@@ -186,7 +192,7 @@ describe('buildContextMenuItems', () => {
       },
     ];
     const api = fakeRegistry(defs, ctx);
-    const items = buildContextMenuItems(api, ctx);
+    const items = buildContextMenuItems(api);
     expect(items).toEqual([{ label: 'clip.bad-label', action: 'clip.bad-label' }]);
     expect(errorSpy).toHaveBeenCalledOnce();
     expect(errorSpy).toHaveBeenCalledWith(
@@ -220,7 +226,7 @@ describe('buildContextMenuItems', () => {
       },
     ];
     const api = fakeRegistry(defs, ctx);
-    const items = buildContextMenuItems(api, ctx);
+    const items = buildContextMenuItems(api);
     // arrange group is empty (disabled) → no double separator between clipboard and transform
     expect(items).toEqual([
       { label: 'Clip A', action: 'clip.a' },
@@ -263,8 +269,9 @@ describe('buildContextMenuItems', () => {
       canPaste: () => false,
       clipboard: { copy: () => undefined, cut: () => undefined },
       cycleSelection: () => false,
+      labels: () => DEFAULT_BOARD_STRINGS.actions,
     });
-    const labels = buildContextMenuItems(fakeRegistry(defs, ctx), ctx)
+    const labels = buildContextMenuItems(fakeRegistry(defs, ctx))
       .filter((item) => 'label' in item)
       .map((item) => ('label' in item ? item.label : ''));
 
@@ -307,11 +314,12 @@ describe('buildContextMenuItems', () => {
       canPaste: () => false,
       clipboard: { copy: () => undefined, cut: () => undefined },
       cycleSelection: () => false,
+      labels: () => DEFAULT_BOARD_STRINGS.actions,
     });
 
     for (const selectedIds of [[], ['locked'], ['member', 'locked']]) {
       const ctx: ActionContext = { viewport, store, selectedIds };
-      const labels = buildContextMenuItems(fakeRegistry(defs, ctx), ctx)
+      const labels = buildContextMenuItems(fakeRegistry(defs, ctx))
         .filter((item) => 'label' in item)
         .map((item) => ('label' in item ? item.label : ''));
       expect(labels).not.toContain('Frame selection');
@@ -381,8 +389,9 @@ describe('buildContextMenuItems', () => {
         canPaste: () => false,
         clipboard: { copy: () => undefined, cut: () => undefined },
         cycleSelection: () => false,
+        labels: () => DEFAULT_BOARD_STRINGS.actions,
       });
-      const items = buildContextMenuItems(fakeRegistry(defs, ctx), ctx);
+      const items = buildContextMenuItems(fakeRegistry(defs, ctx));
       expect(items).toEqual([
         { label: 'Cut', action: 'edit.cut' },
         { label: 'Copy', action: 'edit.copy' },

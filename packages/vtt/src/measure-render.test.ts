@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resolveBoardStrings } from '@fieldnotes/core';
+import type { BoardStrings } from '@fieldnotes/core';
 import { drawMeasurement, formatMeasureLabel } from './measure-render';
 
 function makeCanvasCtx(zoom?: number): CanvasRenderingContext2D {
@@ -32,6 +34,14 @@ describe('formatMeasureLabel', () => {
     expect(formatMeasureLabel(29.4)).toBe('29 ft');
     expect(formatMeasureLabel(30)).toBe('30 ft');
     expect(formatMeasureLabel(30.5)).toBe('31 ft');
+    expect(formatMeasureLabel(32.4)).toBe('32 ft');
+  });
+
+  it("passes the rounded feet to the board's distance function", () => {
+    const strings = {
+      extra: { 'vtt.distance': ({ feet }) => `${String(Number(feet) * 0.3)} m` },
+    } satisfies Pick<BoardStrings, 'extra'>;
+    expect(formatMeasureLabel(32.4, strings)).toBe('9.6 m');
   });
 });
 
@@ -42,6 +52,21 @@ describe('drawMeasurement', () => {
     const ctx = makeCanvasCtx();
     drawMeasurement(ctx, model);
     expect(ctx.fillText).toHaveBeenCalledWith('30 ft', 50, 0);
+  });
+
+  it('throwing distance entry still draws', () => {
+    vi.stubGlobal('reportError', vi.fn());
+    const strings = resolveBoardStrings({
+      extra: {
+        'vtt.distance': () => {
+          throw new Error('boom');
+        },
+      },
+    });
+    const ctx = makeCanvasCtx();
+    drawMeasurement(ctx, model, { strings });
+    expect(ctx.fillText).toHaveBeenCalledWith('', 50, 0);
+    expect(ctx.stroke).toHaveBeenCalled();
   });
 
   it('applies the alpha option and restores state', () => {

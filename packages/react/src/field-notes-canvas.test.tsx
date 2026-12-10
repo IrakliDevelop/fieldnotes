@@ -603,6 +603,25 @@ describe('FieldNotesCanvas', () => {
     dispose();
   });
 
+  it('strings prop', () => {
+    const onReady = vi.fn<(viewport: Viewport) => void>();
+    const first = { names: { frame: 'Rahmen' } };
+    const { rerender } = render(<FieldNotesCanvas strings={first} onReady={onReady} />);
+    const viewport = viewportAt(onReady, 0);
+    expect(viewport.getStrings().names.frame).toBe('Rahmen');
+    const setStrings = vi.spyOn(viewport, 'setStrings');
+
+    const second = { names: { frame: 'Cadre' } };
+    rerender(<FieldNotesCanvas strings={second} onReady={onReady} />);
+    expect(viewport.getStrings().names.frame).toBe('Cadre');
+    expect(setStrings).toHaveBeenCalledTimes(1);
+
+    rerender(<FieldNotesCanvas strings={{ ...second }} onReady={onReady} />);
+    rerender(<FieldNotesCanvas strings={undefined} onReady={onReady} />);
+    expect(setStrings).toHaveBeenCalledTimes(1);
+    expect(viewport.getStrings().names.frame).toBe('Cadre');
+  });
+
   it('tools added after mount are registered', () => {
     const onReady = vi.fn<(viewport: Viewport) => void>();
     const { rerender } = render(<FieldNotesCanvas tools={[new HandTool()]} onReady={onReady} />);

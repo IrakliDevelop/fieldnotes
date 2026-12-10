@@ -112,6 +112,22 @@ describe('createLayersPanel', () => {
     expect(rowNames(panel.element)).toEqual(['Layer 2', 'Layer 3', 'Layer 1']);
   });
 
+  it('names a new layer from the board table unless the piece overrides it', () => {
+    viewport = createViewport({ strings: { names: { layer: 'Capa {n}' } } });
+    const panel = mount();
+    click(button(panel.element, 'Add layer'));
+    expect(names()).toEqual(['Capa 1', 'Capa 2']);
+    panel.update({ strings: { layerNew: 'Map {n}' } });
+    click(button(panel.element, 'Add layer'));
+    expect(names()).toEqual(['Capa 1', 'Capa 2', 'Map 1']);
+  });
+
+  it('labels row buttons with a function entry', () => {
+    viewport = createViewport({ strings: { names: { layer: 'Capa {n}' } } });
+    const panel = mount({ strings: { layerHide: ({ name }) => `hide:${name}` } });
+    expect(button(panel.element, 'hide:Capa 1')).toBeTruthy();
+  });
+
   it('undoes an add in one step', () => {
     const panel = mount();
     click(button(panel.element, 'Add layer'));

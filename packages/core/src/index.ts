@@ -1,4 +1,4 @@
-export const VERSION = '0.114.0';
+export const VERSION = '0.115.0';
 
 export { resolveTheme, DEFAULT_THEME, LIGHT_THEME_TOKENS, DARK_THEME_TOKENS } from './canvas/theme';
 export type {
@@ -210,8 +210,17 @@ export { minimapFeature } from './canvas/features/minimap-feature';
 export { defaultFeatures } from './canvas/features/default-feature';
 export type { PaletteApi } from './canvas/command-palette';
 export type { ShortcutsHelpApi } from './canvas/shortcuts-help';
-export type { PaletteOptions, PaletteStrings } from './canvas/palette-model';
+export type { PaletteOptions, PaletteStrings } from './canvas/palette-strings';
 export type { A11yOptions, A11yStrings } from './canvas/a11y-strings';
+export { DEFAULT_BOARD_STRINGS, resolveBoardStrings, formatString } from './canvas/board-strings';
+export { formatBinding } from './canvas/format-binding';
+export type {
+  BoardStrings,
+  BoardStringsInput,
+  KeyStrings,
+  StringEntry,
+  StringValues,
+} from './canvas/board-strings';
 export { CameraAnimator } from './canvas/camera-animator';
 export type {
   CameraAnimatorOptions,

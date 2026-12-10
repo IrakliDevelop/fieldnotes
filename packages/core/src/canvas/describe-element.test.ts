@@ -19,8 +19,9 @@ import type {
   ElementTypeDefinition,
   ExtensionElementEnvelope,
 } from '../elements/types';
-import { resolveA11yStrings } from './a11y-strings';
+import { DEFAULT_A11Y_STRINGS } from './a11y-strings';
 import type { A11yStrings } from './a11y-strings';
+import { resolveBoardStrings } from './board-strings';
 import { describeElement, describeSelection, excerpt } from './describe-element';
 import type { DescribeContext } from './describe-element';
 
@@ -39,7 +40,7 @@ function setup(
     store,
     registry: store.elementRegistry,
     isLayerVisible: (layerId) => !options.hidden?.includes(layerId),
-    strings: options.strings ?? resolveA11yStrings(),
+    strings: options.strings ?? DEFAULT_A11Y_STRINGS,
   };
   const add = <T extends CanvasElement>(element: T): T => {
     store.add(element);
@@ -211,7 +212,7 @@ describe('describeElement', () => {
     const searchable = tokenRegistry({ searchText: () => 'Goblin' });
     expect(describeElement(token(), setup({ registry: searchable }).ctx)).toBe('Token: Goblin');
     expect(describeElement(token(), setup({ registry: tokenRegistry({}) }).ctx)).toBe('Token');
-    const strings = resolveA11yStrings({ kinds: { 'test:token': 'Creature' } });
+    const strings = resolveBoardStrings({ a11y: { kinds: { 'test:token': 'Creature' } } }).a11y;
     expect(describeElement(token(), setup({ registry: searchable, strings }).ctx)).toBe(
       'Creature: Goblin',
     );

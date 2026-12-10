@@ -21,6 +21,7 @@ export function trackSubscriptions(viewport: Viewport): { open(): number; listen
   const themeChange = counted(viewport.onThemeChange.bind(viewport));
   const themeSpecChange = counted(viewport.onThemeSpecChange.bind(viewport));
   const destroy = counted(viewport.onDestroy.bind(viewport));
+  const stringsChange = counted(viewport.onStringsChange.bind(viewport));
   const keyboardScope = counted(viewport.addKeyboardScope.bind(viewport));
   const actionsChange = counted(actions.onChange.bind(actions));
   const actionsState = counted(actions.onStateChange.bind(actions));
@@ -35,6 +36,7 @@ export function trackSubscriptions(viewport: Viewport): { open(): number; listen
   vi.spyOn(viewport, 'onThemeChange').mockImplementation(themeChange);
   vi.spyOn(viewport, 'onThemeSpecChange').mockImplementation(themeSpecChange);
   vi.spyOn(viewport, 'onDestroy').mockImplementation(destroy);
+  vi.spyOn(viewport, 'onStringsChange').mockImplementation(stringsChange);
   vi.spyOn(viewport, 'addKeyboardScope').mockImplementation(keyboardScope);
   vi.spyOn(actions, 'onChange').mockImplementation(actionsChange);
   vi.spyOn(actions, 'onStateChange').mockImplementation(actionsState);

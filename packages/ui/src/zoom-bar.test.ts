@@ -104,6 +104,13 @@ describe('createZoomBar', () => {
     expect(percent?.textContent).toBe('100%');
   });
 
+  it('formats the percentage with a function entry', () => {
+    const bar = mount({ strings: { zoomPercent: ({ percent }) => `${String(percent)} %` } });
+    const [, percent] = buttons(bar.element);
+    expect(percent?.textContent).toBe('100 %');
+    expect(percent?.getAttribute('aria-label')).toBe('Reset zoom (100 %)');
+  });
+
   it('zooms out and fits through the actions', () => {
     const bar = mount();
     const [zoomOut, , , fit] = buttons(bar.element);
@@ -161,5 +168,25 @@ describe('createZoomBar', () => {
     expect(() => bar.destroy()).not.toThrow();
     expect(tracker.open()).toBe(0);
     expect(bar.element.isConnected).toBe(false);
+  });
+
+  it('re-renders on a switch', () => {
+    const bar = mount();
+    buttons(bar.element)[2]?.focus();
+    viewport.setStrings({
+      tools: { hand: 'Hand' },
+      actions: { 'view.zoom-in': 'Vergrößern', 'arrange.group': 'Gruppieren' },
+    });
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Vergrößern');
+    expect(document.activeElement?.parentElement).toBe(bar.element);
+  });
+
+  it('stops listening when destroyed', () => {
+    const tracker = trackSubscriptions(viewport);
+    const bar = mount();
+    bar.destroy();
+    viewport.setStrings({ actions: { 'view.zoom-in': 'X' } });
+    expect(buttons(bar.element)[2]?.getAttribute('aria-label')).toBe('Zoom in');
+    expect(tracker.open()).toBe(0);
   });
 });

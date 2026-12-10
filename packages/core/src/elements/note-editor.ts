@@ -5,8 +5,8 @@ import { sanitizeNoteHtml } from './note-sanitizer';
 import { toggleBold, toggleItalic, toggleUnderline } from './note-formatting';
 import { DEFAULT_THEME } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
-import { DEFAULT_A11Y_STRINGS } from '../canvas/a11y-strings';
-import type { A11yStrings } from '../canvas/a11y-strings';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
+import type { BoardStrings } from '../canvas/board-strings';
 
 const FORMAT_SHORTCUTS: Record<string, () => void> = {
   b: toggleBold,
@@ -17,9 +17,10 @@ const FORMAT_SHORTCUTS: Record<string, () => void> = {
 export interface NoteEditorOptions {
   fontSizePresets?: FontSizePreset[];
   toolbar?: boolean;
-  placeholder?: string;
-  /** DEFAULT_A11Y_STRINGS when absent. */
-  a11yStrings?: A11yStrings;
+  /** Read on use; DEFAULT_BOARD_STRINGS when absent. */
+  strings?: () => BoardStrings;
+  /** Read on show; the toolbar copies this element's direction. */
+  board?: () => Element;
 }
 
 function ensureEditorStyles(): void {
@@ -57,13 +58,15 @@ export class NoteEditor {
   private focusReturnTarget: HTMLElement | null = null;
   private theme: ResolvedTheme = DEFAULT_THEME;
   private toolbar: NoteToolbar | null;
-  private readonly placeholder: string;
-  private readonly a11yStrings: A11yStrings;
+  private editingLabel: 'editText' | 'editNote' | 'editLabel' = 'editText';
+  private readonly strings: () => BoardStrings;
 
   constructor(options?: NoteEditorOptions) {
-    this.toolbar = options?.toolbar === false ? null : new NoteToolbar(options?.fontSizePresets);
-    this.placeholder = options?.placeholder ?? 'Type…';
-    this.a11yStrings = options?.a11yStrings ?? DEFAULT_A11Y_STRINGS;
+    this.strings = options?.strings ?? (() => DEFAULT_BOARD_STRINGS);
+    this.toolbar =
+      options?.toolbar === false
+        ? null
+        : new NoteToolbar(options?.fontSizePresets, this.strings, options?.board);
   }
 
   get isEditing(): boolean {
@@ -154,6 +157,7 @@ export class NoteEditor {
     this.editingNode.removeAttribute('role');
     this.editingNode.removeAttribute('aria-multiline');
     this.editingNode.removeAttribute('aria-label');
+    this.editingNode.removeAttribute('dir');
 
     const text = sanitizeNoteHtml(this.editingNode.innerHTML);
     const current = store.getById(this.editingId);
@@ -197,6 +201,15 @@ export class NoteEditor {
     }
   }
 
+  /** Re-reads labels, placeholder and toolbar names for the node being edited. */
+  refreshStrings(): void {
+    this.toolbar?.refreshStrings();
+    if (!this.editingNode) return;
+    const strings = this.strings();
+    this.editingNode.setAttribute('aria-label', strings.a11y[this.editingLabel]);
+    this.editingNode.setAttribute('data-fn-placeholder', strings.editor.placeholder);
+  }
+
   updateToolbarPosition(): void {
     if (this.editingNode) {
       this.toolbar?.updatePosition();
@@ -210,12 +223,15 @@ export class NoteEditor {
 
     node.contentEditable = 'true';
     const element = store.getById(elementId);
-    let label = this.a11yStrings.editText;
-    if (element?.type === 'note') label = this.a11yStrings.editNote;
-    else if (element?.type === 'text' && element.containerId) label = this.a11yStrings.editLabel;
+    const strings = this.strings();
+    this.editingLabel = 'editText';
+    if (element?.type === 'note') this.editingLabel = 'editNote';
+    else if (element?.type === 'text' && element.containerId) this.editingLabel = 'editLabel';
     node.setAttribute('role', 'textbox');
     node.setAttribute('aria-multiline', 'true');
-    node.setAttribute('aria-label', label);
+    node.setAttribute('aria-label', strings.a11y[this.editingLabel]);
+    // The dom layer is forced ltr; typed text picks its own direction.
+    node.setAttribute('dir', 'auto');
     Object.assign(node.style, {
       userSelect: 'text',
       cursor: 'text',
@@ -234,7 +250,7 @@ export class NoteEditor {
     }
 
     ensureEditorStyles();
-    node.setAttribute('data-fn-placeholder', this.placeholder);
+    node.setAttribute('data-fn-placeholder', strings.editor.placeholder);
     node.setAttribute('data-fn-empty', String(isNodeEmpty(node)));
     this.inputHandler = () => {
       node.setAttribute('data-fn-empty', String(isNodeEmpty(node)));

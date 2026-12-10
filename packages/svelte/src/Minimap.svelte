@@ -48,10 +48,16 @@
   let collapsed = $state(defaultCollapsed);
   let canvas = $state<HTMLCanvasElement | null>(null);
   let tokens = $state(viewport.getTheme().tokens);
+  let labels = $state(viewport.getStrings().minimap);
 
   $effect(() => {
     tokens = viewport.getTheme().tokens;
     return viewport.onThemeChange((theme) => (tokens = theme.tokens));
+  });
+
+  $effect(() => {
+    labels = viewport.getStrings().minimap;
+    return viewport.onStringsChange((strings) => (labels = strings.minimap));
   });
 
   $effect(() => {
@@ -69,7 +75,7 @@
 {#if collapsed}
   <button
     type="button"
-    aria-label="Expand minimap"
+    aria-label={labels.expand}
     onclick={() => (collapsed = false)}
     class={className}
     style="min-width: 44px; min-height: 44px; border: 1px solid {tokens.minimapBorder}; border-radius: 8px; background: {tokens.minimapBackground}; cursor: pointer; font: 18px/1 system-ui, sans-serif;{tokens.chromeText === '' ? '' : ` color: ${tokens.chromeText};`} {style}">▣</button
@@ -80,7 +86,7 @@
     ></canvas>
     <button
       type="button"
-      aria-label="Collapse minimap"
+      aria-label={labels.collapse}
       onclick={() => (collapsed = true)}
       style={toggleStyle}>–</button
     >

@@ -78,35 +78,38 @@ describe('parseRoadmap', () => {
     expect(camera).toBeLessThan(frames);
     expect(frames).toBeLessThan(shortcuts);
     expect(roadmap.built.at(-1)).toBe(
-      'Keyboard navigation of the board, announcements for screen readers, reduced motion, focus rings and image alt text',
+      'Translations: strings tables for the board and the editor interface that switch language while the board is open, and a board and editor interface that lay out right to left',
     );
     expect(roadmap.built.at(-2)).toBe(
-      'Lasso selection, flipping the selection, setting the selection from code in every binding, a plain wheel that pans (Ctrl or ⌘ and the wheel zooms), and boards that stay sharp when the pixel density changes',
+      'Keyboard navigation of the board, announcements for screen readers, reduced motion, focus rings and image alt text',
     );
     expect(roadmap.built.at(-3)).toBe(
-      'A ready-made editor interface in @fieldnotes/ui: toolbar, zoom bar, theme switch, format panel and layers panel, with components for React, Vue, Svelte and Angular',
+      'Lasso selection, flipping the selection, setting the selection from code in every binding, a plain wheel that pans (Ctrl or ⌘ and the wheel zooms), and boards that stay sharp when the pixel density changes',
     );
     expect(roadmap.built.at(-4)).toBe(
-      'Sync server limits for connections that stop reading and for elements per room, plus events, a health check, a deployment guide and a Dockerfile',
+      'A ready-made editor interface in @fieldnotes/ui: toolbar, zoom bar, theme switch, format panel and layers panel, with components for React, Vue, Svelte and Angular',
     );
     expect(roadmap.built.at(-5)).toBe(
-      'A render loop that skips the pass over every element when nothing was added, removed or reordered, and hides off-screen sticky notes, text and HTML elements once instead of every frame',
+      'Sync server limits for connections that stop reading and for elements per room, plus events, a health check, a deployment guide and a Dockerfile',
     );
     expect(roadmap.built.at(-6)).toBe(
-      'Light, dark and system board themes with colour tokens, element colours adapted on the dark board, and exports that follow them',
+      'A render loop that skips the pass over every element when nothing was added, removed or reordered, and hides off-screen sticky notes, text and HTML elements once instead of every frame',
     );
     expect(roadmap.built.at(-7)).toBe(
-      'PDF export with one page per frame or one for the board, keeping element links, and SVG export with selectable text and embedded fonts',
+      'Light, dark and system board themes with colour tokens, element colours adapted on the dark board, and exports that follow them',
     );
     expect(roadmap.built.at(-8)).toBe(
-      'PNG and SVG exports that reopen as the board they came from',
+      'PDF export with one page per frame or one for the board, keeping element links, and SVG export with selectable text and embedded fonts',
     );
     expect(roadmap.built.at(-9)).toBe(
+      'PNG and SVG exports that reopen as the board they came from',
+    );
+    expect(roadmap.built.at(-10)).toBe(
       'Links on elements that open from a badge or with ⌘/Ctrl+click',
     );
     const elbow = roadmap.built.indexOf('Elbow arrows that route around shapes');
     expect(elbow).toBeGreaterThanOrEqual(0);
-    expect(elbow).toBeLessThan(roadmap.built.length - 10);
+    expect(elbow).toBeLessThan(roadmap.built.length - 11);
     expect(roadmap.built).toContain('React bindings: a canvas component and hooks');
     expect(roadmap.built.indexOf('React bindings: a canvas component and hooks')).toBeLessThan(
       roadmap.built.indexOf(
@@ -114,11 +117,8 @@ describe('parseRoadmap', () => {
       ),
     );
     expect(roadmap.built).toHaveLength(new Set(roadmap.built).size);
-    expect(roadmap.next).toEqual([
-      "I'm working on translations: one string table for the editor interface, the command palette and the board's announcements.",
-    ]);
+    expect(roadmap.next).toEqual(["I'm working on vector PDF export with selectable text."]);
     expect(roadmap.notBuilt).toEqual([
-      'Vector PDF with selectable text',
       'Animated effects for tabletop tokens, starting with a teleport effect',
     ]);
     for (const section of [roadmap.built, roadmap.next, roadmap.notBuilt]) {

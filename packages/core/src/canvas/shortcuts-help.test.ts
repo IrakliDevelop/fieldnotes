@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createViewportHarness } from '../test-helpers/viewport-harness';
-import { DEFAULT_PALETTE_STRINGS } from './palette-model';
+import { DEFAULT_BOARD_STRINGS } from './board-strings';
 import { ShortcutsHelp } from './shortcuts-help';
 import { resolveTheme } from './theme';
 
@@ -21,16 +21,11 @@ function setup(getTheme?: () => ReturnType<typeof resolveTheme>, hasContextMenu 
     container,
     wrapper,
     actions: harness.viewport.actions,
-    getActionContext: () => ({
-      viewport: harness.viewport,
-      store: harness.viewport.store,
-      selectedIds: [],
-    }),
     getBindings: () => harness.viewport.shortcuts.getBindings(),
     matchShortcut: (event) =>
       (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' ? 'palette.open' : null,
     isMac: () => false,
-    strings: DEFAULT_PALETTE_STRINGS,
+    getStrings: () => DEFAULT_BOARD_STRINGS,
     closeOthers,
     getTheme,
     hasContextMenu: () => hasContextMenu,

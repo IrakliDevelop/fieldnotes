@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import { resolveBoardStrings } from '@fieldnotes/core';
 import { renderTemplateFeetLabel } from './template/template-measure';
 
 function mockCtx(scale?: number): CanvasRenderingContext2D {
@@ -39,6 +40,20 @@ describe('renderTemplateFeetLabel', () => {
     });
     expect(ctx.fillText).toHaveBeenCalledWith('15 ft', expect.any(Number), expect.any(Number));
     expect(ctx.moveTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it("draws the board's distance entry", () => {
+    const ctx = mockCtx();
+    renderTemplateFeetLabel(ctx, {
+      position: { x: 0, y: 0 },
+      radius: 100,
+      angle: 0,
+      templateShape: 'cone',
+      feet: 20,
+      color: '#FF5722',
+      strings: resolveBoardStrings({ extra: { 'vtt.distance': '{feet} pi' } }),
+    });
+    expect(ctx.fillText).toHaveBeenCalledWith('20 pi', expect.any(Number), expect.any(Number));
   });
 
   it('is a no-op when feet <= 0', () => {

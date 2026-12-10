@@ -21,6 +21,7 @@ import {
   createShape,
 } from '@fieldnotes/core';
 import type {
+  BoardStringsInput,
   CanvasState,
   ImportableCanvasState,
   Theme,
@@ -50,6 +51,7 @@ interface HostInit {
   defaultTool?: string;
   tool?: string;
   theme?: Theme;
+  strings?: BoardStringsInput;
   onReady?: (viewport: Viewport) => void;
   onChange?: (state: CanvasState) => void;
 }
@@ -67,6 +69,7 @@ const HOST_INIT = new InjectionToken<HostInit>('HOST_INIT');
     [defaultTool]="defaultTool"
     [(tool)]="tool"
     [theme]="theme()"
+    [strings]="strings()"
     (ready)="onReady($event)"
     (stateChange)="onChange($event)"
     (toolChange)="toolChanges.push($event)"
@@ -82,6 +85,7 @@ class Host {
   readonly defaultTool = this.init.defaultTool;
   readonly tool = signal(this.init.tool);
   readonly theme = input<Theme>();
+  readonly strings = input<BoardStringsInput>();
   readonly readies: Viewport[] = [];
   readonly viewportsAtReady: (Viewport | null)[] = [];
   readonly states: CanvasState[] = [];
@@ -106,6 +110,7 @@ async function mount(init: HostInit = {}, { providers = [], ...rest }: TestModul
   });
   const fixture = TestBed.createComponent(Host);
   if (init.theme !== undefined) fixture.componentRef.setInput('theme', init.theme);
+  if (init.strings !== undefined) fixture.componentRef.setInput('strings', init.strings);
   await fixture.whenStable();
   const host = fixture.componentInstance;
   return { fixture, host, viewport: host.readies.at(-1) ?? null };
@@ -322,6 +327,25 @@ describe('FieldNotesCanvas', () => {
     await fixture.whenStable();
     expect(onThemeChange).not.toHaveBeenCalled();
     dispose();
+  });
+
+  it('strings input', async () => {
+    const { fixture, viewport } = await mount({ strings: { names: { frame: 'Rahmen' } } });
+    expect(mounted(viewport).getStrings().names.frame).toBe('Rahmen');
+    const setStrings = vi.spyOn(mounted(viewport), 'setStrings');
+
+    const second = { names: { frame: 'Cadre' } };
+    fixture.componentRef.setInput('strings', second);
+    await fixture.whenStable();
+    expect(mounted(viewport).getStrings().names.frame).toBe('Cadre');
+    expect(setStrings).toHaveBeenCalledTimes(1);
+
+    fixture.componentRef.setInput('strings', { ...second });
+    await fixture.whenStable();
+    fixture.componentRef.setInput('strings', undefined);
+    await fixture.whenStable();
+    expect(setStrings).toHaveBeenCalledTimes(1);
+    expect(mounted(viewport).getStrings().names.frame).toBe('Cadre');
   });
 
   it('an API tool switch writes back through [(tool)] and emits toolChange once', async () => {

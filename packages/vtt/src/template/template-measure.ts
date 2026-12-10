@@ -1,5 +1,6 @@
-import type { Point } from '@fieldnotes/core';
+import type { BoardStrings, Point } from '@fieldnotes/core';
 import type { TemplateShape } from '../elements/types';
+import { formatMeasureLabel } from '../measure-render';
 import { drawLabelPill, worldUnitsPerCssPx } from '../screen-scale';
 
 export interface TemplateFeetLabelParams {
@@ -9,6 +10,7 @@ export interface TemplateFeetLabelParams {
   templateShape: TemplateShape;
   feet: number;
   color: string;
+  strings?: BoardStrings;
 }
 
 export function renderTemplateFeetLabel(
@@ -44,7 +46,7 @@ export function renderTemplateFeetLabel(
   ctx.setLineDash([]);
 
   const fontCssPx = Math.max(10, Math.min(14, onScreenRadius * 0.15));
-  drawLabelPill(ctx, `${Math.round(p.feet)} ft`, mid, { fontCssPx });
+  drawLabelPill(ctx, formatMeasureLabel(p.feet, p.strings), mid, { fontCssPx });
 
   ctx.restore();
 }

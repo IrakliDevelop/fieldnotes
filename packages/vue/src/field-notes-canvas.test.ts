@@ -353,6 +353,26 @@ describe('FieldNotesCanvas', () => {
     expect(viewport.getTheme().base).toBe('light');
   });
 
+  it('strings prop', async () => {
+    const onReady = vi.fn<(viewport: Viewport) => void>();
+    const wrapper = mount(FieldNotesCanvas, {
+      props: { strings: { names: { frame: 'Rahmen' } }, onReady },
+    });
+    const viewport = viewportAt(onReady, 0);
+    expect(viewport.getStrings().names.frame).toBe('Rahmen');
+    const setStrings = vi.spyOn(viewport, 'setStrings');
+
+    const second = { names: { frame: 'Cadre' } };
+    await wrapper.setProps({ strings: second });
+    expect(viewport.getStrings().names.frame).toBe('Cadre');
+    expect(setStrings).toHaveBeenCalledTimes(1);
+
+    await wrapper.setProps({ strings: { ...second } });
+    await wrapper.setProps({ strings: undefined });
+    expect(setStrings).toHaveBeenCalledTimes(1);
+    expect(viewport.getStrings().names.frame).toBe('Cadre');
+  });
+
   it('forwards a runtime null theme prop to the viewport', async () => {
     const onReady = vi.fn<(viewport: Viewport) => void>();
     const wrapper = mount(FieldNotesCanvas, { props: { theme: 'dark', onReady } });

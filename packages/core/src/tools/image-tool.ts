@@ -1,6 +1,7 @@
 import type { Size } from '../core/types';
 import type { Tool, ToolContext, PointerState } from './types';
 import { createImage } from '../elements/element-factory';
+import { DEFAULT_TOOL_NAMES } from '../canvas/board-strings';
 
 export interface ImageToolOptions {
   size?: Size;
@@ -8,7 +9,7 @@ export interface ImageToolOptions {
 
 export class ImageTool implements Tool {
   readonly name = 'image';
-  readonly label = 'Image tool';
+  readonly label = DEFAULT_TOOL_NAMES.image;
   readonly icon = 'image';
   private size: Size;
   private src: string | null = null;

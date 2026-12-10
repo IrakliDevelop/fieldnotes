@@ -45,6 +45,12 @@ describe('formatMovementLabel', () => {
   ])('%d ft against bands 30/60 reads %s', (feet, label) => {
     expect(formatMovementLabel(feet, BANDS)).toBe(label);
   });
+
+  it("fills the board's movement entry", () => {
+    expect(formatMovementLabel(35, [{ feet: 60, color: 'x' }])).toBe('35 ft · 25 left');
+    const strings = { extra: { 'vtt.movementLeft': '{distance}, noch {left}' } };
+    expect(formatMovementLabel(35, [{ feet: 60, color: 'x' }], strings)).toBe('35 ft, noch 25');
+  });
 });
 
 describe('buildMovementModel', () => {

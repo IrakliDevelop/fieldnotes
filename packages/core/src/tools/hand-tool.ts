@@ -1,8 +1,9 @@
 import type { Tool, ToolContext, PointerState } from './types';
+import { DEFAULT_TOOL_NAMES } from '../canvas/board-strings';
 
 export class HandTool implements Tool {
   readonly name = 'hand';
-  readonly label = 'Hand tool';
+  readonly label = DEFAULT_TOOL_NAMES.hand;
   readonly icon = 'hand';
   private panning = false;
   private lastScreen = { x: 0, y: 0 };

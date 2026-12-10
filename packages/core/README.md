@@ -550,6 +550,42 @@ These need `paletteFeature()` (or `defaultFeatures()`) in `plugins`; without it 
 nothing and `viewport.palette` and `viewport.shortcutsHelp` are inert. Use `--fieldnotes-palette-*` custom
 properties to style the dialogs. They mount in the host container with `position: fixed`; if that container has a CSS `transform` or `filter`, they are placed against it instead of the window.
 
+## Translations
+
+The text core shows or speaks comes from one strings table; the
+[Translations](https://fieldnotesjs.dev/docs/translations/#not-translated) page lists what it leaves
+out. `DEFAULT_BOARD_STRINGS` is the English table; pass a translated copy, or only the keys you
+change, as `strings`. A missing key falls back on its own: the `strings` table, then the older
+option for that key (`a11y.strings`, the palette's `strings`, `placeholder`, `fontSizePresets`
+labels), then English. The [Translations](https://fieldnotesjs.dev/docs/translations/) page lists
+the sections and what switching does.
+
+```ts
+const viewport = new Viewport(el, {
+  strings: { actions: { 'edit.undo': 'Annuler' }, names: { layer: 'Calque {n}' } },
+});
+
+viewport.setStrings({ actions: { 'edit.undo': 'Rückgängig' } }); // replaces the whole table
+viewport.setStrings(); // back to the older options and English
+viewport.getStrings(); // the resolved BoardStrings
+viewport.onStringsChange((strings) => console.log(strings.a11y.board)); // once per setStrings
+viewport.string('my-app.pinCount', { count: 3 }, '{count} pins'); // an `extra` entry, filled
+viewport.actions.label('edit.undo'); // what the action shows now
+```
+
+- An entry is a template with `{name}` slots or a function of its values, for plurals.
+  `formatString(entry, values)` fills one; a function that throws is reported (`reportError`, else
+  the console) and gives `''`.
+- `resolveBoardStrings(input, fallback?)` resolves a table without a viewport.
+- `formatBinding(binding, { mac, keys })` prints a shortcut binding such as `'mod+z'` as key text,
+  with key names from the table's `keys`.
+- `actions.label(id)` returns the table's `actions[id]`, then for `tool.<name>` the table's
+  `tools[name]`, then the action's own label, and `''` for an unknown id.
+- A tool reads the table with `ctx.getStrings?.()`, and an element renderer with
+  `context.strings`, which is absent in exports.
+- Exported types: `BoardStrings`, `BoardStringsInput`, `StringEntry`, `StringValues`,
+  `KeyStrings`.
+
 ## Changing Tool Options at Runtime
 
 All drawing tools support `setOptions()` for changing color, width, and other settings without re-creating the tool:
@@ -687,6 +723,8 @@ new Viewport(container, {
 - `fontSizePresets?: FontSizePreset[]` — custom font-size steps for the note toolbar.
 - `toolbar?: boolean` — show/hide the note formatting toolbar (default `true`).
 - `placeholder?: string` — placeholder text shown in empty notes.
+- `strings?: BoardStringsInput`: the strings table, any section and key optional. See
+  [Translations](#translations).
 - `shortcuts?: ShortcutOptions` — seed the keyboard shortcut table with custom bindings (use canonical action ids like `'edit.undo'`, `'tool.pencil'`).
 - `onHtmlElementMount?` — called after `loadState` for HTML elements that need content injected.
 - `onDrop?` — called for every drop before core acts. Return `false` to let core handle it;

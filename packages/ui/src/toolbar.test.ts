@@ -406,6 +406,69 @@ describe('createToolbar', () => {
     expect(reached).toEqual([]);
   });
 
+  it('reverses the arrow keys under rtl', () => {
+    const viewport = createViewport();
+    const container = document.createElement('div');
+    container.dir = 'rtl';
+    document.body.append(container);
+    const bar = createToolbar(viewport);
+    container.append(bar.element);
+    const [first, second] = bar.element.querySelectorAll<HTMLButtonElement>('button');
+    if (!first || !second) throw new Error('no buttons');
+    first.focus();
+    keydown(first, 'ArrowLeft');
+    expect(document.activeElement).toBe(second);
+    keydown(second, 'ArrowRight');
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('opens the flyout from the button inline-start edge under rtl, and from offsetLeft in ltr', () => {
+    const viewport = createViewport();
+    const container = document.createElement('div');
+    document.body.append(container);
+    const bar = createToolbar(viewport);
+    container.append(bar.element);
+    const strip = bar.element.querySelector<HTMLElement>('[role="toolbar"]');
+    const select = button(bar.element, 'Select tool');
+    if (!strip) throw new Error('no strip');
+    const right = (value: number) => DOMRect.fromRect({ x: value - 40, width: 40 });
+    const open = (buttonRight: number, scrollLeft: number) => {
+      vi.spyOn(bar.element, 'getBoundingClientRect').mockReturnValue(right(400));
+      vi.spyOn(select, 'getBoundingClientRect').mockReturnValue(right(buttonRight));
+      strip.scrollLeft = scrollLeft;
+      select.click();
+      const menu = bar.element.querySelector<HTMLElement>('[role="menu"]');
+      const style = { left: menu?.style.left, right: menu?.style.right };
+      select.click();
+      return style;
+    };
+    container.dir = 'rtl';
+    expect(open(360, 0)).toEqual({ left: '', right: '40px' });
+    expect(open(240, -120)).toEqual({ left: '', right: '160px' });
+    container.dir = 'ltr';
+    vi.spyOn(select, 'offsetLeft', 'get').mockReturnValue(40);
+    expect(open(360, 0)).toEqual({ left: '40px', right: '' });
+  });
+
+  it('measures the rtl flyout from the toolbar padding edge, inside its border', () => {
+    const viewport = createViewport();
+    const container = document.createElement('div');
+    container.dir = 'rtl';
+    document.body.append(container);
+    const bar = createToolbar(viewport);
+    container.append(bar.element);
+    bar.element.style.borderRightWidth = '1px';
+    const select = button(bar.element, 'Select tool');
+    vi.spyOn(bar.element, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, width: 400 }),
+    );
+    vi.spyOn(select, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 320, width: 40 }),
+    );
+    select.click();
+    expect(bar.element.querySelector<HTMLElement>('[role="menu"]')?.style.right).toBe('39px');
+  });
+
   it('moves the tab stop to the active tool and keeps focus across a re-render', () => {
     const viewport = createViewport();
     const bar = mount(viewport);
@@ -457,6 +520,26 @@ describe('createToolbar', () => {
     expect(bar.element.querySelectorAll('button')).toHaveLength(1);
     bar.update();
     expect(bar.element.querySelectorAll('button')).toHaveLength(count);
+  });
+
+  it('labels from the board table', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const viewport = createViewport({
+      strings: {
+        tools: { pencil: 'Bleistift' },
+        keys: { shift: 'Umschalt' },
+        actions: { 'acme.go': 'Los' },
+      },
+    });
+    viewport.actions.register({
+      id: 'acme.go',
+      label: 'Go',
+      shortcut: ['shift+g'],
+      perform: () => undefined,
+    });
+    const bar = mount(viewport, { items: [{ tool: 'pencil' }, { action: 'acme.go' }] });
+    expect(button(bar.element, 'Bleistift').title).toBe('Bleistift (P)');
+    expect(button(bar.element, 'Los').title).toBe('Los (Umschalt+G)');
   });
 
   it('labels the strip from strings', () => {
@@ -516,5 +599,26 @@ describe('createToolbar', () => {
     expect(() => bar.destroy()).not.toThrow();
     expect(tracker.open()).toBe(0);
     expect(bar.element.isConnected).toBe(false);
+  });
+
+  it('re-renders on a switch', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    button(bar.element, 'Hand tool').focus();
+    viewport.setStrings({
+      tools: { hand: 'Hand' },
+      actions: { 'view.zoom-in': 'Vergrößern', 'arrange.group': 'Gruppieren' },
+    });
+    expect(document.activeElement).toBe(button(bar.element, 'Hand'));
+  });
+
+  it('stops listening when destroyed', () => {
+    const viewport = createViewport();
+    const tracker = trackSubscriptions(viewport);
+    const bar = mount(viewport);
+    bar.destroy();
+    viewport.setStrings({ tools: { hand: 'X' } });
+    expect(button(bar.element, 'Hand tool')).toBeTruthy();
+    expect(tracker.open()).toBe(0);
   });
 });

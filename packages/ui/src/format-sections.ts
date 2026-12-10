@@ -1,6 +1,7 @@
 import { MAX_IMAGE_ALT_LENGTH } from '@fieldnotes/core';
 import type { ArrowTool, EraserTool, NoteTool, TextTool, Tool, Viewport } from '@fieldnotes/core';
 import { createActionButton } from './button';
+import { isMac, shortcutText } from './shortcut-text';
 import { createChoices, createField, createSlider } from './controls';
 import type { UiStrings } from './strings';
 
@@ -221,18 +222,18 @@ export function createArrange(
     if (!made) return [];
     made.button.addEventListener('click', () => viewport.actions.run(id, { source: 'api' }));
     field.body.append(made.button);
-    // The shortcut text after the label survives a relabel.
-    return [{ ...made, id, suffix: made.button.title.slice(made.label.length) }];
+    return [{ ...made, id, binding: viewport.shortcuts.getBindings()[id]?.[0] }];
   });
   return {
     element: field.element,
     sync() {
-      const ctx = { viewport, store: viewport.store, selectedIds: viewport.getSelectedIds() };
-      for (const { id, action, button, suffix } of buttons) {
+      const keys = viewport.getStrings().keys;
+      for (const { id, button, binding } of buttons) {
         button.hidden = !viewport.actions.isEnabled(id);
-        const text = typeof action.label === 'function' ? action.label(ctx) : action.label;
+        const text = viewport.actions.label(id);
         button.setAttribute('aria-label', text);
-        button.title = text + suffix;
+        button.title =
+          binding === undefined ? text : `${text} (${shortcutText(binding, isMac(), keys).hint})`;
         const visible = button.querySelector('.fieldnotes-ui-button-label');
         if (visible) visible.textContent = text;
       }

@@ -14,6 +14,7 @@ import type { HtmlPaintDiagnostic, HtmlRenderTarget } from '../canvas/html-paint
 import type { ElementRegistry } from './element-registry';
 import { DEFAULT_THEME } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
+import type { BoardStrings } from '../canvas/board-strings';
 
 const DOM_ELEMENT_TYPES = new Set(['note', 'html', 'text']);
 
@@ -30,11 +31,23 @@ export class ElementRenderer {
   private surfaceZoom: number | null = null;
   private elementRegistry: ElementRegistry | null = null;
   private theme: ResolvedTheme = DEFAULT_THEME;
+  private strings: BoardStrings | undefined;
   private context: ElementRenderContext = Object.freeze({ theme: this.theme });
 
   setTheme(theme: ResolvedTheme): void {
     this.theme = theme;
-    this.context = Object.freeze({ theme });
+    this.rebuildContext();
+  }
+
+  setStrings(strings: BoardStrings): void {
+    this.strings = strings;
+    this.rebuildContext();
+  }
+
+  private rebuildContext(): void {
+    this.context = Object.freeze(
+      this.strings ? { theme: this.theme, strings: this.strings } : { theme: this.theme },
+    );
   }
 
   setStore(store: ElementStore): void {

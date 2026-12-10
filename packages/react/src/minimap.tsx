@@ -50,6 +50,7 @@ export function Minimap({
   const viewport = useViewport();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [tokens, setTokens] = useState(() => viewport.getTheme().tokens);
+  const [labels, setLabels] = useState(() => viewport.getStrings().minimap);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -70,11 +71,16 @@ export function Minimap({
     return viewport.onThemeChange((theme) => setTokens(theme.tokens));
   }, [viewport]);
 
+  useEffect(() => {
+    setLabels(viewport.getStrings().minimap);
+    return viewport.onStringsChange((strings) => setLabels(strings.minimap));
+  }, [viewport]);
+
   if (collapsed) {
     return (
       <button
         type="button"
-        aria-label="Expand minimap"
+        aria-label={labels.expand}
         onClick={() => setCollapsed(false)}
         className={className}
         style={{
@@ -102,7 +108,7 @@ export function Minimap({
       />
       <button
         type="button"
-        aria-label="Collapse minimap"
+        aria-label={labels.collapse}
         onClick={() => setCollapsed(true)}
         style={toggleStyle}
       >

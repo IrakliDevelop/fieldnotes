@@ -8,6 +8,133 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### Core 0.115.0 — translations
+
+**Added**
+
+- The `strings` viewport option, plus `setStrings`, `getStrings`, `onStringsChange` and
+  `viewport.string(key, values, fallback)`. One table holds the text core shows or speaks:
+  action and tool names, key names in shortcut hints, the shortcuts help, the command palette, the
+  live region, the note editor, and the names of new frames and layers. A missing key falls back
+  to the older option for it, then to English. `setStrings` replaces the table, is never an undo
+  step and leaves the saved board as it was.
+- `DEFAULT_BOARD_STRINGS`, `resolveBoardStrings`, `formatString` and `formatBinding`, and the
+  types `BoardStrings`, `BoardStringsInput`, `StringEntry`, `StringValues` and `KeyStrings`. An
+  entry with values is a `{name}` template or a function of the values; a function that throws is
+  reported and gives an empty string.
+- `ActionsApi.label(id)`, which returns what an action shows now.
+- `ToolContext.getStrings` and `ElementRenderContext.strings`, so tools and element renderers read
+  the current table.
+- A name argument on `LayerManager`'s constructor for the first and new layers. New frames and
+  layers, including a new board's first layer, are named from `names.frame` and `names.layer` and
+  stored like a name the user typed. `CANVAS_STATE_VERSION` stays 6.
+- Accessible names on the note toolbar's bold, italic, underline and strikethrough buttons, and
+  tooltips (`title`) with the same names.
+- `dir="auto"` on a note or text element while it is edited.
+
+**Changed**
+
+- `A11yStrings` and `PaletteStrings` entries that carry values (`selected`, `many`, the counted
+  results, `slide`, `slideTitled`, `arrowFrom`, `arrowTo`, `results`) are typed `StringEntry` and
+  accept a function; code that reads them as `string` needs a check.
+- Board content (notes and HTML elements) is laid out left to right on a right-to-left page, as on
+  the canvas and in exports; before, notes inherited the page direction.
+- The context menu and note toolbar follow a right-to-left board: the menu opens to the left of
+  the pointer. Its labels stay centred.
+- On a right-to-left board the built-in minimap sits in the bottom-left corner, at the inline end.
+- In the shortcuts help, when the host binds a key to a `link.` action, the Selection group is
+  listed before the Link group.
+
+### UI 0.5.0 — translations and right to left
+
+**Added**
+
+- The strings `selectRectangle`, `selectLasso`, `shapeRectangle`, `shapeEllipse`, `shapeLine` and
+  `zoomPercent`, so the flyout variants and the zoom level can be translated.
+- Function entries: `layerNew`, the layer button strings and `zoomPercent` can be a function of
+  their values.
+- The `boardStrings` option of `mountEditor`, passed to `viewport.setStrings` on mount and when
+  `update()` gets a different object, and a `strings` argument on `defaultToolbarItems`.
+- The toolbar, zoom bar and format panel relabel in place when the board's table changes. Action
+  labels come from `viewport.actions.label(id)` and key names in hints from the board's `keys`.
+- Right to left: the stylesheet uses logical properties, Left and Right reverse in the toolbar and
+  the theme switch, a flyout lines up with its button's right edge, and the undo and redo icons
+  are mirrored.
+
+**Changed**
+
+- `layerNew` and the layer entries (`layerHide`, `layerShow`, `layerLock`, `layerUnlock`,
+  `layerOpacity`, `layerMoveUp`, `layerMoveDown`, `layerDelete`, `layerDrag`) are typed
+  `StringEntry`. ui's internal `fill` is gone; core's `formatString` fills the templates.
+- A new layer from the layers panel is named with the board's `names.layer` unless `layerNew` is
+  set.
+- An action label that throws now shows the action id and is reported, instead of throwing out of
+  the toolbar's render.
+- The `@fieldnotes/core` peer floor rises to `>=0.115.0 <1.0.0`.
+
+### VTT 0.23.0 — translatable distances
+
+**Added**
+
+- `DEFAULT_VTT_STRINGS` and `VttStringKey`. Distances, movement left and the placement hint come
+  from the board's `extra` entries `vtt.distance`, `vtt.movementLeft` and `vtt.placementHint`, and
+  tool names from its `tools` section. Template labels in exported images, SVG and PDF stay in
+  English.
+- An optional `strings` parameter on `formatMeasureLabel(feet, strings)` and
+  `formatMovementLabel(feet, bands, strings)`, and a `strings` field in `drawMeasurement`'s
+  options. Calls without it return English as before.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.115.0 <1.0.0`.
+
+### React 0.22.0 — strings prop
+
+**Added**
+
+- A reactive `strings` prop on `FieldNotesCanvas`. A new object calls `setStrings` unless every
+  section is the same object as before; `undefined` leaves the viewport's table alone.
+- The `Minimap` expand and collapse labels come from the board's `minimap` strings and follow
+  `setStrings`. `Editor` passes `boardStrings` through with its options (needs
+  `@fieldnotes/ui` 0.5.0).
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.115.0 <1.0.0`.
+
+### Vue 0.6.0 — strings prop
+
+**Added**
+
+- A reactive `strings` prop on `FieldNotesCanvas`, with the same rules as React's, and `Minimap`
+  labels from the board's `minimap` strings.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.115.0 <1.0.0`.
+
+### Svelte 0.6.0 — strings prop
+
+**Added**
+
+- A reactive `strings` prop on `FieldNotesCanvas`, with the same rules as React's, and `Minimap`
+  labels from the board's `minimap` strings.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.115.0 <1.0.0`.
+
+### Angular 0.6.0 — strings prop
+
+**Added**
+
+- A reactive `strings` input on `fn-canvas`, with the same rules as React's, and minimap labels
+  from the board's `minimap` strings.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.115.0 <1.0.0`.
+
 ### Core 0.114.0 — accessibility baseline
 
 **Added**

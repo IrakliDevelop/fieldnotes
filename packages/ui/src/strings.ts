@@ -1,3 +1,5 @@
+import type { StringEntry } from '@fieldnotes/core';
+
 /** Labels the ui pieces show or announce. */
 export interface UiStrings {
   toolbar: string;
@@ -41,16 +43,22 @@ export interface UiStrings {
   layerList: string;
   layerAdd: string;
   layerName: string;
-  layerNew: string;
-  layerHide: string;
-  layerShow: string;
-  layerLock: string;
-  layerUnlock: string;
-  layerOpacity: string;
-  layerMoveUp: string;
-  layerMoveDown: string;
-  layerDelete: string;
-  layerDrag: string;
+  layerNew: StringEntry<{ n: number }>;
+  layerHide: StringEntry<{ name: string }>;
+  layerShow: StringEntry<{ name: string }>;
+  layerLock: StringEntry<{ name: string }>;
+  layerUnlock: StringEntry<{ name: string }>;
+  layerOpacity: StringEntry<{ name: string }>;
+  layerMoveUp: StringEntry<{ name: string }>;
+  layerMoveDown: StringEntry<{ name: string }>;
+  layerDelete: StringEntry<{ name: string }>;
+  layerDrag: StringEntry<{ name: string }>;
+  selectRectangle: string;
+  selectLasso: string;
+  shapeRectangle: string;
+  shapeEllipse: string;
+  shapeLine: string;
+  zoomPercent: StringEntry<{ percent: number }>;
 }
 
 /** The English labels used when a host passes no `strings`. */
@@ -106,11 +114,10 @@ export const DEFAULT_UI_STRINGS: UiStrings = {
   layerMoveDown: 'Move {name} down',
   layerDelete: 'Delete {name}',
   layerDrag: 'Reorder {name}',
+  selectRectangle: 'Rectangle selection',
+  selectLasso: 'Lasso selection',
+  shapeRectangle: 'Rectangle',
+  shapeEllipse: 'Ellipse',
+  shapeLine: 'Line',
+  zoomPercent: '{percent}%',
 };
-
-/** Internal. Replaces `{name}` or `{n}` in a string from the table. */
-export function fill(template: string, values: Readonly<Record<string, string | number>>): string {
-  return template.replace(/\{(\w+)\}/g, (token, key: string) =>
-    Object.hasOwn(values, key) ? String(values[key]) : token,
-  );
-}

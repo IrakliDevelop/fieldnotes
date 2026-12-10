@@ -14,6 +14,7 @@ import {
 import type { ElementRef, OnDestroy } from '@angular/core';
 import { mountViewport } from '@fieldnotes/core';
 import type {
+  BoardStringsInput,
   CanvasState,
   ImportableCanvasState,
   MountedViewport,
@@ -23,6 +24,11 @@ import type {
   Theme,
 } from '@fieldnotes/core';
 import { FIELDNOTES_VIEWPORT } from './context';
+
+function sameStrings(a: BoardStringsInput, b: BoardStringsInput): boolean {
+  const keys = Object.keys(a) as (keyof BoardStringsInput)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
 
 /** Mounts a Field Notes Viewport; projected content renders above it and can inject the viewport. */
 @Component({
@@ -52,6 +58,8 @@ export class FieldNotesCanvas implements OnDestroy {
   readonly tool = model<string | undefined>();
   /** Reactive. `undefined` leaves the viewport's theme alone. Hoist a theme object. */
   readonly theme = input<Theme>();
+  /** Reactive. `undefined` leaves the viewport's strings alone. Hoist the object. */
+  readonly strings = input<BoardStringsInput>();
   /** Emits once the viewport exists; a throwing listener does not destroy it. */
   readonly ready = output<Viewport>();
   /** Trailing-debounced with the exported state after any change; flushed on destroy. */
@@ -63,16 +71,20 @@ export class FieldNotesCanvas implements OnDestroy {
 
   private readonly container = viewChild.required<ElementRef<HTMLDivElement>>('container');
   private mounted: MountedViewport | undefined;
+  private previousStrings: BoardStringsInput | undefined;
 
   constructor() {
     const zone = inject(NgZone);
     const { tool, defaultTool, changeDebounceMs } = this;
     afterNextRender(() => {
+      const themed =
+        untracked(this.theme) === undefined
+          ? untracked(this.options)
+          : { ...untracked(this.options), theme: untracked(this.theme) };
+      const strings = untracked(this.strings);
+      this.previousStrings = strings;
       const opts = {
-        options:
-          untracked(this.theme) === undefined
-            ? untracked(this.options)
-            : { ...untracked(this.options), theme: untracked(this.theme) },
+        options: strings === undefined ? themed : { ...themed, strings },
         tools: untracked(this.tools),
         initialData: untracked(this.initialData),
         get tool() {
@@ -115,6 +127,16 @@ export class FieldNotesCanvas implements OnDestroy {
       const theme = this.theme();
       if (!vp || theme === undefined) return;
       untracked(() => vp.setTheme(theme));
+    });
+
+    effect(() => {
+      const vp = this.viewport();
+      const strings = this.strings();
+      if (!vp || strings === undefined) return;
+      const previous = this.previousStrings;
+      this.previousStrings = strings;
+      if (previous === strings || (previous && sameStrings(previous, strings))) return;
+      untracked(() => vp.setStrings(strings));
     });
 
     effect(() => {

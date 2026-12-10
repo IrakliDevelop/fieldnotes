@@ -293,3 +293,26 @@ describe('presentation announcements for blank titles', () => {
     expect(said).toEqual(['Slide 1 of 1']);
   });
 });
+
+describe('presentation announcements from the strings table', () => {
+  it('speaks a slide entry function with index and count', () => {
+    vi.useFakeTimers();
+    const viewport = createViewport({
+      plugins: [presentationFeature()],
+      strings: { a11y: { slide: ({ index, count }) => `${String(index)}/${String(count)}` } },
+    });
+    const said: string[] = [];
+    vi.spyOn(viewport, 'announce').mockImplementation((message) => {
+      said.push(message);
+    });
+    viewport.presentation.start({
+      fullscreen: false,
+      animate: false,
+      slides: [
+        { view: { x: 0, y: 0, w: 400, h: 300 } },
+        { view: { x: 500, y: 0, w: 400, h: 300 } },
+      ],
+    });
+    expect(said).toEqual(['1/2']);
+  });
+});

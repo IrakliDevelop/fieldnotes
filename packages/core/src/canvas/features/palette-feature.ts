@@ -1,8 +1,7 @@
 import { CommandPalette, createPaletteActions } from '../command-palette';
 import type { PaletteApi } from '../command-palette';
 import { featureHostOf } from '../feature-host';
-import { resolvePaletteStrings } from '../palette-model';
-import type { PaletteOptions } from '../palette-model';
+import type { PaletteOptions } from '../palette-strings';
 import { ShortcutsHelp } from '../shortcuts-help';
 import type { ShortcutsHelpApi } from '../shortcuts-help';
 import type { ViewportPlugin } from '../viewport-plugin';
@@ -39,17 +38,19 @@ export function paletteFeature(options?: PaletteOptions): ViewportPlugin {
     start: ({ viewport, addDisposer }) => {
       const slot = latest;
       const host = featureHostOf(viewport);
-      const strings = resolvePaletteStrings(options?.strings);
+      const removeFallback = options?.strings
+        ? host.strings.addFallback({ palette: options.strings })
+        : undefined;
+      const getStrings = () => host.strings.get();
       const getTheme = () => viewport.getTheme();
       const help = new ShortcutsHelp({
         container: host.container,
         wrapper: host.wrapper,
         actions: host.actions,
-        getActionContext: () => host.getActionContext(),
         getBindings: () => host.getBindings(),
         matchShortcut: (event) => host.matchShortcut(event),
         isMac: () => host.isMac(),
-        strings,
+        getStrings,
         getTheme,
         hasContextMenu: () => host.hasContextMenu(),
         closeOthers: () => {
@@ -61,7 +62,6 @@ export function paletteFeature(options?: PaletteOptions): ViewportPlugin {
         container: host.container,
         wrapper: host.wrapper,
         actions: host.actions,
-        getActionContext: () => host.getActionContext(),
         getBindings: () => host.getBindings(),
         store: viewport.store,
         registry: viewport.elementRegistry,
@@ -75,7 +75,7 @@ export function paletteFeature(options?: PaletteOptions): ViewportPlugin {
         matchShortcut: (event) => host.matchShortcut(event),
         selectionColor: () => host.selectionColor(),
         isMac: () => host.isMac(),
-        strings,
+        getStrings,
         getTheme,
         reducedMotion: () => host.isMotionReduced(),
       });
@@ -83,8 +83,15 @@ export function paletteFeature(options?: PaletteOptions): ViewportPlugin {
       slot.help = help;
       host.setPalette(created, help);
       const untrack = host.trackOverlay(() => created.isOpen() || help.isOpen());
+      // Open dialogs show the old table; they reopen in the new one.
+      const unsubscribe = host.strings.onChange(() => {
+        created.close();
+        help.close();
+      });
       addDisposer(() => {
         untrack();
+        unsubscribe();
+        removeFallback?.();
         host.setPalette(null, null);
         help.destroy();
         created.destroy();

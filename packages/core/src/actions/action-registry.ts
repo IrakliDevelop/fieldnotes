@@ -1,6 +1,9 @@
 import type { ActionContext, ActionDefinition, ActionInvocation, ActionsApi } from './types';
 import { resolveActionId } from './legacy-action-ids';
 import { reportFailure } from '../core/report-failure';
+import { resolveActionLabel } from './action-label';
+import type { BoardStrings } from '../canvas/board-strings';
+import { DEFAULT_BOARD_STRINGS, own } from '../canvas/board-strings';
 
 export interface ShortcutDefaultsSink {
   setDefault(id: string, bindings: readonly string[], allowShift: boolean): void;
@@ -27,7 +30,24 @@ export class ActionRegistry implements ActionsApi {
   private disposed = false;
   private sink: ShortcutDefaultsSink | undefined;
 
-  constructor(private readonly getContext: () => ActionContext) {}
+  constructor(
+    private readonly getContext: () => ActionContext,
+    private readonly getLabels: () => BoardStrings['actions'] = () => DEFAULT_BOARD_STRINGS.actions,
+    /** The host table's name for a tool, or undefined. */
+    private readonly getToolName: (name: string) => string | undefined = () => undefined,
+  ) {}
+
+  /** Internal: the resolved `actions` section. */
+  labels(): BoardStrings['actions'] {
+    return this.getLabels();
+  }
+
+  label(id: string): string {
+    const def = this.get(id);
+    if (!def) return '';
+    const toolName = def.id.startsWith('tool.') ? this.getToolName(def.id.slice(5)) : undefined;
+    return own(this.getLabels(), def.id) ?? toolName ?? resolveActionLabel(def, this.getContext());
+  }
 
   attachShortcuts(sink: ShortcutDefaultsSink): void {
     this.sink = sink;

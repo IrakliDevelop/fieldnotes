@@ -3,6 +3,7 @@ import { renderPingPulse } from '../canvas/ping-pulse';
 import type { ElementStyle } from '../elements/element-style';
 import { readToolStyle, toToolOptions, toolLabel } from './tool-style';
 import type { ToolStyleMap } from './tool-style';
+import { DEFAULT_BOARD_STRINGS, own } from '../canvas/board-strings';
 
 export interface PingToolOptions {
   name?: string;
@@ -73,7 +74,8 @@ export class PingTool implements Tool {
 
   constructor(options: PingToolOptions = {}) {
     this.name = options.name ?? 'ping';
-    this.label = options.label ?? toolLabel(this.name);
+    this.label =
+      options.label ?? own(DEFAULT_BOARD_STRINGS.tools, this.name) ?? toolLabel(this.name);
     this.icon = options.icon ?? this.name;
     this.color = options.color ?? DEFAULT_COLOR;
     this.durationMs = options.durationMs ?? DEFAULT_DURATION_MS;

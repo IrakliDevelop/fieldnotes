@@ -4,6 +4,7 @@ import type { BackgroundOptions } from './background';
 import type { Theme } from './theme';
 import type { MotionSetting } from './motion';
 import type { A11yOptions } from './a11y-strings';
+import type { BoardStringsInput } from './board-strings';
 import type { FontSizePreset } from '../elements/note-toolbar';
 import type { CanvasElement } from '../elements/types';
 import type { Tool } from '../tools/types';
@@ -50,6 +51,8 @@ export interface ViewportOptions {
   motion?: MotionSetting;
   /** Board label, announcement strings, and whether the live region exists. */
   a11y?: A11yOptions;
+  /** Everything the board says; missing keys fall back to `a11y.strings`, `placeholder`, `fontSizePresets`, then English. */
+  strings?: BoardStringsInput;
   /** Element type registry; defaults to a per-viewport registry layered over the global default. */
   elementRegistry?: ElementRegistry;
   /** Domain plugins to install. Each plugin self-wires via the host API. */

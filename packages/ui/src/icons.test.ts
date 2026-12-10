@@ -12,6 +12,10 @@ describe('icons', () => {
     expect(createIcon('constructor', document)).toBeNull();
   });
 
+  it('names the glyph on the svg so a stylesheet can mirror it', () => {
+    expect(createIcon('undo', document)?.getAttribute('data-icon')).toBe('undo');
+  });
+
   it('builds a lifted glyph under core action ids', () => {
     expect(createIcon('zoom-to-fit', document)?.querySelector('path')?.getAttribute('d')).toBe(
       'M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3',

@@ -1,6 +1,7 @@
 import type { ActionRun } from '../../actions/action-registry';
-import { fillTemplate } from '../a11y-strings';
 import type { A11yOptions, A11yStrings } from '../a11y-strings';
+import { formatString, own } from '../board-strings';
+import type { StringEntry } from '../board-strings';
 import { Announcer } from '../announcer';
 import { describeSelection } from '../describe-element';
 import { featureHostOf } from '../feature-host';
@@ -12,9 +13,13 @@ import { toolLabel } from '../../tools/tool-style';
 /** Covers an upload between the paste and the insert it causes. */
 const PASTE_WINDOW_MS = 10_000;
 
-function counted(template: string, count: number, strings: A11yStrings): string {
-  const elements = count === 1 ? strings.one : fillTemplate(strings.many, { count });
-  return fillTemplate(template, { elements });
+function counted(
+  template: StringEntry<{ elements: string; count: number }>,
+  count: number,
+  strings: A11yStrings,
+): string {
+  const elements = count === 1 ? strings.one : formatString(strings.many, { count });
+  return formatString(template, { elements, count });
 }
 
 /** The result message for a run that did its work, or null. */
@@ -62,18 +67,23 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
     priority: -960,
     start: ({ viewport, addDisposer }) => {
       const host = featureHostOf(viewport);
-      const { wrapper, a11yStrings: strings } = host;
-      wrapper.setAttribute('aria-label', options?.label ?? 'Board');
+      const { wrapper } = host;
+      const strings = (): A11yStrings => host.strings.get().a11y;
+      const hint = options?.application === false ? null : document.createElement('div');
+      const label = (): void => {
+        wrapper.setAttribute('aria-label', options?.label ?? strings().board);
+        if (!hint) return;
+        const { hint: text, hintShortcuts } = strings();
+        hint.textContent = host.actions.get('palette.help') ? `${text} ${hintShortcuts}` : text;
+      };
+      label();
+      addDisposer(host.strings.onChange(label));
       addDisposer(() => wrapper.removeAttribute('aria-label'));
 
-      if (options?.application !== false) {
-        const hint = document.createElement('div');
+      if (hint) {
         hint.className = 'fieldnotes-board-hint';
         hint.id = `fieldnotes-board-hint-${++hintCount}`;
         visuallyHidden(hint);
-        hint.textContent = host.actions.get('palette.help')
-          ? `${strings.hint} ${strings.hintShortcuts}`
-          : strings.hint;
         wrapper.appendChild(hint);
         wrapper.setAttribute('role', 'application');
         wrapper.setAttribute('aria-describedby', hint.id);
@@ -97,7 +107,9 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
         store: viewport.store,
         registry: viewport.elementRegistry,
         isLayerVisible: (id: string) => viewport.layerManager.isLayerVisible(id),
-        strings,
+        get strings() {
+          return strings();
+        },
       };
       // Ids in the store when the paste began; only a selection of new ids is the paste.
       let pasteBefore: ReadonlySet<string> | null = null;
@@ -120,18 +132,19 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
           return;
         }
         clearPaste();
-        announcer.say(counted(strings.pasted, ids.length, strings), 'result');
+        const now = strings();
+        announcer.say(counted(now.pasted, ids.length, now), 'result');
       });
       const unsubscribeRun = host.actions.onRun((run) => {
         if (run.id.startsWith('tool.')) {
           const tool = viewport.toolManager.activeTool?.name ?? null;
           if (tool !== null && tool !== run.toolBefore && !host.isSilent()) {
-            announcer.say(toolLabel(tool), 'tool');
+            announcer.say(own(host.strings.input()?.tools, tool) ?? toolLabel(tool), 'tool');
           }
           return;
         }
         if (run.result !== true) return;
-        const message = resultMessage(run, viewport, strings);
+        const message = resultMessage(run, viewport, strings());
         if (message !== null) announcer.say(message, 'result');
       });
       addDisposer(() => {

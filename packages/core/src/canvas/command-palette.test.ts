@@ -8,7 +8,8 @@ import { createViewportHarness } from '../test-helpers/viewport-harness';
 import { Camera } from './camera';
 import { CommandPalette, createPaletteActions } from './command-palette';
 import { makeHost } from './__test-utils__/overlay-host';
-import { DEFAULT_PALETTE_STRINGS } from './palette-model';
+import { DEFAULT_BOARD_STRINGS } from './board-strings';
+import { DEFAULT_PALETTE_STRINGS } from './palette-strings';
 import { Viewport } from './viewport';
 import type { CommandPaletteDeps } from './command-palette';
 import { recordingCanvas } from '../test-helpers/recording-canvas';
@@ -72,11 +73,6 @@ function makeDeps(overrides: Partial<CommandPaletteDeps> = {}) {
     container,
     wrapper,
     actions: harness.viewport.actions,
-    getActionContext: () => ({
-      viewport: harness.viewport,
-      store: harness.viewport.store,
-      selectedIds: [],
-    }),
     getBindings: () => harness.viewport.shortcuts.getBindings(),
     store: harness.viewport.store,
     registry: harness.viewport.elementRegistry,
@@ -90,7 +86,7 @@ function makeDeps(overrides: Partial<CommandPaletteDeps> = {}) {
     matchShortcut: (event) => (event.ctrlKey && event.key === 'k' ? 'palette.open' : null),
     selectionColor: '#2196F3',
     isMac: () => false,
-    strings: DEFAULT_PALETTE_STRINGS,
+    getStrings: () => DEFAULT_BOARD_STRINGS,
     ...overrides,
   };
   const palette = new CommandPalette(deps);
@@ -266,7 +262,9 @@ describe('command palette', () => {
       board: 'Treffer',
       results: '{count} Treffer',
     };
-    const { harness, container, palette } = makeDeps({ strings });
+    const { harness, container, palette } = makeDeps({
+      getStrings: () => ({ ...DEFAULT_BOARD_STRINGS, palette: strings }),
+    });
     addAction(harness, 'test.budget', 'Budget command');
     addHit(harness, 'note', 'Budget note', 'budget');
     addHit(harness, 'text', 'Budget text', 'budget-text');
@@ -771,7 +769,9 @@ describe('command palette', () => {
 
   it('translated headings and colliding action/element ids remain unique', () => {
     const strings = { ...DEFAULT_PALETTE_STRINGS, actions: 'Same', board: 'Same' };
-    const { harness, container, palette } = makeDeps({ strings });
+    const { harness, container, palette } = makeDeps({
+      getStrings: () => ({ ...DEFAULT_BOARD_STRINGS, palette: strings }),
+    });
     addAction(harness, 'shared', 'Budget command');
     addHit(harness, 'note', 'Budget note', 'shared');
     palette.open('budget');
@@ -835,7 +835,11 @@ describe('command palette', () => {
       allowShift: true,
       menu: undefined,
     });
-    const context = fixture.deps.getActionContext();
+    const context = {
+      viewport: fixture.harness.viewport,
+      store: fixture.harness.viewport.store,
+      selectedIds: [],
+    };
     expect(open.enabled?.(context)).toBe(true);
     palette.isOpen.mockReturnValue(true);
     expect(open.enabled?.(context)).toBe(false);

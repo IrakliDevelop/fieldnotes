@@ -1,4 +1,4 @@
-import type { PaletteOptions } from '../palette-model';
+import type { PaletteOptions } from '../palette-strings';
 import type { ViewportPlugin } from '../viewport-plugin';
 import { paletteFeature } from './palette-feature';
 import { presentationFeature } from './presentation-feature';

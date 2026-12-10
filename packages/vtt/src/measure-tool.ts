@@ -1,4 +1,11 @@
-import type { ElementStyle, Point, Tool, ToolContext, PointerState } from '@fieldnotes/core';
+import type {
+  BoardStrings,
+  ElementStyle,
+  Point,
+  Tool,
+  ToolContext,
+  PointerState,
+} from '@fieldnotes/core';
 import type { HexOrientation } from './elements/types';
 import { getHexDistance } from './grid/hex-fill';
 import { drawMeasurement } from './measure-render';
@@ -50,6 +57,7 @@ export class MeasureTool implements Tool {
   private optionListeners = new Set<() => void>();
   private measurementListeners = new Set<(emission: MeasureEmission | null) => void>();
   private emissionRafId: number | null = null;
+  private getStrings: (() => BoardStrings) | undefined;
 
   constructor(options: MeasureToolOptions = {}) {
     this.feetPerCell = options.feetPerCell ?? 5;
@@ -92,6 +100,7 @@ export class MeasureTool implements Tool {
   }
 
   onPointerDown(state: PointerState, ctx: ToolContext): void {
+    this.getStrings = ctx.getStrings;
     const cs = ctx.constraintService;
     if (cs?.isActive) {
       const info = cs.getConstraintInfo();
@@ -161,7 +170,11 @@ export class MeasureTool implements Tool {
   renderOverlay(ctx: CanvasRenderingContext2D): void {
     const m = this.getMeasurement();
     if (!m) return;
-    drawMeasurement(ctx, { start: m.start, end: m.end, feet: m.feet, color: this.color });
+    drawMeasurement(
+      ctx,
+      { start: m.start, end: m.end, feet: m.feet, color: this.color },
+      { strings: this.getStrings?.() },
+    );
   }
 
   private notifyOptionsChange(): void {

@@ -64,8 +64,13 @@ export const Minimap = defineComponent({
     const collapsed = ref(props.defaultCollapsed);
     const canvas = shallowRef<HTMLCanvasElement | null>(null);
     const tokens = shallowRef(viewport.getTheme().tokens);
+    const labels = shallowRef(viewport.getStrings().minimap);
     const dispose = viewport.onThemeChange((theme) => (tokens.value = theme.tokens));
-    onBeforeUnmount(() => dispose());
+    const disposeStrings = viewport.onStringsChange((strings) => (labels.value = strings.minimap));
+    onBeforeUnmount(() => {
+      dispose();
+      disposeStrings();
+    });
 
     watch(
       [
@@ -95,7 +100,7 @@ export const Minimap = defineComponent({
           'button',
           {
             type: 'button',
-            'aria-label': 'Expand minimap',
+            'aria-label': labels.value.expand,
             onClick: () => (collapsed.value = false),
             style: {
               ...collapsedStyle,
@@ -116,7 +121,7 @@ export const Minimap = defineComponent({
           'button',
           {
             type: 'button',
-            'aria-label': 'Collapse minimap',
+            'aria-label': labels.value.collapse,
             onClick: () => (collapsed.value = true),
             style: toggleStyle,
           },

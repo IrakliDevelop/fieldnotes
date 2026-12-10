@@ -5,6 +5,7 @@ import type { ElementStore } from '../elements/element-store';
 import type { ActionContext, ActionDefinition, ActionInvocation } from './types';
 import { ActionRegistry } from './action-registry';
 import type { ShortcutDefaultsSink } from './action-registry';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
 
 function createContextFactory(): () => ActionContext {
   return () => ({
@@ -23,6 +24,25 @@ function createAction(overrides: Partial<ActionDefinition> & { id: string }): Ac
 }
 
 describe('ActionRegistry', () => {
+  it('label', () => {
+    const plain = new ActionRegistry(createContextFactory());
+    plain.register(createAction({ id: 'acme.go', label: 'Go' }));
+    expect(plain.label('acme.go')).toBe('Go');
+
+    const table = new ActionRegistry(createContextFactory(), () => ({
+      ...DEFAULT_BOARD_STRINGS.actions,
+      'acme.go': 'Los',
+    }));
+    table.register(createAction({ id: 'acme.go', label: 'Go' }));
+    expect(table.label('acme.go')).toBe('Los');
+  });
+
+  it('label ignores inherited record properties for ids like constructor', () => {
+    const registry = new ActionRegistry(createContextFactory());
+    registry.register(createAction({ id: 'constructor', label: 'Build' }));
+    expect(registry.label('constructor')).toBe('Build');
+  });
+
   it('register returns an unregister function and list keeps registration order', () => {
     const registry = new ActionRegistry(createContextFactory());
     const unregA = registry.register(createAction({ id: 'a.first' }));

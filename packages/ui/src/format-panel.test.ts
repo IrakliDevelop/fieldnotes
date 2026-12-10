@@ -356,6 +356,36 @@ describe('createFormatPanel', () => {
     expect(tracker.open()).toBe(0);
     expect(panel.element.isConnected).toBe(false);
   });
+
+  it('re-renders on a switch', () => {
+    viewport.addShape();
+    viewport.addShape();
+    viewport.actions.run('select.all', { source: 'api' });
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const panel = mount();
+    const group = button(panel.element, 'Group');
+    group.focus();
+    viewport.setStrings({
+      tools: { hand: 'Hand' },
+      actions: { 'view.zoom-in': 'Vergrößern', 'arrange.group': 'Gruppieren' },
+      keys: { ctrl: 'Strg' },
+    });
+    expect(document.activeElement).toBe(group);
+    expect(group.getAttribute('aria-label')).toBe('Gruppieren');
+    expect(group.title).toBe('Gruppieren (Strg+G)');
+  });
+
+  it('stops listening when destroyed', () => {
+    viewport.addShape();
+    viewport.addShape();
+    viewport.actions.run('select.all', { source: 'api' });
+    const tracker = trackSubscriptions(viewport);
+    const panel = mount();
+    panel.destroy();
+    viewport.setStrings({ actions: { 'arrange.group': 'X' } });
+    expect(button(panel.element, 'Group')).toBeTruthy();
+    expect(tracker.open()).toBe(0);
+  });
 });
 
 class MeasureLike implements Tool {
