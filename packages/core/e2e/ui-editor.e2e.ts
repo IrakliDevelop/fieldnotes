@@ -669,3 +669,105 @@ test.describe('ui editor on the demo page', () => {
     });
   }
 });
+
+test.describe('ui editor library on the demo page', () => {
+  const panel = (page: Page): Locator => page.locator('.fieldnotes-ui-library-panel');
+  const toggle = (page: Page): Locator => page.locator('.fieldnotes-ui-toggle-library');
+
+  async function openSheet(page: Page, isTouch: boolean): Promise<Point> {
+    await open(page, '?library&width=640');
+    await press(toggle(page), isTouch);
+    await expect(panel(page)).toBeVisible();
+    return centre(panel(page).getByRole('button', { name: 'Box', exact: true }));
+  }
+
+  // Clear of the top toolbar and the bottom sheet's resting place.
+  async function dropPoint(page: Page): Promise<Point> {
+    const box = await page.locator('#board').boundingBox();
+    if (!box) throw new Error('Missing board box');
+    return { x: box.x + box.width / 2, y: box.y + box.height * 0.3 };
+  }
+
+  const dragging = (page: Page): Promise<unknown> =>
+    page.waitForFunction(() =>
+      document.querySelector('.fieldnotes-ui-library-panel[data-dragging]'),
+    );
+
+  async function expectSheetHidden(page: Page): Promise<void> {
+    await expect(page.locator('[data-fieldnotes-ui-dragging]')).toHaveCount(1);
+    await expect(panel(page)).toHaveCSS('visibility', 'hidden');
+  }
+
+  async function expectLandedAndClosed(page: Page, at: Point): Promise<void> {
+    await expect.poll(() => count(page)).toBe(1);
+    const offset = await page.evaluate(({ x, y }) => {
+      const vp = (window as unknown as { __fieldnotes_viewport: Viewport }).__fieldnotes_viewport;
+      const rect = vp.domLayer.parentElement?.getBoundingClientRect();
+      if (!rect) throw new Error('Missing board wrapper');
+      const world = vp.camera.screenToWorld({ x: x - rect.left, y: y - rect.top });
+      const [shape] = vp.store.getElementsByType('shape');
+      if (!shape) throw new Error('No shape');
+      return {
+        x: shape.position.x + shape.size.w / 2 - world.x,
+        y: shape.position.y + shape.size.h / 2 - world.y,
+      };
+    }, at);
+    expect(Math.abs(offset.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(offset.y)).toBeLessThanOrEqual(1);
+    await expect(panel(page)).toBeHidden();
+    await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('[data-fieldnotes-ui-dragging]')).toHaveCount(0);
+  }
+
+  test('the library toggle appears only with a library', async ({ page }, testInfo) => {
+    const isTouch = testInfo.project.name === 'ipad';
+    await open(page);
+    await expect(toggle(page)).toHaveCount(0);
+    await expect(panel(page)).toHaveCount(0);
+
+    await open(page, '?library');
+    await expect(panel(page)).toBeHidden();
+    await press(toggle(page), isTouch);
+    await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel(page)).toBeVisible();
+    await expect(panel(page).getByRole('button', { name: 'Box', exact: true })).toBeVisible();
+  });
+
+  test('a mouse drag from the sheet hides it, lands at the pointer and closes it', async ({
+    page,
+  }, testInfo) => {
+    const from = await openSheet(page, testInfo.project.name === 'ipad');
+    const to = await dropPoint(page);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+    await dragging(page);
+    await expectSheetHidden(page);
+    await page.mouse.up();
+    await expectLandedAndClosed(page, to);
+  });
+
+  test('a touch long press drag from the sheet lands at the finger (ipad)', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'ipad', 'touch-only');
+    const from = await openSheet(page, true);
+    const to = await dropPoint(page);
+    const client = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: readonly Point[]) =>
+      client.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: points.map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })),
+      });
+    await touch('touchStart', [from]);
+    await dragging(page);
+    for (let i = 1; i <= 8; i++) {
+      await touch('touchMove', [
+        { x: from.x + ((to.x - from.x) * i) / 8, y: from.y + ((to.y - from.y) * i) / 8 },
+      ]);
+    }
+    await expectSheetHidden(page);
+    await touch('touchEnd', []);
+    await expectLandedAndClosed(page, to);
+  });
+});
