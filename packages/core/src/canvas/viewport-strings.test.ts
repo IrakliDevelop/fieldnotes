@@ -5,8 +5,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Viewport } from './viewport';
 import type { ViewportOptions } from './viewport';
 import type { BoardStrings } from './board-strings';
+import { DEFAULT_BOARD_STRINGS } from './board-strings';
+import { defaultFeatures } from './features/default-feature';
 import { featureHostOf } from './feature-host';
 import { createDefaultTools } from '../tools/default-tools';
+import { LaserTool } from '../tools/laser-tool';
+import { PingTool } from '../tools/ping-tool';
+import { ImageTool } from '../tools/image-tool';
 import { createShape } from '../elements/element-factory';
 import { installRecordingContexts } from '../test-helpers/recording-contexts';
 
@@ -234,6 +239,49 @@ describe('viewport strings', () => {
     } finally {
       contexts.restore();
     }
+  });
+
+  it('every built-in action has an entry', () => {
+    const viewport = createViewport({
+      tools: [...createDefaultTools(), new LaserTool(), new PingTool(), new ImageTool()],
+      plugins: defaultFeatures(),
+    });
+    const keys = Object.keys(DEFAULT_BOARD_STRINGS.actions);
+    const ids = viewport.actions.list().map((def) => def.id);
+    for (const id of ids.filter((id) => !id.startsWith('tool.'))) {
+      expect(
+        keys.some((k) => k === id || k.startsWith(`${id}:`)),
+        id,
+      ).toBe(true);
+    }
+    for (const key of keys) {
+      expect(ids, key).toContain(key.split(':')[0]);
+    }
+  });
+
+  it('actions read the table', () => {
+    const viewport = createViewport({ plugins: defaultFeatures() });
+    viewport.setStrings({
+      actions: { 'edit.copy': 'Copier', 'arrange.toggle-lock:lock': 'Verrouiller' },
+    });
+    viewport.setSelection([addShape(viewport)]);
+    expect(viewport.actions.label('edit.copy')).toBe('Copier');
+    expect(viewport.actions.label('arrange.toggle-lock')).toBe('Verrouiller');
+    expect(viewport.actions.label('edit.cut')).toBe('Cut');
+    expect(viewport.actions.label('nope')).toBe('');
+
+    viewport.openContextMenu({ x: 10, y: 10 });
+    const items = [...document.querySelectorAll('[role="menuitem"]')].map((n) => n.textContent);
+    expect(items).toContain('Copier');
+
+    viewport.palette.open('cop');
+    const rows = [...container.querySelectorAll('.fieldnotes-palette-option span:first-child')];
+    expect(rows.map((n) => n.textContent)).toContain('Copier');
+    viewport.palette.close();
+
+    viewport.shortcutsHelp.open();
+    const helpRows = [...container.querySelectorAll('.fieldnotes-help-row span')];
+    expect(helpRows.map((n) => n.textContent)).toContain('Copier');
   });
 
   it('after destroy setStrings is inert', () => {

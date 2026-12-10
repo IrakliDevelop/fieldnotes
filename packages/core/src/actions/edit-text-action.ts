@@ -3,6 +3,7 @@ import type { ElementStore } from '../elements/element-store';
 import type { LayerManager } from '../layers/layer-manager';
 import type { ElementRegistry } from '../elements/element-registry';
 import { isBoundTextContainer } from '../elements/bound-text';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
 
 export interface EditTextActionDeps {
   store: ElementStore;
@@ -16,7 +17,7 @@ export interface EditTextActionDeps {
 export function createEditTextAction(deps: EditTextActionDeps): ActionDefinition {
   return {
     id: 'selection.edit-text',
-    label: 'Edit text',
+    label: DEFAULT_BOARD_STRINGS.actions['selection.edit-text'],
     keywords: ['text', 'label', 'edit'],
     shortcut: ['enter'],
     menu: { group: 'clipboard', order: 5 },

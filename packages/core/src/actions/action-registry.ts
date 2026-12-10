@@ -1,6 +1,9 @@
 import type { ActionContext, ActionDefinition, ActionInvocation, ActionsApi } from './types';
 import { resolveActionId } from './legacy-action-ids';
 import { reportFailure } from '../core/report-failure';
+import { resolveActionLabel } from './action-label';
+import type { BoardStrings } from '../canvas/board-strings';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
 
 export interface ShortcutDefaultsSink {
   setDefault(id: string, bindings: readonly string[], allowShift: boolean): void;
@@ -27,7 +30,21 @@ export class ActionRegistry implements ActionsApi {
   private disposed = false;
   private sink: ShortcutDefaultsSink | undefined;
 
-  constructor(private readonly getContext: () => ActionContext) {}
+  constructor(
+    private readonly getContext: () => ActionContext,
+    private readonly getLabels: () => BoardStrings['actions'] = () => DEFAULT_BOARD_STRINGS.actions,
+  ) {}
+
+  /** Internal: the resolved `actions` section. */
+  labels(): BoardStrings['actions'] {
+    return this.getLabels();
+  }
+
+  label(id: string): string {
+    const def = this.get(id);
+    if (!def) return '';
+    return this.getLabels()[def.id] ?? resolveActionLabel(def, this.getContext());
+  }
 
   attachShortcuts(sink: ShortcutDefaultsSink): void {
     this.sink = sink;

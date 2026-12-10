@@ -218,7 +218,10 @@ export class Viewport {
       getSelectedIds: () => this.getSelectedIds(),
       getCurrentTransactionId: () => this.historyRecorder.currentTransactionId,
     });
-    this.actionRegistry = new ActionRegistry(() => this.currentActionContext());
+    this.actionRegistry = new ActionRegistry(
+      () => this.currentActionContext(),
+      () => this.strings.get().actions,
+    );
     const unsubToolRegister = this.toolManager.onRegister((tool) => {
       if (isSelectionSource(tool)) this.selectionTracker.attach(tool);
       if (!this.actionRegistry.get('tool.' + tool.name)) {
@@ -467,6 +470,7 @@ export class Viewport {
         setLink: (ids, link) => this.setLink(ids, link),
         openLink: (id) => this.links.open(id, null),
         promptLink: (ids, initial, label) => this.links.prompt(ids, initial, label),
+        labels: () => this.actionRegistry.labels(),
       }),
       createEditTextAction({
         store: this.store,
@@ -1329,7 +1333,7 @@ export class Viewport {
 
   openContextMenu(screenPos: Point, options?: { focus?: boolean }): boolean {
     if (!this.contextMenu) return false;
-    const items = buildContextMenuItems(this.actionRegistry, this.currentActionContext());
+    const items = buildContextMenuItems(this.actionRegistry);
     if (items.length > 0) this.contextMenu.open(items, screenPos, options);
     return items.length > 0;
   }

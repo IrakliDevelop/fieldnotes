@@ -1,5 +1,4 @@
 import type { ActionContext, ActionsApi } from '../actions/types';
-import { resolveActionLabel } from '../actions/action-label';
 import { focusBoard, openDialogShell } from './dialog-shell';
 import { buildHelpSections, formatBinding } from './palette-model';
 import type { PaletteStrings } from './palette-strings';
@@ -50,11 +49,10 @@ export class ShortcutsHelp implements ShortcutsHelpApi {
     close.textContent = this.deps.strings.close;
     close.addEventListener('click', () => this.close());
     root.append(title, close);
-    const context = this.deps.getActionContext();
     for (const section of buildHelpSections(
       this.deps.actions.list(),
       this.deps.getBindings(),
-      (definition) => resolveActionLabel(definition, context),
+      (definition) => this.deps.actions.label(definition.id),
       this.deps.strings,
       { contextMenu: this.deps.hasContextMenu() },
     )) {

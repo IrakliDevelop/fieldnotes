@@ -1,5 +1,4 @@
 import type { ActionContext, ActionDefinition, ActionsApi } from '../actions/types';
-import { resolveActionLabel } from '../actions/action-label';
 import type { ElementStore } from '../elements/element-store';
 import type { ElementRegistry } from '../elements/element-registry';
 import { getElementVisualBounds } from '../elements/element-bounds';
@@ -13,7 +12,7 @@ import { focusBoard, openDialogShell } from './dialog-shell';
 import { LingerOverlay } from './linger-overlay';
 import { systemPrefersReducedMotion } from './motion';
 import type { LingerOverlayHost } from './linger-overlay';
-import { formatString } from './board-strings';
+import { DEFAULT_BOARD_STRINGS, formatString } from './board-strings';
 import { formatBinding, revealView, searchActions } from './palette-model';
 import type { PaletteActionRow } from './palette-model';
 import type { PaletteStrings } from './palette-strings';
@@ -235,10 +234,9 @@ export class CommandPalette implements PaletteApi {
   }
 
   private rowsFor(query: string): PaletteRow[] {
-    const context = this.deps.getActionContext();
     const actions = searchActions(this.deps.actions.list(), query, {
       isEnabled: (id) => this.deps.actions.isEnabled(id),
-      label: (definition) => resolveActionLabel(definition, context),
+      label: (definition) => this.deps.actions.label(definition.id),
       bindings: this.deps.getBindings(),
     });
     if (!query.trim()) return actions;
@@ -497,7 +495,7 @@ export function createPaletteActions(
   return [
     {
       id: 'palette.open',
-      label: 'Command palette',
+      label: DEFAULT_BOARD_STRINGS.actions['palette.open'],
       keywords: ['search', 'find', 'commands', 'go to'],
       shortcut: ['mod+k'],
       enabled: () => !palette.isOpen(),
@@ -505,7 +503,7 @@ export function createPaletteActions(
     },
     {
       id: 'palette.help',
-      label: 'Keyboard shortcuts',
+      label: DEFAULT_BOARD_STRINGS.actions['palette.help'],
       keywords: ['help', 'keys', 'bindings', 'shortcuts'],
       shortcut: ['?'],
       allowShift: true,

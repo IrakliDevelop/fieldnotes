@@ -18,6 +18,7 @@ import {
   NUDGE_DELTAS,
 } from './builtin-actions';
 import type { BuiltinActionDeps, LinkActionDeps, ToolActionDeps } from './builtin-actions';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
 
 // ---------- helpers ----------
 
@@ -70,6 +71,7 @@ function makeDeps(overrides?: Partial<BuiltinActionDeps>): BuiltinActionDeps {
     canPaste: vi.fn().mockReturnValue(false),
     clipboard: { copy: vi.fn(), cut: vi.fn() },
     cycleSelection: vi.fn().mockReturnValue(false),
+    labels: () => DEFAULT_BOARD_STRINGS.actions,
     ...overrides,
   };
 }
@@ -477,6 +479,34 @@ describe('createBuiltinActions', () => {
     expect((action.label as (ctx: ActionContext) => string)(ctx3)).toBe('Lock');
   });
 
+  it('faces read labels', () => {
+    const labels = () => ({
+      ...DEFAULT_BOARD_STRINGS.actions,
+      'arrange.toggle-lock:unlock': 'Déverrouiller',
+      'link.set:edit': 'Modifier le lien',
+    });
+    const lock = findAction(createBuiltinActions(makeDeps({ labels })), 'arrange.toggle-lock');
+    const locked = makeCtx({
+      store: { getById: () => ({ locked: true }) } as unknown as ElementStore,
+      selectedIds: ['a'],
+    });
+    expect(typeof lock.label === 'function' ? lock.label(locked) : lock.label).toBe(
+      'Déverrouiller',
+    );
+
+    const store = new Store();
+    const shape = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
+    store.add({ ...shape, link: 'https://a.example' });
+    const set = findAction(
+      createLinkActions({ setLink: vi.fn(), openLink: vi.fn(), promptLink: vi.fn(), labels }),
+      'link.set',
+    );
+    const linked = makeCtx({ store, selectedIds: [shape.id] });
+    expect(typeof set.label === 'function' ? set.label(linked) : set.label).toBe(
+      'Modifier le lien',
+    );
+  });
+
   it('defines frame actions with the specified labels, no shortcuts, and arrange order', () => {
     const actions = createBuiltinActions(makeDeps());
     expect(
@@ -726,7 +756,12 @@ describe('createLinkActions', () => {
     add('linked-on-locked-layer', { link: 'https://d.example', layerId: 'locked-layer' });
     const isLayerLocked = vi.fn((layerId: string) => layerId === 'locked-layer');
     const viewport = { layerManager: { isLayerLocked } } as unknown as Viewport;
-    const deps: LinkActionDeps = { setLink: vi.fn(), openLink: vi.fn(), promptLink: vi.fn() };
+    const deps: LinkActionDeps = {
+      setLink: vi.fn(),
+      openLink: vi.fn(),
+      promptLink: vi.fn(),
+      labels: () => DEFAULT_BOARD_STRINGS.actions,
+    };
     const actions = createLinkActions(deps);
     const ctx = (selectedIds: readonly string[]): ActionContext => ({
       viewport,

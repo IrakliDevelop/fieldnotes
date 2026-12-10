@@ -53,6 +53,8 @@ export interface ActionsApi {
   /** Registration order. */
   list(): readonly ActionDefinition[];
   isEnabled(id: string): boolean;
+  /** What the action shows now: the board strings' `actions[id]`, else its own label; '' when unknown. */
+  label(id: string): string;
   /** Returns false when unknown or disabled, or when perform returned false. */
   run(id: string, invocation?: Partial<ActionInvocation>): boolean;
   onChange(listener: () => void): () => void;

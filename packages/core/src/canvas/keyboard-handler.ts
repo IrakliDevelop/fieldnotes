@@ -46,6 +46,7 @@ export class KeyboardHandler {
       canPaste: () => ka.hasClipboard(),
       clipboard: deps.clipboard,
       cycleSelection: (d, focus) => this.deps.navigation?.cycle(d, focus) ?? false,
+      labels: () => deps.actions.labels(),
     })) {
       deps.actions.register(def);
     }
