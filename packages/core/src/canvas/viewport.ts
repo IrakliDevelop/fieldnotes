@@ -92,6 +92,8 @@ import {
   type FeatureHost,
 } from './feature-host';
 import { resolveA11yStrings } from './a11y-strings';
+import { BoardStringsSource, formatString, legacyStrings } from './board-strings';
+import type { BoardStrings, BoardStringsInput, StringEntry, StringValues } from './board-strings';
 import { boardA11yFeature } from './features/a11y-feature';
 import type { PaletteApi } from './command-palette';
 import type { ShortcutsHelpApi } from './shortcuts-help';
@@ -143,6 +145,7 @@ export class Viewport {
   private shortcutsHelpDialog: ShortcutsHelpApi | null = null;
   private readonly background: Background;
   private readonly themes: ThemeController;
+  private readonly strings: BoardStringsSource;
   private destroyed = false;
   private readonly destroyListeners = new Set<() => void>();
   private readonly renderer: ElementRenderer;
@@ -190,6 +193,8 @@ export class Viewport {
     private readonly container: HTMLElement,
     options: ViewportOptions = {},
   ) {
+    this.strings = new BoardStringsSource(options.strings, legacyStrings(options));
+    this.disposers.push(() => this.strings.dispose());
     this.themes = new ThemeController(options.theme ?? 'light', (t) => this.applyTheme(t));
     this.disposers.push(() => this.themes.dispose());
     this.camera = new Camera(options.camera);
@@ -237,6 +242,7 @@ export class Viewport {
       this.selectionTracker.attach(existingSelect);
     }
     this.renderer = new ElementRenderer();
+    this.renderer.setStrings(this.strings.get());
     this.disposers.push(() => this.renderer.clearImageCache());
     const reportImageError = configureRenderer({
       renderer: this.renderer,
@@ -358,6 +364,7 @@ export class Viewport {
       editElement: (id: string) => this.interactions.startEditingElement(id),
       fitNoteHeight: (id: string) => this.interactions.fitNoteHeight(id),
       isMotionReduced: () => this.motion.isReduced(),
+      getStrings: () => this.strings.get(),
       setCursor: (cursor: string) => {
         this.wrapper.style.cursor = cursor;
       },
@@ -508,6 +515,13 @@ export class Viewport {
       unsubRecorderEnd,
       () => this.historyRecorder.destroy(),
       () => this.insertQueue.destroy(),
+      this.strings.onChange((strings) => {
+        this.contextMenu?.dismiss();
+        this.links.closePrompt();
+        this.renderer.setStrings(strings);
+        this.renderLoop.markAllLayersDirty();
+        this.requestRender();
+      }),
     );
 
     this.features = createFeatureHost({
@@ -515,7 +529,7 @@ export class Viewport {
       container: this.container,
       wrapper: this.wrapper,
       actions: this.actionRegistry,
-      a11yStrings: resolveA11yStrings(options.a11y?.strings),
+      strings: this.strings,
       onLocalSelectionChange: (l) => this.selectionTracker.onLocalChange(l),
       isGestureActive: () => this.inputHandler.isToolGestureActive,
       getActionContext: () => this.currentActionContext(),
@@ -854,6 +868,26 @@ export class Viewport {
   /** Fires on every setTheme, including light to system on a light OS. */
   onThemeSpecChange(listener: (theme: Theme) => void): () => void {
     return this.themes.onSpecChange(listener);
+  }
+
+  /** Replaces the host strings table (not a merge); open menus and dialogs close. */
+  setStrings(strings?: BoardStringsInput): void {
+    if (!this.destroyed) this.strings.set(strings);
+  }
+
+  /** The resolved table. */
+  getStrings(): BoardStrings {
+    return this.strings.get();
+  }
+
+  /** Fires once per setStrings. */
+  onStringsChange(listener: (strings: BoardStrings) => void): () => void {
+    return this.destroyed ? noop : this.strings.onChange(listener);
+  }
+
+  /** An `extra` entry filled with `values`; `fallback`, then `key`, when the table has none. */
+  string(key: string, values?: StringValues, fallback?: StringEntry): string {
+    return formatString(this.strings.get().extra[key] ?? fallback ?? key, values ?? {});
   }
 
   /** Sets the motion preference; `'system'` follows prefers-reduced-motion. */

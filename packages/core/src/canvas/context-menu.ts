@@ -70,7 +70,7 @@ export class ContextMenu {
       } else {
         btn.addEventListener('click', () => {
           this.options.onCommand(item.action);
-          this.dismiss(el);
+          this.dismiss();
         });
       }
       el.appendChild(btn);
@@ -93,7 +93,7 @@ export class ContextMenu {
       else if (e.key === 'ArrowUp') next = at <= 0 ? n - 1 : at - 1;
       else if (e.key === 'Home') next = 0;
       else if (e.key === 'End') next = n - 1;
-      else if (e.key === 'Escape' || e.key === 'Tab') this.dismiss(el);
+      else if (e.key === 'Escape' || e.key === 'Tab') this.dismiss();
       else if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       // Handled here only, so the board's window shortcuts never see the key.
       e.preventDefault();
@@ -143,8 +143,9 @@ export class ContextMenu {
     );
   }
 
-  private dismiss(el: HTMLElement): void {
-    const hadFocus = el.contains(document.activeElement);
+  /** Closes; focus returns to the board when it was inside the menu. */
+  dismiss(): void {
+    const hadFocus = this.el?.contains(document.activeElement) ?? false;
     this.close();
     if (hadFocus) this.options.onReturnFocus?.();
   }

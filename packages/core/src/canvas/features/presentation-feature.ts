@@ -73,7 +73,7 @@ export function presentationFeature(): ViewportPlugin {
           spokenIndex = index;
           const frameId = created.getSlides()[index]?.frameId;
           const frame = frameId === undefined ? undefined : viewport.store.getById(frameId);
-          const strings = host.a11yStrings;
+          const strings = host.strings.get().a11y;
           const values = { index: index + 1, count };
           viewport.announce(
             isFrameElement(frame) && frame.data.title.trim()

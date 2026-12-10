@@ -1,9 +1,12 @@
 import type { Bounds, Point, Size, StrokePoint } from '../core/types';
 import type { ResolvedTheme } from '../canvas/theme';
+import type { BoardStrings } from '../canvas/board-strings';
 
 /** Theme data supplied to extension renderers for a single surface. */
 export interface ElementRenderContext {
   readonly theme: ResolvedTheme;
+  /** The board's resolved strings; absent in exports. */
+  readonly strings?: BoardStrings;
 }
 
 export interface BaseElement {

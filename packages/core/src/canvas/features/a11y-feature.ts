@@ -67,7 +67,8 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
     priority: -960,
     start: ({ viewport, addDisposer }) => {
       const host = featureHostOf(viewport);
-      const { wrapper, a11yStrings: strings } = host;
+      const { wrapper } = host;
+      const strings = (): A11yStrings => host.strings.get().a11y;
       wrapper.setAttribute('aria-label', options?.label ?? 'Board');
       addDisposer(() => wrapper.removeAttribute('aria-label'));
 
@@ -76,9 +77,8 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
         hint.className = 'fieldnotes-board-hint';
         hint.id = `fieldnotes-board-hint-${++hintCount}`;
         visuallyHidden(hint);
-        hint.textContent = host.actions.get('palette.help')
-          ? `${strings.hint} ${strings.hintShortcuts}`
-          : strings.hint;
+        const { hint: text, hintShortcuts } = strings();
+        hint.textContent = host.actions.get('palette.help') ? `${text} ${hintShortcuts}` : text;
         wrapper.appendChild(hint);
         wrapper.setAttribute('role', 'application');
         wrapper.setAttribute('aria-describedby', hint.id);
@@ -102,7 +102,9 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
         store: viewport.store,
         registry: viewport.elementRegistry,
         isLayerVisible: (id: string) => viewport.layerManager.isLayerVisible(id),
-        strings,
+        get strings() {
+          return strings();
+        },
       };
       // Ids in the store when the paste began; only a selection of new ids is the paste.
       let pasteBefore: ReadonlySet<string> | null = null;
@@ -125,7 +127,8 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
           return;
         }
         clearPaste();
-        announcer.say(counted(strings.pasted, ids.length, strings), 'result');
+        const now = strings();
+        announcer.say(counted(now.pasted, ids.length, now), 'result');
       });
       const unsubscribeRun = host.actions.onRun((run) => {
         if (run.id.startsWith('tool.')) {
@@ -136,7 +139,7 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
           return;
         }
         if (run.result !== true) return;
-        const message = resultMessage(run, viewport, strings);
+        const message = resultMessage(run, viewport, strings());
         if (message !== null) announcer.say(message, 'result');
       });
       addDisposer(() => {

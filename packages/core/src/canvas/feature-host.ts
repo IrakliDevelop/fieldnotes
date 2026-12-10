@@ -2,8 +2,8 @@ import type { ActionRegistry } from '../actions/action-registry';
 import { notifyEach } from '../core/report-failure';
 import type { ActionContext, ActionDefinition } from '../actions/types';
 import type { Bounds } from '../core/types';
-import type { A11yStrings } from './a11y-strings';
 import type { AnnouncementKind } from './announcer';
+import type { BoardStringsSource } from './board-strings';
 import type { PaletteApi } from './command-palette';
 import type { Minimap } from './minimap';
 import type { PresentationApi, PresentationSlide, PresentationState } from './presentation';
@@ -16,7 +16,7 @@ export interface FeatureHost {
   readonly container: HTMLElement;
   readonly wrapper: HTMLElement;
   readonly actions: ActionRegistry;
-  readonly a11yStrings: A11yStrings;
+  readonly strings: BoardStringsSource;
   getActionContext(): ActionContext;
   getBindings(): Record<string, string[]>;
   matchShortcut(event: KeyboardEvent): string | null;
