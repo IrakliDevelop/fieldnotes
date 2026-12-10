@@ -195,8 +195,8 @@ step and resolves to the ids of the copies with no parent in the set:
   removed; anything else invalid, or an `at` that moves a coordinate out of the finite range,
   rejects the promise with the board unchanged.
 - Images are re-hosted as on paste (`blob:` sources, and `data:` sources when `assets` is set). A
-  failed upload leaves the image out and calls `onImageError`. The board does not otherwise check
-  image sources, as on paste; the sync relay refuses disallowed schemes and runs its
+  failed upload leaves the image out and calls `onImageError`. As on paste, the board does not
+  otherwise check image sources; the sync relay refuses disallowed schemes and runs its
   `allowImageSrc` hook when set.
 - It resolves to `[]` without changes during a pointer gesture, inside `viewport.transaction` or
   after `destroy()`. An insert that becomes busy after an upload has already uploaded its files.

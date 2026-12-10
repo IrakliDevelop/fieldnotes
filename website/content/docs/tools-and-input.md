@@ -16,7 +16,7 @@ order: 1
 - `arrow` (A, `ArrowTool`): draws curved arrows that can attach to elements.
 - `note` (N, `NoteTool`): places sticky notes.
 - `text` (T, `TextTool`): places text.
-- `shape` (S, `ShapeTool`): draws rectangles, ellipses, diamonds and lines. `setOptions({ shape: 'diamond' })` switches it to diamonds.
+- `shape` (S, `ShapeTool`): draws rectangles, ellipses, diamonds and lines. `setOptions({ shape: 'diamond' })` switches it to diamonds; see [Diamonds](/docs/creating-elements/#diamonds).
 - `frame` (F, `FrameTool`): draws a frame that can group and clip its explicit children.
 
 For a different set, pass a list. `createDefaultTools()` returns new instances of the nine, and `ImageTool` places images:
