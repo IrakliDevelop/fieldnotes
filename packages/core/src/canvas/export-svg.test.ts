@@ -1724,6 +1724,34 @@ describe('exportSvg', () => {
     }
   });
 
+  it('SVG arrow path ends on the outline', async () => {
+    const store = new ElementStore();
+    const diamond = createShape({
+      shape: 'diamond',
+      position: { x: 0, y: 0 },
+      size: { w: 100, h: 100 },
+    });
+    const arrow = createArrow({
+      from: { x: -50, y: -50 },
+      to: { x: 50, y: 50 },
+      toBinding: { elementId: diamond.id },
+    });
+    store.add(diamond);
+    store.add(arrow);
+
+    const svg = await exportSvg(store);
+    const path = svg.match(/<path d="M-50 -50 L([^ ]+) ([^"]+)"/);
+    const polygons = [...svg.matchAll(/<polygon points="([^"]+)"/g)];
+    const head = polygons.at(-1)?.[1]?.split(/[ ,]/).map(Number);
+    if (!path || !head) throw new Error('expected arrow path and arrowhead');
+
+    expect(Number(path[1])).toBeCloseTo(25, 1);
+    expect(Number(path[2])).toBeCloseTo(25, 1);
+    const expectedHead = [25, 25, 13.409, 21.894, 21.894, 13.409];
+    expect(head).toHaveLength(6);
+    head.forEach((value, i) => expect(value).toBeCloseTo(expectedHead[i] ?? NaN, 1));
+  });
+
   it('exports the persisted bound curve and arrowhead rather than a stale cache', async () => {
     const store = new ElementStore();
     const from = createShape({
@@ -1846,6 +1874,35 @@ describe('exportSvg', () => {
     store.add(shape);
     const svg = await exportSvg(store);
     expect(svg).toMatch(/<g transform="rotate\(90 /);
+  });
+
+  it('draws a diamond as a polygon', async () => {
+    const store = new ElementStore();
+    store.add(
+      createShape({
+        shape: 'diamond',
+        position: { x: 10, y: 20 },
+        size: { w: 100, h: 60 },
+        fillColor: '#ffeeaa',
+      }),
+    );
+    const svg = await exportSvg(store);
+    expect(svg).toContain('<polygon points="60,20 110,50 60,80 10,50" fill="#ffeeaa"');
+  });
+
+  it('keeps a rotated diamond rotation in its group', async () => {
+    const store = new ElementStore();
+    const diamond = createShape({
+      shape: 'diamond',
+      position: { x: 10, y: 20 },
+      size: { w: 100, h: 60 },
+    });
+    diamond.rotation = 0.5;
+    store.add(diamond);
+    const svg = await exportSvg(store);
+    expect(svg).toContain(
+      '<g transform="rotate(28.648 60 50)"><polygon points="60,20 110,50 60,80 10,50"',
+    );
   });
 
   it('respects the filter option', async () => {

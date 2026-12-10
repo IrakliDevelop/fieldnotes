@@ -1,4 +1,4 @@
-export const VERSION = '0.115.0';
+export const VERSION = '0.116.0';
 
 export { resolveTheme, DEFAULT_THEME, LIGHT_THEME_TOKENS, DARK_THEME_TOKENS } from './canvas/theme';
 export type {
@@ -310,6 +310,20 @@ export {
   DEFAULT_NOTE_FONT_SIZE,
 } from './elements/element-factory';
 export { createBoundText, getBoundText, isBoundTextContainer } from './elements/bound-text';
+export { buildElements } from './elements/skeleton';
+export type {
+  ArrowSkeleton,
+  BuildElementsOptions,
+  ElementSkeleton,
+  FrameSkeleton,
+  ImageSkeleton,
+  NoteSkeleton,
+  ShapeSkeleton,
+  SkeletonEnd,
+  SkeletonLabel,
+  StrokeSkeleton,
+  TextSkeleton,
+} from './elements/skeleton';
 export { pickBaseFields } from './elements/base-fields';
 export {
   isAllowedLink,
@@ -324,7 +338,24 @@ export {
   decodeClipboard,
 } from './canvas/clipboard-codec';
 export type { ClipboardEnvelope, ClipboardPayload } from './canvas/clipboard-codec';
-export type { AssetResolver, AssetUploadContext, ImageErrorInfo } from './canvas/content-inserter';
+export {
+  FIELDNOTES_LIBRARY_TYPE,
+  LIBRARY_FILE_EXTENSION,
+  LIBRARY_MIME_TYPE,
+  parseLibrary,
+  serializeLibrary,
+  createLibraryItem,
+} from './canvas/library-file';
+export type { LibraryFile, LibraryItem } from './canvas/library-file';
+export { convertExcalidrawLibrary } from './canvas/excalidraw-library';
+export type { ExcalidrawConversion } from './canvas/excalidraw-library';
+export type {
+  AddShapeOptions,
+  AssetResolver,
+  AssetUploadContext,
+  ImageErrorInfo,
+  InsertElementsOptions,
+} from './canvas/content-inserter';
 export {
   getArrowControlPoint,
   getArrowMidpoint,

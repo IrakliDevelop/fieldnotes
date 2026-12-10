@@ -294,6 +294,16 @@ describe('SyncHub', () => {
     expect(C.sent).toEqual([]); // cross-room isolated
   });
 
+  it('relays a diamond', async () => {
+    const diamond = v2Shape({ shape: 'diamond', position: { x: 1, y: 2 }, size: { w: 10, h: 20 } });
+    await hub.handleMessage('A', envelope('clientA', { kind: 'upsert', element: diamond }));
+
+    expect(JSON.parse(B.sent[0] ?? '')).toEqual({
+      from: 'A',
+      op: { kind: 'upsert', element: diamond },
+    });
+  });
+
   it('applies forwarded ops to the backend (snapshot reflects it)', async () => {
     const el = sampleEl();
     const upsertMsg = envelope('clientA', { kind: 'upsert', element: el });

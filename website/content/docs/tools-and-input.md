@@ -16,7 +16,7 @@ order: 1
 - `arrow` (A, `ArrowTool`): draws curved arrows that can attach to elements.
 - `note` (N, `NoteTool`): places sticky notes.
 - `text` (T, `TextTool`): places text.
-- `shape` (S, `ShapeTool`): draws rectangles, ellipses and lines.
+- `shape` (S, `ShapeTool`): draws rectangles, ellipses, diamonds and lines. `setOptions({ shape: 'diamond' })` switches it to diamonds; see [Diamonds](/docs/creating-elements/#diamonds).
 - `frame` (F, `FrameTool`): draws a frame that can group and clip its explicit children.
 
 For a different set, pass a list. `createDefaultTools()` returns new instances of the nine, and `ImageTool` places images:
@@ -53,9 +53,9 @@ The board reads Pointer Events, so mouse, touch and pen drive the same tools.
 - When the browser cancels a select-tool drag (a palm, or a system gesture), moved, resized and rotated elements go back where they were and no undo step is added. A cancelled box or lasso leaves the selection as it was.
 - GNOME and KDE use Alt+drag to move windows, so on a Linux desktop pick Lasso selection in the toolbar's select flyout or pass `marquee: 'lasso'`.
 
-Double-click or double-tap a note, text element, rectangle, ellipse, or arrow to edit its text.
+Double-click or double-tap a note, text element, rectangle, ellipse, diamond or arrow to edit its text.
 Select one and press Enter to run `selection.edit-text`. Finish editing with Escape, mod+Enter, or a
-click outside the editor. A rectangle or ellipse grows for its text and cannot resize below the text
+click outside the editor. A rectangle, ellipse or diamond grows for its text and cannot resize below the text
 height; it does not shrink automatically. With the select tool, right-click or a
 long press opens a menu with edit text, cut, copy, paste, duplicate, delete, order, rotate, flip and lock.
 `contextMenu: false` removes it.
@@ -78,7 +78,7 @@ Shortcuts work while the board has focus, and a click on the board gives it focu
 
 - Delete or Backspace: `edit.delete`
 - Escape: `select.none`
-- Enter: `selection.edit-text`, on one selected note, text element, rectangle, ellipse or arrow
+- Enter: `selection.edit-text`, on one selected note, text element, rectangle, ellipse, diamond or arrow
 - mod+Z: `edit.undo`
 - mod+Y or mod+Shift+Z: `edit.redo`
 - mod+A: `select.all`

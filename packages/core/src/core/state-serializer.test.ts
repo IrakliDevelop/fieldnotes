@@ -305,6 +305,38 @@ describe('parseState', () => {
     expect(parseState(serialized).elements[0]?.type).toBe('shape');
   });
 
+  it('loads a diamond', () => {
+    const state = validState();
+    state.elements = [
+      createShape({
+        index: 'a0',
+        shape: 'diamond',
+        position: { x: 0, y: 0 },
+        size: { w: 20, h: 10 },
+        layerId: 'default-layer',
+      }),
+    ];
+
+    expect(parseState(JSON.stringify(state)).elements[0]).toMatchObject({ shape: 'diamond' });
+  });
+
+  it('an unknown shape kind rejects the whole state', () => {
+    const rect = createShape({
+      index: 'a0',
+      position: { x: 0, y: 0 },
+      size: { w: 20, h: 10 },
+      layerId: 'default-layer',
+    });
+    const state = {
+      ...validState(),
+      elements: [rect, { ...rect, id: 'h', index: 'a1', shape: 'hexagon' }],
+    };
+
+    expect(() => parseState(JSON.stringify(state))).toThrow(
+      'Invalid element "h": malformed shape data',
+    );
+  });
+
   it('rejects an empty text containerId', () => {
     const state = validState();
     const text = createText({
@@ -1960,6 +1992,35 @@ describe('persisted state v5', () => {
     expect(find).not.toHaveBeenCalled();
     find.mockRestore();
     expect(migrated.elements.filter((element) => element.type === 'text')).toHaveLength(3);
+  });
+
+  it('migrateArrowLabels places a legacy label on the clipped curve', () => {
+    const diamond = {
+      ...createShape({
+        index: 'a0',
+        shape: 'diamond',
+        position: { x: 0, y: 0 },
+        size: { w: 100, h: 100 },
+        layerId: 'L1',
+      }),
+      id: 'd',
+    };
+    const arrow = {
+      ...createArrow({
+        index: 'a1',
+        from: { x: -50, y: -50 },
+        to: { x: 50, y: 50 },
+        layerId: 'L1',
+        toBinding: { elementId: 'd' },
+        label: 'yes',
+      }),
+      id: 'arrow',
+    };
+    const parsed = parseState(JSON.stringify(legacyState(5, [diamond, arrow])));
+    const label = parsed.elements.find((element) => element.id === 'arrow_label');
+    if (label?.type !== 'text') throw new Error('expected migrated label');
+    expect(label.position.x + label.size.w / 2).toBeCloseTo(-12.5, 1);
+    expect(label.position.y + label.size.h / 2).toBeCloseTo(-12.5, 1);
   });
 
   it('migrates depth-31 arrows but preserves depth-32 legacy labels', () => {

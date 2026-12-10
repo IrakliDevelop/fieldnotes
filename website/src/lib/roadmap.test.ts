@@ -117,7 +117,9 @@ describe('parseRoadmap', () => {
       ),
     );
     expect(roadmap.built).toHaveLength(new Set(roadmap.built).size);
-    expect(roadmap.next).toEqual(["I'm working on vector PDF export with selectable text."]);
+    expect(roadmap.next).toEqual([
+      "I'm working on shape libraries you can drag onto the board, including Excalidraw's.",
+    ]);
     expect(roadmap.notBuilt).toEqual([
       'Animated effects for tabletop tokens, starting with a teleport effect',
     ]);

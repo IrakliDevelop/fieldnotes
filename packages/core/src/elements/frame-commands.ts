@@ -159,6 +159,16 @@ function validatePlan(
   return plan;
 }
 
+/** The frame rect around `bounds`: padding on every side plus the header, at least 80 × 48. */
+export function fitFrameRect(bounds: Bounds, padding = DEFAULT_PADDING): Bounds {
+  return {
+    x: bounds.x - padding,
+    y: bounds.y - padding - HEADER_HEIGHT,
+    w: Math.max(80, bounds.w + padding * 2),
+    h: Math.max(48, bounds.h + padding * 2 + HEADER_HEIGHT),
+  };
+}
+
 function frameEnvelope(
   id: string,
   layerId: string,
@@ -168,10 +178,7 @@ function frameEnvelope(
 ): FrameElement {
   const padding = options.padding ?? DEFAULT_PADDING;
   if (!Number.isFinite(padding) || padding < 0) fail('padding is invalid');
-  const x = bounds.x - padding;
-  const y = bounds.y - padding - HEADER_HEIGHT;
-  const w = Math.max(80, bounds.w + padding * 2);
-  const h = Math.max(48, bounds.h + padding * 2 + HEADER_HEIGHT);
+  const { x, y, w, h } = fitFrameRect(bounds, padding);
   if (![x, y, w, h, x + w, y + h].every(Number.isFinite)) fail('frame geometry is invalid');
   return {
     id,

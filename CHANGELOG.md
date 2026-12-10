@@ -8,6 +8,54 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### Core 0.116.0 — skeletons, diamonds and library files
+
+**Added**
+
+- `insertElements`, `createElements` and `InsertElementsOptions`.
+- `AddShapeOptions`, the existing `addShape` options, now named.
+- `buildElements` and the skeleton types.
+- The `diamond` shape kind: canvas, SVG, PDF, the minimap, bound text, and arrow binding, with
+  curved and straight arrows ending on its outline. It is described as "Diamond", and the shape
+  tool takes it through `setOptions`.
+- `parseLibrary`, `serializeLibrary`, `createLibraryItem`, `LibraryItem`, `LibraryFile`,
+  `FIELDNOTES_LIBRARY_TYPE`, `LIBRARY_FILE_EXTENSION` and `LIBRARY_MIME_TYPE`.
+- `convertExcalidrawLibrary` and `ExcalidrawConversion`.
+
+**Compatibility**
+
+- Saved state stays at version 6. A board or paste with a diamond fails to load in core 0.115.0
+  and older: the whole state is rejected, a paste does nothing and autosave will not overwrite the
+  save. `@fieldnotes/sync` 0.33.0 and older drop a live batch that carries a diamond, and skip
+  only the diamond in a snapshot. `@fieldnotes/sync-redis` 0.16.0 drops stored diamonds. Update
+  core, sync and the relay together.
+
+### Sync 0.34.0 — diamond shapes
+
+**Changed**
+
+- `isValidElement` accepts `shape: 'diamond'`.
+- The `@fieldnotes/core` peer floor rises to `>=0.116.0`. An older core would store a diamond it
+  cannot draw, then save a board that fails to load.
+
+**Compatibility**
+
+- Saved state stays at version 6. A board or paste with a diamond fails to load in core 0.115.0
+  and older: the whole state is rejected, a paste does nothing and autosave will not overwrite the
+  save. `@fieldnotes/sync` 0.33.0 and older drop a live batch that carries a diamond, and skip
+  only the diamond in a snapshot. `@fieldnotes/sync-redis` 0.16.0 drops stored diamonds. Update
+  core, sync and the relay together.
+
+### Sync server 0.34.3 — sync 0.34.0
+
+- Depends on `@fieldnotes/sync` 0.34.0, which accepts diamonds. The `@fieldnotes/core` peer floor
+  rises to `>=0.116.0` with it.
+
+### Sync Redis 0.16.1 — sync 0.34.0
+
+- Depends on `@fieldnotes/sync` 0.34.0, so diamonds read back from Redis (0.16.0 depends on sync
+  0.31.0). The `@fieldnotes/core` peer floor rises to `>=0.116.0`.
+
 ### Core 0.115.0 — translations
 
 **Added**

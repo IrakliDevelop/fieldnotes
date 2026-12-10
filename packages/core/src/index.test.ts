@@ -7,6 +7,8 @@ import type {
   ActionInvocation,
   ActionMenuPlacement,
   ActionSource,
+  AddShapeOptions,
+  InsertElementsOptions,
   BoardStrings,
   BoardStringsInput,
   CreateFrameOptions,
@@ -128,8 +130,8 @@ describe('core public surface', () => {
     ])
       expect(name in FN).toBe(false);
   });
-  it('reports VERSION 0.115.0', () => {
-    expect(FN.VERSION).toBe('0.115.0');
+  it('reports VERSION 0.116.0', () => {
+    expect(FN.VERSION).toBe('0.116.0');
   });
 
   it('exports MAX_IMAGE_ALT_LENGTH as 2000', () => {
@@ -231,9 +233,62 @@ describe('core public surface', () => {
       (info: FN.ImageErrorInfo) => void
     >();
     expectTypeOf<FN.ImageErrorInfo['reason']>().toEqualTypeOf<'load' | 'upload' | undefined>();
-    for (const name of ['ContentInserter', 'textHtmlFromPlain', 'MAX_PASTE_TEXT_CHARS']) {
+    for (const name of [
+      'ContentInserter',
+      'textHtmlFromPlain',
+      'MAX_PASTE_TEXT_CHARS',
+      'insertClones',
+      'offsetElement',
+      'prepareTemplate',
+    ]) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
     }
+  });
+
+  it('keeps the diamond, arrow-end and bound-text layout helpers internal', () => {
+    for (const name of [
+      'diamondVertices',
+      'diamondPath',
+      'getArrowEndBounds',
+      'layoutNewBoundText',
+    ]) {
+      expect(name in FN, `${name} should not be exported`).toBe(false);
+    }
+  });
+
+  it('exports buildElements with the skeleton types', () => {
+    expectTypeOf(FN.buildElements).toEqualTypeOf<
+      (
+        skeletons: readonly FN.ElementSkeleton[],
+        options?: FN.BuildElementsOptions,
+      ) => FN.CanvasElement[]
+    >();
+    expectTypeOf<FN.ElementSkeleton>().toEqualTypeOf<
+      | FN.NoteSkeleton
+      | FN.TextSkeleton
+      | FN.ShapeSkeleton
+      | FN.ArrowSkeleton
+      | FN.FrameSkeleton
+      | FN.ImageSkeleton
+      | FN.StrokeSkeleton
+    >();
+    expectTypeOf<FN.ShapeSkeleton['label']>().toEqualTypeOf<
+      string | FN.SkeletonLabel | undefined
+    >();
+    expectTypeOf<FN.ArrowSkeleton['from']>().toEqualTypeOf<FN.SkeletonEnd>();
+    expect(FN.buildElements([{ type: 'note', x: 0, y: 0 }])).toHaveLength(1);
+  });
+
+  it('exports AddShapeOptions as the addShape options', () => {
+    expectTypeOf<Parameters<FN.Viewport['addShape']>[0]>().toEqualTypeOf<
+      AddShapeOptions | undefined
+    >();
+  });
+
+  it('exports InsertElementsOptions as the insertElements options', () => {
+    expectTypeOf<Parameters<FN.Viewport['insertElements']>[1]>().toEqualTypeOf<
+      InsertElementsOptions | undefined
+    >();
   });
 
   it('exports the motion setting type and keeps the motion source internal', () => {
@@ -264,6 +319,54 @@ describe('core public surface', () => {
     ]) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
     }
+  });
+
+  it('exports the library file without its internals', () => {
+    expect(FN.FIELDNOTES_LIBRARY_TYPE).toBe('fieldnotes/library');
+    expect(FN.LIBRARY_FILE_EXTENSION).toBe('.fieldnoteslib');
+    expect(FN.LIBRARY_MIME_TYPE).toBe('application/vnd.fieldnotes.library+json');
+    expectTypeOf(FN.parseLibrary).toEqualTypeOf<
+      (input: unknown, registry?: FN.ElementRegistry) => FN.LibraryItem[] | null
+    >();
+    expectTypeOf(FN.serializeLibrary).toEqualTypeOf<(items: readonly FN.LibraryItem[]) => string>();
+    expectTypeOf(FN.createLibraryItem).toEqualTypeOf<
+      (viewport: FN.Viewport, ids?: readonly string[], name?: string) => FN.LibraryItem | null
+    >();
+    expectTypeOf<FN.LibraryItem>().toEqualTypeOf<{
+      id: string;
+      name?: string;
+      elements: FN.CanvasElement[];
+    }>();
+    expectTypeOf<FN.LibraryFile>().toEqualTypeOf<{
+      type: 'fieldnotes/library';
+      version: 1;
+      stateVersion: number;
+      items: FN.LibraryItem[];
+    }>();
+    expect(FN.parseLibrary('nope')).toBeNull();
+    for (const name of [
+      'decodeElements',
+      'withoutHostFields',
+      'isAllowedImageSrc',
+      'withinBounds',
+      'MAX_NAME_LENGTH',
+    ]) {
+      expect(name in FN, `${name} should not be exported`).toBe(false);
+    }
+  });
+
+  it('exports the Excalidraw converter', () => {
+    expectTypeOf(FN.convertExcalidrawLibrary).toEqualTypeOf<
+      (input: unknown) => FN.ExcalidrawConversion | null
+    >();
+    expectTypeOf<FN.ExcalidrawConversion>().toEqualTypeOf<{
+      readonly items: FN.LibraryItem[];
+      readonly skipped: Record<string, number>;
+    }>();
+    expect(FN.convertExcalidrawLibrary('{"type":"excalidrawlib","version":2}')).toBeNull();
+    expect(
+      FN.convertExcalidrawLibrary({ type: 'excalidrawlib', version: 2, libraryItems: [] }),
+    ).toEqual({ items: [], skipped: {} });
   });
 
   it('exports the scene embed constants and types without the PNG chunk helpers', () => {
@@ -646,9 +749,9 @@ describe('core public surface', () => {
     expect([presence.kind, options.staleMs, host]).toEqual(['stroke', 1, null]);
   });
 
-  it('reads VERSION 0.115.0 from a dynamic import', async () => {
+  it('reads VERSION 0.116.0 from a dynamic import', async () => {
     const { VERSION } = await import('./index');
-    expect(VERSION).toBe('0.115.0');
+    expect(VERSION).toBe('0.116.0');
   });
 
   it('does not re-export VTT-domain symbols (moved to @fieldnotes/vtt)', () => {

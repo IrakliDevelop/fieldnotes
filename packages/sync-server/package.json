@@ -1,6 +1,6 @@
 {
   "name": "@fieldnotes/sync-server",
-  "version": "0.34.2",
+  "version": "0.34.3",
   "description": "Self-hosted WebSocket relay for Field Notes: rooms, auth, write rules and per-viewer read filtering",
   "type": "module",
   "sideEffects": false,
@@ -59,10 +59,10 @@
   ],
   "dependencies": {
     "ws": "^8.18.0",
-    "@fieldnotes/sync": "workspace:0.33.0"
+    "@fieldnotes/sync": "workspace:0.34.0"
   },
   "peerDependencies": {
-    "@fieldnotes/core": ">=0.108.0 <1.0.0"
+    "@fieldnotes/core": ">=0.116.0 <1.0.0"
   },
   "devDependencies": {
     "@fieldnotes/core": "workspace:*",

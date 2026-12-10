@@ -34,7 +34,13 @@ import {
   exportSvg,
   exportPdf,
 } from '@fieldnotes/core';
-import type { AlignEdge, DistributeAxis, CameraView, FocusAudience } from '@fieldnotes/core';
+import type {
+  AlignEdge,
+  DistributeAxis,
+  CameraView,
+  FocusAudience,
+  ShapeKind,
+} from '@fieldnotes/core';
 import {
   MeasureTool,
   RemoteMeasureOverlay,
@@ -617,7 +623,7 @@ viewport.toolManager.onChange(updateShapePanel);
 viewport.store.on('update', updateShapePanel);
 
 shapeKindSelect?.addEventListener('change', () => {
-  shape.setOptions({ shape: shapeKindSelect.value as 'rectangle' | 'ellipse' | 'line' });
+  shape.setOptions({ shape: shapeKindSelect.value as ShapeKind });
 });
 
 shapeStrokeColorInput?.addEventListener('input', () => {

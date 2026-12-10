@@ -27,3 +27,18 @@ export function lineEndpoints(shape: ShapeElement): [Point, Point] {
         { x: x + w, y: y + h },
       ];
 }
+
+/** A diamond's corners, top, right, bottom, left: the midpoints of its box's sides. */
+export function diamondVertices(shape: {
+  position: Point;
+  size: Size;
+}): [Point, Point, Point, Point] {
+  const { x, y } = shape.position;
+  const { w, h } = shape.size;
+  return [
+    { x: x + w / 2, y },
+    { x: x + w, y: y + h / 2 },
+    { x: x + w / 2, y: y + h },
+    { x, y: y + h / 2 },
+  ];
+}

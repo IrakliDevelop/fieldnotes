@@ -145,6 +145,10 @@ describe('describeElement', () => {
     expect(describeElement(createShape({ shape: 'line', position: origin, size }), ctx)).toBe(
       'Line',
     );
+    expect(describeElement(createShape({ shape: 'diamond', position: origin, size }), ctx)).toBe(
+      'Diamond',
+    );
+    expect(DEFAULT_A11Y_STRINGS.kinds.diamond).toBe('Diamond');
   });
 
   it('describes an unbound arrow by its bound text, not its deprecated label', () => {

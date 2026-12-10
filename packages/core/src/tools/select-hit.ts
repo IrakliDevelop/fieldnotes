@@ -13,7 +13,7 @@ import {
 import type { CanvasElement } from '../elements/types';
 import { isNearArrowCurve, isNearPolyline } from '../elements/arrow-geometry';
 import { getElbowRoute } from '../elements/elbow-cache';
-import { getElementBounds } from '../elements/element-bounds';
+import { getArrowEndBounds, getElementBounds } from '../elements/element-bounds';
 import { hasSize } from '../elements/element-size';
 import { hitTestStroke } from '../elements/stroke-hit';
 import { lineEndpoints } from '../elements/shape-geometry';
@@ -110,7 +110,7 @@ export function isInsideBounds(point: Point, el: CanvasElement, ctx?: ToolContex
     if (route) return isNearPolyline(point, route.points, tolerance);
     return isNearArrowCurve(point, el, tolerance, (id) => {
       const bound = ctx?.store.getById(id);
-      return bound ? getElementBounds(bound) : null;
+      return bound ? getArrowEndBounds(bound) : null;
     });
   }
 

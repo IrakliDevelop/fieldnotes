@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lineEndpoints, lineFromEndpoints } from './shape-geometry';
+import { diamondVertices, lineEndpoints, lineFromEndpoints } from './shape-geometry';
 import { createShape } from './element-factory';
 
 describe('lineEndpoints', () => {
@@ -58,5 +58,21 @@ describe('lineFromEndpoints', () => {
     expect(new Set([`${ra.x},${ra.y}`, `${rb.x},${rb.y}`])).toEqual(
       new Set([`${a.x},${a.y}`, `${b.x},${b.y}`]),
     );
+  });
+});
+
+describe('diamondVertices', () => {
+  it('are the side midpoints, top, right, bottom, left', () => {
+    const d = createShape({
+      shape: 'diamond',
+      position: { x: 10, y: 20 },
+      size: { w: 100, h: 60 },
+    });
+    expect(diamondVertices(d)).toEqual([
+      { x: 60, y: 20 },
+      { x: 110, y: 50 },
+      { x: 60, y: 80 },
+      { x: 10, y: 50 },
+    ]);
   });
 });

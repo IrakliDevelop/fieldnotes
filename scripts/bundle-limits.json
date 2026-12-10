@@ -1,6 +1,6 @@
 {
   "viewport": {
-    "gzip": 95644,
+    "gzip": 98980,
     "forbidden": [
       "canvas/export-image",
       "canvas/export-svg",
@@ -24,11 +24,13 @@
       "tools/frame-tool",
       "tools/image-tool",
       "tools/laser-tool",
-      "tools/ping-tool"
+      "tools/ping-tool",
+      "canvas/library-file",
+      "canvas/excalidraw-library"
     ]
   },
   "board": {
-    "gzip": 105717,
+    "gzip": 108958,
     "forbidden": [
       "canvas/export-image",
       "canvas/export-svg",
@@ -40,10 +42,12 @@
       "shortcuts-help",
       "scene-search",
       "canvas/minimap.ts",
-      "tools/default-tools"
+      "tools/default-tools",
+      "canvas/library-file",
+      "canvas/excalidraw-library"
     ]
   },
-  "full": { "gzip": 133166, "forbidden": [] },
+  "full": { "gzip": 135827, "forbidden": [] },
   "editor": {
     "gzip": 18333,
     "external": ["@fieldnotes/core"],

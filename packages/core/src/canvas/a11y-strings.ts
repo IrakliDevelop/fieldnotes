@@ -85,6 +85,7 @@ export const DEFAULT_A11Y_STRINGS: A11yStrings = {
     text: 'Text',
     rectangle: 'Rectangle',
     ellipse: 'Ellipse',
+    diamond: 'Diamond',
     line: 'Line',
     arrow: 'Arrow',
     image: 'Image',

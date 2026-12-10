@@ -144,7 +144,7 @@ export interface TextElement extends BaseElement {
   containerId?: string;
 }
 
-export type ShapeKind = 'rectangle' | 'ellipse' | 'line';
+export type ShapeKind = 'rectangle' | 'ellipse' | 'diamond' | 'line';
 
 export interface ShapeElement extends BaseElement {
   type: 'shape';

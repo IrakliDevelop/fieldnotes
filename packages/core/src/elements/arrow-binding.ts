@@ -2,7 +2,7 @@ import type { Bounds, Point } from '../core/types';
 import type { ArrowElement, CanvasElement } from './types';
 import type { ElementChangeMeta, ElementStore } from './element-store';
 import { getArrowCurve } from './arrow-geometry';
-import { getElementBounds } from './element-bounds';
+import { getArrowEndBounds, getElementBounds } from './element-bounds';
 import type { ElementRegistry } from './element-registry';
 import { getBoundText } from './bound-text';
 import { getElbowRoute } from './elbow-cache';
@@ -153,9 +153,9 @@ export function unbindArrowsFrom(
   for (const arrow of boundArrows) {
     const updates: Partial<ArrowElement> = {};
     const curve = getArrowCurve(arrow, (id) => {
-      if (id === removed.id) return getElementBounds(removed, registry);
+      if (id === removed.id) return getArrowEndBounds(removed, registry);
       const element = store.getById(id);
-      return element ? getElementBounds(element, registry) : null;
+      return element ? getArrowEndBounds(element, registry) : null;
     });
     const removedBounds = getElementBounds(removed, registry);
     const route = getElbowRoute(store, arrow, {

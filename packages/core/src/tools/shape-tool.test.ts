@@ -174,6 +174,31 @@ describe('ShapeTool', () => {
     tool.onDeactivate(ctx);
   });
 
+  it('creates a diamond from drag, squared by Shift', () => {
+    const tool = new ShapeTool({ shape: 'diamond' });
+    const ctx = makeCtx();
+    tool.onPointerDown(pt(0, 0), ctx);
+    tool.onPointerMove(pt(80, 40), ctx);
+    tool.onPointerUp(pt(80, 40), ctx);
+
+    tool.onActivate(ctx);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
+    tool.onPointerDown(pt(200, 0), ctx);
+    tool.onPointerMove(pt(280, 40), ctx);
+    tool.onPointerUp(pt(280, 40), ctx);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }));
+    tool.onDeactivate(ctx);
+
+    expect(
+      ctx.store
+        .getElementsByType('shape')
+        .map(({ shape, position, size }) => ({ shape, position, size })),
+    ).toEqual([
+      { shape: 'diamond', position: { x: 0, y: 0 }, size: { w: 80, h: 40 } },
+      { shape: 'diamond', position: { x: 200, y: 0 }, size: { w: 80, h: 80 } },
+    ]);
+  });
+
   describe('getOptions', () => {
     it('returns current options', () => {
       const tool = new ShapeTool({
@@ -223,6 +248,7 @@ describe('ShapeTool', () => {
         strokeRect: vi.fn(),
         moveTo: vi.fn(),
         lineTo: vi.fn(),
+        closePath: vi.fn(),
         globalAlpha: 1,
         fillStyle: '',
         strokeStyle: '',
@@ -355,6 +381,26 @@ describe('ShapeTool', () => {
       expect(canvas.beginPath).toHaveBeenCalled();
       expect(canvas.stroke).toHaveBeenCalled();
       expect(canvas.restore).toHaveBeenCalled();
+    });
+
+    it('previews a diamond as its closed outline', () => {
+      const tool = new ShapeTool({ shape: 'diamond' });
+      const ctx = makeCtx();
+      tool.onPointerDown(pt(0, 0), ctx);
+      tool.onPointerMove(pt(80, 40), ctx);
+
+      const canvas = mockCanvasCtx();
+      tool.renderOverlay(canvas);
+
+      expect(vi.mocked(canvas.moveTo).mock.calls).toEqual([[40, 0]]);
+      expect(vi.mocked(canvas.lineTo).mock.calls).toEqual([
+        [80, 20],
+        [40, 40],
+        [0, 20],
+      ]);
+      expect(canvas.closePath).toHaveBeenCalledTimes(1);
+      expect(canvas.stroke).toHaveBeenCalledTimes(1);
+      expect(canvas.strokeRect).not.toHaveBeenCalled();
     });
 
     it('sets globalAlpha and style properties', () => {

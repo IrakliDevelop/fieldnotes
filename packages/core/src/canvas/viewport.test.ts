@@ -197,6 +197,32 @@ describe('Viewport', () => {
     }
   });
 
+  it('setBoundText on a diamond adds text centred on the diamond', () => {
+    setTextMeasurer((text) => text.length * 10);
+    try {
+      const viewport = new Viewport(container);
+      const diamond = createShape({
+        shape: 'diamond',
+        position: { x: 0, y: 0 },
+        size: { w: 200, h: 100 },
+        layerId: viewport.layerManager.activeLayerId,
+      });
+      viewport.store.add(diamond);
+
+      const id = viewport.setBoundText(diamond.id, 'Yes?');
+      if (!id) throw new Error('expected bound text');
+      expect(viewport.store.getById(id)).toMatchObject({
+        containerId: diamond.id,
+        position: { x: 50, y: 36.8 },
+        size: { w: 100, h: 26.4 },
+      });
+      expect(viewport.store.getById(diamond.id)).toMatchObject({ size: { w: 200, h: 100 } });
+      viewport.destroy();
+    } finally {
+      setTextMeasurer(null);
+    }
+  });
+
   it('replays direct bound-text adds without deriving new geometry', () => {
     setTextMeasurer(() => 100);
     try {

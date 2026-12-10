@@ -178,6 +178,10 @@ describe('isValidElement', () => {
     for (const element of malformed) expect(isValidElement(element)).toBe(false);
   });
 
+  it('accepts a diamond', () => {
+    expect(isValidElement({ ...shape(), shape: 'diamond' })).toBe(true);
+  });
+
   it.each([
     ['valid parent id', 'parent', true],
     ['parent id at the limit', 'p'.repeat(SYNC_LIMITS.maxIdLength), true],
@@ -1110,6 +1114,23 @@ describe('batch and unsupported ops', () => {
     ['a remove with a zero version', [{ ...remove(), version: 0 }]],
   ])('isValidEnvelope rejects a batch with %s', (_name, ops) => {
     expect(isValidEnvelope({ from: 'A', op: { kind: 'batch', ops } })).toBe(false);
+  });
+
+  it('parses a batch with a diamond upsert', () => {
+    const diamond = { ...v2('d'), shape: 'diamond' };
+    const ops = [
+      { kind: 'upsert', element: v2() },
+      { kind: 'upsert', element: diamond },
+    ];
+    expect(parseEnvelope(JSON.stringify(batch(ops)))).not.toBeNull();
+  });
+
+  it('one unknown shape kind drops the whole batch', () => {
+    const ops = [
+      { kind: 'upsert', element: v2() },
+      { kind: 'upsert', element: { ...v2('h'), shape: 'hexagon' } },
+    ];
+    expect(parseEnvelope(JSON.stringify(batch(ops)))).toBeNull();
   });
 
   it('parseLegacyEnvelope accepts a v2 batch and rejects legacy-shaped elements or bare removes', () => {

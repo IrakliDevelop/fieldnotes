@@ -1,7 +1,7 @@
 import type { Bounds } from '../core/types';
 import { rotatedAABB } from '../core/geometry';
 import type { CanvasElement } from './types';
-import { getArrowControlPoint } from './arrow-geometry';
+import { getArrowControlPoint, type ArrowEndBounds } from './arrow-geometry';
 import { getElbowRouteBounds } from './elbow-routing';
 import { getDefaultElementRegistry } from './default-registry';
 import type { ElementRegistry } from './element-registry';
@@ -60,6 +60,16 @@ export function getElementBounds(
   }
 
   return null;
+}
+
+/** getElementBounds, with a diamond marked so arrow ends clip at its rotated outline. */
+export function getArrowEndBounds(
+  element: CanvasElement,
+  registry?: ElementRegistry,
+): ArrowEndBounds | null {
+  const bounds = getElementBounds(element, registry);
+  if (!bounds || element.type !== 'shape' || element.shape !== 'diamond') return bounds;
+  return { ...bounds, diamond: { rotation: element.rotation ?? 0 } };
 }
 
 /** Axis-aligned world bounds covering the element's complete rotated visual footprint. */

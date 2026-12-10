@@ -146,6 +146,24 @@ describe('isInsideBounds', () => {
     expect(hitTest({ x: 140, y: 75.2 }, ctx)?.id).toBe(arrow.id);
   });
 
+  it("the arrow is hit between the diamond's box corner and its outline", () => {
+    const ctx = makeCtx();
+    const diamond = createShape({
+      shape: 'diamond',
+      position: { x: 0, y: 0 },
+      size: { w: 100, h: 100 },
+    });
+    const arrow = createArrow({
+      from: { x: -50, y: -50 },
+      to: { x: 50, y: 50 },
+      toBinding: { elementId: diamond.id },
+    });
+    ctx.store.add(diamond);
+    ctx.store.add(arrow);
+
+    expect(hitTest({ x: 15, y: 15 }, ctx)?.id).toBe(arrow.id);
+  });
+
   it('hits a detour and misses the obsolete chord', () => {
     const ctx = makeCtx();
     const arrow = createArrow({
@@ -200,6 +218,16 @@ describe('isInsideBounds', () => {
     // (190, 50) sits inside the unrotated 200x100 box but outside the 90°-rotated footprint.
     expect(isInsideBounds({ x: 190, y: 50 }, note)).toBe(true);
     expect(isInsideBounds({ x: 190, y: 50 }, rotated)).toBe(false);
+  });
+
+  it('hits a rotated diamond at its centre and misses outside its rotated box', () => {
+    const diamond = {
+      ...createShape({ shape: 'diamond', position: { x: 10, y: 20 }, size: { w: 100, h: 60 } }),
+      rotation: Math.PI / 4,
+    };
+    expect(isInsideBounds({ x: 60, y: 50 }, diamond)).toBe(true);
+    // Inside the unrotated box, but 53.7 from the centre along the rotated width (half-width 50).
+    expect(isInsideBounds({ x: 12, y: 22 }, diamond)).toBe(false);
   });
 
   it('delegates extension hit testing to the context registry', () => {

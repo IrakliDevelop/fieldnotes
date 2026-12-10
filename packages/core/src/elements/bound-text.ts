@@ -1,5 +1,5 @@
 import type { Bounds } from '../core/types';
-import { getArrowLabelAnchor, getArrowMidpoint } from './arrow-geometry';
+import { getArrowLabelAnchor, getArrowMidpoint, type ArrowEndBounds } from './arrow-geometry';
 import { createText } from './element-factory';
 import { getDefaultElementRegistry } from './default-registry';
 import { compareElementOrder } from './element-hierarchy';
@@ -11,9 +11,9 @@ import type { ArrowElement, CanvasElement, ShapeElement, TextElement } from './t
 
 export const BOUND_TEXT_PADDING = 8;
 
-type BoundTextShape = ShapeElement & { readonly shape: 'rectangle' | 'ellipse' };
+type BoundTextShape = ShapeElement & { readonly shape: 'rectangle' | 'ellipse' | 'diamond' };
 
-/** An element that can hold bound text: an arrow, a rectangle, an ellipse, or an extension whose definition returns a `boundTextLayout`. */
+/** An element that can hold bound text: an arrow, a rectangle, an ellipse, a diamond, or an extension whose definition returns a `boundTextLayout`. */
 export type BoundTextContainer =
   BoundTextShape | ArrowElement | Extract<CanvasElement, { type: 'extension' }>;
 
@@ -27,13 +27,16 @@ export interface CreateBoundTextOptions {
   readonly version?: number;
 }
 
-/** Returns whether an element can hold bound text: an arrow, a rectangle, an ellipse, or an extension whose `boundTextLayout` returns a layout. */
+/** Returns whether an element can hold bound text: an arrow, a rectangle, an ellipse, a diamond, or an extension whose `boundTextLayout` returns a layout. */
 export function isBoundTextContainer(
   element: CanvasElement,
   registry: ElementRegistry,
 ): element is BoundTextContainer {
   if (element.type === 'arrow') return true;
-  if (element.type === 'shape') return element.shape === 'rectangle' || element.shape === 'ellipse';
+  if (element.type === 'shape')
+    return (
+      element.shape === 'rectangle' || element.shape === 'ellipse' || element.shape === 'diamond'
+    );
   if (element.type !== 'extension') return false;
   const layout = registry.getAdapter(element.extensionType)?.boundTextLayout?.(element);
   return layout !== null && layout !== undefined;
@@ -90,16 +93,27 @@ function shapeBox(shape: BoundTextShape): Bounds {
       h: Math.max(0, shape.size.h - BOUND_TEXT_PADDING * 2),
     });
   }
+  if (shape.shape === 'diamond') {
+    const { w, h } = shape.size;
+    return withMinimumWidth({ x: x + w / 4, y: y + h / 4, w: w / 2, h: h / 2 });
+  }
   const factor = Math.SQRT1_2;
   const w = shape.size.w * factor;
   const h = shape.size.h * factor;
   return withMinimumWidth({ x: x + (shape.size.w - w) / 2, y: y + (shape.size.h - h) / 2, w, h });
 }
 
+function shapeMinHeight(shape: BoundTextShape, textHeight: number): number {
+  if (shape.shape === 'ellipse') return textHeight * Math.SQRT2;
+  // The inscribed box is half the diamond's height, so it holds the text plus the padding.
+  if (shape.shape === 'diamond') return 2 * textHeight + BOUND_TEXT_PADDING * 2;
+  return textHeight + BOUND_TEXT_PADDING * 2;
+}
+
 export function getBoundTextBox(
   container: BoundTextContainer,
   registry: ElementRegistry,
-  resolveBounds: (id: string) => Bounds | null,
+  resolveBounds: (id: string) => ArrowEndBounds | null,
 ): Bounds {
   if (container.type === 'shape') return shapeBox(container);
   if (container.type === 'arrow') {
@@ -127,10 +141,7 @@ export function getBoundTextMinHeight(
     Math.abs(currentWidth - candidateInnerWidth) < 1e-6
       ? text.size.h
       : measureText(text.text, text.fontSize, candidateInnerWidth).h;
-  if (container.type === 'shape') {
-    return container.shape === 'ellipse' ? height * Math.SQRT2 : height + BOUND_TEXT_PADDING * 2;
-  }
-  return height;
+  return container.type === 'shape' ? shapeMinHeight(container, height) : height;
 }
 
 export function layoutBoundText(
@@ -138,7 +149,7 @@ export function layoutBoundText(
   text: TextElement,
   options: {
     readonly registry: ElementRegistry;
-    readonly resolveBounds: (id: string) => Bounds | null;
+    readonly resolveBounds: (id: string) => ArrowEndBounds | null;
     readonly remeasure: boolean;
   },
 ): { text: Partial<TextElement> | null; container: Partial<BoundTextContainer> | null } {
@@ -160,9 +171,7 @@ export function layoutBoundText(
   const height = measured.h;
   let containerPatch: Partial<BoundTextContainer> | null = null;
   if (!isNoteContentEmpty(text.text) && current.type === 'shape') {
-    const minHeight =
-      current.shape === 'ellipse' ? height * Math.SQRT2 : height + BOUND_TEXT_PADDING * 2;
-    const delta = Math.max(0, minHeight - current.size.h);
+    const delta = Math.max(0, shapeMinHeight(current, height) - current.size.h);
     if (delta > 1e-6) {
       const rotation = current.rotation ?? 0;
       const offsetX = (-Math.sin(rotation) * delta) / 2;
@@ -215,6 +224,16 @@ export function createBoundText(
   options: CreateBoundTextOptions = {},
   registry: ElementRegistry = getDefaultElementRegistry(),
 ): TextElement {
+  return layoutNewBoundText(container, options, registry).text;
+}
+
+/** Bound text laid out in `container`, and the container patch that layout grew (null when none). */
+export function layoutNewBoundText(
+  container: BoundTextContainer,
+  options: CreateBoundTextOptions,
+  registry: ElementRegistry,
+  resolveBounds: (id: string) => ArrowEndBounds | null = () => null,
+): { text: TextElement; container: Partial<BoundTextContainer> | null } {
   const arrow = container.type === 'arrow';
   const point = arrow
     ? getArrowMidpoint(container.from, container.to, container.bend)
@@ -238,12 +257,8 @@ export function createBoundText(
     wrap: !arrow,
     autoResize: true,
   });
-  const result = layoutBoundText(container, text, {
-    registry,
-    resolveBounds: () => null,
-    remeasure: true,
-  });
-  return result.text ? { ...text, ...result.text } : text;
+  const result = layoutBoundText(container, text, { registry, resolveBounds, remeasure: true });
+  return { text: result.text ? { ...text, ...result.text } : text, container: result.container };
 }
 
 export interface BoundTextWriteDeps {

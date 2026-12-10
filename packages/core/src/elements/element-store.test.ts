@@ -334,6 +334,46 @@ describe('ElementStore', () => {
     }).toEqual(anchor);
   });
 
+  describe('a diamond-bound arrow label', () => {
+    const labelled = () => {
+      const store = new ElementStore();
+      const diamond = {
+        ...createShape({ shape: 'diamond', position: { x: 0, y: 0 }, size: { w: 100, h: 100 } }),
+        id: 'd',
+      };
+      const arrow = {
+        ...createArrow({
+          from: { x: -50, y: -50 },
+          to: { x: 50, y: 50 },
+          toBinding: { elementId: 'd' },
+        }),
+        id: 'arrow',
+      };
+      const label = { ...createBoundText(arrow, { text: 'label' }), id: 'label' };
+      store.add(diamond);
+      store.add(arrow);
+      store.add(label);
+      return store;
+    };
+    const centre = (store: ElementStore) => {
+      const { position, size } = textOf(store, 'label');
+      return { x: position.x + size.w / 2, y: position.y + size.h / 2 };
+    };
+
+    it('sits at the clipped midpoint', () => {
+      const store = labelled();
+      expect(centre(store).x).toBeCloseTo(-12.5, 1);
+      expect(centre(store).y).toBeCloseTo(-12.5, 1);
+    });
+
+    it('follows the clipped midpoint when the arrow moves', () => {
+      const store = labelled();
+      store.update('arrow', { from: { x: -30, y: -30 } });
+      expect(centre(store).x).toBeCloseTo(-2.5, 1);
+      expect(centre(store).y).toBeCloseTo(-2.5, 1);
+    });
+  });
+
   it('replaces an explicit rectangle-text width with the content width', () => {
     const store = new ElementStore();
     const rectangle = {

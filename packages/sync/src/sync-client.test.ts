@@ -835,6 +835,23 @@ describe('SyncClient snapshot-on-join', () => {
     expect(store.getById(valid.id)).toEqual(valid);
   });
 
+  it.each([
+    ['installs a diamond', 'diamond', true],
+    ['skips only the element with an unknown shape kind', 'hexagon', false],
+  ])('a snapshot %s', (_name, kind, installed) => {
+    const bus = makeBus();
+    const store = new ElementStore();
+    const peer = bus.endpoint();
+    new SyncClient({ flushIntervalMs: 0, store, transport: bus.endpoint(), clientId: 'B' }).start();
+    const valid = shape(7);
+    const elements = [{ ...shape(1), id: 'k', shape: kind }, valid];
+
+    peer.send(JSON.stringify({ from: 'X', op: { kind: 'snapshot', to: 'B', elements } }));
+
+    expect(store.getById('k') !== undefined).toBe(installed);
+    expect(store.getById(valid.id)).toEqual(valid);
+  });
+
   it('keeps an existing shape when an invalid frame upsert changes its type', () => {
     const bus = makeBus();
     const store = new ElementStore();

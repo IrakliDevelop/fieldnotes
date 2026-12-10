@@ -1,7 +1,10 @@
 import type { Bounds, Point } from '../core/types';
-import { distSqToSegment } from '../core/geometry';
+import { distSqToSegment, rotatePoint } from '../core/geometry';
 import type { ArrowElement } from './types';
 import { getAuthoredElbowRoute } from './elbow-routing';
+
+/** Bounds an arrow end clips against; a diamond is clipped at its rotated outline. */
+export type ArrowEndBounds = Bounds & { readonly diamond?: { readonly rotation: number } };
 
 export interface ArrowCurve {
   from: Point;
@@ -42,7 +45,7 @@ export function getArrowMidpoint(from: Point, to: Point, bend: number): Point {
 
 export function getArrowCurve(
   arrow: ArrowElement,
-  resolveBounds: (id: string) => Bounds | null,
+  resolveBounds: (id: string) => ArrowEndBounds | null,
 ): ArrowCurve {
   const control = getArrowControlPoint(arrow.from, arrow.to, arrow.bend);
   const fromBounds = arrow.fromBinding ? resolveBounds(arrow.fromBinding.elementId) : null;
@@ -71,7 +74,7 @@ export function getArrowCurve(
 
 export function getArrowLabelAnchor(
   arrow: ArrowElement,
-  resolveBounds: (id: string) => Bounds | null,
+  resolveBounds: (id: string) => ArrowEndBounds | null,
 ): Point {
   if (arrow.routing === 'elbow') {
     const route = getAuthoredElbowRoute(
@@ -181,7 +184,7 @@ export function isNearArrowCurve(
   point: Point,
   arrow: ArrowElement,
   threshold: number,
-  resolveBounds: (id: string) => Bounds | null,
+  resolveBounds: (id: string) => ArrowEndBounds | null,
 ): boolean {
   const curve = getArrowCurve(arrow, resolveBounds);
   return isNearBezierRange(point, arrow.from, arrow.to, arrow.bend, threshold, curve.t0, curve.t1);
@@ -223,7 +226,7 @@ function getExitT(
   from: Point,
   control: Point,
   to: Point,
-  bounds: Bounds,
+  bounds: ArrowEndBounds,
   fromStart: boolean,
 ): number {
   const endpoint = fromStart ? from : to;
@@ -248,7 +251,14 @@ function getExitT(
   return fromStart ? 1 : 0;
 }
 
-function isInsideBounds(point: Point, bounds: Bounds): boolean {
+function isInsideBounds(point: Point, bounds: ArrowEndBounds): boolean {
+  if (bounds.diamond) {
+    const halfW = bounds.w / 2;
+    const halfH = bounds.h / 2;
+    const center = { x: bounds.x + halfW, y: bounds.y + halfH };
+    const local = rotatePoint(point, center, -bounds.diamond.rotation);
+    return Math.abs(local.x - center.x) / halfW + Math.abs(local.y - center.y) / halfH <= 1;
+  }
   return (
     point.x >= bounds.x &&
     point.x <= bounds.x + bounds.w &&

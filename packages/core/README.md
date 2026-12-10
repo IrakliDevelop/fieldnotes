@@ -8,7 +8,7 @@ The framework-free canvas engine of Field Notes: drawing tools, shapes, notes, l
 - **Freehand drawing** — pencil tool with stroke smoothing and pressure-sensitive width
 - **Sticky notes** — editable text notes with customizable colors
 - **Arrows** — curved bezier and elbow arrows with element binding
-- **Shapes** — rectangles, ellipses with fill and stroke
+- **Shapes** — rectangles, ellipses and diamonds with fill and stroke
 - **Frames**: explicit, non-nested groups that clip their children
 - **Text** — standalone text elements with font size and alignment
 - **Images** — drag & drop or programmatic placement (canvas-rendered for proper layer ordering)
@@ -149,6 +149,111 @@ viewport.addShape({
 ```
 
 `addShape(opts?): string` creates a shape in a single undo step, selects the new shape, and returns its id. With no options it places a 100×100 rectangle centered in the current viewport — a keyboard-friendly path to shape creation.
+
+`shape: 'diamond'` draws a diamond whose corners are the midpoints of its box's sides. The shape
+tool draws one with `new ShapeTool({ shape: 'diamond' })` or `setOptions({ shape: 'diamond' })`.
+Its bound text sits in the middle half of the box, and the diamond grows so that box is the text's
+height plus 8px. Clicks hit its whole box, as for an ellipse. Curved and straight arrows attached
+to it end on its outline, also when it is rotated. Elbow arrows meet a corner; on a rotated
+diamond they land where they would on a rotated rectangle, at the middle of a side of the
+unrotated box.
+
+## Creating elements
+
+```typescript
+const ids = await viewport.createElements(
+  [
+    { type: 'shape', id: 'ask', x: 0, y: 0, width: 160, height: 60, label: 'Request' },
+    {
+      type: 'shape',
+      id: 'check',
+      shape: 'diamond',
+      x: 0,
+      y: 120,
+      width: 160,
+      height: 100,
+      label: 'Approved?',
+    },
+    { type: 'arrow', from: { id: 'ask' }, to: { id: 'check' }, label: 'review' },
+    { type: 'frame', x: 0, y: 0, title: 'Release', children: ['ask', 'check'] },
+  ],
+  { at: { x: 0, y: 0 } },
+);
+```
+
+`viewport.insertElements(elements, options?)` adds copies of `elements` with new ids as one undo
+step and resolves to the ids of the copies with no parent in the set:
+
+- Parents, bound text, arrow bindings, groups and element links are remapped to the copies; a
+  reference to an element outside the set is dropped. `editor`, `ownerId` and `audience` are
+  removed.
+- The copies land on the active layer, on top, even when that layer is locked, as a paste does.
+- `at` centres the set's bounding box on a world point; without it positions are kept. `select`
+  (default `true`) selects the inserted elements, switching to the select tool when one is
+  registered.
+- The elements are checked as a paste is. Extension elements the board did not register are
+  removed; anything else invalid, or an `at` that moves a coordinate out of the finite range,
+  rejects the promise with the board unchanged.
+- Images are re-hosted as on paste (`blob:` sources, and `data:` sources when `assets` is set). A
+  failed upload leaves the image out and calls `onImageError`. As on paste, the board does not
+  otherwise check image sources; the sync relay refuses disallowed schemes and runs its
+  `allowImageSrc` hook when set.
+- It resolves to `[]` without changes during a pointer gesture, inside `viewport.transaction` or
+  after `destroy()`. An insert that becomes busy after an upload has already uploaded its files.
+
+`viewport.createElements(skeletons, options?)` builds elements from skeletons, then inserts them
+the same way. `buildElements(skeletons, { registry, strings }?)` builds them without a board; it
+needs `DOMParser`, and a canvas or `setTextMeasurer` for exact text sizes. Skeleton types are
+`note`, `text`, `shape`, `arrow`, `frame`, `image` and `stroke`; each has `x` and `y` (arrows have
+`from` and `to`), and optional `id` (a local name other skeletons refer to), `group`, `rotation`,
+`locked` and `link`.
+
+- Plain text is escaped; `html: true` passes HTML, sanitised as a note's text is.
+- A `label` on a rectangle, ellipse, diamond or arrow becomes bound text, and the shape grows to
+  fit it. An empty label adds nothing; a label on a line is an error.
+- An arrow end `{ id }` attaches to that note, text, image or shape and starts at its centre.
+  Elbow arrows ignore `bend`.
+- A frame with neither `width` nor `height` fits its `children` with 24px padding.
+- A bad skeleton throws `Skeleton <index>: <reason>` before anything is built, such as
+  `duplicate id "a"`, `unknown id "b"` or `an arrow cannot bind to a frame`.
+
+Extension elements go through `insertElements`. [Creating elements](https://fieldnotesjs.dev/docs/creating-elements/)
+lists every field, default and error.
+
+## Library files
+
+A library file (`LIBRARY_FILE_EXTENSION`, `.fieldnoteslib`; `LIBRARY_MIME_TYPE`,
+`application/vnd.fieldnotes.library+json`) is JSON:
+`{ type: 'fieldnotes/library', version: 1, stateVersion, items: [{ id, name?, elements }] }`.
+
+```typescript
+const item = createLibraryItem(viewport, viewport.getSelectedIds(), 'Approval step');
+const text = serializeLibrary(item ? [item] : []);
+
+const items = parseLibrary(text, viewport.elementRegistry); // null when the file is invalid
+const [first] = items ?? [];
+if (first) await viewport.insertElements(first.elements, { at: { x: 0, y: 0 } });
+```
+
+- `createLibraryItem(viewport, ids?, name?)` takes `ids` (default: the selection) with their frame
+  children and bound text, leaves out HTML elements and host fields, and moves the set so its
+  bounding box starts at (0, 0). It returns `null` when nothing remains.
+- `parseLibrary(input, registry?)` reads untrusted text or parsed JSON. It returns `null` for text
+  over 16 MiB, a wrong `type`, a `version` other than 1, an unknown `stateVersion`, more than 1,000
+  items or an item with more than 2,000 elements. It removes HTML elements, images whose source is
+  not `http:`, `https:`, `data:image/` or relative, and disallowed links; skips items whose
+  elements fail the board's checks or have a coordinate, size or arrow bend beyond 1e9; renames
+  repeated item ids; and cuts names to 200 characters.
+
+`convertExcalidrawLibrary(input)` turns an Excalidraw library (version 1 or 2, text or parsed
+JSON) into `{ items, skipped }`, or `null` when it is not one. It fetches nothing. Shapes, lines,
+freedraw, text, labels, arrows with their bindings, and frames convert; `skipped` counts what was
+left out by key (`deleted`, the element type, `unknown`, and `error` for an item that could not be
+built). The conversion loses the hand-drawn look, hachure and cross-hatch fills (they become
+solid), dashed and dotted shape outlines, rounded corners, fonts, opacity except on strokes, start arrowheads
+and arrowhead styles, fills of closed multi-point lines and nested groups, and arrow ends point at
+element centres. [Creating elements](https://fieldnotesjs.dev/docs/creating-elements/#convert-an-excalidraw-library)
+has the full mapping. Library content keeps the licence its author gave it.
 
 ## Image Export
 
@@ -787,7 +892,7 @@ viewport.setTool('highlighter');
 
 ### Bound text
 
-Double-click or double-tap a rectangle, ellipse, or arrow to edit its text. Select one and press Enter to run the `selection.edit-text` action. See [Tools and input](https://fieldnotesjs.dev/docs/tools-and-input/#mouse-touch-and-pen) for the full interaction rules. Rectangles and ellipses grow for their text, do not shrink automatically, and cannot resize below the text's height. Arrow labels are text elements positioned at the curve midpoint. Arrows never grow.
+Double-click or double-tap a rectangle, ellipse, diamond or arrow to edit its text. Select one and press Enter to run the `selection.edit-text` action. See [Tools and input](https://fieldnotesjs.dev/docs/tools-and-input/#mouse-touch-and-pen) for the full interaction rules. Rectangles, ellipses and diamonds grow for their text, do not shrink automatically, and cannot resize below the text's height. Arrow labels are text elements positioned at the curve midpoint. Arrows never grow.
 
 `createBoundText(container, options)` creates the text child. `viewport.setBoundText(id, html)`
 creates, updates, or removes one and keeps the text change and any container growth in one undo
@@ -868,7 +973,7 @@ interface BaseElement {
 | `note`   | `size`, `text`, `backgroundColor`, `textColor`                                                                                                                    |
 | `arrow`  | `from`, `to`, `bend`, `routing`, `fixedSegments`, `color`, `width`, `fromBinding`, `toBinding`                                                                    |
 | `image`  | `size`, `src`, `flipX`, `flipY` (optional, saved only when `true`), `alt` (optional, saved only when non-empty, at most `MAX_IMAGE_ALT_LENGTH` = 2000 characters) |
-| `shape`  | `size`, `shape` (`rectangle` \| `ellipse` \| `line`), `strokeColor`, `fillColor`, `flip` (`boolean` — which bbox diagonal a line runs along)                      |
+| `shape`  | `size`, `shape` (`rectangle` \| `ellipse` \| `diamond` \| `line`), `strokeColor`, `fillColor`, `flip` (`boolean` — which bbox diagonal a line runs along)         |
 | `text`   | `size`, `text`, `fontSize`, `color`, `textAlign`                                                                                                                  |
 | `html`   | `size`                                                                                                                                                            |
 

@@ -2,6 +2,7 @@ import type { Point } from '../core/types';
 import type { ShapeKind } from '../elements/types';
 import type { Tool, ToolContext, PointerState } from './types';
 import { createShape } from '../elements/element-factory';
+import { diamondPath } from '../elements/renderers/shape-renderer';
 import { DEFAULT_THEME } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
 import type { ElementStyle } from '../elements/element-style';
@@ -177,6 +178,11 @@ export class ShapeTool implements Tool {
         ctx.stroke();
         break;
       }
+      case 'diamond':
+        diamondPath(ctx, { position, size });
+        if (this.fillColor !== 'none') ctx.fill();
+        ctx.stroke();
+        break;
       case 'line':
         ctx.lineCap = 'round';
         ctx.beginPath();

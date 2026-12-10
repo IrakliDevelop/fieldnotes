@@ -4,6 +4,7 @@ import type { Bounds, Point } from '../core/types';
 import { Quadtree } from '../core/quadtree';
 import {
   boundsIntersect,
+  getArrowEndBounds,
   getElementBounds,
   getElementVisualBounds,
   transferStrokeBounds,
@@ -322,7 +323,7 @@ export class ElementStore {
             registry: this.registry,
             resolveBounds: (id) => {
               const candidate = id === element.id ? element : getCandidate(id);
-              return candidate ? getElementBounds(candidate, this.registry) : null;
+              return candidate ? getArrowEndBounds(candidate, this.registry) : null;
             },
             remeasure: false,
           });
@@ -333,7 +334,7 @@ export class ElementStore {
                 : container;
             const box = getBoundTextBox(boundContainer, this.registry, (id) => {
               const candidate = id === element.id ? element : getCandidate(id);
-              return candidate ? getElementBounds(candidate, this.registry) : null;
+              return candidate ? getArrowEndBounds(candidate, this.registry) : null;
             });
             const laidOutSize = result.text.size ?? element.size;
             const size = laidOutSize;
@@ -539,7 +540,7 @@ export class ElementStore {
         registry: this.registry,
         resolveBounds: (id) => {
           const target = getCandidate(id);
-          return target ? getElementBounds(target, this.registry) : null;
+          return target ? getArrowEndBounds(target, this.registry) : null;
         },
         remeasure: false,
       });
@@ -682,7 +683,7 @@ export class ElementStore {
         registry: this.registry,
         resolveBounds: (id) => {
           const element = getCandidate(id);
-          return element ? getElementBounds(element, this.registry) : null;
+          return element ? getArrowEndBounds(element, this.registry) : null;
         },
         remeasure,
       });
@@ -705,11 +706,11 @@ export class ElementStore {
       }
       const oldWidth = getBoundTextBox(previous, this.registry, (target) => {
         const element = this.elements.get(target);
-        return element ? getElementBounds(element, this.registry) : null;
+        return element ? getArrowEndBounds(element, this.registry) : null;
       }).w;
       const nextWidth = getBoundTextBox(container, this.registry, (target) => {
         const element = getCandidate(target);
-        return element ? getElementBounds(element, this.registry) : null;
+        return element ? getArrowEndBounds(element, this.registry) : null;
       }).w;
       layout(container, text, Math.abs(oldWidth - nextWidth) > 1e-6);
     }

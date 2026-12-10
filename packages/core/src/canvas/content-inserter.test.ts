@@ -61,18 +61,19 @@ function setup(overrides: Partial<ContentInserterDeps> = {}) {
       calls.selections.push(ids);
     },
     requestRender: () => undefined,
-    addImage: (src, topLeft) => {
-      calls.addImage += 1;
-      const image = createImage({ position: topLeft, size: { w: 300, h: 200 }, src });
-      recorder.run(() => store.add(image));
-      return image.id;
-    },
+    isBusy: () => false,
     onImageError: (info) => {
       calls.imageErrors.push(info);
     },
     ...overrides,
   };
-  return { store, stack, queue, calls, inserter: new ContentInserter(deps) };
+  const inserter = new ContentInserter(deps);
+  const addImage = inserter.addImage.bind(inserter);
+  inserter.addImage = (...args) => {
+    calls.addImage += 1;
+    return addImage(...args);
+  };
+  return { store, stack, queue, calls, inserter };
 }
 
 const png = () => new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' });
@@ -140,6 +141,39 @@ describe('ContentInserter.insertText', () => {
     expect(inserter.insertText(' \n\t ', { x: 0, y: 0 })).toBeNull();
     expect(store.count).toBe(0);
     expect(stack.undoCount).toBe(0);
+  });
+});
+
+describe('ContentInserter.addShape and addImage', () => {
+  it('addShape centres a shape with no position and selects it', () => {
+    const { store, stack, calls, inserter } = setup();
+
+    const id = inserter.addShape({ size: { w: 40, h: 20 } }, () => ({ x: 5, y: 7 }));
+
+    expect(store.getById(id)).toMatchObject({
+      type: 'shape',
+      shape: 'rectangle',
+      position: { x: 5, y: 7 },
+      size: { w: 40, h: 20 },
+      layerId: 'layer-1',
+    });
+    expect(calls.selections).toEqual([[id]]);
+    expect(stack.undoCount).toBe(1);
+  });
+
+  it('addImage is one undo step on the active layer', () => {
+    const { store, stack, inserter } = setup();
+
+    const id = inserter.addImage('https://cdn/a.png', { x: 1, y: 2 }, { w: 30, h: 20 });
+
+    expect(store.getById(id)).toMatchObject({
+      type: 'image',
+      src: 'https://cdn/a.png',
+      position: { x: 1, y: 2 },
+      size: { w: 30, h: 20 },
+      layerId: 'layer-1',
+    });
+    expect(stack.undoCount).toBe(1);
   });
 });
 

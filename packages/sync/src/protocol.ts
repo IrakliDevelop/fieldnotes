@@ -1,5 +1,5 @@
 import { isAllowedLink, isValidIndexKey, MAX_ARROW_FIXED_SEGMENTS } from '@fieldnotes/core';
-import type { CanvasElement, ElementType, Layer } from '@fieldnotes/core';
+import type { CanvasElement, ElementType, Layer, ShapeKind } from '@fieldnotes/core';
 import type { AuthorityExtensionManifestEntry, DeepReadonly } from './authority-protocol';
 import {
   FOG_SYNC_PROTOCOL_VERSION,
@@ -151,6 +151,10 @@ const ELEMENT_TYPES = [
 type _ExhaustiveCheck = ElementType extends (typeof ELEMENT_TYPES)[number] ? true : never;
 const _elementTypesCoverAll: _ExhaustiveCheck = true;
 void _elementTypesCoverAll;
+const SHAPE_KINDS = ['rectangle', 'ellipse', 'diamond', 'line'] as const;
+// Compile-time exhaustiveness: errors if a core ShapeKind is missing from the allowlist above.
+const _shapeKindsCoverAll: ShapeKind extends (typeof SHAPE_KINDS)[number] ? true : never = true;
+void _shapeKindsCoverAll;
 
 export function isValidElement(el: unknown): el is SyncElement {
   if (!isRecord(el)) return false;
@@ -239,7 +243,7 @@ export function isValidElement(el: unknown): el is SyncElement {
       );
     case 'shape':
       return (
-        isEnum(el['shape'], ['rectangle', 'ellipse', 'line']) &&
+        isEnum(el['shape'], SHAPE_KINDS) &&
         isSize(el['size']) &&
         typeof el['strokeColor'] === 'string' &&
         isFiniteNumber(el['strokeWidth']) &&

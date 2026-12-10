@@ -1,7 +1,7 @@
 import type { ArrowElement, ArrowStrokeStyle } from '../types';
 import type { ElementStore } from '../element-store';
 import { getArrowCurve, getArrowEndTangent, getArrowLabelAnchor } from '../arrow-geometry';
-import { getElementBounds } from '../element-bounds';
+import { getArrowEndBounds } from '../element-bounds';
 import { getBoundText } from '../bound-text';
 import { getElbowRoute } from '../elbow-cache';
 import { textFontFamily } from '../text-layout';
@@ -31,7 +31,7 @@ export function renderArrow(
 ): void {
   const resolveBounds = (id: string) => {
     const element = store?.getById(id);
-    return element ? getElementBounds(element) : null;
+    return element ? getArrowEndBounds(element) : null;
   };
   const route = getElbowRoute(store, arrow);
   const curve = getArrowCurve(arrow, resolveBounds);

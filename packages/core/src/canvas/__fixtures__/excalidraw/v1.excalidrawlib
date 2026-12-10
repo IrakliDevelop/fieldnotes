@@ -1,0 +1,14 @@
+{
+  "type": "excalidrawlib",
+  "version": 1,
+  "source": "https://example.test",
+  "library": [
+    [
+      { "id": "v1-r", "type": "rectangle", "x": 0, "y": 0, "width": 60, "height": 40, "angle": 0, "strokeColor": "#000000", "backgroundColor": "transparent", "strokeWidth": 1, "opacity": 100, "groupIds": [], "isDeleted": false }
+    ],
+    [
+      { "id": "v1-e", "type": "ellipse", "x": 0, "y": 0, "width": 60, "height": 40, "angle": 0, "strokeColor": "#000000", "backgroundColor": "transparent", "strokeWidth": 1, "opacity": 100, "groupIds": [], "isDeleted": false },
+      { "id": "v1-t", "type": "text", "x": 10, "y": 50, "width": 40, "height": 25, "angle": 0, "strokeColor": "#000000", "backgroundColor": "transparent", "strokeWidth": 1, "opacity": 100, "groupIds": [], "isDeleted": false, "text": "Box", "originalText": "Box", "fontSize": 16, "textAlign": "left", "containerId": null }
+    ]
+  ]
+}

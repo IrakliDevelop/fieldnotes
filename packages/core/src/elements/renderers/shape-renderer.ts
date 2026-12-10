@@ -1,5 +1,6 @@
+import type { Point, Size } from '../../core/types';
 import type { ShapeElement } from '../types';
-import { lineEndpoints } from '../shape-geometry';
+import { diamondVertices, lineEndpoints } from '../shape-geometry';
 import { DEFAULT_THEME } from '../../canvas/theme';
 import type { ResolvedTheme } from '../../canvas/theme';
 
@@ -37,6 +38,10 @@ function fillShapePath(ctx: CanvasRenderingContext2D, shape: ShapeElement): void
       ctx.fill();
       break;
     }
+    case 'diamond':
+      diamondPath(ctx, shape);
+      ctx.fill();
+      break;
   }
 }
 
@@ -53,6 +58,10 @@ function strokeShapePath(ctx: CanvasRenderingContext2D, shape: ShapeElement): vo
       ctx.stroke();
       break;
     }
+    case 'diamond':
+      diamondPath(ctx, shape);
+      ctx.stroke();
+      break;
     case 'line': {
       const [a, b] = lineEndpoints(shape);
       ctx.lineCap = 'round';
@@ -63,4 +72,18 @@ function strokeShapePath(ctx: CanvasRenderingContext2D, shape: ShapeElement): vo
       break;
     }
   }
+}
+
+/** Traces a diamond's closed outline. */
+export function diamondPath(
+  ctx: CanvasRenderingContext2D,
+  shape: { position: Point; size: Size },
+): void {
+  const [top, right, bottom, left] = diamondVertices(shape);
+  ctx.beginPath();
+  ctx.moveTo(top.x, top.y);
+  ctx.lineTo(right.x, right.y);
+  ctx.lineTo(bottom.x, bottom.y);
+  ctx.lineTo(left.x, left.y);
+  ctx.closePath();
 }

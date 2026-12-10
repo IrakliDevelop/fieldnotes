@@ -141,6 +141,59 @@ describe('bound text', () => {
     expect(box.h).toBeCloseTo(42.42640687119285);
   });
 
+  it('uses the inscribed half box for a diamond', () => {
+    const registry = new ElementRegistry();
+    const diamond = createShape({
+      shape: 'diamond',
+      position: { x: 10, y: 20 },
+      size: { w: 100, h: 60 },
+    });
+
+    expect(isBoundTextContainer(diamond, registry)).toBe(true);
+    expect(getBoundTextBox(diamond, registry, () => null)).toEqual({ x: 35, y: 35, w: 50, h: 30 });
+  });
+
+  it('grows a diamond to twice the text height plus padding', () => {
+    setTextMeasurer((text) => text.length * 10);
+    const registry = new ElementRegistry();
+    const diamond = createShape({
+      shape: 'diamond',
+      position: { x: 0, y: 0 },
+      size: { w: 200, h: 20 },
+    });
+
+    const { container } = layoutBoundText(
+      diamond,
+      createBoundText(diamond, { text: 'Yes?' }, registry),
+      { registry, resolveBounds: () => null, remeasure: true },
+    );
+
+    expect(container).toMatchObject({ size: { w: 200, h: 68.8 } });
+  });
+
+  it('grows a rotated diamond with its top vertex fixed, as a rotated rectangle grows', () => {
+    setTextMeasurer((text) => text.length * 10);
+    const registry = new ElementRegistry();
+    const diamond = createShape({
+      shape: 'diamond',
+      position: { x: 10, y: 20 },
+      size: { w: 200, h: 20 },
+    });
+    diamond.rotation = Math.PI / 2;
+
+    const result = layoutBoundText(diamond, createBoundText(diamond, { text: 'Yes?' }, registry), {
+      registry,
+      resolveBounds: () => null,
+      remeasure: true,
+    });
+
+    expect(result.container).toMatchObject({ size: { w: 200, h: 68.8 } });
+    expect(result.container?.position?.x).toBeCloseTo(-14.4);
+    expect(result.container?.position?.y).toBeCloseTo(-4.4);
+    expect(result.text?.position?.x).toBeCloseTo(35.6);
+    expect(result.text?.position?.y).toBeCloseTo(16.8);
+  });
+
   it('measures a resize candidate at its padded inner width', () => {
     setTextMeasurer(() => 20);
     const registry = new ElementRegistry();

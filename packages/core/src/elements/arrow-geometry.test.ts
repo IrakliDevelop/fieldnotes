@@ -10,7 +10,10 @@ import {
   isNearBezier,
   getArrowBounds,
 } from './arrow-geometry';
-import { createArrow } from './element-factory';
+import { createArrow, createShape } from './element-factory';
+import { getArrowEndBounds } from './element-bounds';
+import { getAuthoredElbowRoute } from './elbow-routing';
+import type { CanvasElement } from './types';
 
 describe('getArrowControlPoint', () => {
   it('returns midpoint when bend is 0', () => {
@@ -131,6 +134,66 @@ describe('getArrowCurve', () => {
     expect(curve.t0).toBeGreaterThan(0);
     expect(curve.from.x).toBeCloseTo(100, 2);
     expect(curve.to.x).toBeCloseTo(300, 2);
+  });
+});
+
+describe('arrow ends on a diamond', () => {
+  const diamond = {
+    ...createShape({ shape: 'diamond', position: { x: 0, y: 0 }, size: { w: 100, h: 100 } }),
+    id: 'd',
+  };
+  const toDiamond = createArrow({
+    from: { x: -50, y: -50 },
+    to: { x: 50, y: 50 },
+    toBinding: { elementId: 'd' },
+  });
+  const ends = (d: CanvasElement) => (id: string) => (id === 'd' ? getArrowEndBounds(d) : null);
+
+  it("a diagonal arrow ends on a diamond's outline", () => {
+    const { to } = getArrowCurve(toDiamond, ends(diamond));
+    expect(to.x).toBeCloseTo(25, 1);
+    expect(to.y).toBeCloseTo(25, 1);
+  });
+
+  it("a rotated diamond's outline is used", () => {
+    const rotated = { ...diamond, rotation: Math.PI / 4 };
+    const arrow = createArrow({
+      from: { x: -50, y: 50 },
+      to: { x: 50, y: 50 },
+      toBinding: { elementId: 'd' },
+    });
+    expect(getArrowCurve(arrow, ends(rotated)).to.x).toBeCloseTo(14.645, 1);
+  });
+
+  it('a diamond rotates clockwise', () => {
+    const rotated = { ...diamond, rotation: Math.PI / 6 };
+    const arrow = createArrow({
+      from: { x: -50, y: 25 },
+      to: { x: 50, y: 25 },
+      toBinding: { elementId: 'd' },
+    });
+    expect(getArrowCurve(arrow, ends(rotated)).to.x).toBeCloseTo(6.699, 1);
+  });
+
+  it.each(['rectangle', 'ellipse'] as const)('a %s end is unchanged', (shape) => {
+    const box = {
+      ...createShape({ shape, position: { x: 0, y: 0 }, size: { w: 100, h: 100 } }),
+      id: 'd',
+    };
+    const { to } = getArrowCurve(toDiamond, ends(box));
+    expect(to.x).toBeCloseTo(0, 1);
+    expect(to.y).toBeCloseTo(0, 1);
+  });
+
+  it('elbow arrows still meet a vertex', () => {
+    const arrow = createArrow({
+      from: { x: -50, y: 50 },
+      to: { x: 50, y: 50 },
+      routing: 'elbow',
+      toBinding: { elementId: 'd' },
+    });
+    const route = getAuthoredElbowRoute(arrow, null, getArrowEndBounds(diamond));
+    expect(route.points.at(-1)).toEqual({ x: 0, y: 50 });
   });
 });
 

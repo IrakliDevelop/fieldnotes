@@ -58,17 +58,17 @@ While a note or text element is being edited, its text is a multi-line textbox n
 
 ## How an element is described
 
-| Element                    | Spoken                                                                 |
-| -------------------------- | ---------------------------------------------------------------------- |
-| Note                       | "Note: " and its text                                                  |
-| Text                       | "Text: " and its text                                                  |
-| Rectangle, ellipse, line   | "Rectangle", "Ellipse" or "Line", then ": " and its text if it has any |
-| Arrow                      | "Arrow", its label, and "from" and "to" the elements it is attached to |
-| Image                      | "Image", then ": " and its alt text if it has any                      |
-| Frame                      | "Frame", then ": " and its title if it has one                         |
-| Stroke                     | "Drawing"                                                              |
-| HTML element               | "Embedded content"                                                     |
-| Element type from a plugin | its `describe` result, else its kind and `searchText`, else its kind   |
+| Element                           | Spoken                                                                            |
+| --------------------------------- | --------------------------------------------------------------------------------- |
+| Note                              | "Note: " and its text                                                             |
+| Text                              | "Text: " and its text                                                             |
+| Rectangle, ellipse, diamond, line | "Rectangle", "Ellipse", "Diamond" or "Line", then ": " and its text if it has any |
+| Arrow                             | "Arrow", its label, and "from" and "to" the elements it is attached to            |
+| Image                             | "Image", then ": " and its alt text if it has any                                 |
+| Frame                             | "Frame", then ": " and its title if it has one                                    |
+| Stroke                            | "Drawing"                                                                         |
+| HTML element                      | "Embedded content"                                                                |
+| Element type from a plugin        | its `describe` result, else its kind and `searchText`, else its kind              |
 
 Text longer than 80 characters is cut at the last word break within the first 80 and ends with "…". Alt text is spoken whole. An arrow end on a hidden layer is left out, and an end that is itself an arrow is spoken as "Arrow".
 
