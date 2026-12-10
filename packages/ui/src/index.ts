@@ -19,6 +19,8 @@ export type { FormatPanelOptions, StyleKey } from './format-panel';
 export type { FormatContext, FormatSection } from './format-sections';
 export { createLayersPanel } from './layers-panel';
 export type { LayersPanelOptions } from './layers-panel';
+export { createLibraryPanel } from './library-panel';
+export type { LibraryPanelOptions } from './library-panel';
 export { createLocalLibrary } from './local-library';
 export type { LocalLibrary, LocalLibraryOptions } from './local-library';
 export { mountEditor } from './editor';
