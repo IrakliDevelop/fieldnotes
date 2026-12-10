@@ -3,7 +3,14 @@ import { Component, NgZone, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import * as ui from '@fieldnotes/ui';
 import { SelectTool } from '@fieldnotes/core';
-import type { ColorPickerOptions, EditorOptions, ToolbarOptions, UiPiece } from '@fieldnotes/ui';
+import type { LibraryItem } from '@fieldnotes/core';
+import type {
+  ColorPickerOptions,
+  EditorOptions,
+  LibraryPanelOptions,
+  ToolbarOptions,
+  UiPiece,
+} from '@fieldnotes/ui';
 import { FieldNotesCanvas } from '@fieldnotes/angular';
 import { countOpenListeners } from '../../src/test-utils/count-listeners';
 import {
@@ -11,6 +18,7 @@ import {
   Editor,
   FormatPanel,
   LayersPanel,
+  LibraryPanel,
   ThemeSwitch,
   Toolbar,
   ZoomBar,
@@ -21,6 +29,13 @@ vi.mock('@fieldnotes/ui', async (importOriginal) => ({
 }));
 
 const actual = await vi.importActual<typeof ui>('@fieldnotes/ui');
+
+const item = (name: string): LibraryItem => ({ id: name, name, elements: [] });
+const itemNames = (root: Element) =>
+  [...root.querySelectorAll('.fieldnotes-ui-library-item')].map((button) =>
+    button.getAttribute('aria-label'),
+  );
+const onItemsChange = () => undefined;
 
 function makeContext(): CanvasRenderingContext2D {
   const handler: ProxyHandler<Record<string, unknown>> = {
@@ -109,6 +124,16 @@ class OptionsHost {
 class EditorHost {
   readonly shown = signal(true);
   readonly options = signal<EditorOptions>({ zoomBar: false });
+}
+
+@Component({
+  imports: [FieldNotesCanvas, LibraryPanel],
+  template:
+    '<fn-canvas>@if (shown()) {<fn-library-panel class="host" [options]="options()" />}</fn-canvas>',
+})
+class LibraryHost {
+  readonly shown = signal(true);
+  readonly options = signal<LibraryPanelOptions>({ items: [item('Box')], onItemsChange });
 }
 
 const onChange = () => undefined;
@@ -220,6 +245,45 @@ describe('@fieldnotes/angular/ui', () => {
     await fixture.whenStable();
     expect(destroys.count).toBe(1);
     expect(root?.isConnected).toBe(false);
+  });
+
+  it('<fn-library-panel> shows its items, follows new options and is destroyed once', async () => {
+    let destroys = 0;
+    const create = vi.spyOn(ui, 'createLibraryPanel').mockImplementation((viewport, options) => {
+      const piece = actual.createLibraryPanel(viewport, options);
+      const destroy = piece.destroy.bind(piece);
+      return {
+        ...piece,
+        element: piece.element,
+        destroy: () => {
+          destroys++;
+          destroy();
+        },
+      };
+    });
+    const fixture = TestBed.createComponent(LibraryHost);
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    const root = element.querySelector('.fieldnotes-ui-library-panel');
+    expect(root?.parentElement?.className).toBe('host');
+    expect(itemNames(element)).toEqual(['Box']);
+    fixture.componentInstance.options.set({ items: [item('Box'), item('Star')], onItemsChange });
+    await fixture.whenStable();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(element.querySelector('.fieldnotes-ui-library-panel')).toBe(root);
+    expect(itemNames(element)).toEqual(['Box', 'Star']);
+    fixture.componentInstance.shown.set(false);
+    await fixture.whenStable();
+    expect(destroys).toBe(1);
+  });
+
+  it('<fn-editor> with options.library shows the library toggle and panel', async () => {
+    const fixture = TestBed.createComponent(EditorHost);
+    fixture.componentInstance.options.set({ library: { items: [item('Box')], onItemsChange } });
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.fieldnotes-ui-toggle-library')).not.toBeNull();
+    expect(itemNames(element)).toEqual(['Box']);
   });
 
   it('mounts a colour picker without a canvas, updates it and destroys it once', async () => {

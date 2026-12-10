@@ -5,5 +5,6 @@ export {
   Editor,
   FormatPanel,
   LayersPanel,
+  LibraryPanel,
   ColorPicker,
 } from './components';

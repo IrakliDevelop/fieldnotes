@@ -1,8 +1,17 @@
-import { Component, ElementRef, afterNextRender, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  afterNextRender,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import {
   createColorPicker,
   createFormatPanel,
   createLayersPanel,
+  createLibraryPanel,
   createThemeSwitch,
   createToolbar,
   createZoomBar,
@@ -13,6 +22,7 @@ import type {
   EditorOptions,
   FormatPanelOptions,
   LayersPanelOptions,
+  LibraryPanelOptions,
   ThemeSwitchOptions,
   ToolbarOptions,
   ZoomBarOptions,
@@ -67,6 +77,18 @@ export class LayersPanel {
 
   constructor() {
     mountPiece(createLayersPanel, this.options);
+  }
+}
+
+/** Mounts the @fieldnotes/ui library panel inside <fn-canvas>. */
+@Component({ selector: 'fn-library-panel', template: '', styles: ':host { display: block; }' })
+export class LibraryPanel {
+  readonly options = input.required<LibraryPanelOptions>();
+
+  constructor() {
+    // mountPiece's create takes optional options; this piece requires them. Untracked, so a new
+    // options value updates the panel instead of recreating it.
+    mountPiece((viewport) => createLibraryPanel(viewport, untracked(this.options)), this.options);
   }
 }
 
