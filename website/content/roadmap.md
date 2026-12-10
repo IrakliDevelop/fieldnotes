@@ -47,7 +47,7 @@
 - Lasso selection, flipping the selection, setting the selection from code in every binding, a plain wheel that pans (Ctrl or ⌘ and the wheel zooms), and boards that stay sharp when the pixel density changes
 - Keyboard navigation of the board, announcements for screen readers, reduced motion, focus rings and image alt text
 - Translations: strings tables for the board and the editor interface that switch language while the board is open, and a board and editor interface that lay out right to left
-- A library panel in @fieldnotes/ui: drag or tap shapes onto the board, save the selection, and import Field Notes and Excalidraw libraries
+- A library panel in @fieldnotes/ui: drag or tap saved items onto the board, add the selection as an item, and import Field Notes and Excalidraw libraries
 
 ## Next
 

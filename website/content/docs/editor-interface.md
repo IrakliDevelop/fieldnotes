@@ -78,7 +78,7 @@ Tool and action names and the key names in shortcut hints come from the board's 
 
 ## Right to left
 
-Under `dir="rtl"` on the page, the container or a shadow host, or a CSS `direction: rtl`, the wide layout puts the format panel and the zoom bar on the right and the layers panel on the left. Left and Right reverse in the toolbar and the theme switch, a flyout lines up with its button's right edge, and the undo and redo icons are mirrored. Other icons and the board's content stay as they are. See [Translations](/docs/translations/#right-to-left).
+Under `dir="rtl"` on the page, the container or a shadow host, or a CSS `direction: rtl`, the wide layout puts the format panel and the zoom bar on the right and the layers and library panels on the left. Left and Right reverse in the toolbar, the theme switch and the library grid, a flyout lines up with its button's right edge, and the undo and redo icons are mirrored. Other icons and the board's content stay as they are. See [Translations](/docs/translations/#right-to-left).
 
 ## Framework components
 

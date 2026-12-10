@@ -13,12 +13,12 @@ The library panel in `@fieldnotes/ui` shows [library items](/docs/creating-eleme
 
 ::code{example="libraries" region="mount"}
 
-- The library toggle sits after the layers toggle. In the wide layout the panel opens on the right, where the layers panel does, and only one of the two is open at a time. Below wide it opens as a sheet above the toolbar.
+- The library toggle sits after the layers toggle. In the wide layout (901px or more with a fine pointer) the panel opens on the right, where the layers panel does, and only one of the two is open at a time. In a narrower container, or with a coarse pointer, it opens as a sheet above the toolbar.
 - `update(options)` replaces every option, so pass the same options with the new `items`, as above. `editor.libraryPanel` is the panel, or `null` without `library`.
 
 ## Keep the library in localStorage
 
-`createLocalLibrary(key, options)` returns `{ items, set, subscribe }` for the list stored under `key` (default `fieldnotes-library`):
+`createLocalLibrary(key?, options?)` returns `{ items, set, subscribe }` for the list stored under `key` (default `fieldnotes-library`):
 
 - `set(items)` saves the list as a library file and calls every subscriber. When storage is full, blocked or missing, the list is kept in memory only.
 - `subscribe(listener)` returns a function that unsubscribes.
@@ -32,14 +32,14 @@ A stored value `parseLibrary` cannot read comes back as an empty list. To keep t
 - A tap, click, Enter or Space on an item inserts it at the centre of the view.
 - With a mouse or pen, a drag starts once the pointer moves 4px. With touch, hold the item still for 300ms, then drag; moving more than 8px first scrolls the grid instead. A thumbnail follows the pointer, and letting go over the board inserts the item centred on the pointer.
 - Escape, a second finger or other pointer, or letting go off the board or over the editor's controls cancels the drag.
-- In `mountEditor`, below the wide layout, the sheet hides once a drag starts, so the board is free to drop on, and stays closed after it. In the wide layout the panel stays open.
+- In `mountEditor`, in a narrower container or with a coarse pointer, the library sheet hides when a drag starts and stays closed after it, so the board is free to drop on. In the wide layout the panel stays open.
 
-The inserted copies go through [`insertElements`](/docs/creating-elements/#insert-elements): they are selected, and the insert is one [undo step](/docs/undo-and-history/). The board announces "Inserted" and the item's name to screen readers. An item without a name is called by its place in the grid: "Item 3".
+The inserted copies go through [`insertElements`](/docs/creating-elements/#insert-elements): they are selected, and the insert is one [undo step](/docs/undo-and-history/). The board [announces](/docs/accessibility/#what-the-board-announces) "Inserted" and the item's name to screen readers. An item without a name is called by its place in the grid: "Item 3".
 
 ## Add, import, export and remove
 
 - Add selection makes an item from the selection with [`createLibraryItem`](/docs/creating-elements/#library-files) and appends it. It is disabled while nothing is selected.
-- Import opens a file picker for `.fieldnoteslib`, `.excalidrawlib` and `.json` files up to 16 MiB. The file is read with `parseLibrary`, and when that fails, with `convertExcalidrawLibrary`. The items read are appended, and the board announces how many were imported and how many elements were skipped. A larger file, or one neither can read, adds nothing, and the board announces that it is not a library Field Notes can read.
+- Import opens a file picker for `.fieldnoteslib`, `.excalidrawlib` and `.json` files up to 16 MiB. The file is read with `parseLibrary`, and when that fails, with `convertExcalidrawLibrary`. The items read are appended, and the board [announces](/docs/accessibility/#what-the-board-announces) how many were imported and how many elements were skipped. A larger file, or one neither can read, adds nothing, and the board announces that it is not a library Field Notes can read.
 - Export downloads the list as `library.fieldnoteslib`. It is disabled while the library is empty.
 - Each item has a remove button, and Delete or Backspace removes the focused item. Removing asks for no confirmation and is not an undo step: the item is gone from the list you store.
 
@@ -49,7 +49,7 @@ Thumbnails are SVG images drawn in the board's theme and redrawn when the theme 
 
 ## Keyboard
 
-The grid is one tab stop. Left and Right move one item, and swap under right to left. Up and Down move one row, Home and End go to the first and last item, and Delete or Backspace removes the focused item. These keys stay in the grid, so Delete there never deletes the selection on the board.
+The grid is one tab stop. Left and Right move one item, reversed when the page is [right to left](/docs/translations/#right-to-left). Up and Down move one row, Home and End go to the first and last item, and Delete or Backspace removes the focused item. These keys stay in the grid, so Delete there never deletes the selection on the board.
 
 ## Place the panel yourself
 

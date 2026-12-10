@@ -78,7 +78,7 @@ describe('parseRoadmap', () => {
     expect(camera).toBeLessThan(frames);
     expect(frames).toBeLessThan(shortcuts);
     expect(roadmap.built.at(-1)).toBe(
-      'A library panel in @fieldnotes/ui: drag or tap shapes onto the board, save the selection, and import Field Notes and Excalidraw libraries',
+      'A library panel in @fieldnotes/ui: drag or tap saved items onto the board, add the selection as an item, and import Field Notes and Excalidraw libraries',
     );
     expect(roadmap.built.at(-2)).toBe(
       'Translations: strings tables for the board and the editor interface that switch language while the board is open, and a board and editor interface that lay out right to left',

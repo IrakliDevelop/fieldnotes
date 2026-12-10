@@ -324,7 +324,7 @@ See [Libraries](https://fieldnotesjs.dev/docs/libraries/) for the whole guide.
   opens on the right, and so does the library panel, one at a time.
 - Narrow (601px to 900px, or a coarse pointer): toolbar at the bottom, zoom bar top left with only
   fit, undo and redo. The panels open as sheets above the toolbar, one at a time. The library
-  sheet hides while a library item is dragged and closes when the drag ends.
+  sheet hides when a drag starts and stays closed after it.
 - Compact (600px or less): as narrow, with a 2px gap between the panel toggles and the theme
   switch.
 
@@ -493,10 +493,10 @@ from the board's `keys`, so they match the command palette.
 In the layer strings, `{name}` is the layer's name and `{n}` is the number of the new layer;
 `{percent}` in `zoomPercent` is the zoom level. In the library strings, `{name}` is the item's name,
 or its `libraryItem` label with `{n}` its place in the grid. The default `libraryImported` is a
-function: it writes "1 item" for one and leaves out the skipped part when nothing was skipped. An
-entry that takes a value can also be a function of it, as `layerHide` is in the example below. A new
-layer from the layers panel is named with `layerNew` when you set it, and otherwise with the board's
-`names.layer`.
+function: it writes "Imported 3 items; 2 elements skipped", with "1 item" and "1 element" for one,
+and leaves out the part after the semicolon when nothing was skipped. An entry that takes a value
+can also be a function of it, as `layerHide` is in the example below. A new layer from the layers
+panel is named with `layerNew` when you set it, and otherwise with the board's `names.layer`.
 
 `mountEditor`'s `boardStrings` option passes the board's strings table to `viewport.setStrings`: on
 mount when it is set, and on `update()` when it is a different object, so leaving it out of an
@@ -575,7 +575,7 @@ replaces the table. See [Translations](https://fieldnotesjs.dev/docs/translation
 | `libraryInserted`     | `Inserted {name}`                                             | Announced after an insert                             |
 | `libraryAdded`        | `Added {name} to the library`                                 | Announced after Add selection                         |
 | `libraryRemoved`      | `Removed {name}`                                              | Announced after a remove                              |
-| `libraryImported`     | `Imported {count} items; {skipped} elements skipped`          | Announced after an import                             |
+| `libraryImported`     | (function)                                                    | Announced after an import                             |
 | `libraryImportFailed` | `This file is not a library Field Notes can read.`            | Announced when an import fails                        |
 
 ```ts
