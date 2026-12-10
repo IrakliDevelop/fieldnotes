@@ -42,10 +42,16 @@ export class NoteToolbar {
   private readonly fontSizePresets: FontSizePreset[];
   private theme: ResolvedTheme = DEFAULT_THEME;
   private readonly strings: () => BoardStrings;
+  private readonly board: (() => Element) | undefined;
 
-  constructor(fontSizePresets: FontSizePreset[] | undefined, strings: () => BoardStrings) {
+  constructor(
+    fontSizePresets: FontSizePreset[] | undefined,
+    strings: () => BoardStrings,
+    board?: () => Element,
+  ) {
     this.fontSizePresets = fontSizePresets ?? DEFAULT_FONT_SIZE_PRESETS;
     this.strings = strings;
+    this.board = board;
   }
 
   setTheme(theme: ResolvedTheme): void {
@@ -58,7 +64,8 @@ export class NoteToolbar {
     this.anchor = anchor;
     this.positionProvider = positionProvider ?? null;
     this.el = this.createToolbarElement();
-    if (isRtl(anchor)) this.el.dir = 'rtl';
+    // The anchor sits in the ltr dom layer with dir="auto", so read the board instead.
+    if (this.board && isRtl(this.board())) this.el.dir = 'rtl';
     document.body.appendChild(this.el);
     this.positionToolbar();
     this.selectionListener = () => this.updateActiveStates();

@@ -991,6 +991,38 @@ describe('Viewport', () => {
       viewport.destroy();
     });
 
+    it.each([
+      { boardDir: 'rtl', text: 'Test', rtl: true },
+      { boardDir: 'ltr', text: 'مرحبا', rtl: false },
+    ])(
+      'note toolbar follows a $boardDir board, not the note text $text',
+      async ({ boardDir, text, rtl }) => {
+        container.dir = boardDir;
+        const recording = installRecordingContexts();
+        const viewport = new Viewport(container);
+        try {
+          const note = createNote({
+            position: { x: 10, y: 10 },
+            size: { w: 200, h: 100 },
+            text,
+            layerId: viewport.layerManager.activeLayerId,
+          });
+          viewport.store.add(note);
+          (
+            viewport as unknown as { interactions: { startEditingElement: (id: string) => void } }
+          ).interactions.startEditingElement(note.id);
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          const toolbar = document.querySelector<HTMLElement>('[data-note-toolbar]');
+          if (!toolbar) throw new Error('expected toolbar');
+          expect(toolbar.dir === 'rtl').toBe(rtl);
+          expect(toolbar.querySelector('select')?.style.marginInlineStart).toBe('4px');
+        } finally {
+          viewport.destroy();
+          recording.restore();
+        }
+      },
+    );
+
     it('ignores dblclick on non-note/text elements', () => {
       const viewport = new Viewport(container);
       const imageId = viewport.addImage('data:image/png;base64,abc', { x: 10, y: 10 });

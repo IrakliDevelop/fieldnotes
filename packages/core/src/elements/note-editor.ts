@@ -19,6 +19,8 @@ export interface NoteEditorOptions {
   toolbar?: boolean;
   /** Read on use; DEFAULT_BOARD_STRINGS when absent. */
   strings?: () => BoardStrings;
+  /** Read on show; the toolbar copies this element's direction. */
+  board?: () => Element;
 }
 
 function ensureEditorStyles(): void {
@@ -62,7 +64,9 @@ export class NoteEditor {
   constructor(options?: NoteEditorOptions) {
     this.strings = options?.strings ?? (() => DEFAULT_BOARD_STRINGS);
     this.toolbar =
-      options?.toolbar === false ? null : new NoteToolbar(options?.fontSizePresets, this.strings);
+      options?.toolbar === false
+        ? null
+        : new NoteToolbar(options?.fontSizePresets, this.strings, options?.board);
   }
 
   get isEditing(): boolean {

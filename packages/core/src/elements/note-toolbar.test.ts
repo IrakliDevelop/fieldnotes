@@ -277,12 +277,15 @@ describe('NoteToolbar', () => {
     german.hide();
   });
 
-  it('rtl: follows a right-to-left anchor', () => {
+  it('rtl: follows a right-to-left board', () => {
     const page = document.createElement('div');
     page.dir = 'rtl';
     document.body.appendChild(page);
-    page.appendChild(container);
-    const toolbar = new NoteToolbar(undefined, () => DEFAULT_BOARD_STRINGS);
+    const toolbar = new NoteToolbar(
+      undefined,
+      () => DEFAULT_BOARD_STRINGS,
+      () => page,
+    );
     toolbar.show(container);
     const element = toolbar.getElement();
     expect(element?.dir).toBe('rtl');

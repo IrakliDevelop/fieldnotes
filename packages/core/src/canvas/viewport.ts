@@ -263,6 +263,7 @@ export class Viewport {
       fontSizePresets: options.fontSizePresets,
       toolbar: options.toolbar,
       strings: () => this.strings.get(),
+      board: () => this.wrapper,
     });
     this.noteEditor.setTheme(this.theme);
     this.noteEditor.setOnInput((id) => this.interactions.liveFitHeight(id));
