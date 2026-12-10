@@ -8,6 +8,7 @@ import type {
   ActionMenuPlacement,
   ActionSource,
   AddShapeOptions,
+  InsertElementsOptions,
   BoardStrings,
   BoardStringsInput,
   CreateFrameOptions,
@@ -241,6 +242,22 @@ describe('core public surface', () => {
     expectTypeOf<Parameters<FN.Viewport['addShape']>[0]>().toEqualTypeOf<
       AddShapeOptions | undefined
     >();
+  });
+
+  it('exports InsertElementsOptions as the insertElements options and keeps its helpers internal', () => {
+    expectTypeOf<Parameters<FN.Viewport['insertElements']>[1]>().toEqualTypeOf<
+      InsertElementsOptions | undefined
+    >();
+    for (const name of [
+      'insertClones',
+      'offsetElement',
+      'prepareTemplate',
+      'diamondVertices',
+      'diamondPath',
+      'getArrowEndBounds',
+    ]) {
+      expect(name in FN, `${name} should not be exported`).toBe(false);
+    }
   });
 
   it('exports the motion setting type and keeps the motion source internal', () => {

@@ -329,6 +329,7 @@ export type {
   AssetResolver,
   AssetUploadContext,
   ImageErrorInfo,
+  InsertElementsOptions,
 } from './canvas/content-inserter';
 export {
   getArrowControlPoint,

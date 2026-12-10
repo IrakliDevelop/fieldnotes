@@ -4,6 +4,9 @@ import type { Point } from '../core/types';
 import { createId } from '../elements/create-id';
 import { ElementStore, replayWithoutDerivation } from '../elements/element-store';
 import { elementLink, parseElementLink } from '../elements/link';
+import { dropDanglingReferences } from '../elements/element-hierarchy';
+import { generateNKeysBetween } from '../core/fractional-index';
+import { CANVAS_STATE_VERSION, parseElements } from '../core/state-serializer';
 
 export interface CloneTarget {
   readonly store: ElementStore;
@@ -28,6 +31,27 @@ export function offsetElement(element: CanvasElement, offset: Point): void {
     }));
   }
   delete element.cachedControlPoint;
+}
+
+/** Validated copies for `insertClones`: host fields and outside references dropped; throws when invalid. */
+export function prepareTemplate(
+  elements: readonly CanvasElement[],
+  registry: ElementRegistry,
+): CanvasElement[] {
+  const copies = elements.map((el) => structuredClone(el));
+  const ids = new Set(copies.map((el) => el.id));
+  const keys = generateNKeysBetween(null, null, copies.length);
+  dropDanglingReferences(copies);
+  copies.forEach((copy, i) => {
+    // ownerId and audience belong to the source board's host, not this one.
+    for (const key of ['editor', 'ownerId', 'audience']) Reflect.deleteProperty(copy, key);
+    const linkTarget = copy.link ? parseElementLink(copy.link) : null;
+    if (linkTarget !== null && !ids.has(linkTarget)) delete copy.link;
+    // Provisional keys so the validator accepts the set; insertClones resets both.
+    copy.index = keys[i] ?? '';
+    copy.version = 1;
+  });
+  return parseElements(copies, CANVAS_STATE_VERSION, registry);
 }
 
 /** Adds copies with new ids, remapped parents, bound text, bindings, groups and element links, moved by `offset`; returns the root ids. Throws before mutating when the copies are invalid. */

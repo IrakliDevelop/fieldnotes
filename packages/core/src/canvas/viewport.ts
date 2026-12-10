@@ -31,7 +31,7 @@ import { HistoryStack } from '../history/history-stack';
 import { HistoryRecorder } from '../history/history-recorder';
 import { InsertQueue } from './insert-queue';
 import { ContentInserter, textToolStyle } from './content-inserter';
-import type { AddShapeOptions } from './content-inserter';
+import type { AddShapeOptions, InsertElementsOptions } from './content-inserter';
 import { getBoundText, getBoundTextContainerId, writeBoundText } from '../elements/bound-text';
 import { exportState as exportCanvasState, parseState } from '../core/state-serializer';
 import type { ExportImageOptions } from './export-image';
@@ -443,6 +443,8 @@ export class Viewport {
       },
       setSelection: (ids) => this.getSelectTool()?.setSelection(ids),
       requestRender: () => this.requestRender(),
+      isBusy: () =>
+        this.destroyed || this.inputHandler.isToolGestureActive || this.transactionDepth > 0,
       assets: options.assets,
       onImageError: reportImageError,
     });
@@ -1146,6 +1148,14 @@ export class Viewport {
 
   addShape(opts: AddShapeOptions = {}): string {
     return this.inserter.addShape(opts, (size) => this.centeredPosition(size));
+  }
+
+  /** Inserts copies of `elements` with new ids on the active layer as one undo step; resolves to the root ids. */
+  insertElements(
+    elements: readonly CanvasElement[],
+    options?: InsertElementsOptions,
+  ): Promise<string[]> {
+    return this.inserter.insertTemplate(elements, options);
   }
 
   getBoundText(containerId: string) {

@@ -61,6 +61,7 @@ function setup(overrides: Partial<ContentInserterDeps> = {}) {
       calls.selections.push(ids);
     },
     requestRender: () => undefined,
+    isBusy: () => false,
     onImageError: (info) => {
       calls.imageErrors.push(info);
     },

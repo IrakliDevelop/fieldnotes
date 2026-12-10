@@ -7,6 +7,8 @@ import type { Tool } from '../tools/types';
 import { createImage, createShape, createText } from '../elements/element-factory';
 import { escapePlainTextHtml } from '../elements/note-sanitizer';
 import { measureText } from '../elements/text-measure';
+import { getElementsBoundingBox } from '../elements/bounds';
+import { insertClones, offsetElement, prepareTemplate } from './insert-clones';
 import { isBoardFile, isSceneImageFile, isTextFile, readSceneFile } from './scene-file';
 
 /** Why the host is being asked to upload an image. */
@@ -28,6 +30,14 @@ export interface ImageErrorInfo {
 }
 
 export type InsertKind = 'drop' | 'paste';
+
+/** `viewport.insertElements` options. */
+export interface InsertElementsOptions {
+  /** World point the inserted set's bounding box is centred on; absent keeps positions. */
+  readonly at?: Point;
+  /** Select the inserted roots, switching to the select tool when one is registered. Default true. */
+  readonly select?: boolean;
+}
 
 /** `viewport.addShape` options. */
 export interface AddShapeOptions {
@@ -74,6 +84,8 @@ export interface ContentInserterDeps {
   switchToSelect: () => void;
   setSelection: (ids: string[]) => void;
   requestRender: () => void;
+  /** A gesture or host transaction is open, or the viewport is gone: inserts resolve `[]`. */
+  isBusy: () => boolean;
   assets?: AssetResolver;
   onImageError: (info: ImageErrorInfo) => void;
 }
@@ -138,6 +150,48 @@ export class ContentInserter {
     void this.rehostAll(elements).then((kept) =>
       this.deps.insertWhenIdle(() => this.deps.insertElements(kept, anchor)),
     );
+  }
+
+  async insertTemplate(
+    elements: readonly CanvasElement[],
+    options: InsertElementsOptions = {},
+  ): Promise<string[]> {
+    if (this.deps.isBusy()) return [];
+    const registry = this.deps.elementRegistry;
+    let kept = prepareTemplate(elements, registry);
+    // Only await when needed, so a plain insert lands before the promise settles.
+    if (kept.some((el) => this.needsRehost(el))) {
+      kept = await this.rehostAll(kept);
+      if (this.deps.isBusy()) return [];
+    }
+    const box = options.at ? getElementsBoundingBox(kept, registry) : null;
+    const offset =
+      options.at && box
+        ? { x: options.at.x - (box.x + box.w / 2), y: options.at.y - (box.y + box.h / 2) }
+        : { x: 0, y: 0 };
+    // A non-finite offset shows up in every moved position.
+    for (const el of kept) {
+      offsetElement(el, offset);
+      if (!hasFiniteCoordinates(el)) {
+        throw new Error('Inserted elements must have finite coordinates');
+      }
+    }
+    const ids = insertClones(
+      kept,
+      { x: 0, y: 0 },
+      {
+        store: this.deps.store,
+        registry,
+        layerId: this.deps.getActiveLayerId(),
+        run: (mutate) => this.deps.transaction(mutate),
+      },
+    );
+    if (options.select !== false && ids.length > 0) {
+      this.deps.switchToSelect();
+      this.deps.setSelection(ids);
+    }
+    this.deps.requestRender();
+    return ids;
   }
 
   claimsFile(file: { name?: string; type: string }, kind: InsertKind): boolean {
@@ -241,6 +295,20 @@ export class ContentInserter {
       throw cause;
     }
   }
+}
+
+function isFinitePoint(p: Point): boolean {
+  return Number.isFinite(p.x) && Number.isFinite(p.y);
+}
+
+function hasFiniteCoordinates(el: CanvasElement): boolean {
+  if (!isFinitePoint(el.position)) return false;
+  if (el.type !== 'arrow') return true;
+  return (
+    isFinitePoint(el.from) &&
+    isFinitePoint(el.to) &&
+    (el.fixedSegments ?? []).every((segment) => Number.isFinite(segment.value))
+  );
 }
 
 function readAsDataUrl(blob: Blob): Promise<string> {
