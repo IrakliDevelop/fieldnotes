@@ -16,6 +16,8 @@ export interface LibraryDragOptions {
 export interface LibraryDrag {
   /** Attach before the button's own click listener, so a drag's click is swallowed first. */
   attach(button: HTMLButtonElement, item: LibraryItem, onDrop: (at: Point) => void): void;
+  /** Call on any pointerdown in the panel: a new press means a swallowed click never came. */
+  releaseClick(): void;
   /** True from pointerdown until the press or drag ends. */
   readonly pressing: boolean;
   /** True while a grid touchmove must not scroll: a pen press or a started touch drag. */
@@ -33,6 +35,8 @@ interface Press {
   y: number;
   ghost: HTMLImageElement | null;
   timer: ReturnType<typeof setTimeout> | undefined;
+  /** A touch that moved past the slop: it never drags and never clicks. */
+  abandoned: boolean;
 }
 
 const canPick = (node: Node): node is Document | ShadowRoot => 'elementFromPoint' in node;
@@ -95,13 +99,15 @@ export function createLibraryDrag(viewport: Viewport, options: LibraryDragOption
 
   const end = (drop: { x: number; y: number } | null) => {
     if (!press) return;
-    const { button, ghost, onDrop, timer } = press;
+    const { button, ghost, onDrop, timer, abandoned } = press;
     press = null;
     clearTimeout(timer);
     const doc = button.ownerDocument;
     doc.removeEventListener('keydown', onKeyDown, true);
     doc.removeEventListener('pointerdown', onOtherPointer, true);
     doc.removeEventListener('contextmenu', onContextMenu, true);
+    // The pointer click this press may still produce lands on its button.
+    if (ghost || abandoned) swallow = button;
     if (!ghost) {
       options.onEnd(false);
       return;
@@ -109,23 +115,18 @@ export function createLibraryDrag(viewport: Viewport, options: LibraryDragOption
     ghost.remove();
     const at = drop && worldPoint(drop.x, drop.y);
     if (at) onDrop(at);
-    // The click a drag produces lands on its button; a drag without one never eats the next tap.
-    swallow = button;
-    setTimeout(() => {
-      if (swallow === button) swallow = null;
-    }, 0);
     options.onEnd(true);
   };
 
   return {
     attach(button, item, onDrop) {
       button.addEventListener('click', (event) => {
-        if (swallow !== button) return;
+        // detail 0 is Enter or Space, never the press's click.
+        if (swallow !== button || event.detail === 0) return;
         swallow = null;
         event.stopImmediatePropagation();
       });
       button.addEventListener('pointerdown', (event) => {
-        swallow = null;
         if (press || !event.isPrimary || event.button !== 0) return;
         button.setPointerCapture(event.pointerId);
         const next: Press = {
@@ -138,6 +139,7 @@ export function createLibraryDrag(viewport: Viewport, options: LibraryDragOption
           y: event.clientY,
           ghost: null,
           timer: undefined,
+          abandoned: false,
         };
         if (next.pointerType === 'touch') {
           next.timer = setTimeout(() => start(next, next.x, next.y), TOUCH_DELAY_MS);
@@ -158,7 +160,9 @@ export function createLibraryDrag(viewport: Viewport, options: LibraryDragOption
         const moved = Math.hypot(x - press.x, y - press.y);
         // A moving finger scrolls the grid, so touch never starts a drag by movement.
         if (press.pointerType === 'touch') {
-          if (moved > TOUCH_SLOP) end(null);
+          if (moved <= TOUCH_SLOP) return;
+          clearTimeout(press.timer);
+          press.abandoned = true;
           return;
         }
         if (moved >= START_DISTANCE) start(press, x, y);
@@ -178,6 +182,12 @@ export function createLibraryDrag(viewport: Viewport, options: LibraryDragOption
     get holdsScroll() {
       return press !== null && (press.pointerType === 'pen' || press.ghost !== null);
     },
-    destroy: () => end(null),
+    releaseClick: () => {
+      swallow = null;
+    },
+    destroy: () => {
+      end(null);
+      swallow = null;
+    },
   };
 }

@@ -78,8 +78,9 @@ const pointer = (target: Element, type: string, init: PointerEventInit = {}) =>
       ...init,
     }),
   );
-const click = (target: Element) =>
-  target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+// detail 0 is a keyboard click (Enter or Space).
+const click = (target: Element, detail = 1) =>
+  target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
 const ghost = () => document.body.querySelector<HTMLImageElement>(':scope > img');
 // A press at (300, 300) moved to (x, y), the pointer still down.
 const drag = (target: Element, x: number, y: number, pointerType = 'mouse') => {
@@ -136,7 +137,7 @@ describe('library drag', () => {
     expect(viewport.history.canUndo).toBe(false);
   });
 
-  it('lets a click after the swallow window insert at the visible centre', async () => {
+  it('swallows a late pointer click after a drag until the next pointerdown', async () => {
     const panel = mount();
     const button = item(panel.element);
     drag(button, 110, 120);
@@ -144,9 +145,23 @@ describe('library drag', () => {
     await vi.waitFor(() => expect(viewport.store.count).toBe(2));
     await settle();
     click(button);
+    await settle();
+    expect(viewport.store.count).toBe(2);
+    pointer(button, 'pointerdown', { clientX: 300, clientY: 300 });
+    pointer(button, 'pointerup', { clientX: 300, clientY: 300 });
+    click(button);
     await vi.waitFor(() => expect(viewport.store.count).toBe(4));
     const second = viewport.store.getAll().slice(2);
     expect(getElementsBoundingBox(second)).toEqual({ x: 90, y: 90, w: 120, h: 20 });
+  });
+
+  it('lets an Enter click right after a drag insert at the visible centre', async () => {
+    const panel = mount();
+    const button = item(panel.element);
+    drag(button, 110, 120);
+    pointer(button, 'pointerup', { clientX: 110, clientY: 120 });
+    click(button, 0);
+    await vi.waitFor(() => expect(viewport.store.count).toBe(4));
   });
 
   it('treats a 3 px mouse move and release as a click at the visible centre', async () => {
@@ -241,6 +256,7 @@ describe('library drag', () => {
       drag(button, 310, 300, 'touch');
       vi.advanceTimersByTime(300);
       pointer(button, 'pointerup', { clientX: 110, clientY: 120, pointerType: 'touch' });
+      click(button);
       await vi.advanceTimersByTimeAsync(0);
       expect(ghost()).toBeNull();
       expect(onDragStart).not.toHaveBeenCalled();
@@ -344,6 +360,22 @@ describe('library drag', () => {
     pointer(button, 'pointerdown', { clientX: 300, clientY: 300 });
     panel.update({ items: [pair(), { ...pair(), name: 'Other' }], onItemsChange });
     pointer(button, 'pointercancel');
+    vi.advanceTimersByTime(0);
+    expect(panel.element.querySelectorAll('.fieldnotes-ui-library-item')).toHaveLength(2);
+  });
+
+  it('keeps a stale grid while a new press starts before the deferred render', () => {
+    vi.useFakeTimers();
+    const onItemsChange = vi.fn();
+    const panel = mount({ onItemsChange });
+    const button = item(panel.element);
+    pointer(button, 'pointerdown', { clientX: 300, clientY: 300 });
+    panel.update({ items: [pair(), { ...pair(), name: 'Other' }], onItemsChange });
+    pointer(button, 'pointercancel');
+    pointer(button, 'pointerdown', { clientX: 300, clientY: 300 });
+    vi.advanceTimersByTime(0);
+    expect(button.isConnected).toBe(true);
+    pointer(button, 'pointerup', { clientX: 300, clientY: 300 });
     vi.advanceTimersByTime(0);
     expect(panel.element.querySelectorAll('.fieldnotes-ui-library-item')).toHaveLength(2);
   });

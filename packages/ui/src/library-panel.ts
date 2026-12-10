@@ -229,6 +229,7 @@ export function createLibraryPanel(
     return li;
   };
 
+  root.addEventListener('pointerdown', drag.releaseClick);
   grid.addEventListener(
     'touchmove',
     (event) => {
