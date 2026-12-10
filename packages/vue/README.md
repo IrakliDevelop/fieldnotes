@@ -183,7 +183,7 @@ zero listeners, zero rendering. Works inside `<FieldNotesCanvas>` or under a hos
 npm install @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.115.0`.
+`@fieldnotes/ui` is an optional peer (`>=0.6.0 <1.0.0`) and needs `@fieldnotes/core >=0.116.0`.
 Render the components inside `<FieldNotesCanvas>`:
 
 ```vue

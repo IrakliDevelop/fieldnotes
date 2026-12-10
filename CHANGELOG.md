@@ -8,6 +8,88 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### UI 0.6.0 — library panel and the diamond
+
+**Added**
+
+- `createLibraryPanel` and `LibraryPanelOptions`. The panel shows the `items` it is given as
+  thumbnails and reports a new list through `onItemsChange`. A tap, click, Enter or Space inserts
+  an item at the centre of the view; a mouse, pen or touch drag drops it under the pointer (touch
+  holds still for 300ms first). Either is one undo step, through `insertElements`. Escape, a
+  second pointer, or a drop off the board cancels a drag. `onDragStart` and `onDragEnd` report a
+  drag.
+- Add selection, Import (`.fieldnoteslib`, `.excalidrawlib` and `.json` files up to 16 MiB, read
+  with `parseLibrary`, then `convertExcalidrawLibrary`), Export (`library.fieldnoteslib`) and a
+  remove button on each item. The grid is one tab stop with arrow, Home and End keys; Delete or
+  Backspace removes the focused item and never reaches the board's delete.
+- Thumbnails are SVG `<img>` data URLs in the board's theme, redrawn when the theme changes. They
+  leave out images whose source is not a `data:` or `blob:` URL.
+- `createLocalLibrary(key?, options?)`, `LocalLibrary` and `LocalLibraryOptions`: a list kept in
+  `localStorage` (default key `fieldnotes-library`), read back through `parseLibrary`, with a
+  `seed` for a key never written and a `registry` for extension elements. A full or missing store
+  keeps the list in memory.
+- The `library` option of `mountEditor` adds a library toggle after the layers toggle and the
+  panel, and `MountedEditor.libraryPanel` returns it (`null` without `library`). It opens where
+  the layers panel does, one of the two at a time. In a narrow layout the sheet hides during a
+  drag and stays closed after it. Without `library` the editor is unchanged.
+- The diamond in the shape tool's flyout, labelled by the new `shapeDiamond` string.
+- The strings `libraryPanel`, `libraryItems`, `libraryItem`, `libraryAdd`, `libraryImport`,
+  `libraryExport`, `libraryRemove`, `libraryEmpty`, `libraryInserted`, `libraryAdded`,
+  `libraryRemoved`, `libraryImported` and `libraryImportFailed`, and the icons `diamond`,
+  `library`, `upload` and `download`.
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.116.0 <1.0.0`.
+
+### React 0.23.0 — LibraryPanel
+
+**Added**
+
+- `LibraryPanel` in `@fieldnotes/react/ui`, with required `options`. `Editor` passes `library`
+  through with its options.
+
+**Changed**
+
+- The `@fieldnotes/ui` optional peer floor rises to `>=0.6.0 <1.0.0`, which needs
+  `@fieldnotes/core` 0.116.0. The core peer floor stays `>=0.115.0`.
+
+### Vue 0.7.0 — LibraryPanel
+
+**Added**
+
+- `LibraryPanel` in `@fieldnotes/vue/ui`, with a required `options` prop. `Editor` passes
+  `library` through with its options.
+
+**Changed**
+
+- The `@fieldnotes/ui` optional peer floor rises to `>=0.6.0 <1.0.0`, which needs
+  `@fieldnotes/core` 0.116.0. The core peer floor stays `>=0.115.0`.
+
+### Svelte 0.7.0 — LibraryPanel
+
+**Added**
+
+- `LibraryPanel` in `@fieldnotes/svelte/ui`, with a required `options` prop. `Editor` passes
+  `library` through with its options.
+
+**Changed**
+
+- The `@fieldnotes/ui` optional peer floor rises to `>=0.6.0 <1.0.0`, which needs
+  `@fieldnotes/core` 0.116.0. The core peer floor stays `>=0.115.0`.
+
+### Angular 0.7.0 — LibraryPanel
+
+**Added**
+
+- `LibraryPanel` (`fn-library-panel`) in `@fieldnotes/angular/ui`, with a required `options`
+  input. `Editor` passes `library` through with its options.
+
+**Changed**
+
+- The `@fieldnotes/ui` optional peer floor rises to `>=0.6.0 <1.0.0`, which needs
+  `@fieldnotes/core` 0.116.0. The core peer floor stays `>=0.115.0`.
+
 ### Core 0.116.0 — skeletons, diamonds and library files
 
 **Added**

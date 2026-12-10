@@ -14,7 +14,7 @@ package has no runtime dependencies and runs nothing at import.
 pnpm add @fieldnotes/ui @fieldnotes/core
 ```
 
-Requires `@fieldnotes/core >=0.115.0 <1.0.0`.
+Requires `@fieldnotes/core >=0.116.0 <1.0.0`.
 
 ## Quick start
 

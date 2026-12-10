@@ -13,7 +13,7 @@ order: 12
 npm install @fieldnotes/core @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is plain DOM with no runtime dependencies, runs nothing at import, and needs `@fieldnotes/core` 0.115.0 or later.
+`@fieldnotes/ui` is plain DOM with no runtime dependencies, runs nothing at import, and needs `@fieldnotes/core` 0.116.0 or later.
 
 ## Mount the editor
 
