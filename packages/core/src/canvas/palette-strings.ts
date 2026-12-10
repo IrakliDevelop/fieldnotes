@@ -48,15 +48,3 @@ export const DEFAULT_PALETTE_STRINGS: PaletteStrings = {
     'core:frame': 'Frame',
   },
 };
-
-/** Merges palette string overrides with the defaults. */
-export function resolvePaletteStrings(
-  overrides: Partial<PaletteStrings> | undefined,
-): PaletteStrings {
-  return {
-    ...DEFAULT_PALETTE_STRINGS,
-    ...overrides,
-    groups: { ...DEFAULT_PALETTE_STRINGS.groups, ...overrides?.groups },
-    types: { ...DEFAULT_PALETTE_STRINGS.types, ...overrides?.types },
-  };
-}

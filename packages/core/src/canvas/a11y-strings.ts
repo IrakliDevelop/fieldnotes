@@ -94,7 +94,7 @@ export const DEFAULT_A11Y_STRINGS: A11yStrings = {
   },
 };
 
-/** Shallow merge; `kinds` merged one level deeper, as resolvePaletteStrings does. */
+/** Shallow merge; `kinds` merged one level deeper. */
 export function resolveA11yStrings(overrides?: Partial<A11yStrings>): A11yStrings {
   return {
     ...DEFAULT_A11Y_STRINGS,

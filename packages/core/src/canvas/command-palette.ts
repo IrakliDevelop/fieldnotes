@@ -13,10 +13,10 @@ import { LingerOverlay } from './linger-overlay';
 import { systemPrefersReducedMotion } from './motion';
 import type { LingerOverlayHost } from './linger-overlay';
 import { DEFAULT_BOARD_STRINGS, formatString } from './board-strings';
+import type { BoardStrings } from './board-strings';
 import { formatBinding } from './format-binding';
 import { revealView, searchActions } from './palette-model';
 import type { PaletteActionRow } from './palette-model';
-import type { PaletteStrings } from './palette-strings';
 import type { ShortcutsHelpApi } from './shortcuts-help';
 import type { ResolvedTheme } from './theme';
 import { visuallyHidden } from './viewport-dom';
@@ -46,7 +46,7 @@ export interface CommandPaletteDeps {
   matchShortcut(event: KeyboardEvent): string | null;
   selectionColor: string | (() => string);
   isMac(): boolean;
-  strings: PaletteStrings;
+  getStrings(): BoardStrings;
   frames?: FrameScheduler;
   now?: () => number;
   getTheme?: () => ResolvedTheme;
@@ -152,7 +152,8 @@ export class CommandPalette implements PaletteApi {
     root.className = 'fieldnotes-palette';
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
-    root.setAttribute('aria-label', this.deps.strings.placeholder);
+    const { placeholder } = this.deps.getStrings().palette;
+    root.setAttribute('aria-label', placeholder);
     const input = document.createElement('input');
     input.className = 'fieldnotes-palette-input';
     input.type = 'text';
@@ -161,7 +162,7 @@ export class CommandPalette implements PaletteApi {
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-expanded', 'true');
     input.setAttribute('aria-autocomplete', 'list');
-    input.placeholder = this.deps.strings.placeholder;
+    input.placeholder = placeholder;
     const list = document.createElement('div');
     const listId = `fieldnotes-palette-list-${this.id}`;
     list.className = 'fieldnotes-palette-list';
@@ -241,6 +242,7 @@ export class CommandPalette implements PaletteApi {
       bindings: this.deps.getBindings(),
     });
     if (!query.trim()) return actions;
+    const { types } = this.deps.getStrings().palette;
     const hits = this.search.search(this.deps.store.getAll(), query, {
       filter: (element) => this.deps.isLayerVisible(element.layerId),
     });
@@ -249,7 +251,7 @@ export class CommandPalette implements PaletteApi {
       ...hits.map((hit) => ({
         kind: 'element' as const,
         hit,
-        badge: this.deps.strings.types[hit.type] ?? hit.type,
+        badge: types[hit.type] ?? hit.type,
       })),
     ];
   }
@@ -260,6 +262,7 @@ export class CommandPalette implements PaletteApi {
     const status = this.status;
     if (!input || !list || !status) return;
     const prior = this.activeKey;
+    const strings = this.deps.getStrings();
     this.rows = this.rowsFor(input.value);
     if (
       this.highlightedElementId !== null &&
@@ -280,7 +283,7 @@ export class CommandPalette implements PaletteApi {
             this.key(row),
             row.label,
             row.keys.map((binding) =>
-              formatBinding(binding, { mac: this.deps.isMac(), keys: DEFAULT_BOARD_STRINGS.keys }),
+              formatBinding(binding, { mac: this.deps.isMac(), keys: strings.keys }),
             ),
           ];
         }
@@ -294,20 +297,20 @@ export class CommandPalette implements PaletteApi {
     const actions = this.rows.filter((row): row is PaletteActionRow => row.kind === 'action');
     const elements = this.rows.filter((row): row is PaletteElementRow => row.kind === 'element');
     if (actions.length) {
-      list.append(this.group('actions', this.deps.strings.actions, actions));
+      list.append(this.group('actions', strings.palette.actions, actions));
     }
     if (elements.length) {
-      list.append(this.group('board', this.deps.strings.board, elements));
+      list.append(this.group('board', strings.palette.board, elements));
     }
     if (!this.rows.length) {
       const empty = document.createElement('div');
       empty.className = 'fieldnotes-palette-empty';
-      empty.textContent = this.deps.strings.noResults;
+      empty.textContent = strings.palette.noResults;
       list.append(empty);
     }
     status.textContent = this.rows.length
-      ? formatString(this.deps.strings.results, { count: this.rows.length })
-      : this.deps.strings.noResults;
+      ? formatString(strings.palette.results, { count: this.rows.length })
+      : strings.palette.noResults;
   }
 
   private group(
@@ -350,7 +353,7 @@ export class CommandPalette implements PaletteApi {
         kbd.className = 'fieldnotes-key';
         kbd.textContent = formatBinding(binding, {
           mac: this.deps.isMac(),
-          keys: DEFAULT_BOARD_STRINGS.keys,
+          keys: this.deps.getStrings().keys,
         });
         keys.append(kbd);
       }

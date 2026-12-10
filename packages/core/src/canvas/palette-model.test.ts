@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ActionDefinition } from '../actions/types';
 import { buildHelpSections, FIXED_HELP_ROWS, revealView, searchActions } from './palette-model';
 import { DEFAULT_BOARD_STRINGS } from './board-strings';
-import { DEFAULT_PALETTE_STRINGS, resolvePaletteStrings } from './palette-strings';
+import { DEFAULT_PALETTE_STRINGS } from './palette-strings';
 
 function action(
   id: string,
@@ -217,65 +217,44 @@ describe('palette model', () => {
     });
   });
 
-  it('resolvePaletteStrings merges top-level strings and groups and types per key', () => {
-    const strings = resolvePaletteStrings({
-      groups: { zoo: 'Zoo' },
-      types: { 'zoo:cat': 'Cat' },
-      placeholder: 'Suche',
-      results: '{count} Treffer',
-      close: 'Schließen',
-    });
+  it("selection and link groups keep today's text", () => {
+    const definitions = [
+      action('selection.edit-text', 'Edit text'),
+      action('link.open', 'Open link'),
+      action('arrange.group', 'Group'),
+      action('view.zoom-in', 'Zoom in'),
+      action('tool.hand', 'Hand tool'),
+      action('palette.open', 'Command palette'),
+    ];
+    const bindings = {
+      'selection.edit-text': ['enter'],
+      'link.open': ['mod+l'],
+      'arrange.group': ['mod+g'],
+      'view.zoom-in': ['mod+='],
+      'tool.hand': ['h'],
+      'palette.open': ['mod+k'],
+    };
+    const titles = (groups: Readonly<Record<string, string>>) =>
+      buildHelpSections(definitions, bindings, () => '', {
+        palette: { ...DEFAULT_PALETTE_STRINGS, groups },
+        help: DEFAULT_BOARD_STRINGS.help,
+      }).map((section) => section.title);
+    expect(titles(DEFAULT_PALETTE_STRINGS.groups)).toEqual([
+      'Edit',
+      'Arrange',
+      'View',
+      'Tools',
+      'Palette',
+      'Selection',
+      'Link',
+    ]);
+    expect(titles({ ...DEFAULT_PALETTE_STRINGS.groups, selection: 'Auswahl' })).toContain(
+      'Auswahl',
+    );
+  });
 
+  it('DEFAULT_PALETTE_STRINGS holds the English palette text', () => {
     expect(DEFAULT_PALETTE_STRINGS).toEqual({
-      placeholder: 'Search actions and the board',
-      noResults: 'No matches. Try a shorter search.',
-      actions: 'Actions',
-      board: 'On the board',
-      helpTitle: 'Keyboard shortcuts',
-      close: 'Close',
-      results: 'Results: {count}',
-      groups: {
-        edit: 'Edit',
-        select: 'Select',
-        arrange: 'Arrange',
-        view: 'View',
-        tool: 'Tools',
-        palette: 'Palette',
-        presentation: 'While presenting',
-        selection: 'Selection',
-        link: 'Link',
-      },
-      types: { note: 'Note', text: 'Text', arrow: 'Arrow', 'core:frame': 'Frame' },
-    });
-    expect(strings).toEqual({
-      placeholder: 'Suche',
-      noResults: 'No matches. Try a shorter search.',
-      actions: 'Actions',
-      board: 'On the board',
-      helpTitle: 'Keyboard shortcuts',
-      close: 'Schließen',
-      results: '{count} Treffer',
-      groups: {
-        edit: 'Edit',
-        select: 'Select',
-        arrange: 'Arrange',
-        view: 'View',
-        tool: 'Tools',
-        palette: 'Palette',
-        presentation: 'While presenting',
-        selection: 'Selection',
-        link: 'Link',
-        zoo: 'Zoo',
-      },
-      types: {
-        note: 'Note',
-        text: 'Text',
-        arrow: 'Arrow',
-        'core:frame': 'Frame',
-        'zoo:cat': 'Cat',
-      },
-    });
-    expect(resolvePaletteStrings(undefined)).toEqual({
       placeholder: 'Search actions and the board',
       noResults: 'No matches. Try a shorter search.',
       actions: 'Actions',

@@ -1,9 +1,8 @@
 import type { ActionContext, ActionsApi } from '../actions/types';
 import { focusBoard, openDialogShell } from './dialog-shell';
-import { DEFAULT_BOARD_STRINGS } from './board-strings';
+import type { BoardStrings } from './board-strings';
 import { formatBinding } from './format-binding';
 import { buildHelpSections } from './palette-model';
-import type { PaletteStrings } from './palette-strings';
 import type { ResolvedTheme } from './theme';
 
 export interface ShortcutsHelpApi {
@@ -20,7 +19,7 @@ export interface ShortcutsHelpDeps {
   getBindings(): Record<string, string[]>;
   matchShortcut(event: KeyboardEvent): string | null;
   isMac(): boolean;
-  strings: PaletteStrings;
+  getStrings(): BoardStrings;
   closeOthers(): void;
   getTheme?: () => ResolvedTheme;
   hasContextMenu(): boolean;
@@ -36,26 +35,27 @@ export class ShortcutsHelp implements ShortcutsHelpApi {
   open(): void {
     if (this.root) return;
     this.deps.closeOthers();
+    const strings = this.deps.getStrings();
     const root = document.createElement('div');
     root.className = 'fieldnotes-help';
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
-    root.setAttribute('aria-label', this.deps.strings.helpTitle);
+    root.setAttribute('aria-label', strings.palette.helpTitle);
     Object.assign(root.style, { maxHeight: '80vh', overflow: 'auto' });
     const title = document.createElement('h2');
     title.className = 'fieldnotes-help-title';
-    title.textContent = this.deps.strings.helpTitle;
+    title.textContent = strings.palette.helpTitle;
     const close = document.createElement('button');
     close.className = 'fieldnotes-help-close';
     close.type = 'button';
-    close.textContent = this.deps.strings.close;
+    close.textContent = strings.palette.close;
     close.addEventListener('click', () => this.close());
     root.append(title, close);
     for (const section of buildHelpSections(
       this.deps.actions.list(),
       this.deps.getBindings(),
       (definition) => this.deps.actions.label(definition.id),
-      { ...DEFAULT_BOARD_STRINGS, palette: this.deps.strings },
+      strings,
       { contextMenu: this.deps.hasContextMenu() },
     )) {
       const sectionNode = document.createElement('section');
@@ -74,7 +74,7 @@ export class ShortcutsHelp implements ShortcutsHelpApi {
           key.className = 'fieldnotes-key';
           key.textContent = formatBinding(binding, {
             mac: this.deps.isMac(),
-            keys: DEFAULT_BOARD_STRINGS.keys,
+            keys: strings.keys,
           });
           rowNode.append(key);
         }
