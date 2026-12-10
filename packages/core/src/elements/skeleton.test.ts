@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { buildElements } from './skeleton';
+import { updateBoundArrow } from './arrow-binding';
 import { writeBoundText } from './bound-text';
 import { getDefaultElementRegistry } from './default-registry';
 import { createShape } from './element-factory';
 import { ElementStore } from './element-store';
 import { setTextMeasurer } from './text-measure';
-import type { CanvasElement, ShapeElement, TextElement } from './types';
+import type { ArrowElement, CanvasElement, ShapeElement, TextElement } from './types';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
 import { CANVAS_STATE_VERSION, parseElements } from '../core/state-serializer';
 import { isValidIndexKey } from '../core/fractional-index';
 
@@ -361,5 +363,258 @@ describe('buildElements', () => {
     ],
   ])('throws %#', (skeletons, message) => {
     expect(() => buildElements(raw(skeletons))).toThrow(message);
+  });
+});
+
+describe('buildElements arrows and frames', () => {
+  const nodes = [
+    { type: 'shape', id: 'a', x: 0, y: 0, width: 100, height: 60, strokeWidth: 0 },
+    {
+      type: 'shape',
+      id: 'b',
+      shape: 'diamond',
+      x: 300,
+      y: 0,
+      width: 100,
+      height: 60,
+      strokeWidth: 0,
+      label: 'OK?',
+    },
+  ] as const;
+
+  const arrowOf = (elements: CanvasElement[]) =>
+    elements.find((e): e is ArrowElement => e.type === 'arrow');
+
+  function expectStoreKeeps(built: CanvasElement[]): void {
+    const store = new ElementStore();
+    for (const element of built) store.add(element);
+    for (const element of built) expect(store.getById(element.id)).toEqual(element);
+  }
+
+  it('bound arrows end where the store re-anchors them', () => {
+    const out = buildElements([...nodes, { type: 'arrow', from: { id: 'a' }, to: { id: 'b' } }]);
+    const store = new ElementStore();
+    for (const element of out) store.add(element);
+    const arrow = arrowOf(out);
+    if (!arrow) throw new Error('no arrow');
+    // a's centre, and b's centre after its label grew it from 60 to 2 × 26.4 + 16 = 68.8 tall.
+    expect(arrow.from).toEqual({ x: 50, y: 30 });
+    expect(arrow.to.x).toBe(350);
+    expect(arrow.to.y).toBeCloseTo(34.4, 9);
+    expect(updateBoundArrow(arrow, (id) => store.getById(id))).toEqual({
+      from: arrow.from,
+      position: arrow.from,
+      to: arrow.to,
+    });
+    expect(arrow.position).toEqual(arrow.from);
+    expect(arrow.fromBinding).toEqual({ elementId: out[0]?.id });
+    expect(arrow.toBinding).toEqual({ elementId: out[1]?.id });
+    expect(arrow.routing).toBeUndefined();
+  });
+
+  it('elbow arrows carry routing like a tool-drawn elbow arrow', () => {
+    const arrow = arrowOf(
+      buildElements([
+        ...nodes,
+        { type: 'arrow', from: { id: 'a' }, to: { id: 'b' }, routing: 'elbow' },
+      ]),
+    );
+    expect(arrow).toMatchObject({ routing: 'elbow', bend: 0 });
+  });
+
+  it('free ends, bend, colour, width, dash and a label', () => {
+    const [arrow, label] = buildElements([
+      {
+        type: 'arrow',
+        from: { x: 0, y: 0 },
+        to: { x: 100, y: 0 },
+        bend: 20,
+        color: '#ff0000',
+        width: 3,
+        strokeStyle: 'dashed',
+        label: 'yes',
+      },
+    ]);
+    expect(arrow).toMatchObject({
+      type: 'arrow',
+      position: { x: 0, y: 0 },
+      from: { x: 0, y: 0 },
+      to: { x: 100, y: 0 },
+      bend: 20,
+      color: '#ff0000',
+      width: 3,
+      strokeStyle: 'dashed',
+    });
+    expect(arrow).not.toHaveProperty('fromBinding');
+    expect(label).toMatchObject({
+      type: 'text',
+      text: 'yes',
+      parentId: arrow?.id,
+      containerId: arrow?.id,
+      fontSize: 14,
+    });
+  });
+
+  it('a label on a diamond-bound arrow sits where the store puts it', () => {
+    expectStoreKeeps(
+      buildElements([...nodes, { type: 'arrow', from: { id: 'a' }, to: { id: 'b' }, label: 'go' }]),
+    );
+    expectStoreKeeps(
+      buildElements([
+        ...nodes,
+        { type: 'arrow', from: { x: 0, y: 200 }, to: { id: 'b' }, bend: 40, label: 'go' },
+      ]),
+    );
+  });
+
+  it('a frame fits its children with 24 px padding under a 24 px header', () => {
+    const out = buildElements([...nodes, { type: 'frame', x: 999, y: 999, children: ['a', 'b'] }]);
+    const [frame, a, b, bLabel] = out;
+    // Children span (0, 0) to (400, 68.8): b grew from 60 to 68.8 for its label.
+    expect(frame).toMatchObject({
+      type: 'extension',
+      extensionType: 'core:frame',
+      position: { x: -24, y: -48 },
+      data: { title: 'Frame', color: '#64748b' },
+    });
+    const size = frame && 'size' in frame ? frame.size : undefined;
+    expect(size?.w).toBe(448);
+    expect(size?.h).toBeCloseTo(140.8, 9);
+    expect(a).toMatchObject({ type: 'shape', parentId: frame?.id });
+    expect(b).toMatchObject({ type: 'shape', shape: 'diamond', parentId: frame?.id });
+    expect(bLabel).toMatchObject({ type: 'text', parentId: b?.id, containerId: b?.id });
+    expectStoreKeeps(out);
+  });
+
+  it('a sized frame keeps its size, clamped to 80 × 48', () => {
+    const [small, big, empty] = buildElements([
+      { type: 'frame', x: 5, y: 6, width: 50, height: 20, title: 'T', color: '#123456' },
+      { type: 'frame', x: 0, y: 0, width: 300, height: 200 },
+      { type: 'frame', x: 7, y: 8 },
+    ]);
+    expect(small).toMatchObject({
+      position: { x: 5, y: 6 },
+      size: { w: 80, h: 48 },
+      data: { title: 'T', color: '#123456' },
+    });
+    expect(big).toMatchObject({ position: { x: 0, y: 0 }, size: { w: 300, h: 200 } });
+    expect(empty).toMatchObject({ position: { x: 7, y: 8 }, size: { w: 80, h: 48 } });
+  });
+
+  it('frame title defaults to the strings table', () => {
+    const strings = {
+      ...DEFAULT_BOARD_STRINGS,
+      names: { ...DEFAULT_BOARD_STRINGS.names, frame: 'Cadre' },
+    };
+    const [frame] = buildElements([{ type: 'frame', x: 0, y: 0 }], { strings });
+    expect(frame).toMatchObject({ data: { title: 'Cadre' } });
+  });
+
+  it.each([
+    [
+      'unknown arrow end',
+      [{ type: 'arrow', from: { id: 'zz' }, to: { x: 1, y: 1 } }],
+      'Skeleton 0: unknown id "zz"',
+    ],
+    [
+      'arrow to a frame',
+      [
+        { type: 'frame', id: 'f', x: 0, y: 0 },
+        { type: 'arrow', from: { id: 'f' }, to: { x: 500, y: 0 } },
+      ],
+      'Skeleton 1: an arrow cannot bind to a frame',
+    ],
+    [
+      'arrow to an arrow',
+      [
+        { type: 'arrow', id: 'r', from: { x: 0, y: 0 }, to: { x: 1, y: 0 } },
+        { type: 'arrow', from: { id: 'r' }, to: { x: 500, y: 0 } },
+      ],
+      'Skeleton 1: an arrow cannot bind to a arrow',
+    ],
+    [
+      'zero length',
+      [
+        { type: 'note', id: 'n', x: 0, y: 0 },
+        { type: 'arrow', from: { id: 'n' }, to: { id: 'n' } },
+      ],
+      'Skeleton 1: arrow has zero length',
+    ],
+    [
+      'zero length to a centre',
+      [
+        { type: 'note', id: 'n', x: 0, y: 0 },
+        { type: 'arrow', from: { id: 'n' }, to: { x: 100, y: 50 } },
+      ],
+      'Skeleton 1: arrow has zero length',
+    ],
+    [
+      'non-finite bend',
+      [{ type: 'arrow', from: { x: 0, y: 0 }, to: { x: 1, y: 0 }, bend: Number.NaN }],
+      'Skeleton 0: bend must be a finite number',
+    ],
+    [
+      'non-finite end',
+      [{ type: 'arrow', from: { x: 0, y: Infinity }, to: { x: 1, y: 0 } }],
+      'Skeleton 0: from.y must be a finite number',
+    ],
+    [
+      'negative arrow width',
+      [{ type: 'arrow', from: { x: 0, y: 0 }, to: { x: 1, y: 0 }, width: -1 }],
+      'Skeleton 0: width must be a non-negative number',
+    ],
+    [
+      'frame in a frame',
+      [
+        { type: 'frame', id: 'f', x: 0, y: 0 },
+        { type: 'frame', x: 0, y: 0, children: ['f'] },
+      ],
+      'Skeleton 1: a frame cannot be a frame child',
+    ],
+    [
+      'unknown frame child',
+      [{ type: 'frame', x: 0, y: 0, children: ['q'] }],
+      'Skeleton 0: unknown id "q"',
+    ],
+    [
+      'two frames',
+      [
+        { type: 'note', id: 'n', x: 0, y: 0 },
+        { type: 'frame', x: 0, y: 0, children: ['n'] },
+        { type: 'frame', x: 0, y: 0, children: ['n'] },
+      ],
+      'Skeleton 2: "n" is in two frames',
+    ],
+    [
+      'half a size',
+      [{ type: 'frame', x: 0, y: 0, width: 100 }],
+      'Skeleton 0: width and height go together',
+    ],
+  ])('throws for %s', (_name, skeletons, message) => {
+    expect(() => buildElements(raw(skeletons))).toThrow(message);
+  });
+
+  it('a built flowchart loads into a store without error', () => {
+    const out = buildElements([
+      { type: 'frame', id: 'f', x: 0, y: 0, children: ['start', 'ask', 'e1'], title: 'Flow' },
+      { type: 'note', id: 'start', x: 0, y: 0, text: 'Start' },
+      { type: 'shape', id: 'ask', shape: 'diamond', x: 300, y: 0, label: 'Ready?' },
+      { type: 'text', id: 'end', x: 600, y: 0, text: 'Done' },
+      { type: 'arrow', id: 'e1', from: { id: 'start' }, to: { id: 'ask' }, label: 'go' },
+      { type: 'arrow', from: { id: 'ask' }, to: { id: 'end' }, routing: 'elbow', label: 'yes' },
+    ]);
+    expect(out.map((e) => e.type)).toEqual([
+      'extension',
+      'note',
+      'shape',
+      'text',
+      'text',
+      'arrow',
+      'text',
+      'arrow',
+      'text',
+    ]);
+    expectStoreKeeps(out);
+    expect(parseElements(out, CANVAS_STATE_VERSION, getDefaultElementRegistry())).toHaveLength(9);
   });
 });

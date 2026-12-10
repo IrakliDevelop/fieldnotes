@@ -1,10 +1,24 @@
 import type { BoardStrings } from '../canvas/board-strings';
+import { unionBounds } from '../canvas/selection-rotate';
 import { generateNKeysBetween } from '../core/fractional-index';
-import type { Point } from '../core/types';
+import type { Bounds, Point } from '../core/types';
+import type { ArrowEndBounds } from './arrow-geometry';
+import { getElementCenter } from './arrow-binding';
 import { isBoundTextContainer, layoutNewBoundText } from './bound-text';
+import type { BoundTextContainer } from './bound-text';
 import { createId } from './create-id';
 import { getDefaultElementRegistry } from './default-registry';
-import { createImage, createNote, createShape, createStroke, createText } from './element-factory';
+import { getArrowEndBounds, getElementVisualBounds } from './element-bounds';
+import {
+  createArrow,
+  createImage,
+  createNote,
+  createShape,
+  createStroke,
+  createText,
+} from './element-factory';
+import { fitFrameRect } from './frame-commands';
+import { createFrame } from './frame-element';
 import type { ElementRegistry } from './element-registry';
 import { escapePlainTextHtml, isNoteContentEmpty, sanitizeNoteHtml } from './note-sanitizer';
 import { measureText } from './text-measure';
@@ -138,6 +152,9 @@ export interface BuildElementsOptions {
 
 type BaseFields = Partial<Pick<BaseElement, 'rotation' | 'locked' | 'link' | 'groupId'>>;
 type Buildable = NoteSkeleton | TextSkeleton | ShapeSkeleton | ImageSkeleton | StrokeSkeleton;
+type ResolveBounds = (id: string) => ArrowEndBounds | null;
+
+const TYPES = ['note', 'text', 'shape', 'arrow', 'frame', 'image', 'stroke'];
 
 const FINITE = 'must be a finite number';
 const NON_NEGATIVE = 'must be a non-negative number';
@@ -149,7 +166,7 @@ function fail(index: number, reason: string): never {
   throw new Error(`Skeleton ${index}: ${reason}`);
 }
 
-function validate(skeleton: ElementSkeleton, index: number): Buildable {
+function validate(skeleton: ElementSkeleton, index: number): void {
   const check = (
     field: string,
     value: unknown,
@@ -162,7 +179,22 @@ function validate(skeleton: ElementSkeleton, index: number): Buildable {
   const finite = (field: string, value: unknown): void => {
     if (!Number.isFinite(value)) fail(index, `${field} ${FINITE}`);
   };
-  if (!isBuildable(skeleton)) fail(index, `unknown type "${String(skeleton.type)}"`);
+  if (!TYPES.includes(skeleton.type)) fail(index, `unknown type "${String(skeleton.type)}"`);
+  if ('label' in skeleton && typeof skeleton.label === 'object')
+    check('fontSize', skeleton.label.fontSize, isPositive, 'must be positive');
+  if (skeleton.type === 'arrow') {
+    for (const [field, end] of [
+      ['from', skeleton.from],
+      ['to', skeleton.to],
+    ] as const) {
+      if ('id' in end) continue;
+      finite(`${field}.x`, end.x);
+      finite(`${field}.y`, end.y);
+    }
+    check('bend', skeleton.bend, Number.isFinite, FINITE);
+    check('width', skeleton.width, isNonNegative, NON_NEGATIVE);
+    return;
+  }
   finite('x', skeleton.x);
   finite('y', skeleton.y);
   check('rotation', skeleton.rotation, Number.isFinite, FINITE);
@@ -170,14 +202,17 @@ function validate(skeleton: ElementSkeleton, index: number): Buildable {
     check('width', skeleton.width, isNonNegative, NON_NEGATIVE);
     if (skeleton.type !== 'text') check('height', skeleton.height, isNonNegative, NON_NEGATIVE);
   }
+  if (
+    skeleton.type === 'frame' &&
+    (skeleton.width === undefined) !== (skeleton.height === undefined)
+  )
+    fail(index, 'width and height go together');
   if (skeleton.type === 'note' || skeleton.type === 'text')
     check('fontSize', skeleton.fontSize, isPositive, 'must be positive');
   if (skeleton.type === 'shape') {
     check('strokeWidth', skeleton.strokeWidth, isNonNegative, NON_NEGATIVE);
     if (skeleton.label !== undefined && skeleton.shape === 'line')
       fail(index, 'a line cannot have a label');
-    if (typeof skeleton.label === 'object')
-      check('fontSize', skeleton.label.fontSize, isPositive, 'must be positive');
   }
   if (skeleton.type === 'stroke') {
     check('width', skeleton.width, isNonNegative, NON_NEGATIVE);
@@ -190,16 +225,123 @@ function validate(skeleton: ElementSkeleton, index: number): Buildable {
       check('pressure', point.pressure, isUnit, 'must be between 0 and 1');
     }
   }
-  return skeleton;
 }
 
-function isBuildable(skeleton: ElementSkeleton): skeleton is Buildable {
-  return ['note', 'text', 'shape', 'image', 'stroke'].includes(skeleton.type);
+function checkReferences(
+  skeletons: readonly ElementSkeleton[],
+  names: ReadonlyMap<string, ElementSkeleton>,
+): void {
+  const framed = new Set<string>();
+  skeletons.forEach((skeleton, index) => {
+    const target = (id: string) => names.get(id) ?? fail(index, `unknown id "${id}"`);
+    if (skeleton.type === 'arrow') {
+      for (const end of [skeleton.from, skeleton.to]) {
+        if (!('id' in end)) continue;
+        const { type } = target(end.id);
+        if (type === 'frame' || type === 'arrow' || type === 'stroke')
+          fail(index, `an arrow cannot bind to a ${type}`);
+      }
+    }
+    if (skeleton.type !== 'frame') return;
+    for (const id of skeleton.children ?? []) {
+      if (target(id).type === 'frame') fail(index, 'a frame cannot be a frame child');
+      if (framed.has(id)) fail(index, `"${id}" is in two frames`);
+      framed.add(id);
+    }
+  });
 }
 
 function toHtml(text: string, html: boolean | undefined): string {
   if (html) return sanitizeNoteHtml(text);
   return text.replace(/\r\n?/g, '\n').split('\n').map(escapePlainTextHtml).join('<br>');
+}
+
+function withLabel(
+  container: BoundTextContainer,
+  label: string | SkeletonLabel | undefined,
+  registry: ElementRegistry,
+  resolveBounds?: ResolveBounds,
+): CanvasElement[] {
+  if (label === undefined) return [container];
+  const spec: SkeletonLabel = typeof label === 'string' ? { text: label } : label;
+  const html = toHtml(spec.text, spec.html);
+  // An empty label leaves no bound text, as clearing it while typing does.
+  if (isNoteContentEmpty(html)) return [container];
+  const laid = layoutNewBoundText(
+    container,
+    { text: html, fontSize: spec.fontSize, color: spec.color },
+    registry,
+    resolveBounds,
+  );
+  // The store skips label derivation on replay, so the built container carries its growth.
+  return [Object.assign({}, container, laid.container), laid.text];
+}
+
+function buildArrow(
+  skeleton: ArrowSkeleton,
+  index: number,
+  base: BaseFields,
+  target: (name: string) => CanvasElement,
+  registry: ElementRegistry,
+  resolveBounds: ResolveBounds,
+): CanvasElement[] {
+  const end = (end: SkeletonEnd) => {
+    if (!('id' in end)) return { point: { x: end.x, y: end.y } };
+    const element = target(end.id);
+    return { point: getElementCenter(element), binding: { elementId: element.id } };
+  };
+  const from = end(skeleton.from);
+  const to = end(skeleton.to);
+  if (from.point.x === to.point.x && from.point.y === to.point.y)
+    fail(index, 'arrow has zero length');
+  const arrow = {
+    ...createArrow({
+      from: from.point,
+      to: to.point,
+      position: from.point,
+      bend: skeleton.bend,
+      color: skeleton.color,
+      width: skeleton.width,
+      strokeStyle: skeleton.strokeStyle,
+      routing: skeleton.routing === 'elbow' ? 'elbow' : undefined,
+      fromBinding: from.binding,
+      toBinding: to.binding,
+    }),
+    ...base,
+  };
+  return withLabel(arrow, skeleton.label, registry, resolveBounds);
+}
+
+function frameRect(skeleton: FrameSkeleton, childBounds: Bounds[]): Bounds {
+  const { x, y, width, height } = skeleton;
+  if (width !== undefined && height !== undefined)
+    return { x, y, w: Math.max(80, width), h: Math.max(48, height) };
+  if (childBounds.length > 0) return fitFrameRect(unionBounds(childBounds));
+  return { x, y, w: 80, h: 48 };
+}
+
+function buildFrame(
+  skeleton: FrameSkeleton,
+  base: BaseFields,
+  children: CanvasElement[][],
+  options: BuildElementsOptions,
+  registry: ElementRegistry,
+): CanvasElement[] {
+  const rect = frameRect(
+    skeleton,
+    children.flat().flatMap((element) => getElementVisualBounds(element, registry) ?? []),
+  );
+  const frame = {
+    ...createFrame({
+      position: { x: rect.x, y: rect.y },
+      size: { w: rect.w, h: rect.h },
+      title: skeleton.title ?? options.strings?.names.frame ?? 'Frame',
+      color: skeleton.color,
+    }),
+    ...base,
+  };
+  for (const [child] of children) if (child) child.parentId = frame.id;
+  return [frame];
 }
 
 function build(skeleton: Buildable, base: BaseFields, registry: ElementRegistry): CanvasElement[] {
@@ -252,18 +394,8 @@ function build(skeleton: Buildable, base: BaseFields, registry: ElementRegistry)
         }),
         ...base,
       };
-      if (skeleton.label === undefined || !isBoundTextContainer(shape, registry)) return [shape];
-      const label = typeof skeleton.label === 'string' ? { text: skeleton.label } : skeleton.label;
-      const html = toHtml(label.text, label.html);
-      // An empty label leaves no bound text, as clearing it while typing does.
-      if (isNoteContentEmpty(html)) return [shape];
-      const laid = layoutNewBoundText(
-        shape,
-        { text: html, fontSize: label.fontSize, color: label.color },
-        registry,
-      );
-      // The store skips label derivation on replay, so the built shape carries its growth.
-      return [Object.assign({}, shape, laid.container), laid.text];
+      if (!isBoundTextContainer(shape, registry)) return [shape];
+      return withLabel(shape, skeleton.label, registry);
     }
     case 'image': {
       const image = createImage({
@@ -300,19 +432,19 @@ export function buildElements(
 ): CanvasElement[] {
   const registry = options.registry ?? getDefaultElementRegistry();
   // Sets and maps, not objects: names can come from untrusted files and be `__proto__`.
-  const names = new Set<string>();
-  const valid = skeletons.map((skeleton, index) => {
-    const buildable = validate(skeleton, index);
-    if (skeleton.id !== undefined) {
-      if (names.has(skeleton.id)) fail(index, `duplicate id "${skeleton.id}"`);
-      names.add(skeleton.id);
-    }
-    return buildable;
+  const names = new Map<string, ElementSkeleton>();
+  skeletons.forEach((skeleton, index) => {
+    validate(skeleton, index);
+    if (skeleton.id === undefined) return;
+    if (names.has(skeleton.id)) fail(index, `duplicate id "${skeleton.id}"`);
+    names.set(skeleton.id, skeleton);
   });
+  checkReferences(skeletons, names);
   const groups = new Map<string, string>();
-  const out = valid.flatMap((skeleton) => {
+  const baseOf = (skeleton: ElementSkeleton): BaseFields => {
     const base: BaseFields = {};
-    if (skeleton.rotation !== undefined) base.rotation = skeleton.rotation;
+    if (skeleton.type !== 'arrow' && skeleton.type !== 'frame' && skeleton.rotation !== undefined)
+      base.rotation = skeleton.rotation;
     if (skeleton.locked) base.locked = true;
     if (skeleton.link !== undefined) base.link = skeleton.link;
     if (skeleton.group !== undefined) {
@@ -320,8 +452,43 @@ export function buildElements(
       groups.set(skeleton.group, groupId);
       base.groupId = groupId;
     }
-    return build(skeleton, base, registry);
+    return base;
+  };
+  // Arrows need their targets built (and grown), frames need their children.
+  const built: CanvasElement[][] = [];
+  const byName = new Map<string, CanvasElement[]>();
+  const named = (name: string, index: number) =>
+    byName.get(name) ?? fail(index, `unknown id "${name}"`);
+  const record = (index: number, skeleton: ElementSkeleton, elements: CanvasElement[]) => {
+    built[index] = elements;
+    if (skeleton.id !== undefined) byName.set(skeleton.id, elements);
+  };
+  skeletons.forEach((skeleton, index) => {
+    if (skeleton.type !== 'arrow' && skeleton.type !== 'frame')
+      record(index, skeleton, build(skeleton, baseOf(skeleton), registry));
   });
+  const byId = new Map(built.flat().map((element) => [element.id, element]));
+  const resolveBounds: ResolveBounds = (id) => {
+    const element = byId.get(id);
+    return element ? getArrowEndBounds(element, registry) : null;
+  };
+  skeletons.forEach((skeleton, index) => {
+    if (skeleton.type !== 'arrow') return;
+    const target = (name: string) => named(name, index)[0] ?? fail(index, `unknown id "${name}"`);
+    const elements = buildArrow(skeleton, index, baseOf(skeleton), target, registry, resolveBounds);
+    record(index, skeleton, elements);
+  });
+  skeletons.forEach((skeleton, index) => {
+    if (skeleton.type !== 'frame') return;
+    const children = (skeleton.children ?? []).map((name) => named(name, index));
+    record(index, skeleton, buildFrame(skeleton, baseOf(skeleton), children, options, registry));
+  });
+  // Frames first: a child must follow its parent.
+  const isFrame = (_: unknown, index: number) => skeletons[index]?.type === 'frame';
+  const out = [
+    ...built.filter(isFrame),
+    ...built.filter((elements, index) => !isFrame(elements, index)),
+  ].flat();
   const keys = generateNKeysBetween(null, null, out.length);
   out.forEach((element, i) => {
     element.index = keys[i] ?? '';
