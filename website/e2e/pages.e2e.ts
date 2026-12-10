@@ -26,9 +26,7 @@ const BUILT = [
   'PDF export with one page per frame or one for the board, keeping element links, and SVG export with selectable text and embedded fonts',
 ];
 
-const NEXT = [
-  "I'm working on shape libraries you can drag onto the board, including Excalidraw's.",
-];
+const NEXT = ["I'm working on importing Mermaid diagrams."];
 
 const BUILT_FRAMES = 'Frames that group and clip elements';
 
