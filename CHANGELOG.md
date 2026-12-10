@@ -27,8 +27,8 @@ Entries are added when a pull request merges, newest first. A version is publish
 - Saved state stays at version 6. A board or paste with a diamond fails to load in core 0.115.0
   and older: the whole state is rejected, a paste does nothing and autosave will not overwrite the
   save. `@fieldnotes/sync` 0.33.0 and older drop a live batch that carries a diamond, and skip
-  only the diamond in a snapshot, and `@fieldnotes/sync-redis` 0.16.0 drops stored diamonds.
-  Update core, sync and the relay together.
+  only the diamond in a snapshot. `@fieldnotes/sync-redis` 0.16.0 drops stored diamonds. Update
+  core, sync and the relay together.
 
 ### Sync 0.34.0 — diamond shapes
 
@@ -43,8 +43,8 @@ Entries are added when a pull request merges, newest first. A version is publish
 - Saved state stays at version 6. A board or paste with a diamond fails to load in core 0.115.0
   and older: the whole state is rejected, a paste does nothing and autosave will not overwrite the
   save. `@fieldnotes/sync` 0.33.0 and older drop a live batch that carries a diamond, and skip
-  only the diamond in a snapshot, and `@fieldnotes/sync-redis` 0.16.0 drops stored diamonds.
-  Update core, sync and the relay together.
+  only the diamond in a snapshot. `@fieldnotes/sync-redis` 0.16.0 drops stored diamonds. Update
+  core, sync and the relay together.
 
 ### Sync server 0.34.3 — sync 0.34.0
 
