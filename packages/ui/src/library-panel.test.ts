@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { buildElements, getElementsBoundingBox } from '@fieldnotes/core';
-import type { LibraryItem, Viewport } from '@fieldnotes/core';
+import type { LibraryItem, SelectTool, Viewport } from '@fieldnotes/core';
 import { createLibraryPanel } from './library-panel';
 import { createThumbnails } from './library-thumbnails';
 import type { LibraryPanelOptions } from './library-panel';
@@ -59,6 +59,10 @@ const image = (root: HTMLElement) => {
   if (!img) throw new Error('no thumbnail');
   return img;
 };
+const keydown = (target: Element, key: string) =>
+  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+const focusedIndex = (root: HTMLElement) =>
+  itemButtons(root).findIndex((b) => b === document.activeElement);
 const click = (target: Element, detail = 1) =>
   target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
 // A 400 × 300 canvas at zoom 2, panned so the visible world rect is (50, 25) to (250, 175).
@@ -75,7 +79,7 @@ describe('createLibraryPanel', () => {
   it('shows one button per item, named by its name or its position', () => {
     const panel = mount({ items: [pair('Pair'), box(), box('Box')] });
     expect(names(panel.element)).toEqual(['Pair', 'Item 2', 'Box']);
-    expect(itemButtons(panel.element).map((b) => b.tabIndex)).toEqual([0, 0, 0]);
+    expect(itemButtons(panel.element).map((b) => b.tabIndex)).toEqual([0, -1, -1]);
     expect(panel.element.querySelector('ul')?.getAttribute('aria-label')).toBe('Library items');
     expect(panel.element.querySelector('.fieldnotes-ui-library-empty')).toBeNull();
   });
@@ -179,6 +183,18 @@ describe('createLibraryPanel', () => {
     await vi.waitFor(() => expect(img.getAttribute('src')).toMatch(/^data:image\/svg\+xml/));
   });
 
+  it('does not announce an insert that resolves after destroy', async () => {
+    const announce = vi.spyOn(viewport, 'announce');
+    const insert = vi.spyOn(viewport, 'insertElements');
+    const panel = mount({ items: [box()] });
+    click(button(panel.element, 'Item 1'));
+    panel.destroy();
+    await insert.mock.results[0]?.value;
+    await Promise.resolve();
+    expect(viewport.store.count).toBe(1);
+    expect(announce).not.toHaveBeenCalled();
+  });
+
   it('removes every subscription and listener on destroy', () => {
     const tracker = trackSubscriptions(viewport);
     const panel = mount({ items: [box()] });
@@ -198,5 +214,99 @@ describe('createLibraryPanel', () => {
     expect(panel.element.isConnected).toBe(false);
     expect(tracker.open()).toBe(0);
     panel.destroy();
+  });
+
+  describe('keyboard', () => {
+    const four = () => [box('A'), box('B'), box('C'), box('D')];
+
+    it('makes the grid one tab stop that remembers the last focused item across renders', () => {
+      const items = four();
+      const panel = mount({ items });
+      const tabIndexes = () => itemButtons(panel.element).map((b) => b.tabIndex);
+      expect(tabIndexes()).toEqual([0, -1, -1, -1]);
+      button(panel.element, 'C').focus();
+      expect(tabIndexes()).toEqual([-1, -1, 0, -1]);
+      panel.update({ items, onItemsChange: vi.fn() });
+      expect(tabIndexes()).toEqual([-1, -1, 0, -1]);
+      expect(document.activeElement).toBe(button(panel.element, 'C'));
+    });
+
+    it.each([
+      ['ltr', 'ArrowRight', 2],
+      ['ltr', 'ArrowLeft', 0],
+      ['rtl', 'ArrowRight', 0],
+      ['rtl', 'ArrowLeft', 2],
+      ['ltr', 'ArrowDown', 2],
+      ['ltr', 'ArrowUp', 0],
+      ['ltr', 'Home', 0],
+      ['ltr', 'End', 3],
+    ])('in %s moves %s from the second item to item %i', (dir, key, to) => {
+      document.body.dir = dir;
+      const panel = mount({ items: four() });
+      const from = button(panel.element, 'B');
+      from.focus();
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      from.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(focusedIndex(panel.element)).toBe(to);
+      document.body.removeAttribute('dir');
+    });
+
+    it('moves up and down by the measured column count', () => {
+      const panel = mount({ items: [...four(), box('E')] });
+      // Two columns: rows at 0, 0, 80, 80, 160.
+      itemButtons(panel.element).forEach((b, i) =>
+        Object.defineProperty(b, 'offsetTop', { value: Math.floor(i / 2) * 80 }),
+      );
+      button(panel.element, 'B').focus();
+      keydown(button(panel.element, 'B'), 'ArrowDown');
+      expect(focusedIndex(panel.element)).toBe(3);
+      keydown(button(panel.element, 'D'), 'ArrowUp');
+      expect(focusedIndex(panel.element)).toBe(1);
+    });
+
+    it.each(['Delete', 'Backspace'])(
+      'removes the focused item on %s and focuses the item now at its index',
+      (key) => {
+        const announce = vi.spyOn(viewport, 'announce');
+        const onItemsChange = vi.fn((items: LibraryItem[]) =>
+          panel.update({ items, onItemsChange }),
+        );
+        const items = four();
+        const panel = mount({ items, onItemsChange });
+        button(panel.element, 'B').focus();
+        keydown(button(panel.element, 'B'), key);
+        expect(onItemsChange).toHaveBeenCalledWith([items[0], items[2], items[3]]);
+        expect(announce).toHaveBeenCalledWith('Removed B');
+        expect(document.activeElement).toBe(button(panel.element, 'C'));
+      },
+    );
+
+    it('focuses the previous item after deleting the last one', () => {
+      const onItemsChange = vi.fn((items: LibraryItem[]) => panel.update({ items, onItemsChange }));
+      const panel = mount({ items: four(), onItemsChange });
+      button(panel.element, 'D').focus();
+      keydown(button(panel.element, 'D'), 'Delete');
+      expect(names(panel.element)).toEqual(['A', 'B', 'C']);
+      expect(document.activeElement).toBe(button(panel.element, 'C'));
+    });
+
+    it('leaves the board selection alone and keeps handled keys from the window', () => {
+      const id = viewport.addShape({ position: { x: 0, y: 0 } });
+      viewport.toolManager.getTool<SelectTool>('select')?.setSelection([id]);
+      const reached: string[] = [];
+      const listen = (event: KeyboardEvent) => reached.push(event.key);
+      window.addEventListener('keydown', listen);
+      onTestFinished(() => window.removeEventListener('keydown', listen));
+      const panel = mount({ items: four() });
+      const item = button(panel.element, 'B');
+      item.focus();
+      for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End', 'Delete', 'Backspace']) {
+        keydown(item, key);
+      }
+      expect(viewport.store.count).toBe(1);
+      expect(viewport.getSelectedIds()).toEqual([id]);
+      expect(reached).toEqual([]);
+    });
   });
 });

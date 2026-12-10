@@ -1,6 +1,7 @@
 import { formatString } from '@fieldnotes/core';
 import type { LibraryItem, Viewport } from '@fieldnotes/core';
 import { createButton } from './button';
+import { isRtl } from './direction';
 import { createThumbnails } from './library-thumbnails';
 import { createPieceBase } from './piece';
 import type { PieceOptions, UiPiece } from './types';
@@ -65,16 +66,28 @@ export function createLibraryPanel(
       : null;
 
   let destroyed = false;
+  // The roving tab stop, kept by position so it survives a render.
+  let active = 0;
+  const itemButtons = () => [
+    ...grid.querySelectorAll<HTMLButtonElement>('.fieldnotes-ui-library-item'),
+  ];
+  const nameOf = (index: number) =>
+    current.items[index]?.name ?? formatString(base.strings.libraryItem, { n: index + 1 });
+  const removeAt = (index: number) => {
+    const name = nameOf(index);
+    current.onItemsChange(current.items.filter((_, i) => i !== index));
+    viewport.announce(formatString(base.strings.libraryRemoved, { name }));
+  };
 
   const createItem = (item: LibraryItem, index: number) => {
     const { strings } = base;
-    const name = item.name ?? formatString(strings.libraryItem, { n: index + 1 });
+    const name = nameOf(index);
     const li = doc.createElement('li');
     li.className = 'fieldnotes-ui-library-cell';
     const insert = doc.createElement('button');
     insert.type = 'button';
     insert.className = 'fieldnotes-ui-library-item';
-    insert.tabIndex = 0;
+    insert.tabIndex = index === active ? 0 : -1;
     insert.setAttribute('aria-label', name);
     insert.title = name;
     const img = doc.createElement('img');
@@ -86,7 +99,8 @@ export function createLibraryPanel(
       const rect = viewport.getVisibleRect();
       const at = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
       void viewport.insertElements(item.elements, { at }).then((ids) => {
-        if (ids.length > 0) viewport.announce(formatString(base.strings.libraryInserted, { name }));
+        if (ids.length > 0 && !destroyed)
+          viewport.announce(formatString(base.strings.libraryInserted, { name }));
       });
     });
     const remove = createButton(doc, {
@@ -96,8 +110,7 @@ export function createLibraryPanel(
     remove.classList.add('fieldnotes-ui-library-remove');
     remove.tabIndex = -1;
     remove.addEventListener('click', (event) => {
-      current.onItemsChange(current.items.filter((_, i) => i !== index));
-      viewport.announce(formatString(base.strings.libraryRemoved, { name }));
+      removeAt(index);
       // A render replaced the button, so the piece base cannot hand focus back to the board.
       if (event.detail > 0 && !remove.isConnected) base.focusBoard();
     });
@@ -111,6 +124,41 @@ export function createLibraryPanel(
     return li;
   };
 
+  grid.addEventListener('focusin', (event) => {
+    const buttons = itemButtons();
+    const index = buttons.findIndex((b) => b === event.target);
+    if (index < 0) return;
+    active = index;
+    buttons.forEach((b, i) => (b.tabIndex = i === index ? 0 : -1));
+  });
+  // Handled keys stop here, so core's window Delete never removes the board selection.
+  grid.addEventListener('keydown', (event) => {
+    const buttons = itemButtons();
+    const index = buttons.findIndex((b) => b === event.target);
+    if (index < 0) return;
+    // Columns are the buttons on the first row; no layout (jsdom) reports one row of all.
+    const top = buttons[0]?.offsetTop;
+    const columns = Math.max(
+      1,
+      buttons.findIndex((b) => b.offsetTop !== top),
+    );
+    const step = isRtl(grid) ? -1 : 1;
+    const moves: Record<string, number> = {
+      ArrowRight: index + step,
+      ArrowLeft: index - step,
+      ArrowDown: index + columns,
+      ArrowUp: index - columns,
+      Home: 0,
+      End: buttons.length - 1,
+    };
+    const to = moves[event.key];
+    if (to !== undefined) buttons[Math.max(0, Math.min(to, buttons.length - 1))]?.focus();
+    else if (event.key === 'Delete' || event.key === 'Backspace') removeAt(index);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+
   const render = () => {
     const { strings } = base;
     root.setAttribute('aria-label', strings.libraryPanel);
@@ -120,8 +168,15 @@ export function createLibraryPanel(
     observer?.disconnect();
     waiting.clear();
     drawn.clear();
+    const refocus = grid.contains(doc.activeElement);
+    active = Math.max(0, Math.min(active, current.items.length - 1));
     grid.replaceChildren(...current.items.map(createItem));
     root.replaceChildren(header, current.items.length > 0 ? grid : empty);
+    if (!refocus) return;
+    // The focused button was replaced: focus the item now at its place, else a header button.
+    (
+      itemButtons()[active] ?? header.querySelector<HTMLButtonElement>('button:not(:disabled)')
+    )?.focus();
   };
 
   base.onCleanup(
