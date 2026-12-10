@@ -119,6 +119,7 @@ test('drag a node, arrows follow', async ({ canvasPage }) => {
     return {
       zoom: vp.camera.zoom,
       x: rect.position.x,
+      y: rect.position.y,
       // Near the top-left corner, clear of the centred label.
       screen: vp.camera.worldToScreen({ x: rect.position.x + 12, y: rect.position.y + 10 }),
     };
@@ -138,6 +139,7 @@ test('drag a node, arrows follow', async ({ canvasPage }) => {
       if (rect?.type !== 'shape' || arrow?.type !== 'arrow') throw new Error('Elements missing');
       return {
         x: rect.position.x,
+        y: rect.position.y,
         centre: { x: rect.position.x + rect.size.w / 2, y: rect.position.y + rect.size.h / 2 },
         from: arrow.from,
         binding: arrow.fromBinding?.elementId,
@@ -146,6 +148,7 @@ test('drag a node, arrows follow', async ({ canvasPage }) => {
     { rectId, arrowId },
   );
   expect(result.x - grab.x).toBeCloseTo(80 / grab.zoom, 0);
+  expect(result.y - grab.y).toBeCloseTo(40 / grab.zoom, 0);
   expect(result.from.x).toBeCloseTo(result.centre.x, 0);
   expect(result.from.y).toBeCloseTo(result.centre.y, 0);
   expect(result.binding).toBe(rectId);
@@ -161,14 +164,35 @@ test('undo removes it in one step', async ({ canvasPage }) => {
 
   await page.keyboard.press('Control+z');
 
-  expect(await typesOf(page, added)).toEqual(Array.from(added, () => 'missing'));
+  await expect.poll(() => typesOf(page, added)).toEqual(Array.from(added, () => 'missing'));
 });
 
 test('diamond-flowchart baseline', async ({ canvasPage }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chrome', 'one baseline, desktop only');
   const { page } = canvasPage;
-  await buildFlowchart(canvasPage);
-  await page.evaluate(() => (window as unknown as FnWindow).__fieldnotes_viewport.clearSelection());
+  const { roots } = await buildFlowchart(canvasPage);
+  const box = await canvasPage.wrapper().boundingBox();
+  if (!box) throw new Error('Wrapper not found');
+  const bounds = await page.evaluate((roots) => {
+    const vp = (window as unknown as FnWindow).__fieldnotes_viewport;
+    vp.clearSelection();
+    const corners = roots.flatMap((id) => {
+      const element = vp.store.getById(id);
+      if (element?.type !== 'shape') return [];
+      const { position, size } = element;
+      return [position, { x: position.x + size.w, y: position.y + size.h }].map((point) =>
+        vp.camera.worldToScreen(point),
+      );
+    });
+    const xs = corners.map((point) => point.x);
+    const ys = corners.map((point) => point.y);
+    return {
+      left: Math.min(...xs),
+      top: Math.min(...ys),
+      right: Math.max(...xs),
+      bottom: Math.max(...ys),
+    };
+  }, roots);
   await page.waitForFunction(
     () => (window as unknown as FnWindow).__fieldnotes_viewport.getTheme().base === 'light',
   );
@@ -181,7 +205,17 @@ test('diamond-flowchart baseline', async ({ canvasPage }, testInfo) => {
       '#toolbar, #info, #layers-panel, #empty-hint, #toast-container, #shape-panel, #text-panel, #note-panel, #grid-panel, #template-panel, #measure-panel, #zorder-panel, [data-fieldnotes-minimap] { visibility: hidden !important; }',
   });
 
-  await expect(canvasPage.wrapper()).toHaveScreenshot('diamond-flowchart.png', {
+  // A clip around the diagram keeps a moved node or arrow above the 1% diff budget.
+  const pad = 24;
+  const left = Math.round(box.x + bounds.left - pad);
+  const top = Math.round(box.y + bounds.top - pad);
+  await expect(page).toHaveScreenshot('diamond-flowchart.png', {
+    clip: {
+      x: left,
+      y: top,
+      width: Math.round(box.x + bounds.right + pad) - left,
+      height: Math.round(box.y + bounds.bottom + pad) - top,
+    },
     maxDiffPixelRatio: 0.01,
   });
 });
