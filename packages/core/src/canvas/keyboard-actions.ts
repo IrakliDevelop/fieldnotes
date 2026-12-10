@@ -6,12 +6,10 @@ import type { HistoryStack } from '../history/history-stack';
 import type { CanvasElement } from '../elements/types';
 import type { Point } from '../core/types';
 import { normalizeConstraintStep } from '../core/constraint-service';
-import { createId } from '../elements/create-id';
 import { getElementsBoundingBox } from '../elements/bounds';
-import { ElementStore, replayWithoutDerivation } from '../elements/element-store';
 import { getHierarchyClosure } from '../elements/hierarchy-ops';
 import { getBoundText } from '../elements/bound-text';
-import { elementLink, parseElementLink } from '../elements/link';
+import { insertClones } from './insert-clones';
 import type { RotateDirection } from './selection-rotate';
 
 export interface KeyboardActionsDeps {
@@ -341,115 +339,14 @@ export class KeyboardActions {
     offset: Point,
     sel: { tool: SelectTool; ctx: ToolContext },
   ): string[] {
-    const idMap = new Map<string, string>();
-    for (const el of source) {
-      idMap.set(el.id, createId(el.type));
-    }
-
-    const groupIdMap = new Map<string, string>();
-    for (const el of source) {
-      if (el.groupId && !groupIdMap.has(el.groupId)) groupIdMap.set(el.groupId, createId('group'));
-    }
-
-    const clones: CanvasElement[] = [];
-    for (const el of source) {
-      const clone = structuredClone(el);
-      const newId = idMap.get(el.id);
-      if (!newId) continue;
-      clone.id = newId;
-      const linkTarget = clone.link ? parseElementLink(clone.link) : null;
-      const newTarget = linkTarget ? idMap.get(linkTarget) : undefined;
-      if (newTarget) clone.link = elementLink(newTarget);
-      // A clone is a new element: placed on top by the store, starting its own history.
-      clone.index = '';
-      clone.version = 1;
-      delete clone.editor;
-      if (clone.parentId) {
-        const parentId = idMap.get(clone.parentId);
-        if (parentId) clone.parentId = parentId;
-        else delete clone.parentId;
-      }
-      if (clone.type === 'text' && clone.containerId) {
-        const containerId = idMap.get(clone.containerId);
-        if (containerId) clone.containerId = containerId;
-        else delete clone.containerId;
-      }
-      if (clone.groupId) clone.groupId = groupIdMap.get(clone.groupId) ?? clone.groupId;
-      clone.position = { x: clone.position.x + offset.x, y: clone.position.y + offset.y };
-
-      if (clone.type === 'arrow') {
-        const arrow = clone;
-        arrow.from = { x: arrow.from.x + offset.x, y: arrow.from.y + offset.y };
-        arrow.to = { x: arrow.to.x + offset.x, y: arrow.to.y + offset.y };
-        if (arrow.fixedSegments) {
-          arrow.fixedSegments = arrow.fixedSegments.map((segment) => ({
-            axis: segment.axis,
-            value: segment.value + (segment.axis === 'x' ? offset.x : offset.y),
-          }));
-        }
-        delete arrow.cachedControlPoint;
-
-        if (arrow.fromBinding) {
-          const newTarget = idMap.get(arrow.fromBinding.elementId);
-          if (newTarget) {
-            arrow.fromBinding = { elementId: newTarget };
-          } else {
-            delete arrow.fromBinding;
-          }
-        }
-        if (arrow.toBinding) {
-          const newTarget = idMap.get(arrow.toBinding.elementId);
-          if (newTarget) {
-            arrow.toBinding = { elementId: newTarget };
-          } else {
-            delete arrow.toBinding;
-          }
-        }
-      }
-
-      if (sel.ctx.activeLayerId) {
-        clone.layerId = sel.ctx.activeLayerId;
-      }
-
-      let added: CanvasElement = clone;
-      if (clone.type === 'extension') {
-        const adapter = sel.ctx.elementRegistry?.getAdapter(clone.extensionType);
-        if (adapter) {
-          const remapped = adapter.cloneRemap?.(structuredClone(clone), new Map(idMap));
-          const prepared = {
-            ...clone,
-            data: remapped ? structuredClone(remapped.data) : clone.data,
-          };
-          if (!adapter.validateEnvelope(structuredClone(prepared))) {
-            throw new Error(`Invalid cloned extension data for "${clone.extensionType}"`);
-          }
-          added = prepared;
-        }
-      }
-      clones.push(added);
-    }
-
-    const cloneIds = new Set<string>();
-    for (const clone of clones) {
-      if (sel.ctx.store.getById(clone.id) || cloneIds.has(clone.id)) {
-        throw new Error(`Clone id collision "${clone.id}"`);
-      }
-      cloneIds.add(clone.id);
-    }
-    const preflight = new ElementStore(sel.ctx.store.elementRegistry);
-    for (const element of sel.ctx.store.getAll()) preflight.add(element);
-    for (const clone of clones) preflight.add(clone);
-
-    this.inHistory(() => {
-      replayWithoutDerivation(sel.ctx.store, () => {
-        for (const clone of clones) sel.ctx.store.add(clone);
-      });
+    const roots = insertClones(source, offset, {
+      store: sel.ctx.store,
+      registry: sel.ctx.elementRegistry,
+      layerId: sel.ctx.activeLayerId,
+      run: (mutate) => this.inHistory(mutate),
     });
-    const selectedRoots = clones
-      .filter((clone) => clone.parentId === undefined || !cloneIds.has(clone.parentId))
-      .map((clone) => clone.id);
-    sel.tool.setSelection(selectedRoots);
+    sel.tool.setSelection(roots);
     sel.ctx.requestRender();
-    return selectedRoots;
+    return roots;
   }
 }
