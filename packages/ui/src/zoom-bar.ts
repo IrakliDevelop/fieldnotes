@@ -7,6 +7,15 @@ import type { PieceOptions, UiPiece } from './types';
 /** Options for createZoomBar. */
 export type ZoomBarOptions = PieceOptions;
 
+const ITEMS = [
+  { id: 'view.zoom-out', step: true, icon: true },
+  { id: 'view.zoom-reset', step: true, icon: false },
+  { id: 'view.zoom-in', step: true, icon: true },
+  { id: 'view.zoom-to-fit', step: false, icon: true },
+  { id: 'edit.undo', step: false, icon: true },
+  { id: 'edit.redo', step: false, icon: true },
+] as const;
+
 /** Renders zoom out, the zoom percentage, zoom in, fit, undo and redo, all run through actions. */
 export function createZoomBar(
   viewport: Viewport,
@@ -20,7 +29,7 @@ export function createZoomBar(
   root.setAttribute('aria-label', base.strings.zoomBar);
   let destroyed = false;
 
-  const actionButton = (id: string, step: boolean, withIcon = true) => {
+  const actionButton = (id: string, step: boolean, withIcon: boolean) => {
     const made = createActionButton(doc, viewport, id, { icon: withIcon, hint: false });
     if (!made) return null;
     if (step) made.button.classList.add('fieldnotes-ui-zoom-step');
@@ -28,34 +37,37 @@ export function createZoomBar(
     return made;
   };
 
-  const percent = actionButton('view.zoom-reset', true, false);
-  const undo = actionButton('edit.undo', false);
-  const redo = actionButton('edit.redo', false);
-  root.append(
-    ...[
-      actionButton('view.zoom-out', true),
-      percent,
-      actionButton('view.zoom-in', true),
-      actionButton('view.zoom-to-fit', false),
-      undo,
-      redo,
-    ].flatMap((made) => (made ? [made.button] : [])),
-  );
-
+  let made = new Map<string, NonNullable<ReturnType<typeof actionButton>>>();
   const syncZoom = () => {
+    const percent = made.get('view.zoom-reset');
     if (!percent) return;
     const text = formatString(base.strings.zoomPercent, { percent: Math.round(camera.zoom * 100) });
     percent.button.textContent = text;
     percent.button.setAttribute('aria-label', `${percent.label} (${text})`);
   };
   const syncHistory = () => {
-    if (undo) undo.button.disabled = !canRunNow(viewport, 'edit.undo');
-    if (redo) redo.button.disabled = !canRunNow(viewport, 'edit.redo');
+    for (const id of ['edit.undo', 'edit.redo']) {
+      const button = made.get(id)?.button;
+      if (button) button.disabled = !canRunNow(viewport, id);
+    }
   };
-  syncZoom();
-  syncHistory();
+  const render = () => {
+    const focused = [...made].find(([, { button }]) => button === doc.activeElement)?.[0];
+    made = new Map(
+      ITEMS.flatMap(({ id, step, icon }) => {
+        const entry = actionButton(id, step, icon);
+        return entry ? [[id, entry] as const] : [];
+      }),
+    );
+    root.replaceChildren(...[...made.values()].map(({ button }) => button));
+    syncZoom();
+    syncHistory();
+    if (focused) made.get(focused)?.button.focus();
+  };
+  render();
   base.onCleanup(camera.onChange(syncZoom));
   base.onCleanup(history.onChange(syncHistory));
+  base.onCleanup(viewport.onStringsChange(render));
   base.onCleanup(() => {
     destroyed = true;
   });
@@ -66,6 +78,7 @@ export function createZoomBar(
       if (destroyed) return;
       base.setStrings(next?.strings);
       root.setAttribute('aria-label', base.strings.zoomBar);
+      render();
     },
     destroy: base.destroy,
   };

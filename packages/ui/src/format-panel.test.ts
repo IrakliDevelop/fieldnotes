@@ -64,6 +64,19 @@ const commit = (el: HTMLInputElement, value: string) => {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 };
 
+const spyUnsubscribe = (viewport: Viewport) => {
+  const subscribe = viewport.onStringsChange.bind(viewport);
+  const unsubscribe = vi.fn();
+  vi.spyOn(viewport, 'onStringsChange').mockImplementation((listener) => {
+    const off = subscribe(listener);
+    return () => {
+      unsubscribe();
+      off();
+    };
+  });
+  return unsubscribe;
+};
+
 describe('createFormatPanel', () => {
   it('a slider drag on a selection is one undo step', () => {
     const id = viewport.addShape();
@@ -355,6 +368,31 @@ describe('createFormatPanel', () => {
     expect(() => panel.destroy()).not.toThrow();
     expect(tracker.open()).toBe(0);
     expect(panel.element.isConnected).toBe(false);
+  });
+
+  it('re-renders on a switch', () => {
+    viewport.addShape();
+    viewport.addShape();
+    viewport.actions.run('select.all', { source: 'api' });
+    const panel = mount();
+    button(panel.element, 'Group');
+    viewport.setStrings({
+      tools: { hand: 'Hand' },
+      actions: { 'view.zoom-in': 'Vergrößern', 'arrange.group': 'Gruppieren' },
+    });
+    expect(button(panel.element, 'Gruppieren').title).toMatch(/^Gruppieren/);
+  });
+
+  it('stops listening when destroyed', () => {
+    viewport.addShape();
+    viewport.addShape();
+    viewport.actions.run('select.all', { source: 'api' });
+    const unsubscribe = spyUnsubscribe(viewport);
+    const panel = mount();
+    panel.destroy();
+    viewport.setStrings({ actions: { 'arrange.group': 'X' } });
+    expect(button(panel.element, 'Group')).toBeTruthy();
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 });
 

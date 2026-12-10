@@ -42,6 +42,19 @@ const defaultShapeVariants = (viewport: Viewport) => {
 };
 const active = (viewport: Viewport) => viewport.toolManager.activeTool?.name;
 
+const spyUnsubscribe = (viewport: Viewport) => {
+  const subscribe = viewport.onStringsChange.bind(viewport);
+  const unsubscribe = vi.fn();
+  vi.spyOn(viewport, 'onStringsChange').mockImplementation((listener) => {
+    const off = subscribe(listener);
+    return () => {
+      unsubscribe();
+      off();
+    };
+  });
+  return unsubscribe;
+};
+
 describe('createToolbar', () => {
   it('shows a tool registered after mount and marks the active tool', () => {
     const viewport = createViewport({ tools: [new SelectTool(), new HandTool()] });
@@ -536,5 +549,26 @@ describe('createToolbar', () => {
     expect(() => bar.destroy()).not.toThrow();
     expect(tracker.open()).toBe(0);
     expect(bar.element.isConnected).toBe(false);
+  });
+
+  it('re-renders on a switch', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    button(bar.element, 'Hand tool').focus();
+    viewport.setStrings({
+      tools: { hand: 'Hand' },
+      actions: { 'view.zoom-in': 'Vergrößern', 'arrange.group': 'Gruppieren' },
+    });
+    expect(document.activeElement).toBe(button(bar.element, 'Hand'));
+  });
+
+  it('stops listening when destroyed', () => {
+    const viewport = createViewport();
+    const unsubscribe = spyUnsubscribe(viewport);
+    const bar = mount(viewport);
+    bar.destroy();
+    viewport.setStrings({ tools: { hand: 'X' } });
+    expect(button(bar.element, 'Hand tool')).toBeTruthy();
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 });

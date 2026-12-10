@@ -26,6 +26,19 @@ const mount = (options?: Parameters<typeof createZoomBar>[1]) => {
 };
 const buttons = (root: HTMLElement) => [...root.querySelectorAll('button')];
 
+const spyUnsubscribe = (viewport: Viewport) => {
+  const subscribe = viewport.onStringsChange.bind(viewport);
+  const unsubscribe = vi.fn();
+  vi.spyOn(viewport, 'onStringsChange').mockImplementation((listener) => {
+    const off = subscribe(listener);
+    return () => {
+      unsubscribe();
+      off();
+    };
+  });
+  return unsubscribe;
+};
+
 describe('createZoomBar', () => {
   it('enables undo from the history, not from the action', () => {
     const bar = createZoomBar(viewport);
@@ -168,5 +181,25 @@ describe('createZoomBar', () => {
     expect(() => bar.destroy()).not.toThrow();
     expect(tracker.open()).toBe(0);
     expect(bar.element.isConnected).toBe(false);
+  });
+
+  it('re-renders on a switch', () => {
+    const bar = mount();
+    buttons(bar.element)[2]?.focus();
+    viewport.setStrings({
+      tools: { hand: 'Hand' },
+      actions: { 'view.zoom-in': 'Vergrößern', 'arrange.group': 'Gruppieren' },
+    });
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Vergrößern');
+    expect(document.activeElement?.parentElement).toBe(bar.element);
+  });
+
+  it('stops listening when destroyed', () => {
+    const unsubscribe = spyUnsubscribe(viewport);
+    const bar = mount();
+    bar.destroy();
+    viewport.setStrings({ actions: { 'view.zoom-in': 'X' } });
+    expect(buttons(bar.element)[2]?.getAttribute('aria-label')).toBe('Zoom in');
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 });

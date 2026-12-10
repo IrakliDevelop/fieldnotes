@@ -530,4 +530,36 @@ describe('mountEditor', () => {
     viewport.setTool('hand');
     expect(document.activeElement).toBe(viewport.domLayer.parentElement);
   });
+
+  it('boardStrings', () => {
+    const { viewport, container } = setup();
+    const boardStrings = { actions: { 'edit.undo': 'Rückgängig' } };
+    const editor = mountEditor(viewport, container, { boardStrings });
+    const undoLabel = () =>
+      editor.zoomBar?.element.querySelectorAll('button')[4]?.getAttribute('aria-label');
+    expect(viewport.getStrings().actions['edit.undo']).toBe('Rückgängig');
+    expect(undoLabel()).toBe('Rückgängig');
+    const setStrings = vi.spyOn(viewport, 'setStrings');
+    editor.update({ boardStrings });
+    expect(setStrings).not.toHaveBeenCalled();
+    editor.update({});
+    expect(setStrings).toHaveBeenCalledOnce();
+    expect(setStrings).toHaveBeenCalledWith(undefined);
+    expect(undoLabel()).toBe('Undo');
+  });
+
+  it('boardStrings left out keeps the viewport table', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const viewport = new Viewport(container, {
+      tools: createDefaultTools(),
+      strings: { names: { frame: 'R' } },
+    });
+    viewports.push(viewport);
+    const setStrings = vi.spyOn(viewport, 'setStrings');
+    const editor = mountEditor(viewport, container);
+    editor.update({});
+    expect(setStrings).not.toHaveBeenCalled();
+    expect(viewport.getStrings().names.frame).toBe('R');
+  });
 });

@@ -283,6 +283,7 @@ export function createToolbar(
   base.onCleanup(viewport.toolManager.onRegister(render));
   base.onCleanup(viewport.actions.onChange(render));
   base.onCleanup(viewport.shortcuts.onChange(render));
+  base.onCleanup(viewport.onStringsChange(render));
   base.onCleanup(viewport.actions.onStateChange(sync));
   base.onCleanup(viewport.history.onChange(sync));
   base.onCleanup(() => {

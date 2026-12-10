@@ -274,6 +274,13 @@ export function createFormatPanel(
   base.onCleanup(viewport.onSelectionChange(render));
   base.onCleanup(toolManager.onChange(render));
   base.onCleanup(toolManager.onRegister(render));
+  // The arrange buttons carry action labels and key names; rebuild them like a strings update.
+  base.onCleanup(
+    viewport.onStringsChange(() => {
+      shown = '';
+      render();
+    }),
+  );
   base.onCleanup(viewport.history.onChange(sync));
   base.onCleanup(viewport.store.on('update', scheduleSync));
   base.onCleanup(

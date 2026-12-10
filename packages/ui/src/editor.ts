@@ -1,4 +1,4 @@
-import type { Viewport } from '@fieldnotes/core';
+import type { BoardStringsInput, Viewport } from '@fieldnotes/core';
 import { createButton } from './button';
 import { createFormatPanel } from './format-panel';
 import type { FormatPanelOptions } from './format-panel';
@@ -22,6 +22,8 @@ export interface EditorOptions extends PieceOptions {
   themeSwitch?: ThemeSwitchOptions | false;
   formatPanel?: FormatPanelOptions | false;
   layersPanel?: LayersPanelOptions | false;
+  /** Passed to viewport.setStrings on mount and whenever update() gets a different object. */
+  boardStrings?: BoardStringsInput;
 }
 
 /** The editor mountEditor placed; a piece left out is null. */
@@ -75,6 +77,7 @@ export function mountEditor(
   let layersPanel: UiPiece<LayersPanelOptions> | null = null;
   let open: 'format' | 'layers' | null = null;
   let hasFormat = false;
+  let boardStrings: BoardStringsInput | undefined;
 
   const doc = root.ownerDocument;
   const corner = doc.createElement('div');
@@ -204,6 +207,10 @@ export function mountEditor(
   const apply = (next: EditorOptions) => {
     const common = shared(next);
     base.setStrings(next.strings);
+    if (next.boardStrings !== boardStrings) {
+      boardStrings = next.boardStrings;
+      viewport.setStrings(boardStrings);
+    }
     toolbar = place(
       toolbar,
       next.toolbar !== false && merge(common, next.toolbar),
