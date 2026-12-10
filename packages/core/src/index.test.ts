@@ -314,6 +314,34 @@ describe('core public surface', () => {
     }
   });
 
+  it('exports the library file without its internals', () => {
+    expect(FN.FIELDNOTES_LIBRARY_TYPE).toBe('fieldnotes/library');
+    expect(FN.LIBRARY_FILE_EXTENSION).toBe('.fieldnoteslib');
+    expect(FN.LIBRARY_MIME_TYPE).toBe('application/vnd.fieldnotes.library+json');
+    expectTypeOf(FN.parseLibrary).toEqualTypeOf<
+      (input: unknown, registry?: FN.ElementRegistry) => FN.LibraryItem[] | null
+    >();
+    expectTypeOf(FN.serializeLibrary).toEqualTypeOf<(items: readonly FN.LibraryItem[]) => string>();
+    expectTypeOf(FN.createLibraryItem).toEqualTypeOf<
+      (viewport: FN.Viewport, ids?: readonly string[], name?: string) => FN.LibraryItem | null
+    >();
+    expectTypeOf<FN.LibraryItem>().toEqualTypeOf<{
+      id: string;
+      name?: string;
+      elements: FN.CanvasElement[];
+    }>();
+    expectTypeOf<FN.LibraryFile>().toEqualTypeOf<{
+      type: 'fieldnotes/library';
+      version: 1;
+      stateVersion: number;
+      items: FN.LibraryItem[];
+    }>();
+    expect(FN.parseLibrary('nope')).toBeNull();
+    for (const name of ['decodeElements', 'isAllowedImageSrc']) {
+      expect(name in FN, `${name} should not be exported`).toBe(false);
+    }
+  });
+
   it('exports the scene embed constants and types without the PNG chunk helpers', () => {
     expect(FN.SCENE_METADATA_TYPE).toBe('fieldnotes/scene');
     expect(FN.SCENE_PNG_KEYWORD).toBe('fieldnotes:scene');

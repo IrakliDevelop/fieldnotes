@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { elementLink, isAllowedLink, isPasteLink, normalizeLink, parseElementLink } from './link';
+import {
+  elementLink,
+  isAllowedImageSrc,
+  isAllowedLink,
+  isPasteLink,
+  normalizeLink,
+  parseElementLink,
+} from './link';
 
 describe('link', () => {
   it.each([
@@ -60,4 +67,29 @@ describe('link', () => {
     expect(parseElementLink('https://x.y')).toBeNull();
     expect(parseElementLink('#fn:element=')).toBeNull();
   });
+
+  it.each([
+    'https://a/b.png',
+    'HTTP://a/b.png',
+    '  https://a/b.png',
+    'http://a.test/x.png',
+    'data:image/png;base64,AAAA',
+    '/uploads/a.png',
+    'a.png',
+    'img/x.png',
+    '//cdn.example/a.png',
+  ])('isAllowedImageSrc accepts %j', (src) => expect(isAllowedImageSrc(src)).toBe(true));
+
+  it.each([
+    'javascript:alert(1)',
+    'JaVaScRiPt:alert(1)',
+    'java\tscript:alert(1)',
+    'blob:https://a/uuid',
+    'file:///etc/passwd',
+    'data:text/html,<b>',
+    'data:text/html,x',
+    'vbscript:x',
+    'ws://a',
+    '\tjavascript:x',
+  ])('isAllowedImageSrc rejects %j', (src) => expect(isAllowedImageSrc(src)).toBe(false));
 });

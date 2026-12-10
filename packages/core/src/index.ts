@@ -338,6 +338,15 @@ export {
   decodeClipboard,
 } from './canvas/clipboard-codec';
 export type { ClipboardEnvelope, ClipboardPayload } from './canvas/clipboard-codec';
+export {
+  FIELDNOTES_LIBRARY_TYPE,
+  LIBRARY_FILE_EXTENSION,
+  LIBRARY_MIME_TYPE,
+  parseLibrary,
+  serializeLibrary,
+  createLibraryItem,
+} from './canvas/library-file';
+export type { LibraryFile, LibraryItem } from './canvas/library-file';
 export type {
   AddShapeOptions,
   AssetResolver,

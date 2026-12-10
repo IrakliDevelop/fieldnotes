@@ -86,15 +86,24 @@ export function decodeClipboard(
   ) {
     return null;
   }
+  return decodeElements(
+    data['elements'],
+    data['stateVersion'],
+    registry ?? getDefaultElementRegistry(),
+  );
+}
+
+/** Drops dangling references, validates and migrates, strips ownerId and audience; null when invalid. */
+export function decodeElements(
+  raw: unknown[],
+  stateVersion: number,
+  registry: ElementRegistry,
+): CanvasElement[] | null {
   // Copying a frame child or bound text alone leaves references the envelope cannot resolve.
-  dropDanglingReferences(data['elements']);
+  dropDanglingReferences(raw);
   let elements: CanvasElement[];
   try {
-    elements = parseElements(
-      data['elements'],
-      data['stateVersion'],
-      registry ?? getDefaultElementRegistry(),
-    );
+    elements = parseElements(raw, stateVersion, registry);
   } catch {
     return null;
   }

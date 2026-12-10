@@ -24,7 +24,8 @@
       "tools/frame-tool",
       "tools/image-tool",
       "tools/laser-tool",
-      "tools/ping-tool"
+      "tools/ping-tool",
+      "canvas/library-file"
     ]
   },
   "board": {
@@ -40,7 +41,8 @@
       "shortcuts-help",
       "scene-search",
       "canvas/minimap.ts",
-      "tools/default-tools"
+      "tools/default-tools",
+      "canvas/library-file"
     ]
   },
   "full": { "gzip": 133166, "forbidden": [] },

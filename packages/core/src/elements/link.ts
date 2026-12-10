@@ -53,3 +53,18 @@ export function parseElementLink(link: string): string | null {
   const id = link.slice(ELEMENT_LINK_PREFIX.length);
   return id === '' ? null : id;
 }
+
+/** True for `https:`, `http:`, `data:image/` and relative sources; a copy of sync's `isAllowedImageSrcScheme`. */
+export function isAllowedImageSrc(src: string): boolean {
+  // Browsers strip tabs and newlines inside a scheme, so `java\tscript:` would still run.
+  for (let i = 0; i < src.length; i++) {
+    const code = src.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return false;
+  }
+  const url = src.replace(/^ +/, '');
+  const colon = url.indexOf(':');
+  const end = url.search(/[/?#]/);
+  if (colon === -1 || (end !== -1 && end < colon)) return true;
+  // Case-insensitive match instead of lowercasing: data URLs can be megabytes long.
+  return /^(?:https?:|data:image\/)/i.test(url);
+}
