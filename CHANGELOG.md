@@ -18,10 +18,10 @@ Entries are added when a pull request merges, newest first. A version is publish
   holds still for 300ms first). Either is one undo step, through `insertElements`. Escape, a
   second pointer, or a drop off the board cancels a drag. `onDragStart` and `onDragEnd` report a
   drag.
-- The Add selection, Import (`.fieldnoteslib`, `.excalidrawlib` and `.json` files up to 16 MiB,
-  read with `parseLibrary`, then `convertExcalidrawLibrary`) and Export (`library.fieldnoteslib`)
-  buttons, and a remove button on each item. The grid is one tab stop with arrow, Home and End keys; Delete or
-  Backspace removes the focused item and never reaches the board's delete.
+- The Add selection, Import (`.fieldnoteslib`, `.excalidrawlib` and `.json` files up to 16 MiB, read
+  with `parseLibrary`, then `convertExcalidrawLibrary`) and Export (`library.fieldnoteslib`)
+  buttons, and a remove button on each item. The grid is one tab stop with arrow, Home and End keys;
+  Delete or Backspace removes the focused item and never reaches the board's delete.
 - Thumbnails are SVG `<img>` data URLs in the board's theme, redrawn when the theme changes. They
   leave out images whose source is not a `data:` or `blob:` URL.
 - `createLocalLibrary(key?, options?)`, `LocalLibrary` and `LocalLibraryOptions`: a list kept in

@@ -250,10 +250,12 @@ export function createLibraryPanel(
     const buttons = itemButtons();
     const index = buttons.findIndex((b) => b === event.target);
     if (index < 0) return;
-    // Columns are the buttons on the first row; without layout (jsdom) each item is a row.
-    const top = buttons[0]?.offsetTop;
-    let columns = buttons.findIndex((b) => b.offsetTop !== top);
-    if (columns < 0) columns = buttons[0]?.offsetHeight ? buttons.length : 1;
+    // Columns are the cells on the first row, measured on the <li> since each is its button's
+    // offsetParent; without layout (jsdom) each item is a row.
+    const cells = buttons.map((b) => b.parentElement);
+    const top = cells[0]?.offsetTop;
+    let columns = cells.findIndex((c) => c?.offsetTop !== top);
+    if (columns < 0) columns = cells[0]?.offsetHeight ? buttons.length : 1;
     const step = isRtl(grid) ? -1 : 1;
     const moves: Record<string, number> = {
       ArrowRight: index + step,

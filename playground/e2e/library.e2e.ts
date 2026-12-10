@@ -242,6 +242,31 @@ test('under rtl ArrowRight moves focus to the previous item', async ({ page }) =
   await expect(item(page, 'Decision')).toBeFocused();
 });
 
+test('ArrowDown moves focus one row down and ArrowUp moves it back', async ({ page }, testInfo) => {
+  await open(page);
+  // The wide sheet fits every item in one row; two columns give it rows.
+  if (testInfo.project.name === 'ipad') {
+    await page.addStyleTag({
+      content: '[data-chrome="library"] { inset-inline-end: auto !important; width: 180px; }',
+    });
+  }
+  const items = panel(page).locator('.fieldnotes-ui-library-item');
+  await expect(items).toHaveCount(5);
+  // The first item on the second row, read from the cells' boxes.
+  const below = await panel(page)
+    .locator('.fieldnotes-ui-library-cell')
+    .evaluateAll((cells) => {
+      const tops = cells.map((cell) => cell.getBoundingClientRect().top);
+      return tops.findIndex((top) => top > (tops[0] ?? 0));
+    });
+  expect(below).toBeGreaterThan(0);
+  await items.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(items.nth(below)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(items.first()).toBeFocused();
+});
+
 test('with the pseudo table every string in the panel is bracketed', async ({ page }) => {
   await open(page);
   // One unnamed item, so its label is the panel's own fallback string. The JSON is

@@ -263,9 +263,10 @@ describe('createLibraryPanel', () => {
 
     it('moves up and down by the measured column count', () => {
       const panel = mount({ items: [...four(), box('E')] });
-      // Two columns: rows at 0, 0, 80, 80, 160.
+      // Two columns: rows at 0, 0, 80, 80, 160. Each cell is the button's offsetParent, so rows
+      // are measured on the cells.
       itemButtons(panel.element).forEach((b, i) =>
-        Object.defineProperty(b, 'offsetTop', { value: Math.floor(i / 2) * 80 }),
+        Object.defineProperty(b.parentElement, 'offsetTop', { value: Math.floor(i / 2) * 80 }),
       );
       button(panel.element, 'B').focus();
       keydown(button(panel.element, 'B'), 'ArrowDown');
@@ -277,8 +278,8 @@ describe('createLibraryPanel', () => {
     it('keeps ArrowUp and ArrowDown in place when every item sits in one laid-out row', () => {
       const panel = mount({ items: four() });
       itemButtons(panel.element).forEach((b) => {
-        Object.defineProperty(b, 'offsetTop', { value: 0 });
-        Object.defineProperty(b, 'offsetHeight', { value: 72 });
+        Object.defineProperty(b.parentElement, 'offsetTop', { value: 0 });
+        Object.defineProperty(b.parentElement, 'offsetHeight', { value: 72 });
       });
       button(panel.element, 'B').focus();
       keydown(button(panel.element, 'B'), 'ArrowDown');
