@@ -90,6 +90,14 @@ Entries are added when a pull request merges, newest first. A version is publish
 - The `@fieldnotes/ui` optional peer floor rises to `>=0.6.0 <1.0.0`, which needs
   `@fieldnotes/core` 0.116.0. The core peer floor stays `>=0.115.0`.
 
+### Core 0.116.1 — straight lines in frames
+
+**Fixed**
+
+- A horizontal or vertical arrow, or a perfectly straight stroke, inside a frame is drawn on the
+  board; its zero-height or zero-width bounds were treated as outside the frame. Export already
+  kept these.
+
 ### Core 0.116.0 — skeletons, diamonds and library files
 
 **Added**

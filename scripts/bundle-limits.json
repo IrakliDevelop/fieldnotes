@@ -1,6 +1,6 @@
 {
   "viewport": {
-    "gzip": 98980,
+    "gzip": 99059,
     "forbidden": [
       "canvas/export-image",
       "canvas/export-svg",
@@ -30,7 +30,7 @@
     ]
   },
   "board": {
-    "gzip": 108958,
+    "gzip": 109084,
     "forbidden": [
       "canvas/export-image",
       "canvas/export-svg",
@@ -47,7 +47,7 @@
       "canvas/excalidraw-library"
     ]
   },
-  "full": { "gzip": 135827, "forbidden": [] },
+  "full": { "gzip": 136105, "forbidden": [] },
   "editor": {
     "gzip": 21982,
     "external": ["@fieldnotes/core"],

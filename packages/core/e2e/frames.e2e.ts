@@ -170,6 +170,74 @@ test.describe('frame tool', () => {
   });
 });
 
+test('draws a horizontal arrow inside a frame on the board', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chrome', 'desktop canvas coverage');
+  const { errors } = await openCanvas(page);
+  const midpoint = await page.evaluate(async () => {
+    const viewport = (window as unknown as Record<string, unknown>).__fieldnotes_viewport as {
+      store: { add: (element: unknown) => void };
+      layerManager: { activeLayerId: string };
+      camera: { worldToScreen(point: { x: number; y: number }): { x: number; y: number } };
+    };
+    const layerId = viewport.layerManager.activeLayerId;
+    const frameId = 'e2e-axis-frame';
+    viewport.store.add({
+      id: frameId,
+      type: 'extension',
+      extensionType: 'core:frame',
+      position: { x: 100, y: 100 },
+      size: { w: 240, h: 160 },
+      index: 'a0',
+      version: 1,
+      locked: false,
+      layerId,
+      dataVersion: 1,
+      data: { title: 'Axis', color: '#64748b' },
+    });
+    viewport.store.add({
+      id: 'e2e-axis-arrow',
+      type: 'arrow',
+      position: { x: 0, y: 0 },
+      index: 'a1',
+      version: 1,
+      locked: false,
+      layerId,
+      parentId: frameId,
+      from: { x: 130, y: 200 },
+      to: { x: 310, y: 200 },
+      bend: 0,
+      color: '#ff00ff',
+      width: 6,
+      cachedControlPoint: { x: 220, y: 200 },
+    });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return viewport.camera.worldToScreen({ x: 220, y: 200 });
+  });
+
+  const magentaPixels = await page.evaluate(({ x, y }) => {
+    let count = 0;
+    for (const canvas of document.querySelectorAll<HTMLCanvasElement>('#canvas canvas')) {
+      const context = canvas.getContext('2d');
+      if (!context) continue;
+      const scale = canvas.width / canvas.clientWidth;
+      const data = context.getImageData(
+        Math.round((x - 3) * scale),
+        Math.round((y - 3) * scale),
+        Math.round(7 * scale),
+        Math.round(7 * scale),
+      ).data;
+      for (let i = 0; i < data.length; i += 4) {
+        const [r = 0, g = 0, b = 0] = [data[i], data[i + 1], data[i + 2]];
+        if (r > 200 && g < 80 && b > 200) count++;
+      }
+    }
+    return count;
+  }, midpoint);
+
+  expect(magentaPixels).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
 test('clips a long frame title to its header bounds', async ({ page }) => {
   const { errors } = await openCanvas(page);
   const result = await page.evaluate(() => {
