@@ -82,7 +82,9 @@ test('with the pseudo table every core and ui string in the playground is bracke
 
   await page.keyboard.press('Control+k');
   await page.keyboard.type('r');
-  await expect(page.locator('.fieldnotes-palette-option').first()).toBeVisible();
+  await expect(
+    page.locator('.fieldnotes-palette-option:not(:has(.fieldnotes-palette-badge))').first(),
+  ).toBeVisible();
   await expectNone(page, 'palette');
   await closeAll(page);
 
@@ -133,10 +135,12 @@ test('with the pseudo table every core and ui string in the playground is bracke
   await page.keyboard.press('Escape');
   await select(page, [shapeId]);
   const status = page.locator('.fieldnotes-board-status');
-  await expect(status).not.toHaveText('');
-  const before = (await status.textContent()) ?? '';
   await focusBoard(page);
   await page.keyboard.press('Delete');
-  await expect(status).not.toHaveText(before);
+  await expect(status).toHaveText(/\[Deleted /);
   expect(await unbracketed(page, ['.fieldnotes-board-status'])).toEqual([]);
+
+  // The checker itself: English library text must be flagged.
+  await page.evaluate(() => window.__playground.viewport.setStrings(undefined));
+  expect(await unbracketed(page, SCOPES)).toContain('div.fieldnotes-board[aria-label]: Board');
 });

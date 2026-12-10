@@ -52,9 +52,9 @@ function collect(
         }
         const parent = node.parentElement;
         if (!parent || parent.closest(SKIPPED_TEXT)) continue;
-        // Palette result text is board content; only the type badge is library text.
+        // A scene hit's excerpt is board content; its badge and every action row are library text.
         if (
-          parent.closest('.fieldnotes-palette-option') &&
+          parent.closest('.fieldnotes-palette-option:has(.fieldnotes-palette-badge)') &&
           !parent.closest('.fieldnotes-palette-badge')
         )
           continue;

@@ -107,7 +107,9 @@ async function walk(page: Page, check: Check, shapeId: string) {
 
   await page.keyboard.press('Control+k');
   await page.keyboard.type('r');
-  await expect(page.locator('.fieldnotes-palette-option').first()).toBeVisible();
+  await expect(
+    page.locator('.fieldnotes-palette-option:not(:has(.fieldnotes-palette-badge))').first(),
+  ).toBeVisible();
   await expectNone('palette');
   await closeAll(page);
 
@@ -154,11 +156,9 @@ test.describe('board strings', () => {
 
     const status = page.locator('.fieldnotes-board-status');
     await select(page, [shapeId]);
-    await expect(status).not.toHaveText('');
-    const before = await status.textContent();
     await focusBoard(page);
     await page.keyboard.press('Delete');
-    await expect(status).not.toHaveText(before ?? '');
+    await expect(status).toHaveText(/\[Deleted /);
     expect(await unbracketed(page, ['.fieldnotes-board-status'])).toEqual([]);
 
     await page.evaluate(() => {
@@ -174,6 +174,8 @@ test.describe('board strings', () => {
     await select(page, [shape]);
     await expect(status).not.toHaveText(/\[/);
     await focusBoard(page);
+    // The checker itself: English library text must be flagged.
+    expect(await unbracketed(page, SCOPES)).toContain('div.fieldnotes-board[aria-label]: Board');
     await walk(page, bracketed, shape);
   });
 });
