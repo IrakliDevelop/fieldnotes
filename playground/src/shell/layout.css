@@ -85,7 +85,7 @@ body {
 .menu-popover {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
+  inset-inline-start: 0;
   flex-direction: column;
   align-items: stretch;
   min-width: 220px;
@@ -109,7 +109,7 @@ body {
   background: transparent;
   color: var(--ink);
   font: inherit;
-  text-align: left;
+  text-align: start;
   text-decoration: none;
   cursor: pointer;
 }
@@ -136,7 +136,7 @@ body {
 .collab-popover {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  inset-inline-end: 0;
   flex-direction: column;
   align-items: stretch;
   width: min(280px, calc(100vw - 24px));
@@ -163,12 +163,12 @@ body {
 }
 
 .collab-label {
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
 
 .avatars {
   display: flex;
-  padding-left: 6px;
+  padding-inline-start: 6px;
 }
 
 .avatars:empty {
@@ -181,7 +181,7 @@ body {
   justify-content: center;
   width: 28px;
   height: 28px;
-  margin-left: -6px;
+  margin-inline-start: -6px;
   border: 2px solid var(--island);
   border-radius: 50%;
   background: var(--ink-2);
@@ -214,7 +214,8 @@ body {
 
 .scene-select {
   min-height: 40px;
-  padding: 0 14px 0 2px;
+  padding-block: 0;
+  padding-inline: 2px 14px;
   border: 0;
   appearance: none;
   background: transparent;
@@ -225,7 +226,7 @@ body {
 
 .scene-select-wrap svg {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   width: 16px;
   height: 16px;
   pointer-events: none;
@@ -239,8 +240,7 @@ body {
 [data-chrome='tools'] {
   /* Above the style sheet so a tool flyout is never hidden behind it. */
   z-index: 11;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   bottom: calc(12px + env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
@@ -257,19 +257,19 @@ body {
 
 [data-chrome='top-right'] {
   top: var(--gap);
-  right: var(--gap);
+  inset-inline-end: var(--gap);
 }
 
 [data-chrome='menu'] {
   top: var(--gap);
-  left: var(--gap);
+  inset-inline-start: var(--gap);
   z-index: 20;
 }
 
 /* Narrow: directly right of the menu island (40px button + 2 × 4px padding + 2 × 1px border). */
 [data-chrome='zoom'] {
   top: var(--gap);
-  left: calc(var(--gap) + 50px + var(--gap));
+  inset-inline-start: calc(var(--gap) + 50px + var(--gap));
 }
 
 [data-chrome='zoom'] .fieldnotes-ui-zoom-step {
@@ -278,8 +278,7 @@ body {
 
 [data-chrome='toast'] {
   top: 76px;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   width: max-content;
   max-width: min(360px, calc(100vw - 24px));
   margin: 0 auto;
@@ -291,8 +290,7 @@ body {
 
 [data-chrome='style'],
 [data-chrome='layers'] {
-  left: var(--gap);
-  right: var(--gap);
+  inset-inline: var(--gap);
   bottom: 76px;
   max-height: 45vh;
   display: flex;
@@ -313,21 +311,26 @@ body {
     display: none;
   }
 
-  /* Pinned while the tools scroll beneath it; the shadow covers the pill's left padding. */
+  /* Pinned while the tools scroll beneath it; the shadow covers the pill's inline-start padding. */
   [data-style-toggle] {
     position: sticky;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 1;
-    margin-right: 5px;
+    margin-inline-end: 5px;
     background: var(--island);
     box-shadow: -4px 0 0 var(--island);
+  }
+
+  /* box-shadow has no logical offset. */
+  [data-style-toggle]:dir(rtl) {
+    box-shadow: 4px 0 0 var(--island);
   }
 
   [data-style-toggle]::after {
     content: '';
     position: absolute;
     top: 8px;
-    right: -5px;
+    inset-inline-end: -5px;
     bottom: 8px;
     width: 1px;
     background: var(--island-border);
@@ -354,8 +357,7 @@ body {
     position: fixed;
     z-index: 20;
     top: var(--gap);
-    left: var(--gap);
-    right: var(--gap);
+    inset-inline: var(--gap);
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: var(--gap);
@@ -370,7 +372,7 @@ body {
 
   .header-row > [data-chrome='menu'] {
     top: auto;
-    left: auto;
+    inset-inline-start: auto;
     grid-column: 1;
   }
 
@@ -384,14 +386,14 @@ body {
 
   .header-row > [data-chrome='top-right'] {
     top: auto;
-    right: auto;
+    inset-inline-end: auto;
     grid-column: 3;
   }
 
   [data-chrome='zoom'] {
     top: auto;
     bottom: var(--gap);
-    left: var(--gap);
+    inset-inline-start: var(--gap);
   }
 
   [data-chrome='zoom'] .fieldnotes-ui-zoom-step {
@@ -415,7 +417,7 @@ body {
   [data-chrome='style'] {
     top: calc(var(--gap) + 52px + var(--gap));
     bottom: auto;
-    right: auto;
+    inset-inline-end: auto;
     width: 232px;
     max-height: calc(100vh - 152px);
   }
@@ -423,7 +425,7 @@ body {
   [data-chrome='layers'] {
     top: calc(var(--gap) + 52px + var(--gap));
     bottom: 164px;
-    left: auto;
+    inset-inline-start: auto;
     width: 300px;
     max-height: none;
   }
@@ -446,7 +448,8 @@ body {
   /* Fixed width so the header fits regardless of the label font. */
   .scene-select {
     width: 58px;
-    padding: 0 12px 0 0;
+    padding-block: 0;
+    padding-inline: 0 12px;
     overflow: hidden;
     font-size: 12px;
     text-overflow: ellipsis;
@@ -470,7 +473,7 @@ body {
     content: attr(data-peer-count);
     position: absolute;
     top: 2px;
-    right: 2px;
+    inset-inline-end: 2px;
     min-width: 16px;
     height: 16px;
     padding: 0 4px;

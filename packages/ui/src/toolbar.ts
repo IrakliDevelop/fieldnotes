@@ -135,12 +135,15 @@ export function createToolbar(
       event.stopPropagation();
     });
     const r = root.getBoundingClientRect();
+    const win = doc.defaultView ?? window;
     // Rects, not scrollLeft, under rtl: Chromium's rtl scrollLeft is negative.
-    if (isRtl(root)) menu.style.right = `${r.right - button.getBoundingClientRect().right}px`;
-    else menu.style.left = `${button.offsetLeft - strip.scrollLeft}px`;
+    // `right` counts from the padding edge, so the island's border comes off.
+    if (isRtl(root)) {
+      const border = parseFloat(win.getComputedStyle(root).borderRightWidth) || 0;
+      menu.style.right = `${r.right - border - button.getBoundingClientRect().right}px`;
+    } else menu.style.left = `${button.offsetLeft - strip.scrollLeft}px`;
     // Open toward the larger visible part of the board, wherever the host wraps the toolbar.
     const a = (viewport.domLayer.parentElement ?? root).getBoundingClientRect();
-    const win = doc.defaultView ?? window;
     const top = Math.max(a.top, 0);
     const bottom = Math.min(a.bottom, win.innerHeight);
     menu.dataset.side = r.top + r.bottom > top + bottom ? 'up' : 'down';

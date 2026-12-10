@@ -450,6 +450,25 @@ describe('createToolbar', () => {
     expect(open(360, 0)).toEqual({ left: '40px', right: '' });
   });
 
+  it('measures the rtl flyout from the toolbar padding edge, inside its border', () => {
+    const viewport = createViewport();
+    const container = document.createElement('div');
+    container.dir = 'rtl';
+    document.body.append(container);
+    const bar = createToolbar(viewport);
+    container.append(bar.element);
+    bar.element.style.borderRightWidth = '1px';
+    const select = button(bar.element, 'Select tool');
+    vi.spyOn(bar.element, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, width: 400 }),
+    );
+    vi.spyOn(select, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 320, width: 40 }),
+    );
+    select.click();
+    expect(bar.element.querySelector<HTMLElement>('[role="menu"]')?.style.right).toBe('39px');
+  });
+
   it('moves the tab stop to the active tool and keeps focus across a re-render', () => {
     const viewport = createViewport();
     const bar = mount(viewport);

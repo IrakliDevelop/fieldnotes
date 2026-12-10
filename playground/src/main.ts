@@ -39,6 +39,9 @@ declare global {
 
 const SCENES: readonly Scene[] = [whiteboard, tabletop, embeds];
 
+// Test and demo hook: `?dir=rtl` lays the page out right to left before anything mounts.
+if (new URLSearchParams(location.search).get('dir') === 'rtl') document.documentElement.dir = 'rtl';
+
 const stage = document.getElementById('stage');
 const chrome = document.getElementById('chrome');
 if (!stage || !chrome) throw new Error('Missing #stage or #chrome');
