@@ -14,7 +14,7 @@ import { isValidIndexKey } from './fractional-index';
 import { assignLegacyOrder } from './legacy-order';
 import { MAX_HIERARCHY_DEPTH, validateHierarchy } from '../elements/element-hierarchy';
 import { getArrowLabelAnchor } from '../elements/arrow-geometry';
-import { getElementBounds } from '../elements/element-bounds';
+import { getArrowEndBounds } from '../elements/element-bounds';
 import { measureText } from '../elements/text-measure';
 
 export interface CanvasState {
@@ -186,7 +186,7 @@ function migrateArrowLabels(elements: CanvasElement[], registry: ElementRegistry
   }
   const resolveBounds = (id: string) => {
     const element = elementsById.get(id);
-    return element ? getElementBounds(element, registry) : null;
+    return element ? getArrowEndBounds(element, registry) : null;
   };
 
   for (const arrow of elements) {

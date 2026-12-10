@@ -250,4 +250,27 @@ describe('renderArrow bound curve', () => {
     }
     expect(ctx.fillText).toHaveBeenCalledWith('label', 200, 80);
   });
+
+  it('draws a diamond-bound arrow to the outline', () => {
+    const store = new ElementStore();
+    const diamond = createShape({
+      shape: 'diamond',
+      position: { x: 0, y: 0 },
+      size: { w: 100, h: 100 },
+    });
+    const arrow = createArrow({
+      from: { x: -50, y: -50 },
+      to: { x: 50, y: 50 },
+      toBinding: { elementId: diamond.id },
+    });
+    store.add(diamond);
+    store.add(arrow);
+
+    const ctx = mockCtx();
+    renderArrow(ctx, arrow, store);
+
+    const [x, y] = ctx.lineTo.mock.calls[0] ?? [];
+    expect(x).toBeCloseTo(25, 0);
+    expect(y).toBeCloseTo(25, 0);
+  });
 });

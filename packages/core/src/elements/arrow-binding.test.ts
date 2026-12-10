@@ -371,6 +371,29 @@ describe('unbindArrowsFrom', () => {
     expect(updated[endpoint]).toEqual({ x: 100, y: 50 });
   });
 
+  it('deleting a diamond leaves the arrow end on its outline', () => {
+    const store = new ElementStore();
+    const diamond = {
+      ...createShape({ shape: 'diamond', position: { x: 0, y: 0 }, size: { w: 100, h: 100 } }),
+      id: 'd',
+    };
+    const arrow = createArrow({
+      from: { x: -50, y: -50 },
+      to: { x: 50, y: 50 },
+      toBinding: { elementId: 'd' },
+    });
+    store.add(diamond);
+    store.add(arrow);
+    store.remove('d');
+
+    unbindArrowsFrom(store, diamond, undefined, store.elementRegistry);
+
+    const updated = store.getById(arrow.id);
+    if (!updated || updated.type !== 'arrow') throw new Error('expected arrow');
+    expect(updated.to.x).toBeCloseTo(25, 1);
+    expect(updated.to.y).toBeCloseTo(25, 1);
+  });
+
   it('releases a bent arrow at its intrinsic curve edge after removal', () => {
     const store = new ElementStore();
     const note = createNote({ position: { x: 0, y: 0 }, size: { w: 100, h: 100 } });

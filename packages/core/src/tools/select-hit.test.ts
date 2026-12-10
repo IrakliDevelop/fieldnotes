@@ -146,6 +146,24 @@ describe('isInsideBounds', () => {
     expect(hitTest({ x: 140, y: 75.2 }, ctx)?.id).toBe(arrow.id);
   });
 
+  it("the arrow is hit between the diamond's box corner and its outline", () => {
+    const ctx = makeCtx();
+    const diamond = createShape({
+      shape: 'diamond',
+      position: { x: 0, y: 0 },
+      size: { w: 100, h: 100 },
+    });
+    const arrow = createArrow({
+      from: { x: -50, y: -50 },
+      to: { x: 50, y: 50 },
+      toBinding: { elementId: diamond.id },
+    });
+    ctx.store.add(diamond);
+    ctx.store.add(arrow);
+
+    expect(hitTest({ x: 15, y: 15 }, ctx)?.id).toBe(arrow.id);
+  });
+
   it('hits a detour and misses the obsolete chord', () => {
     const ctx = makeCtx();
     const arrow = createArrow({

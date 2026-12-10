@@ -14,7 +14,7 @@ import { getStrokeRenderData } from '../elements/stroke-cache';
 import { diamondVertices, lineEndpoints } from '../elements/shape-geometry';
 import { getArrowCurve, getArrowEndTangent, getArrowLabelAnchor } from '../elements/arrow-geometry';
 import { getArrowDashPattern } from '../elements/renderers/arrow-renderer';
-import { getElementBounds } from '../elements/element-bounds';
+import { getArrowEndBounds, getElementBounds } from '../elements/element-bounds';
 import { getDefaultElementRegistry } from '../elements/default-registry';
 import {
   assertExportSize,
@@ -190,7 +190,7 @@ function emitArrow(
 ): string {
   const resolveBounds = (id: string) => {
     const element = store.getById(id);
-    return element ? getElementBounds(element) : null;
+    return element ? getArrowEndBounds(element) : null;
   };
   const curve = getArrowCurve(arrow, resolveBounds);
   const route = getElbowRoute(store, arrow);
