@@ -324,10 +324,16 @@ export const UI_STYLES = `.fieldnotes-ui {
   object-fit: contain;
   pointer-events: none;
 }
+/* Small enough to leave the cell's centre to the item, so a tap there inserts. */
 .fieldnotes-ui-library-remove {
   position: absolute;
   inset-block-start: 0;
   inset-inline-end: 0;
+  min-width: 0;
+  min-height: 0;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
 }
 .fieldnotes-ui-library-empty {
   margin: 0;
