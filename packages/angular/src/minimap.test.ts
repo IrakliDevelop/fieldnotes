@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Component, InjectionToken, NgZone, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { MinimapController } from '@fieldnotes/core';
-import type { Viewport } from '@fieldnotes/core';
+import { MinimapController, Viewport } from '@fieldnotes/core';
 import { FIELDNOTES_VIEWPORT } from './context';
 import { FieldNotesCanvas } from './field-notes-canvas';
 import { Minimap } from './minimap';
@@ -138,6 +137,36 @@ describe('Minimap', () => {
     expect(button.style.background).toBe('rgba(30, 31, 34, 0.85)');
     expect(button.style.border).toBe('1px solid rgba(255, 255, 255, 0.15)');
     expect(button.style.color).toBe('rgb(232, 234, 237)');
+  });
+
+  it('labels', async () => {
+    const disposers = vi.fn();
+    const original = Viewport.prototype.onStringsChange;
+    const subscribe = vi.spyOn(Viewport.prototype, 'onStringsChange').mockImplementation(function (
+      this: Viewport,
+      listener,
+    ) {
+      const dispose = original.call(this, listener);
+      return () => {
+        disposers();
+        dispose();
+      };
+    });
+    const { fixture, host, root, click } = await mount(true);
+    if (!host.viewport) throw new Error('viewport not mounted');
+    expect(root.querySelector(expandButton)).not.toBeNull();
+
+    host.viewport.setStrings({ minimap: { expand: 'Karte öffnen', collapse: 'Karte schließen' } });
+    await fixture.whenStable();
+    expect(root.querySelector('button[aria-label="Karte öffnen"]')).not.toBeNull();
+    await click('button[aria-label="Karte öffnen"]');
+    expect(root.querySelector('button[aria-label="Karte schließen"]')).not.toBeNull();
+
+    const subscribed = subscribe.mock.calls.length;
+    host.shown.set(false);
+    await fixture.whenStable();
+    expect(subscribed).toBeGreaterThan(0);
+    expect(disposers).toHaveBeenCalledTimes(subscribed);
   });
 
   it('constructs no controller while collapsed', async () => {

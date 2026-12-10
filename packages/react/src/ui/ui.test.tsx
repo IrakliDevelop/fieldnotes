@@ -120,6 +120,16 @@ describe('@fieldnotes/react/ui', () => {
     expect(root?.isConnected).toBe(false);
   });
 
+  it('Editor forwards boardStrings to the viewport', () => {
+    const onReady = vi.fn<(viewport: Viewport) => void>();
+    render(
+      <FieldNotesCanvas onReady={onReady}>
+        <Editor options={{ boardStrings: { actions: { 'edit.undo': 'X' } } }} />
+      </FieldNotesCanvas>,
+    );
+    expect(onReady.mock.calls[0]?.[0].getStrings().actions['edit.undo']).toBe('X');
+  });
+
   it.each([
     ['ZoomBar', ZoomBar, '.fieldnotes-ui-zoom-bar'],
     ['ThemeSwitch', ThemeSwitch, '.fieldnotes-ui-theme-switch'],

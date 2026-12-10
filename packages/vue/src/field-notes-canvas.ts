@@ -11,6 +11,7 @@ import {
 } from 'vue';
 import { mountViewport } from '@fieldnotes/core';
 import type {
+  BoardStringsInput,
   MountedViewport,
   Viewport,
   ViewportOptions,
@@ -46,6 +47,8 @@ export interface FieldNotesCanvasProps {
   snapToGrid?: boolean;
   /** Reactive. `undefined` leaves the viewport's theme alone. Hoist a theme object. */
   theme?: Theme;
+  /** Reactive. `undefined` leaves the viewport's strings alone. Hoist the object. */
+  strings?: BoardStringsInput;
   /** Called once the viewport exists; a throw destroys the viewport and is rethrown. */
   onReady?: (viewport: Viewport) => void;
   /** Trailing-debounced with the exported state after any change; flushed on unmount. */
@@ -79,10 +82,16 @@ export const fieldNotesCanvasProps = {
   // Vue casts an absent Boolean prop to false; undefined keeps the core flag untouched.
   snapToGrid: { type: Boolean, default: undefined },
   theme: { type: [String, Object] as PropType<Theme>, default: undefined },
+  strings: Object as PropType<BoardStringsInput>,
   onReady: Function as PropType<(viewport: Viewport) => void>,
   onChange: Function as PropType<(state: CanvasState) => void>,
   onToolChange: Function as PropType<(name: string) => void>,
 } as const;
+
+function sameStrings(a: BoardStringsInput, b: BoardStringsInput): boolean {
+  const keys = Object.keys(a) as (keyof BoardStringsInput)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
 
 /** Mounts a Field Notes Viewport; the default slot renders inside it once the viewport exists. */
 export const FieldNotesCanvas = defineComponent({
@@ -93,17 +102,20 @@ export const FieldNotesCanvas = defineComponent({
     const root = shallowRef<HTMLDivElement | null>(null);
     const viewport = shallowRef<Viewport | null>(null);
     let mounted: MountedViewport | undefined;
+    let previousStrings: BoardStringsInput | undefined;
     expose({ viewport });
 
     onMounted(() => {
       const el = root.value;
       if (!el) return;
 
+      const themed =
+        props.theme === undefined
+          ? toRaw(props.options)
+          : { ...toRaw(props.options), theme: toRaw(props.theme) };
+      previousStrings = toRaw(props.strings);
       mounted = mountViewport(el, {
-        options:
-          props.theme === undefined
-            ? toRaw(props.options)
-            : { ...toRaw(props.options), theme: toRaw(props.theme) },
+        options: previousStrings === undefined ? themed : { ...themed, strings: previousStrings },
         tools: props.tools?.map(toRaw),
         initialData: toRaw(props.initialData),
         get tool() {
@@ -147,6 +159,15 @@ export const FieldNotesCanvas = defineComponent({
     watch([viewport, () => props.theme], ([vp, theme]) => {
       if (!vp || theme === undefined) return;
       vp.setTheme(toRaw(theme));
+    });
+
+    watch([viewport, () => props.strings], ([vp, value]) => {
+      const strings = toRaw(value);
+      if (!vp || strings === undefined) return;
+      const previous = previousStrings;
+      previousStrings = strings;
+      if (previous === strings || (previous && sameStrings(previous, strings))) return;
+      vp.setStrings(strings);
     });
 
     watch(

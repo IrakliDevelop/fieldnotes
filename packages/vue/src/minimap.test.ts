@@ -1,7 +1,7 @@
 import { describe, it, expect, expectTypeOf, vi, beforeEach, afterEach } from 'vitest';
 import { mount, enableAutoUnmount } from '@vue/test-utils';
 import { createApp, h, nextTick, ref, type ExtractPublicPropTypes } from 'vue';
-import { MinimapController, type Viewport } from '@fieldnotes/core';
+import { MinimapController, Viewport } from '@fieldnotes/core';
 import { FieldNotesCanvas } from './field-notes-canvas';
 import type { minimapProps } from './minimap';
 import { Minimap, type MinimapProps } from './minimap';
@@ -90,6 +90,39 @@ describe('Minimap', () => {
     expect(button.style.background).toBe('rgba(30, 31, 34, 0.85)');
     expect(button.style.border).toBe('1px solid rgba(255, 255, 255, 0.15)');
     expect(button.style.color).toBe('rgb(232, 234, 237)');
+  });
+
+  it('labels', async () => {
+    const disposers = vi.fn();
+    const original = Viewport.prototype.onStringsChange;
+    const subscribe = vi.spyOn(Viewport.prototype, 'onStringsChange').mockImplementation(function (
+      this: Viewport,
+      listener,
+    ) {
+      const dispose = original.call(this, listener);
+      return () => {
+        disposers();
+        dispose();
+      };
+    });
+    const onReady = vi.fn<(viewport: Viewport) => void>();
+    const wrapper = mount(() =>
+      h(FieldNotesCanvas, { onReady }, () => h(Minimap, { defaultCollapsed: true })),
+    );
+    await nextTick();
+    const viewport = onReady.mock.calls[0]?.[0];
+    if (!viewport) throw new Error('viewport not mounted');
+    expect(wrapper.find(expandButton).exists()).toBe(true);
+
+    viewport.setStrings({ minimap: { expand: 'Karte öffnen', collapse: 'Karte schließen' } });
+    await nextTick();
+    await wrapper.find('button[aria-label="Karte öffnen"]').trigger('click');
+    expect(wrapper.find('button[aria-label="Karte schließen"]').exists()).toBe(true);
+
+    const subscribed = subscribe.mock.calls.length;
+    wrapper.unmount();
+    expect(subscribed).toBeGreaterThan(0);
+    expect(disposers).toHaveBeenCalledTimes(subscribed);
   });
 
   it('constructs no controller while collapsed', async () => {

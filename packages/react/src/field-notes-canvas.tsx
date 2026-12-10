@@ -15,6 +15,7 @@ import type {
   Tool,
   CanvasState,
   ActivationOptions,
+  BoardStringsInput,
   ElementActivationEvent,
   ImportableCanvasState,
   MountAutoSaveOptions,
@@ -67,6 +68,8 @@ export interface FieldNotesCanvasProps extends Omit<
   snapToGrid?: boolean;
   /** Reactive. `undefined` leaves the viewport's theme alone. Hoist a theme object. */
   theme?: Theme;
+  /** Reactive. `undefined` leaves the viewport's strings alone. Hoist the object. */
+  strings?: BoardStringsInput;
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
@@ -78,6 +81,11 @@ export interface FieldNotesCanvasRef {
   readonly viewport: Viewport | null;
   /** The live mounted autosave instance, or null when autosave is not configured. */
   readonly autoSave: MountedViewport['autoSave'];
+}
+
+function sameStrings(a: BoardStringsInput, b: BoardStringsInput): boolean {
+  const keys = Object.keys(a) as (keyof BoardStringsInput)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
 export const FieldNotesCanvas = forwardRef<FieldNotesCanvasRef, FieldNotesCanvasProps>(
@@ -97,6 +105,7 @@ export const FieldNotesCanvas = forwardRef<FieldNotesCanvasRef, FieldNotesCanvas
       onElementActivate,
       snapToGrid,
       theme,
+      strings,
       className,
       style,
       children,
@@ -115,6 +124,7 @@ export const FieldNotesCanvas = forwardRef<FieldNotesCanvasRef, FieldNotesCanvas
     const previousShortcuts = useRef<ShortcutBindings | undefined>(undefined);
     const activationRef = useRef(onElementActivate);
     const activationDispose = useRef<(() => void) | undefined>(undefined);
+    const previousStrings = useRef(strings);
     changeRef.current = { onChange, changeDebounceMs };
     toolRef.current = { tool, defaultTool };
     toolChangeRef.current = onToolChange;
@@ -137,8 +147,9 @@ export const FieldNotesCanvas = forwardRef<FieldNotesCanvasRef, FieldNotesCanvas
       const el = containerRef.current;
       if (!el) return;
 
+      const themed = theme === undefined ? options : { ...options, theme };
       const mounted = mountViewport(el, {
-        options: theme === undefined ? options : { ...options, theme },
+        options: strings === undefined ? themed : { ...themed, strings },
         tools,
         initialData,
         autoSave,
@@ -196,6 +207,14 @@ export const FieldNotesCanvas = forwardRef<FieldNotesCanvasRef, FieldNotesCanvas
       if (!viewport || theme === undefined) return;
       viewport.setTheme(theme);
     }, [viewport, theme]);
+
+    useEffect(() => {
+      if (!viewport || strings === undefined) return;
+      const previous = previousStrings.current;
+      previousStrings.current = strings;
+      if (previous === strings || (previous && sameStrings(previous, strings))) return;
+      viewport.setStrings(strings);
+    }, [viewport, strings]);
 
     useEffect(() => {
       if (!viewport) return;

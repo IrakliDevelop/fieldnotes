@@ -1,14 +1,20 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { getAllContexts } from 'svelte';
 import { render } from 'svelte/server';
-import { DEFAULT_THEME, MinimapController, Viewport } from '@fieldnotes/core';
+import {
+  DEFAULT_BOARD_STRINGS,
+  DEFAULT_THEME,
+  MinimapController,
+  Viewport,
+} from '@fieldnotes/core';
 import type { MinimapProps } from './index.js';
 import { Minimap } from './index.js';
 import HelperHost from './test-fixtures/HelperHost.svelte';
 
-// SSR reads the theme during render; controller effects do not run on the server.
+// SSR reads the theme and strings during render; controller effects do not run on the server.
 const viewport: Viewport = Object.assign(Object.create(Viewport.prototype), {
   getTheme: () => DEFAULT_THEME,
+  getStrings: () => DEFAULT_BOARD_STRINGS,
 });
 
 // The context a provided Viewport sets up, captured so Minimap can render without a canvas.
