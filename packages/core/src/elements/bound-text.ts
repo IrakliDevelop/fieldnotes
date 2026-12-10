@@ -1,5 +1,6 @@
 import type { Bounds } from '../core/types';
 import { getArrowLabelAnchor, getArrowMidpoint } from './arrow-geometry';
+import type { ArrowEndBounds } from './arrow-geometry';
 import { createText } from './element-factory';
 import { getDefaultElementRegistry } from './default-registry';
 import { compareElementOrder } from './element-hierarchy';
@@ -113,7 +114,7 @@ function shapeMinHeight(shape: BoundTextShape, textHeight: number): number {
 export function getBoundTextBox(
   container: BoundTextContainer,
   registry: ElementRegistry,
-  resolveBounds: (id: string) => Bounds | null,
+  resolveBounds: (id: string) => ArrowEndBounds | null,
 ): Bounds {
   if (container.type === 'shape') return shapeBox(container);
   if (container.type === 'arrow') {
@@ -149,7 +150,7 @@ export function layoutBoundText(
   text: TextElement,
   options: {
     readonly registry: ElementRegistry;
-    readonly resolveBounds: (id: string) => Bounds | null;
+    readonly resolveBounds: (id: string) => ArrowEndBounds | null;
     readonly remeasure: boolean;
   },
 ): { text: Partial<TextElement> | null; container: Partial<BoundTextContainer> | null } {
@@ -224,6 +225,16 @@ export function createBoundText(
   options: CreateBoundTextOptions = {},
   registry: ElementRegistry = getDefaultElementRegistry(),
 ): TextElement {
+  return layoutNewBoundText(container, options, registry).text;
+}
+
+/** Bound text laid out in `container`, and the container patch that layout grew (null when none). */
+export function layoutNewBoundText(
+  container: BoundTextContainer,
+  options: CreateBoundTextOptions,
+  registry: ElementRegistry,
+  resolveBounds: (id: string) => ArrowEndBounds | null = () => null,
+): { text: TextElement; container: Partial<BoundTextContainer> | null } {
   const arrow = container.type === 'arrow';
   const point = arrow
     ? getArrowMidpoint(container.from, container.to, container.bend)
@@ -247,12 +258,8 @@ export function createBoundText(
     wrap: !arrow,
     autoResize: true,
   });
-  const result = layoutBoundText(container, text, {
-    registry,
-    resolveBounds: () => null,
-    remeasure: true,
-  });
-  return result.text ? { ...text, ...result.text } : text;
+  const result = layoutBoundText(container, text, { registry, resolveBounds, remeasure: true });
+  return { text: result.text ? { ...text, ...result.text } : text, container: result.container };
 }
 
 export interface BoundTextWriteDeps {

@@ -243,9 +243,33 @@ describe('core public surface', () => {
       'diamondVertices',
       'diamondPath',
       'getArrowEndBounds',
+      'layoutNewBoundText',
     ]) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
     }
+  });
+
+  it('exports buildElements with the skeleton types', () => {
+    expectTypeOf(FN.buildElements).toEqualTypeOf<
+      (
+        skeletons: readonly FN.ElementSkeleton[],
+        options?: FN.BuildElementsOptions,
+      ) => FN.CanvasElement[]
+    >();
+    expectTypeOf<FN.ElementSkeleton>().toEqualTypeOf<
+      | FN.NoteSkeleton
+      | FN.TextSkeleton
+      | FN.ShapeSkeleton
+      | FN.ArrowSkeleton
+      | FN.FrameSkeleton
+      | FN.ImageSkeleton
+      | FN.StrokeSkeleton
+    >();
+    expectTypeOf<FN.ShapeSkeleton['label']>().toEqualTypeOf<
+      string | FN.SkeletonLabel | undefined
+    >();
+    expectTypeOf<FN.ArrowSkeleton['from']>().toEqualTypeOf<FN.SkeletonEnd>();
+    expect(FN.buildElements([{ type: 'note', x: 0, y: 0 }])).toHaveLength(1);
   });
 
   it('exports AddShapeOptions as the addShape options', () => {

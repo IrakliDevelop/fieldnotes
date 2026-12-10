@@ -310,6 +310,20 @@ export {
   DEFAULT_NOTE_FONT_SIZE,
 } from './elements/element-factory';
 export { createBoundText, getBoundText, isBoundTextContainer } from './elements/bound-text';
+export { buildElements } from './elements/skeleton';
+export type {
+  ArrowSkeleton,
+  BuildElementsOptions,
+  ElementSkeleton,
+  FrameSkeleton,
+  ImageSkeleton,
+  NoteSkeleton,
+  ShapeSkeleton,
+  SkeletonEnd,
+  SkeletonLabel,
+  StrokeSkeleton,
+  TextSkeleton,
+} from './elements/skeleton';
 export { pickBaseFields } from './elements/base-fields';
 export {
   isAllowedLink,
