@@ -287,6 +287,47 @@ describe('RenderLoop', () => {
     );
   });
 
+  it('draws axis-aligned arrows and a straight stroke inside a frame clip', () => {
+    const clip = { x: 0, y: 0, w: 200, h: 200 };
+    vi.mocked(deps.layerCache.getContext).mockReturnValue(mockCtx());
+    vi.mocked(deps.store.getEffectiveClip).mockReturnValue(clip);
+    vi.mocked(deps.store.getAll).mockReturnValue([
+      {
+        ...createArrow({ from: { x: 20, y: 50 }, to: { x: 180, y: 50 }, layerId: 'default' }),
+        id: 'horizontal',
+      },
+      {
+        ...createArrow({ from: { x: 100, y: 20 }, to: { x: 100, y: 180 }, layerId: 'default' }),
+        id: 'vertical',
+      },
+      {
+        ...createStroke({
+          points: [
+            { x: 20, y: 120, pressure: 0.5 },
+            { x: 180, y: 120, pressure: 0.5 },
+          ],
+          layerId: 'default',
+        }),
+        id: 'stroke',
+      },
+      {
+        ...createArrow({ from: { x: 300, y: 50 }, to: { x: 400, y: 50 }, layerId: 'default' }),
+        id: 'outside',
+      },
+    ]);
+
+    renderLoop.requestRender();
+    renderLoop.flush();
+
+    const rendered = vi
+      .mocked(deps.renderer.renderCanvasElement)
+      .mock.calls.map(([, element]) => element.id);
+    expect(rendered).toContain('horizontal');
+    expect(rendered).toContain('vertical');
+    expect(rendered).toContain('stroke');
+    expect(rendered).not.toContain('outside');
+  });
+
   it('keeps clipped renderer save/restore balanced and hides DOM nodes with empty clips', () => {
     const clip = { x: 5, y: 5, w: 20, h: 20 };
     const cacheCtx = statefulCtx();
