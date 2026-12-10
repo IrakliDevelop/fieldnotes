@@ -461,6 +461,11 @@ body {
     align-items: flex-start;
   }
 
+  /* Below the zoom bar and the library toggle's second row. */
+  [data-chrome='toast'] {
+    top: calc(var(--gap) + 50px + var(--gap) + 50px + var(--gap));
+  }
+
   /* Keeps a clear margin to the zoom bar at 390 px. */
   [data-chrome='top-right'] {
     gap: 2px;

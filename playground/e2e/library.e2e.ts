@@ -108,10 +108,16 @@ async function mouseDragTo(page: Page, from: Point, to: Point): Promise<void> {
   await dragging(page);
 }
 
-test('a mouse drag lands the item centred at the pointer in one undo step', async ({ page }) => {
+test('a mouse drag lands the item centred at the pointer in one undo step', async ({
+  page,
+}, testInfo) => {
   await open(page);
   await mouseDragTo(page, await centre(item(page, 'Process step')), DROP);
   await page.mouse.up();
+  // Wide: the library is a side panel and stays open after the drop.
+  if (testInfo.project.name === 'desktop-chrome') {
+    await expect(page.locator('[data-chrome="library"]')).toBeVisible();
+  }
   await expectLandedAt(page, DROP);
 });
 
@@ -238,7 +244,8 @@ test('under rtl ArrowRight moves focus to the previous item', async ({ page }) =
 
 test('with the pseudo table every string in the panel is bracketed', async ({ page }) => {
   await open(page);
-  // One unnamed item, so its label is the panel's own fallback string.
+  // One unnamed item, so its label is the panel's own fallback string. The JSON is
+  // serializeLibrary's shape, written by hand because the page has no ui import.
   await page.evaluate(() => {
     const { viewport } = window.__playground;
     const shape = viewport.store.getById(viewport.addShape());

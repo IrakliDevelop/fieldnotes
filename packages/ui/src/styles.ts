@@ -290,6 +290,8 @@ export const UI_STYLES = `.fieldnotes-ui {
   outline-offset: 2px;
 }
 .fieldnotes-ui-library-header {
+  display: flex;
+  align-items: center;
   padding-inline-start: 8px;
   font-weight: 600;
 }
@@ -327,13 +329,19 @@ export const UI_STYLES = `.fieldnotes-ui {
 /* Small enough to leave the cell's centre to the item, so a tap there inserts. */
 .fieldnotes-ui-library-remove {
   position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
   min-width: 0;
   min-height: 0;
   inline-size: 24px;
   block-size: 24px;
   padding: 0;
+  border-radius: 4px;
+  background: var(--fieldnotes-ui-surface, var(--fieldnotes-ui-theme-surface, #ffffff));
+}
+.fieldnotes-ui-library-remove > svg[data-icon='trash'] {
+  inline-size: 16px;
+  block-size: 16px;
 }
 .fieldnotes-ui-library-empty {
   margin: 0;
