@@ -16,6 +16,7 @@ import {
 import { ElementStore } from '../elements/element-store';
 import { createFrame } from '../elements/frame-element';
 import { NoteToolbar } from '../elements/note-toolbar';
+import { DEFAULT_BOARD_STRINGS } from './board-strings';
 import { installRecordingContexts } from '../test-helpers/recording-contexts';
 
 const recordingRestores: (() => void)[] = [];
@@ -66,7 +67,7 @@ describe('light identity', () => {
   it('the note toolbar writes no text colour', () => {
     const anchor = document.createElement('div');
     document.body.appendChild(anchor);
-    const toolbar = new NoteToolbar();
+    const toolbar = new NoteToolbar(undefined, () => DEFAULT_BOARD_STRINGS);
     toolbar.show(anchor);
     const element = toolbar.getElement();
     expect(element?.style.color).toBe('');

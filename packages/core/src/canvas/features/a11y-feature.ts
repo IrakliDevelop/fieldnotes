@@ -69,16 +69,21 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
       const host = featureHostOf(viewport);
       const { wrapper } = host;
       const strings = (): A11yStrings => host.strings.get().a11y;
-      wrapper.setAttribute('aria-label', options?.label ?? 'Board');
+      const hint = options?.application === false ? null : document.createElement('div');
+      const label = (): void => {
+        wrapper.setAttribute('aria-label', options?.label ?? strings().board);
+        if (!hint) return;
+        const { hint: text, hintShortcuts } = strings();
+        hint.textContent = host.actions.get('palette.help') ? `${text} ${hintShortcuts}` : text;
+      };
+      label();
+      addDisposer(host.strings.onChange(label));
       addDisposer(() => wrapper.removeAttribute('aria-label'));
 
-      if (options?.application !== false) {
-        const hint = document.createElement('div');
+      if (hint) {
         hint.className = 'fieldnotes-board-hint';
         hint.id = `fieldnotes-board-hint-${++hintCount}`;
         visuallyHidden(hint);
-        const { hint: text, hintShortcuts } = strings();
-        hint.textContent = host.actions.get('palette.help') ? `${text} ${hintShortcuts}` : text;
         wrapper.appendChild(hint);
         wrapper.setAttribute('role', 'application');
         wrapper.setAttribute('aria-describedby', hint.id);

@@ -2,6 +2,7 @@ import { DEFAULT_NOTE_FONT_SIZE } from './element-factory';
 import { setFontSize, getActiveFormats } from './note-formatting';
 import { DEFAULT_THEME, LIGHT_THEME_TOKENS } from '../canvas/theme';
 import type { ResolvedTheme } from '../canvas/theme';
+import type { BoardStrings } from '../canvas/board-strings';
 
 const TOOLBAR_HEIGHT = 52;
 const TOOLBAR_GAP = 4;
@@ -10,13 +11,14 @@ interface FormatButton {
   label: string;
   format: string;
   command: string;
+  name: 'bold' | 'italic' | 'underline' | 'strikethrough';
 }
 
 const FORMAT_BUTTONS: FormatButton[] = [
-  { label: 'B', format: 'bold', command: 'bold' },
-  { label: 'I', format: 'italic', command: 'italic' },
-  { label: 'U', format: 'underline', command: 'underline' },
-  { label: 'S', format: 'strikethrough', command: 'strikeThrough' },
+  { label: 'B', format: 'bold', command: 'bold', name: 'bold' },
+  { label: 'I', format: 'italic', command: 'italic', name: 'italic' },
+  { label: 'U', format: 'underline', command: 'underline', name: 'underline' },
+  { label: 'S', format: 'strikethrough', command: 'strikeThrough', name: 'strikethrough' },
 ];
 
 export interface FontSizePreset {
@@ -38,9 +40,11 @@ export class NoteToolbar {
   private selectionListener: (() => void) | null = null;
   private readonly fontSizePresets: FontSizePreset[];
   private theme: ResolvedTheme = DEFAULT_THEME;
+  private readonly strings: () => BoardStrings;
 
-  constructor(fontSizePresets?: FontSizePreset[]) {
+  constructor(fontSizePresets: FontSizePreset[] | undefined, strings: () => BoardStrings) {
     this.fontSizePresets = fontSizePresets ?? DEFAULT_FONT_SIZE_PRESETS;
+    this.strings = strings;
   }
 
   setTheme(theme: ResolvedTheme): void {
@@ -114,6 +118,9 @@ export class NoteToolbar {
     const btn = document.createElement('button');
     btn.dataset['format'] = config.format;
     btn.textContent = config.label;
+    const name = this.strings().a11y[config.name];
+    btn.setAttribute('aria-label', name);
+    btn.title = name;
     Object.assign(btn.style, {
       border: '1px solid transparent',
       borderRadius: '3px',

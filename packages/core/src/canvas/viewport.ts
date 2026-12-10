@@ -91,7 +91,6 @@ import {
   INERT_SHORTCUTS_HELP,
   type FeatureHost,
 } from './feature-host';
-import { resolveA11yStrings } from './a11y-strings';
 import { BoardStringsSource, formatString, legacyStrings } from './board-strings';
 import type { BoardStrings, BoardStringsInput, StringEntry, StringValues } from './board-strings';
 import { boardA11yFeature } from './features/a11y-feature';
@@ -263,7 +262,7 @@ export class Viewport {
       fontSizePresets: options.fontSizePresets,
       toolbar: options.toolbar,
       placeholder: options.placeholder,
-      a11yStrings: resolveA11yStrings(options.a11y?.strings),
+      strings: () => this.strings.get(),
     });
     this.noteEditor.setTheme(this.theme);
     this.noteEditor.setOnInput((id) => this.interactions.liveFitHeight(id));

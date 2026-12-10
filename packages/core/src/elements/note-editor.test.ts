@@ -4,7 +4,7 @@ import { NoteEditor } from './note-editor';
 import { ElementStore } from './element-store';
 import { createNote, createShape, createText } from './element-factory';
 import type { CanvasElement } from './types';
-import { DEFAULT_A11Y_STRINGS } from '../canvas/a11y-strings';
+import { resolveBoardStrings } from '../canvas/board-strings';
 import { resolveTheme } from '../canvas/theme';
 
 function makeNode(text = ''): HTMLDivElement {
@@ -615,7 +615,7 @@ describe('NoteEditor', () => {
 
     it('uses custom a11y strings', async () => {
       const editor = new NoteEditor({
-        a11yStrings: { ...DEFAULT_A11Y_STRINGS, editNote: 'Notiztext' },
+        strings: () => resolveBoardStrings({ a11y: { editNote: 'Notiztext' } }),
       });
       const store = new ElementStore();
       const note = createNote({ position: { x: 0, y: 0 } });
