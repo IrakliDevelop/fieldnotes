@@ -5,7 +5,7 @@ import {
 } from '../presentation';
 import type { PresentationApi } from '../presentation';
 import { featureHostOf, INERT_PRESENTATION } from '../feature-host';
-import { fillTemplate } from '../a11y-strings';
+import { formatString } from '../board-strings';
 import { isFrameElement } from '../../elements/frame-element';
 import type { ViewportPlugin } from '../viewport-plugin';
 
@@ -77,8 +77,8 @@ export function presentationFeature(): ViewportPlugin {
           const values = { index: index + 1, count };
           viewport.announce(
             isFrameElement(frame) && frame.data.title.trim()
-              ? fillTemplate(strings.slideTitled, { ...values, title: frame.data.title })
-              : fillTemplate(strings.slide, values),
+              ? formatString(strings.slideTitled, { ...values, title: frame.data.title })
+              : formatString(strings.slide, values),
           );
         }),
       );

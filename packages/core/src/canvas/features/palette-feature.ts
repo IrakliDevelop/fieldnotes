@@ -1,8 +1,8 @@
 import { CommandPalette, createPaletteActions } from '../command-palette';
 import type { PaletteApi } from '../command-palette';
 import { featureHostOf } from '../feature-host';
-import { resolvePaletteStrings } from '../palette-model';
-import type { PaletteOptions } from '../palette-model';
+import { resolvePaletteStrings } from '../palette-strings';
+import type { PaletteOptions } from '../palette-strings';
 import { ShortcutsHelp } from '../shortcuts-help';
 import type { ShortcutsHelpApi } from '../shortcuts-help';
 import type { ViewportPlugin } from '../viewport-plugin';

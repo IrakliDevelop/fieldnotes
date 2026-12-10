@@ -2,7 +2,7 @@ import type { ActionContext, ActionsApi } from '../actions/types';
 import { resolveActionLabel } from '../actions/action-label';
 import { focusBoard, openDialogShell } from './dialog-shell';
 import { buildHelpSections, formatBinding } from './palette-model';
-import type { PaletteStrings } from './palette-model';
+import type { PaletteStrings } from './palette-strings';
 import type { ResolvedTheme } from './theme';
 
 export interface ShortcutsHelpApi {

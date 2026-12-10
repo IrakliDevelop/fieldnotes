@@ -13,8 +13,10 @@ import { focusBoard, openDialogShell } from './dialog-shell';
 import { LingerOverlay } from './linger-overlay';
 import { systemPrefersReducedMotion } from './motion';
 import type { LingerOverlayHost } from './linger-overlay';
+import { formatString } from './board-strings';
 import { formatBinding, revealView, searchActions } from './palette-model';
-import type { PaletteActionRow, PaletteStrings } from './palette-model';
+import type { PaletteActionRow } from './palette-model';
+import type { PaletteStrings } from './palette-strings';
 import type { ShortcutsHelpApi } from './shortcuts-help';
 import type { ResolvedTheme } from './theme';
 import { visuallyHidden } from './viewport-dom';
@@ -303,7 +305,7 @@ export class CommandPalette implements PaletteApi {
       list.append(empty);
     }
     status.textContent = this.rows.length
-      ? this.deps.strings.results.replace('{count}', String(this.rows.length))
+      ? formatString(this.deps.strings.results, { count: this.rows.length })
       : this.deps.strings.noResults;
   }
 

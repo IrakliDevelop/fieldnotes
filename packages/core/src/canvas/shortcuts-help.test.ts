@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createViewportHarness } from '../test-helpers/viewport-harness';
-import { DEFAULT_PALETTE_STRINGS } from './palette-model';
+import { DEFAULT_PALETTE_STRINGS } from './palette-strings';
 import { ShortcutsHelp } from './shortcuts-help';
 import { resolveTheme } from './theme';
 

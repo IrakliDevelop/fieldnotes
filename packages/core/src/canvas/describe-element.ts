@@ -5,8 +5,9 @@ import type { ElementRegistry } from '../elements/element-registry';
 import type { ElementStore } from '../elements/element-store';
 import { parseStyledRuns } from '../elements/note-sanitizer';
 import type { ArrowElement, CanvasElement, ExtensionElementEnvelope } from '../elements/types';
-import { fillTemplate } from './a11y-strings';
 import type { A11yStrings } from './a11y-strings';
+import { formatString } from './board-strings';
+import type { StringEntry } from './board-strings';
 
 /** Longest excerpt of element text spoken in a description. */
 export const EXCERPT_MAX_CHARS = 80;
@@ -52,12 +53,15 @@ function boundTextOf(element: CanvasElement, ctx: DescribeContext): string | und
 
 function describeArrow(arrow: ArrowElement, ctx: DescribeContext): string {
   const ends: string[] = [];
-  const pushEnd = (elementId: string | undefined, template: string): void => {
+  const pushEnd = (
+    elementId: string | undefined,
+    template: StringEntry<{ element: string }>,
+  ): void => {
     const end = elementId === undefined ? undefined : ctx.store.getById(elementId);
     if (!end || !ctx.isLayerVisible(end.layerId)) return;
     // An arrow end is named by kind only, so arrow chains never recurse.
     const element = end.type === 'arrow' ? kindOf('arrow', ctx.strings) : describeElement(end, ctx);
-    ends.push(fillTemplate(template, { element }));
+    ends.push(formatString(template, { element }));
   };
   pushEnd(arrow.fromBinding?.elementId, ctx.strings.arrowFrom);
   pushEnd(arrow.toBinding?.elementId, ctx.strings.arrowTo);
@@ -116,5 +120,5 @@ export function describeSelection(ids: readonly string[], ctx: DescribeContext):
   const [first] = elements;
   if (!first) return ctx.strings.selectionCleared;
   if (elements.length === 1) return describeElement(first, ctx);
-  return fillTemplate(ctx.strings.selected, { count: elements.length });
+  return formatString(ctx.strings.selected, { count: elements.length });
 }

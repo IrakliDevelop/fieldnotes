@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { ActionDefinition } from '../actions/types';
 import {
   buildHelpSections,
-  DEFAULT_PALETTE_STRINGS,
   FIXED_HELP_ROWS,
   formatBinding,
-  resolvePaletteStrings,
   revealView,
   searchActions,
 } from './palette-model';
+import { DEFAULT_PALETTE_STRINGS, resolvePaletteStrings } from './palette-strings';
 
 function action(
   id: string,
@@ -279,6 +278,8 @@ describe('palette model', () => {
         tool: 'Tools',
         palette: 'Palette',
         presentation: 'While presenting',
+        selection: 'Selection',
+        link: 'Link',
       },
       types: { note: 'Note', text: 'Text', arrow: 'Arrow', 'core:frame': 'Frame' },
     });
@@ -298,6 +299,8 @@ describe('palette model', () => {
         tool: 'Tools',
         palette: 'Palette',
         presentation: 'While presenting',
+        selection: 'Selection',
+        link: 'Link',
         zoo: 'Zoo',
       },
       types: {
@@ -324,6 +327,8 @@ describe('palette model', () => {
         tool: 'Tools',
         palette: 'Palette',
         presentation: 'While presenting',
+        selection: 'Selection',
+        link: 'Link',
       },
       types: { note: 'Note', text: 'Text', arrow: 'Arrow', 'core:frame': 'Frame' },
     });

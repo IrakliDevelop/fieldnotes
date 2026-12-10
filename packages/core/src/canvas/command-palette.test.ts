@@ -8,7 +8,7 @@ import { createViewportHarness } from '../test-helpers/viewport-harness';
 import { Camera } from './camera';
 import { CommandPalette, createPaletteActions } from './command-palette';
 import { makeHost } from './__test-utils__/overlay-host';
-import { DEFAULT_PALETTE_STRINGS } from './palette-model';
+import { DEFAULT_PALETTE_STRINGS } from './palette-strings';
 import { Viewport } from './viewport';
 import type { CommandPaletteDeps } from './command-palette';
 import { recordingCanvas } from '../test-helpers/recording-canvas';

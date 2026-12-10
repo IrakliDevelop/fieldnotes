@@ -1,29 +1,38 @@
+import type { StringEntry } from './board-strings';
+
 /** Every phrase the board speaks to assistive technology; `{key}` marks a value filled in. */
 export interface A11yStrings {
   readonly hint: string;
   readonly hintShortcuts: string;
-  readonly selected: string;
+  readonly selected: StringEntry<{ count: number }>;
   readonly selectionCleared: string;
   readonly one: string;
-  readonly many: string;
-  readonly deleted: string;
-  readonly duplicated: string;
-  readonly pasted: string;
-  readonly grouped: string;
+  readonly many: StringEntry<{ count: number }>;
+  readonly deleted: StringEntry<{ elements: string; count: number }>;
+  readonly duplicated: StringEntry<{ elements: string; count: number }>;
+  readonly pasted: StringEntry<{ elements: string; count: number }>;
+  readonly grouped: StringEntry<{ elements: string; count: number }>;
   readonly ungrouped: string;
   readonly flippedHorizontally: string;
   readonly flippedVertically: string;
-  readonly locked: string;
-  readonly unlocked: string;
+  readonly locked: StringEntry<{ elements: string; count: number }>;
+  readonly unlocked: StringEntry<{ elements: string; count: number }>;
   readonly undone: string;
   readonly redone: string;
-  readonly slide: string;
-  readonly slideTitled: string;
-  readonly arrowFrom: string;
-  readonly arrowTo: string;
+  readonly slide: StringEntry<{ index: number; count: number }>;
+  readonly slideTitled: StringEntry<{ index: number; count: number; title: string }>;
+  readonly arrowFrom: StringEntry<{ element: string }>;
+  readonly arrowTo: StringEntry<{ element: string }>;
   readonly editNote: string;
   readonly editText: string;
   readonly editLabel: string;
+  /** The board's default accessible name; `A11yOptions.label` wins. */
+  readonly board: string;
+  readonly description: StringEntry<{ kind: string; text: string }>;
+  readonly bold: string;
+  readonly italic: string;
+  readonly underline: string;
+  readonly strikethrough: string;
   /** Spoken kind by element type, shape kind or extensionType. */
   readonly kinds: Readonly<Record<string, string>>;
 }
@@ -65,6 +74,12 @@ export const DEFAULT_A11Y_STRINGS: A11yStrings = {
   editNote: 'Note text',
   editText: 'Text',
   editLabel: 'Label',
+  board: 'Board',
+  description: '{kind}: {text}',
+  bold: 'Bold',
+  italic: 'Italic',
+  underline: 'Underline',
+  strikethrough: 'Strikethrough',
   kinds: {
     note: 'Note',
     text: 'Text',

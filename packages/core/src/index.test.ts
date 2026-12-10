@@ -7,6 +7,8 @@ import type {
   ActionInvocation,
   ActionMenuPlacement,
   ActionSource,
+  BoardStrings,
+  BoardStringsInput,
   CreateFrameOptions,
   FrameData,
   FrameElement,
@@ -18,6 +20,9 @@ import type {
   PaletteOptions,
   PaletteStrings,
   ShortcutsHelpApi,
+  KeyStrings,
+  StringEntry,
+  StringValues,
   MountAutoSaveOptions,
   ExportImageOptions,
   ExportPdfOptions,
@@ -325,6 +330,19 @@ describe('core public surface', () => {
     expect([palette, help, strings, options]).toEqual([undefined, undefined, undefined, undefined]);
   });
 
+  it('exports the board strings table and its types', () => {
+    const table: BoardStrings = FN.resolveBoardStrings();
+    const input: BoardStringsInput = { keys: { ctrl: 'Strg' } };
+    const keys: KeyStrings = FN.resolveBoardStrings(input).keys;
+    const entry: StringEntry = '{n}';
+    const values: StringValues = { n: 1 };
+    expect([table.keys.ctrl, keys.ctrl, FN.formatString(entry, values)]).toEqual([
+      'Ctrl',
+      'Strg',
+      '1',
+    ]);
+  });
+
   it('does not export internal machinery (trimmed before 1.0)', () => {
     const removed = [
       'ElementRenderer',
@@ -442,6 +460,8 @@ describe('core public surface', () => {
       'KeyboardNavigation',
       'readingOrder',
       'minimalRevealView',
+      'BoardStringsSource',
+      'legacyStrings',
     ];
     for (const name of removed) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
@@ -489,6 +509,9 @@ describe('core public surface', () => {
       'getActiveFormats',
       'styleToPatch',
       'getElementStyle',
+      'DEFAULT_BOARD_STRINGS',
+      'resolveBoardStrings',
+      'formatString',
     ];
     for (const name of kept) {
       expect(name in FN, `${name} should be exported`).toBe(true);
