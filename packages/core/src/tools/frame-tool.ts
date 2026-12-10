@@ -49,7 +49,7 @@ export class FrameTool implements Tool {
       return;
     }
 
-    const frame = createFrame({ ...rect, layerId });
+    const frame = createFrame({ ...rect, layerId, title: ctx.getStrings?.().names.frame });
     ctx.store.add(frame);
     ctx.requestRender();
     ctx.switchTool?.('select');

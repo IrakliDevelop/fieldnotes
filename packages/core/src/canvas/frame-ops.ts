@@ -16,6 +16,7 @@ export interface FrameOpsDeps {
   transaction: <T>(operation: () => T) => T;
   requestRender: () => void;
   setSelection: (ids: string[]) => void;
+  frameTitle: () => string;
 }
 
 export class FrameOps {
@@ -42,7 +43,7 @@ export class FrameOps {
     const id = createId('frame');
     const plan = planFrameSelection(
       ids,
-      options ?? {},
+      { ...options, title: options?.title ?? this.deps.frameTitle() },
       id,
       this.deps.store,
       this.deps.elementRegistry,

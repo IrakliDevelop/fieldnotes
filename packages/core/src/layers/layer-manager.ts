@@ -17,10 +17,13 @@ export class LayerManager {
   private _activeLayerId: string;
   private bus = new EventBus<LayerManagerEvents>();
 
-  constructor(private readonly store: ElementStore) {
+  constructor(
+    private readonly store: ElementStore,
+    private readonly layerName: (n: number) => string = (n) => `Layer ${String(n)}`,
+  ) {
     const defaultLayer: Layer = {
       id: createId('layer'),
-      name: 'Layer 1',
+      name: layerName(1),
       visible: true,
       locked: false,
       order: 0,
@@ -60,7 +63,7 @@ export class LayerManager {
 
   createLayer(name?: string): Layer {
     const maxOrder = Math.max(...[...this.layers.values()].map((l) => l.order), -1);
-    const autoName = name ?? `Layer ${this.layers.size + 1}`;
+    const autoName = name ?? this.layerName(this.layers.size + 1);
     const layer: Layer = {
       id: createId('layer'),
       name: autoName,

@@ -202,7 +202,8 @@ export class Viewport {
     this.elementRegistry =
       options.elementRegistry ?? new ElementRegistry(getDefaultElementRegistry());
     this.store = new ElementStore(this.elementRegistry);
-    this.layerManager = new LayerManager(this.store);
+    const names = (): BoardStrings['names'] => this.strings.get().names;
+    this.layerManager = new LayerManager(this.store, (n) => formatString(names().layer, { n }));
     this.html = new HtmlElements({
       store: this.store,
       getDomNodeManager: () => this.domNodeManager,
@@ -299,6 +300,7 @@ export class Viewport {
       transaction: (operation) => this.transaction(operation),
       requestRender: () => this.requestRender(),
       setSelection: (ids) => this.getSelectTool()?.setSelection(ids),
+      frameTitle: () => names().frame,
     });
 
     this.wrapper = createWrapper(container.getRootNode());
