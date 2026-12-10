@@ -233,7 +233,17 @@ describe('core public surface', () => {
       (info: FN.ImageErrorInfo) => void
     >();
     expectTypeOf<FN.ImageErrorInfo['reason']>().toEqualTypeOf<'load' | 'upload' | undefined>();
-    for (const name of ['ContentInserter', 'textHtmlFromPlain', 'MAX_PASTE_TEXT_CHARS']) {
+    for (const name of [
+      'ContentInserter',
+      'textHtmlFromPlain',
+      'MAX_PASTE_TEXT_CHARS',
+      'insertClones',
+      'offsetElement',
+      'prepareTemplate',
+      'diamondVertices',
+      'diamondPath',
+      'getArrowEndBounds',
+    ]) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
     }
   });
@@ -244,20 +254,10 @@ describe('core public surface', () => {
     >();
   });
 
-  it('exports InsertElementsOptions as the insertElements options and keeps its helpers internal', () => {
+  it('exports InsertElementsOptions as the insertElements options', () => {
     expectTypeOf<Parameters<FN.Viewport['insertElements']>[1]>().toEqualTypeOf<
       InsertElementsOptions | undefined
     >();
-    for (const name of [
-      'insertClones',
-      'offsetElement',
-      'prepareTemplate',
-      'diamondVertices',
-      'diamondPath',
-      'getArrowEndBounds',
-    ]) {
-      expect(name in FN, `${name} should not be exported`).toBe(false);
-    }
   });
 
   it('exports the motion setting type and keeps the motion source internal', () => {

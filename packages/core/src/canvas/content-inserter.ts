@@ -8,6 +8,7 @@ import { createImage, createShape, createText } from '../elements/element-factor
 import { escapePlainTextHtml } from '../elements/note-sanitizer';
 import { measureText } from '../elements/text-measure';
 import { getElementsBoundingBox } from '../elements/bounds';
+import { parseElementLink } from '../elements/link';
 import { insertClones, offsetElement, prepareTemplate } from './insert-clones';
 import { isBoardFile, isSceneImageFile, isTextFile, readSceneFile } from './scene-file';
 
@@ -164,6 +165,12 @@ export class ContentInserter {
       kept = await this.rehostAll(kept);
       if (this.deps.isBusy()) return [];
     }
+    // After parse and re-hosting, which both may leave elements out.
+    const ids = new Set(kept.map((el) => el.id));
+    for (const el of kept) {
+      const target = el.link ? parseElementLink(el.link) : null;
+      if (target !== null && !ids.has(target)) delete el.link;
+    }
     const box = options.at ? getElementsBoundingBox(kept, registry) : null;
     const offset =
       options.at && box
@@ -176,7 +183,7 @@ export class ContentInserter {
         throw new Error('Inserted elements must have finite coordinates');
       }
     }
-    const ids = insertClones(
+    const roots = insertClones(
       kept,
       { x: 0, y: 0 },
       {
@@ -186,12 +193,12 @@ export class ContentInserter {
         run: (mutate) => this.deps.transaction(mutate),
       },
     );
-    if (options.select !== false && ids.length > 0) {
+    if (options.select !== false && roots.length > 0) {
       this.deps.switchToSelect();
-      this.deps.setSelection(ids);
+      this.deps.setSelection(roots);
     }
     this.deps.requestRender();
-    return ids;
+    return roots;
   }
 
   claimsFile(file: { name?: string; type: string }, kind: InsertKind): boolean {

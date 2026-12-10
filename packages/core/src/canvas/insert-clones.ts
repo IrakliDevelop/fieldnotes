@@ -33,20 +33,17 @@ export function offsetElement(element: CanvasElement, offset: Point): void {
   delete element.cachedControlPoint;
 }
 
-/** Validated copies for `insertClones`: host fields and outside references dropped; throws when invalid. */
+/** Validated copies for `insertClones`: host fields and dangling references dropped; throws when invalid. */
 export function prepareTemplate(
   elements: readonly CanvasElement[],
   registry: ElementRegistry,
 ): CanvasElement[] {
   const copies = elements.map((el) => structuredClone(el));
-  const ids = new Set(copies.map((el) => el.id));
   const keys = generateNKeysBetween(null, null, copies.length);
   dropDanglingReferences(copies);
   copies.forEach((copy, i) => {
     // ownerId and audience belong to the source board's host, not this one.
     for (const key of ['editor', 'ownerId', 'audience']) Reflect.deleteProperty(copy, key);
-    const linkTarget = copy.link ? parseElementLink(copy.link) : null;
-    if (linkTarget !== null && !ids.has(linkTarget)) delete copy.link;
     // Provisional keys so the validator accepts the set; insertClones resets both.
     copy.index = keys[i] ?? '';
     copy.version = 1;

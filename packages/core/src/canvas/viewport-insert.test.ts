@@ -60,6 +60,25 @@ function startPencilGesture(viewport: Viewport): void {
   );
 }
 
+/** Board state a refused or no-op insert must leave alone. */
+function snapshot(viewport: Viewport) {
+  return {
+    count: viewport.store.count,
+    state: viewport.exportState(),
+    undo: viewport.history.undoCount,
+    selection: viewport.getSelectedIds(),
+  };
+}
+
+/** A viewport with one selected rectangle, so selection changes are observable. */
+function seeded(options: ViewportOptions = {}): Viewport {
+  const viewport = setup(options);
+  const existing = rect(0, 0);
+  viewport.store.add(existing);
+  viewport.setSelection([existing.id]);
+  return viewport;
+}
+
 function deferred<T>() {
   let resolve: (value: T) => void = () => undefined;
   let reject: (reason: unknown) => void = () => undefined;
@@ -208,14 +227,14 @@ describe('viewport.insertElements', () => {
   });
 
   it('rejects a non-finite result of at', async () => {
-    const viewport = setup();
-    const before = viewport.exportState();
+    const viewport = seeded();
+    const before = snapshot(viewport);
 
     await expect(
       viewport.insertElements([rect(1e308, 0, 1e308, 10)], { at: { x: 0, y: 0 } }),
     ).rejects.toThrow();
 
-    expect(viewport.exportState()).toEqual(before);
+    expect(snapshot(viewport)).toEqual(before);
   });
 
   it('selects the roots by default and nothing with select: false', async () => {
@@ -258,27 +277,14 @@ describe('viewport.insertElements', () => {
   });
 
   it('rejects invalid input and leaves the board unchanged', async () => {
-    const viewport = setup();
-    const existing = rect(0, 0);
-    viewport.store.add(existing);
-    viewport.setSelection([existing.id]);
+    const viewport = seeded();
     const ok = rect(200, 0);
     const bad = { ...rect(400, 0), size: { w: NaN, h: 1 } };
-    const before = {
-      count: viewport.store.count,
-      state: viewport.exportState(),
-      undo: viewport.history.undoCount,
-      selection: viewport.getSelectedIds(),
-    };
+    const before = snapshot(viewport);
 
     await expect(viewport.insertElements([ok, bad])).rejects.toThrow();
 
-    expect({
-      count: viewport.store.count,
-      state: viewport.exportState(),
-      undo: viewport.history.undoCount,
-      selection: viewport.getSelectedIds(),
-    }).toEqual(before);
+    expect(snapshot(viewport)).toEqual(before);
   });
 
   it('rejects an extension its adapter refuses', async () => {
@@ -286,7 +292,7 @@ describe('viewport.insertElements', () => {
     const adapter = registry.getAdapter('test:box');
     if (!adapter) throw new Error('missing adapter');
     adapter.validateEnvelope = () => false;
-    const viewport = setup({ elementRegistry: registry });
+    const viewport = seeded({ elementRegistry: registry });
     const box: ExtensionElementEnvelope = {
       id: 'box',
       type: 'extension',
@@ -298,23 +304,25 @@ describe('viewport.insertElements', () => {
       layerId: '',
       data: {},
     };
-    const before = viewport.exportState();
+    const before = snapshot(viewport);
 
     await expect(viewport.insertElements([box])).rejects.toThrow();
 
-    expect(viewport.exportState()).toEqual(before);
+    expect(snapshot(viewport)).toEqual(before);
   });
 
   it('resolves [] during a gesture', async () => {
-    const viewport = setup();
+    const viewport = seeded();
     startPencilGesture(viewport);
+    const before = snapshot(viewport);
 
     expect(await viewport.insertElements([rect(0, 0)])).toEqual([]);
-    expect(viewport.store.count).toBe(0);
+    expect(snapshot(viewport)).toEqual(before);
   });
 
   it('resolves [] inside a transaction', async () => {
-    const viewport = setup();
+    const viewport = seeded();
+    const before = snapshot(viewport);
     let pending: Promise<string[]> = Promise.resolve(['not called']);
 
     viewport.transaction(() => {
@@ -322,20 +330,21 @@ describe('viewport.insertElements', () => {
     });
 
     expect(await pending).toEqual([]);
-    expect(viewport.store.count).toBe(0);
+    expect(snapshot(viewport)).toEqual(before);
   });
 
   it('resolves [] when a gesture starts during the upload', async () => {
     stubFetch();
     const upload = deferred<{ src: string }>();
-    const viewport = setup({ assets: { upload: () => upload.promise } });
+    const viewport = seeded({ assets: { upload: () => upload.promise } });
 
     const pending = viewport.insertElements([dataImage()]);
     startPencilGesture(viewport);
+    const before = snapshot(viewport);
     upload.resolve({ src: 'https://cdn.test/a.png' });
 
     expect(await pending).toEqual([]);
-    expect(viewport.store.getAll().filter((el) => el.type === 'image')).toEqual([]);
+    expect(snapshot(viewport)).toEqual(before);
   });
 
   it('resolves [] when the viewport is destroyed during the upload', async () => {
@@ -399,15 +408,40 @@ describe('viewport.insertElements', () => {
       ...createArrow({ from: { x: 400, y: 0 }, to: { x: 25, y: 45 } }),
       toBinding: { elementId: image.id },
     };
+    const note = { ...createNote({ position: { x: 600, y: 0 } }), link: elementLink(image.id) };
 
-    await viewport.insertElements([frame, image, arrow]);
+    await viewport.insertElements([frame, image, arrow, note]);
 
     expect(errors).toHaveLength(1);
     expect(errors[0]?.reason).toBe('upload');
     const types = viewport.store.getAll().map((el) => el.type);
-    expect(types.sort()).toEqual(['arrow', 'extension']);
+    expect(types.sort()).toEqual(['arrow', 'extension', 'note']);
     const stored = viewport.store.getAll().find((el) => el.type === 'arrow');
     expect(stored && 'toBinding' in stored).toBe(false);
+    const storedNote = viewport.store.getAll().find((el) => el.type === 'note');
+    expect(storedNote && 'link' in storedNote).toBe(false);
+  });
+
+  it('drops a link to an extension the registry does not know', async () => {
+    const viewport = setup();
+    const unknown = raw({
+      id: 'gone-box',
+      type: 'extension',
+      extensionType: 'test:unregistered',
+      position: { x: 0, y: 0 },
+      index: 'a0',
+      version: 1,
+      locked: false,
+      layerId: '',
+      data: {},
+    });
+    const note = { ...createNote({ position: { x: 300, y: 0 } }), link: elementLink('gone-box') };
+
+    await viewport.insertElements([unknown, note]);
+
+    const all = viewport.store.getAll();
+    expect(all.map((el) => el.type)).toEqual(['note']);
+    expect(all[0] && 'link' in all[0]).toBe(false);
   });
 
   it('duplicate keeps an element link to the board', () => {
