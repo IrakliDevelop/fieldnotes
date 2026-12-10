@@ -15,7 +15,7 @@ import { ElementStore } from '../elements/element-store';
 import { ElementRenderer } from '../elements/element-renderer';
 import { setElbowVisibleLayers } from '../elements/elbow-cache';
 import { NoteEditor } from '../elements/note-editor';
-import type { CanvasElement, FlipAxis, HtmlElement, ShapeKind } from '../elements/types';
+import type { CanvasElement, FlipAxis, HtmlElement } from '../elements/types';
 import type { Point, Bounds } from '../core/types';
 import { ContextMenu } from './context-menu';
 import type { Minimap } from './minimap';
@@ -31,7 +31,7 @@ import { HistoryStack } from '../history/history-stack';
 import { HistoryRecorder } from '../history/history-recorder';
 import { InsertQueue } from './insert-queue';
 import { ContentInserter, textToolStyle } from './content-inserter';
-import { createImage, createShape } from '../elements/element-factory';
+import type { AddShapeOptions } from './content-inserter';
 import { getBoundText, getBoundTextContainerId, writeBoundText } from '../elements/bound-text';
 import { exportState as exportCanvasState, parseState } from '../core/state-serializer';
 import type { ExportImageOptions } from './export-image';
@@ -443,7 +443,6 @@ export class Viewport {
       },
       setSelection: (ids) => this.getSelectTool()?.setSelection(ids),
       requestRender: () => this.requestRender(),
-      addImage: (src, p) => this.addImage(src, p),
       assets: options.assets,
       onImageError: reportImageError,
     });
@@ -1123,10 +1122,7 @@ export class Viewport {
   }
 
   addImage(src: string, position: { x: number; y: number }, size = { w: 300, h: 200 }): string {
-    const image = createImage({ position, size, src, layerId: this.layerManager.activeLayerId });
-    this.transaction(() => this.store.add(image));
-    this.requestRender();
-    return image.id;
+    return this.inserter.addImage(src, position, size);
   }
 
   addHtmlElement(
@@ -1148,31 +1144,8 @@ export class Viewport {
     return this.html.add(dom, position, size, opts, layerId, (run) => this.transaction(run));
   }
 
-  addShape(
-    opts: {
-      shape?: ShapeKind;
-      size?: { w: number; h: number };
-      position?: { x: number; y: number };
-      strokeColor?: string;
-      fillColor?: string;
-      strokeWidth?: number;
-    } = {},
-  ): string {
-    const size = opts.size ?? { w: 100, h: 100 };
-    const position = opts.position ?? this.centeredPosition(size);
-    const shape = createShape({
-      position,
-      size,
-      shape: opts.shape,
-      strokeColor: opts.strokeColor,
-      strokeWidth: opts.strokeWidth,
-      fillColor: opts.fillColor,
-      layerId: this.layerManager.activeLayerId,
-    });
-    this.transaction(() => this.store.add(shape));
-    this.getSelectTool()?.setSelection([shape.id]);
-    this.requestRender();
-    return shape.id;
+  addShape(opts: AddShapeOptions = {}): string {
+    return this.inserter.addShape(opts, (size) => this.centeredPosition(size));
   }
 
   getBoundText(containerId: string) {

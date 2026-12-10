@@ -1,10 +1,10 @@
-import type { Point } from '../core/types';
+import type { Point, Size } from '../core/types';
 import type { CanvasState } from '../core/state-serializer';
 import type { ElementStore } from '../elements/element-store';
 import type { ElementRegistry } from '../elements/element-registry';
-import type { CanvasElement } from '../elements/types';
+import type { CanvasElement, ShapeKind } from '../elements/types';
 import type { Tool } from '../tools/types';
-import { createText } from '../elements/element-factory';
+import { createImage, createShape, createText } from '../elements/element-factory';
 import { escapePlainTextHtml } from '../elements/note-sanitizer';
 import { measureText } from '../elements/text-measure';
 import { isBoardFile, isSceneImageFile, isTextFile, readSceneFile } from './scene-file';
@@ -28,6 +28,16 @@ export interface ImageErrorInfo {
 }
 
 export type InsertKind = 'drop' | 'paste';
+
+/** `viewport.addShape` options. */
+export interface AddShapeOptions {
+  shape?: ShapeKind;
+  size?: { w: number; h: number };
+  position?: { x: number; y: number };
+  strokeColor?: string;
+  fillColor?: string;
+  strokeWidth?: number;
+}
 
 export const MAX_PASTE_TEXT_CHARS = 10_000;
 export const MAX_TEXT_FILE_BYTES = 40_000;
@@ -64,7 +74,6 @@ export interface ContentInserterDeps {
   switchToSelect: () => void;
   setSelection: (ids: string[]) => void;
   requestRender: () => void;
-  addImage: (src: string, topLeft: Point) => string;
   assets?: AssetResolver;
   onImageError: (info: ImageErrorInfo) => void;
 }
@@ -72,6 +81,30 @@ export interface ContentInserterDeps {
 /** Turns pasted or dropped text, image files and imported elements into undoable inserts. */
 export class ContentInserter {
   constructor(private readonly deps: ContentInserterDeps) {}
+
+  addImage(src: string, position: Point, size: Size): string {
+    const image = createImage({ position, size, src, layerId: this.deps.getActiveLayerId() });
+    this.deps.transaction(() => this.deps.store.add(image));
+    this.deps.requestRender();
+    return image.id;
+  }
+
+  addShape(opts: AddShapeOptions, centred: (size: Size) => Point): string {
+    const size = opts.size ?? { w: 100, h: 100 };
+    const shape = createShape({
+      position: opts.position ?? centred(size),
+      size,
+      shape: opts.shape,
+      strokeColor: opts.strokeColor,
+      strokeWidth: opts.strokeWidth,
+      fillColor: opts.fillColor,
+      layerId: this.deps.getActiveLayerId(),
+    });
+    this.deps.transaction(() => this.deps.store.add(shape));
+    this.deps.setSelection([shape.id]);
+    this.deps.requestRender();
+    return shape.id;
+  }
 
   insertText(text: string, anchor: Point, link?: string): string | null {
     const html = textHtmlFromPlain(text);
@@ -176,7 +209,8 @@ export class ContentInserter {
       throw cause;
     }
     const topLeft = { x: anchor.x - IMAGE_BOX.w / 2, y: anchor.y - IMAGE_BOX.h / 2 };
-    return () => [this.deps.addImage(src, topLeft)];
+    // A fresh size so the stored element never shares the constant.
+    return () => [this.addImage(src, topLeft, { ...IMAGE_BOX })];
   }
 
   // With a resolver no inline image reaches synced state; without one, only tab-scoped blob: is unsafe.

@@ -7,6 +7,7 @@ import type {
   ActionInvocation,
   ActionMenuPlacement,
   ActionSource,
+  AddShapeOptions,
   BoardStrings,
   BoardStringsInput,
   CreateFrameOptions,
@@ -234,6 +235,12 @@ describe('core public surface', () => {
     for (const name of ['ContentInserter', 'textHtmlFromPlain', 'MAX_PASTE_TEXT_CHARS']) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
     }
+  });
+
+  it('exports AddShapeOptions as the addShape options', () => {
+    expectTypeOf<Parameters<FN.Viewport['addShape']>[0]>().toEqualTypeOf<
+      AddShapeOptions | undefined
+    >();
   });
 
   it('exports the motion setting type and keeps the motion source internal', () => {
