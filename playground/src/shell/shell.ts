@@ -1,5 +1,12 @@
-import { createFormatPanel, createLayersPanel, createToolbar, createZoomBar } from '@fieldnotes/ui';
+import {
+  createFormatPanel,
+  createLayersPanel,
+  createToolbar,
+  createZoomBar,
+  DEFAULT_UI_STRINGS,
+} from '@fieldnotes/ui';
 import { icon, registerPlaygroundIcons } from '../icons';
+import { pseudoStrings } from '../pseudo-strings';
 import type { Scene, SceneId, SceneInstance, Shell } from '../scene';
 import { renderMenu } from './menu';
 import { renderSceneSwitcher } from './scene-switcher';
@@ -12,6 +19,12 @@ export interface Mounted {
 }
 
 const MAX_AVATARS = 4;
+
+// `?strings=pseudo` brackets the pieces' labels, as the scenes do the board's.
+const strings =
+  new URLSearchParams(location.search).get('strings') === 'pseudo'
+    ? pseudoStrings(DEFAULT_UI_STRINGS)
+    : undefined;
 
 function avatar(className: string, text: string, title: string): HTMLElement {
   const el = document.createElement('span');
@@ -178,17 +191,18 @@ export function createShell(
         const rest = (viewport.shortcuts.getBindings()[id] ?? []).filter((b) => b !== key);
         viewport.shortcuts.rebind(id, [key, ...rest]);
       }
-      const toolbar = createToolbar(viewport, { items: instance.toolbar });
-      const zoomBar = createZoomBar(viewport);
+      const toolbar = createToolbar(viewport, { items: instance.toolbar, strings });
+      const zoomBar = createZoomBar(viewport, { strings });
       const formatPanel = createFormatPanel(viewport, {
         ...instance.format,
+        strings,
         onContentChange: (hasContent) => {
           style.hidden = !hasContent;
           styleToggle.disabled = !hasContent;
           if (!hasContent) setStyleOpen(false);
         },
       });
-      const layersPanel = createLayersPanel(viewport);
+      const layersPanel = createLayersPanel(viewport, { strings });
       tools.append(toolbar.element);
       zoom.append(zoomBar.element);
       style.append(formatPanel.element);

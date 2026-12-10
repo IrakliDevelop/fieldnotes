@@ -1,5 +1,6 @@
 import {
   ArrowTool,
+  DEFAULT_BOARD_STRINGS,
   defaultFeatures,
   EraserTool,
   FrameTool,
@@ -15,11 +16,26 @@ import {
   Viewport,
 } from '@fieldnotes/core';
 import type { ViewportOptions } from '@fieldnotes/core';
-import { defaultToolbarItems } from '@fieldnotes/ui';
+import { DEFAULT_UI_STRINGS, defaultToolbarItems } from '@fieldnotes/ui';
 import type { ToolbarItem } from '@fieldnotes/ui';
+import { pseudoStrings } from '../pseudo-strings';
 import { buildWhiteboardSample } from '../samples/whiteboard';
 import type { Scene } from '../scene';
 import { registerWidgets } from '../widgets';
+
+// `?strings=pseudo` brackets every string so e2e tests can spot text that skips the table.
+const pseudo = new URLSearchParams(location.search).get('strings') === 'pseudo';
+const table = pseudoStrings({
+  ...DEFAULT_BOARD_STRINGS,
+  tools: { ...DEFAULT_BOARD_STRINGS.tools, highlighter: 'Highlighter tool', insert: 'Insert tool' },
+  actions: { ...DEFAULT_BOARD_STRINGS.actions, 'playground.insert-image': 'Insert image' },
+  palette: {
+    ...DEFAULT_BOARD_STRINGS.palette,
+    groups: { ...DEFAULT_BOARD_STRINGS.palette.groups, playground: 'Playground' },
+  },
+});
+// Toolbar items carry their variant labels, so they take the pieces' table too.
+const uiStrings = pseudo ? pseudoStrings(DEFAULT_UI_STRINGS) : DEFAULT_UI_STRINGS;
 
 /** Viewport options every playground scene shares. */
 export const VIEWPORT_OPTIONS = {
@@ -27,11 +43,12 @@ export const VIEWPORT_OPTIONS = {
   theme: { base: 'light', tokens: { pattern: '#d4d4d8' } },
   plugins: [...defaultFeatures(), minimapFeature()],
   panInertia: true,
+  ...(pseudo && { strings: table }),
 } satisfies ViewportOptions;
 
 /** Select (with the package's lasso flyout) and Hand, the tools every scene starts with. */
 export function navigationTools(viewport: Viewport): ToolbarItem[] {
-  const select = defaultToolbarItems(viewport).find(
+  const select = defaultToolbarItems(viewport, uiStrings).find(
     (item) => 'tool' in item && item.tool === 'select',
   );
   return [select ?? { tool: 'select' }, { tool: 'hand' }];
@@ -141,7 +158,9 @@ export const whiteboard: Scene = {
         { tool: 'eraser' },
         { tool: 'arrow' },
         // The package's default shape item, with its three variants.
-        ...defaultToolbarItems(viewport).filter((item) => 'tool' in item && item.tool === 'shape'),
+        ...defaultToolbarItems(viewport, uiStrings).filter(
+          (item) => 'tool' in item && item.tool === 'shape',
+        ),
         { tool: 'frame' },
         { tool: 'note' },
         { tool: 'text' },
