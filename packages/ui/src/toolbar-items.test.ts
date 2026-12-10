@@ -36,6 +36,7 @@ describe('defaultToolbarItems', () => {
             options: { shape: 'rectangle' },
           },
           { id: 'ellipse', label: 'Ellipse', icon: 'ellipse', options: { shape: 'ellipse' } },
+          { id: 'diamond', label: 'Diamond', icon: 'diamond', options: { shape: 'diamond' } },
           { id: 'line', label: 'Line', icon: 'line', options: { shape: 'line' } },
         ],
       },
@@ -43,6 +44,19 @@ describe('defaultToolbarItems', () => {
       { tool: 'note' },
       { tool: 'frame' },
       { tool: 'laser' },
+    ]);
+  });
+
+  it('the shape item offers rectangle, ellipse, diamond and line', () => {
+    const shape = defaultToolbarItems(createViewport()).find(
+      (item) => 'tool' in item && item.tool === 'shape',
+    );
+    const variants = shape && 'variants' in shape ? shape.variants : undefined;
+    expect(variants?.map((variant) => variant.options)).toEqual([
+      { shape: 'rectangle' },
+      { shape: 'ellipse' },
+      { shape: 'diamond' },
+      { shape: 'line' },
     ]);
   });
 

@@ -200,10 +200,12 @@ describe('createToolbar', () => {
     expect(items.map((item) => item.getAttribute('aria-label'))).toEqual([
       'Rectangle',
       'Ellipse',
+      'Diamond',
       'Line',
     ]);
     expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual([
       'true',
+      'false',
       'false',
       'false',
     ]);
@@ -215,6 +217,14 @@ describe('createToolbar', () => {
     expect(shape.querySelector('path')?.getAttribute('d')).toBe(
       'M2 12a10 7 0 1 0 20 0a10 7 0 1 0-20 0',
     );
+  });
+
+  it('picks the diamond from the shape flyout', () => {
+    const viewport = createViewport();
+    const bar = mount(viewport);
+    button(bar.element, 'Shape tool').click();
+    button(bar.element, 'Diamond').click();
+    expect(viewport.toolManager.getTool<ShapeTool>('shape')?.getOptions().shape).toBe('diamond');
   });
 
   it('activates select and opens its flyout in one click, and a second click closes it', () => {

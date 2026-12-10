@@ -49,6 +49,7 @@ describe('icons', () => {
     'lasso',
     'flip-horizontal',
     'flip-vertical',
+    'diamond',
   ])('builds the %s glyph', (id) => {
     expect(createIcon(id)?.tagName).toBe('svg');
   });

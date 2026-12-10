@@ -57,6 +57,7 @@ export interface UiStrings {
   selectLasso: string;
   shapeRectangle: string;
   shapeEllipse: string;
+  shapeDiamond: string;
   shapeLine: string;
   zoomPercent: StringEntry<{ percent: number }>;
 }
@@ -118,6 +119,7 @@ export const DEFAULT_UI_STRINGS: UiStrings = {
   selectLasso: 'Lasso selection',
   shapeRectangle: 'Rectangle',
   shapeEllipse: 'Ellipse',
+  shapeDiamond: 'Diamond',
   shapeLine: 'Line',
   zoomPercent: '{percent}%',
 };
