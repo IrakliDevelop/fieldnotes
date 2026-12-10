@@ -10,5 +10,7 @@ export { FormatPanel } from './format-panel';
 export type { FormatPanelProps } from './format-panel';
 export { LayersPanel } from './layers-panel';
 export type { LayersPanelProps } from './layers-panel';
+export { LibraryPanel } from './library-panel';
+export type { LibraryPanelProps } from './library-panel';
 export { ColorPicker } from './color-picker';
 export type { ColorPickerProps } from './color-picker';

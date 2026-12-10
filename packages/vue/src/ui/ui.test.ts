@@ -3,7 +3,13 @@ import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils';
 import { createApp, h, nextTick, shallowRef } from 'vue';
 import * as ui from '@fieldnotes/ui';
 import { SelectTool } from '@fieldnotes/core';
-import type { ColorPickerOptions, EditorOptions, ToolbarOptions } from '@fieldnotes/ui';
+import type { LibraryItem } from '@fieldnotes/core';
+import type {
+  ColorPickerOptions,
+  EditorOptions,
+  LibraryPanelOptions,
+  ToolbarOptions,
+} from '@fieldnotes/ui';
 import { FieldNotesCanvas } from '../field-notes-canvas';
 import { countOpenListeners } from '../test-utils/count-listeners';
 import {
@@ -11,6 +17,7 @@ import {
   Editor,
   FormatPanel,
   LayersPanel,
+  LibraryPanel,
   ThemeSwitch,
   Toolbar,
   ZoomBar,
@@ -23,6 +30,12 @@ vi.mock('@fieldnotes/ui', async (importOriginal) => ({
 const actual = await vi.importActual<typeof ui>('@fieldnotes/ui');
 
 enableAutoUnmount(afterEach);
+
+const item = (name: string): LibraryItem => ({ id: name, name, elements: [] });
+const itemNames = (root: Element) =>
+  [...root.querySelectorAll('.fieldnotes-ui-library-item')].map((button) =>
+    button.getAttribute('aria-label'),
+  );
 
 function makeContext(): CanvasRenderingContext2D {
   const handler: ProxyHandler<Record<string, unknown>> = {
@@ -133,6 +146,34 @@ describe('@fieldnotes/vue/ui', () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(updates).toHaveLength(1);
     expect(updates[0]).toBe(next);
+  });
+
+  it('LibraryPanel shows its items, follows new options and unmount removes it', async () => {
+    const onItemsChange = vi.fn();
+    const options = shallowRef<LibraryPanelOptions>({ items: [item('Box')], onItemsChange });
+    const wrapper = mount(() =>
+      h(FieldNotesCanvas, null, () => h(LibraryPanel, { options: options.value, class: 'host' })),
+    );
+    await flushPromises();
+    const root = wrapper.element.querySelector('.fieldnotes-ui-library-panel');
+    expect(root?.parentElement?.className).toBe('host');
+    expect(itemNames(wrapper.element)).toEqual(['Box']);
+    options.value = { items: [item('Box'), item('Star')], onItemsChange };
+    await nextTick();
+    expect(wrapper.element.querySelector('.fieldnotes-ui-library-panel')).toBe(root);
+    expect(itemNames(wrapper.element)).toEqual(['Box', 'Star']);
+    wrapper.unmount();
+    expect(root?.isConnected).toBe(false);
+  });
+
+  it('Editor with options.library shows the library toggle and panel', async () => {
+    const options: EditorOptions = { library: { items: [item('Box')], onItemsChange: vi.fn() } };
+    const wrapper = mount(FieldNotesCanvas, {
+      slots: { default: () => h(Editor, { options }) },
+    });
+    await flushPromises();
+    expect(wrapper.element.querySelector('.fieldnotes-ui-toggle-library')).not.toBeNull();
+    expect(itemNames(wrapper.element)).toEqual(['Box']);
   });
 
   it('mounts a colour picker without a canvas, updates it and destroys it once', async () => {

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { it, expect } from 'vitest';
 
-it('imports in Node with the seven components defined', async () => {
+it('imports in Node with the eight components defined', async () => {
   const mod = await import('./index');
   expect(
     [
@@ -11,7 +11,8 @@ it('imports in Node with the seven components defined', async () => {
       mod.Editor,
       mod.FormatPanel,
       mod.LayersPanel,
+      mod.LibraryPanel,
       mod.ColorPicker,
     ].map((c) => typeof c),
-  ).toEqual(Array<string>(7).fill('function'));
+  ).toEqual(Array<string>(8).fill('function'));
 });
