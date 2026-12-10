@@ -347,6 +347,8 @@ export {
   createLibraryItem,
 } from './canvas/library-file';
 export type { LibraryFile, LibraryItem } from './canvas/library-file';
+export { convertExcalidrawLibrary } from './canvas/excalidraw-library';
+export type { ExcalidrawConversion } from './canvas/excalidraw-library';
 export type {
   AddShapeOptions,
   AssetResolver,

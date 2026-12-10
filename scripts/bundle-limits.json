@@ -25,7 +25,8 @@
       "tools/image-tool",
       "tools/laser-tool",
       "tools/ping-tool",
-      "canvas/library-file"
+      "canvas/library-file",
+      "canvas/excalidraw-library"
     ]
   },
   "board": {
@@ -42,7 +43,8 @@
       "scene-search",
       "canvas/minimap.ts",
       "tools/default-tools",
-      "canvas/library-file"
+      "canvas/library-file",
+      "canvas/excalidraw-library"
     ]
   },
   "full": { "gzip": 133166, "forbidden": [] },

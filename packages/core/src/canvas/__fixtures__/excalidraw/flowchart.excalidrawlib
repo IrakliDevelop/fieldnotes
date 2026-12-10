@@ -1,0 +1,26 @@
+{
+  "type": "excalidrawlib",
+  "version": 2,
+  "source": "https://example.test",
+  "libraryItems": [
+    {
+      "id": "item-flow",
+      "name": "Flow",
+      "status": "unpublished",
+      "created": 1700000000000,
+      "elements": [
+        { "id": "flow", "type": "frame", "x": 0, "y": 0, "width": 600, "height": 240, "angle": 0, "strokeColor": "#bbb", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": null, "isDeleted": false, "name": "Flow", "boundElements": null },
+        { "id": "start", "type": "rectangle", "x": 20, "y": 60, "width": 120, "height": 60, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "flow", "isDeleted": false, "boundElements": [{ "id": "start-label", "type": "text" }, { "id": "a-1", "type": "arrow" }] },
+        { "id": "start-label", "type": "text", "x": 55, "y": 78, "width": 50, "height": 25, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "flow", "isDeleted": false, "text": "Sta\nrt", "originalText": "Start", "fontSize": 20, "textAlign": "center", "verticalAlign": "middle", "containerId": "start" },
+        { "id": "ok", "type": "diamond", "x": 220, "y": 40, "width": 120, "height": 100, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "#ffc9c9", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "flow", "isDeleted": false, "boundElements": [{ "id": "ok-label", "type": "text" }, { "id": "a-1", "type": "arrow" }, { "id": "a-2", "type": "arrow" }] },
+        { "id": "ok-label", "type": "text", "x": 265, "y": 78, "width": 30, "height": 25, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "flow", "isDeleted": false, "text": "OK\n?", "originalText": "OK?", "fontSize": 20, "textAlign": "center", "verticalAlign": "middle", "containerId": "ok", "boundElements": [{ "id": "a-3", "type": "arrow" }] },
+        { "id": "done", "type": "ellipse", "x": 420, "y": 60, "width": 120, "height": 60, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "flow", "isDeleted": false, "boundElements": [{ "id": "done-label", "type": "text" }, { "id": "a-2", "type": "arrow" }] },
+        { "id": "done-label", "type": "text", "x": 460, "y": 78, "width": 40, "height": 25, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "flow", "isDeleted": false, "text": "Do\nne", "originalText": "Done", "fontSize": 20, "textAlign": "center", "verticalAlign": "middle", "containerId": "done" },
+        { "id": "a-1", "type": "arrow", "x": 141, "y": 90, "width": 78, "height": 0, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "flow", "isDeleted": false, "points": [[0, 0], [78, 0]], "startBinding": { "elementId": "start", "focus": 0, "gap": 1 }, "endBinding": { "elementId": "ok", "focus": 0, "gap": 1 }, "startArrowhead": null, "endArrowhead": "arrow" },
+        { "id": "a-2", "type": "arrow", "x": 341, "y": 90, "width": 78, "height": 0, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "flow", "isDeleted": false, "points": [[0, 0], [78, 0]], "startBinding": { "elementId": "ok", "focus": 0, "gap": 1 }, "endBinding": { "elementId": "done", "focus": 0, "gap": 1 }, "startArrowhead": null, "endArrowhead": "arrow", "boundElements": [{ "id": "yes", "type": "text" }] },
+        { "id": "yes", "type": "text", "x": 365, "y": 80, "width": 30, "height": 20, "angle": 0, "strokeColor": "#2f9e44", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "flow", "isDeleted": false, "text": "yes", "originalText": "yes", "fontSize": 16, "textAlign": "center", "verticalAlign": "middle", "containerId": "a-2" },
+        { "id": "a-3", "type": "arrow", "x": 280, "y": 141, "width": 0, "height": 59, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "flow", "isDeleted": false, "points": [[0, 0], [0, 59]], "startBinding": { "elementId": "ok-label", "focus": 0, "gap": 1 }, "endBinding": null, "startArrowhead": null, "endArrowhead": "arrow" }
+      ]
+    }
+  ]
+}

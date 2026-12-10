@@ -342,6 +342,20 @@ describe('core public surface', () => {
     }
   });
 
+  it('exports the Excalidraw converter', () => {
+    expectTypeOf(FN.convertExcalidrawLibrary).toEqualTypeOf<
+      (input: unknown) => FN.ExcalidrawConversion | null
+    >();
+    expectTypeOf<FN.ExcalidrawConversion>().toEqualTypeOf<{
+      readonly items: FN.LibraryItem[];
+      readonly skipped: Record<string, number>;
+    }>();
+    expect(FN.convertExcalidrawLibrary('{"type":"excalidrawlib","version":2}')).toBeNull();
+    expect(
+      FN.convertExcalidrawLibrary({ type: 'excalidrawlib', version: 2, libraryItems: [] }),
+    ).toEqual({ items: [], skipped: {} });
+  });
+
   it('exports the scene embed constants and types without the PNG chunk helpers', () => {
     expect(FN.SCENE_METADATA_TYPE).toBe('fieldnotes/scene');
     expect(FN.SCENE_PNG_KEYWORD).toBe('fieldnotes:scene');
