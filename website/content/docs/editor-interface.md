@@ -69,6 +69,16 @@ The first piece adds one `<style data-fieldnotes-ui>` to the document head. Unde
 
 For a board inside a shadow root, `mountEditor` puts the style in the shadow root.
 
+## Translate the labels
+
+`strings` replaces the interface's own labels, such as the panel titles and the layer buttons. `DEFAULT_UI_STRINGS` holds the English ones, and the [`@fieldnotes/ui` README](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/ui/README.md#strings) lists every key. The flyout variants (`selectRectangle`, `selectLasso`, `shapeRectangle`, `shapeEllipse`, `shapeLine`) and the zoom level (`zoomPercent`) are keys too. An entry that takes a layer name or a number can be a function of it.
+
+Tool and action names and the key names in shortcut hints come from the board's strings table. `boardStrings` passes a table to `viewport.setStrings`, and the toolbar, zoom bar and format panel relabel in place when it changes. [Translations](/docs/translations/#editor-interface-and-framework-components) shows both together.
+
+## Right to left
+
+Under `dir="rtl"` on the page, the container or a shadow host, or a CSS `direction: rtl`, the wide layout puts the format panel and the zoom bar on the right and the layers panel on the left. Left and Right reverse in the toolbar and the theme switch, a flyout lines up with its button's right edge, and the undo and redo icons are mirrored. Other icons and the board's content stay as they are. See [Translations](/docs/translations/#right-to-left).
+
 ## Framework components
 
 Each binding wraps the pieces as components under a `/ui` subpath: `Editor` runs `mountEditor`, and `Toolbar`, `ZoomBar`, `ThemeSwitch`, `FormatPanel`, `LayersPanel` and `ColorPicker` each mount one piece. They go inside the binding's canvas component, except `ColorPicker`, which needs no board. Install `@fieldnotes/ui` beside the binding.

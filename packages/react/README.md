@@ -129,6 +129,7 @@ Not all props are reactive — the canvas is stateful. Changing a mount-only pro
 | `activation` / `onElementActivate` | Reactive; hoist `activation`. `{ gesture: 'single' }` or `'double'` makes a click or double-click on a board element call `onElementActivate` with the element and world point. `null` turns it off; omitting the prop leaves it unchanged. Canvas-drawn elements only; `HostElement` content uses double-click interact mode. |
 | `snapToGrid` (deprecated)          | Reactive compatibility prop; prefer a domain constraint service.                                                                                                                                                                                                                                                               |
 | `theme`                            | Reactive; `undefined` leaves the viewport's theme alone; hoist a theme object.                                                                                                                                                                                                                                                 |
+| `strings`                          | Reactive; `undefined` leaves the viewport's strings alone; hoist the table. See [Translations](https://fieldnotesjs.dev/docs/translations/).                                                                                                                                                                                   |
 | Other `div` props                  | Spread on the root div; DOM `onChange` is not available.                                                                                                                                                                                                                                                                       |
 
 With a `tool` prop, the prop decides the active tool: a switch from the keyboard or the API is reverted unless `onToolChange` updates `tool` in the same call, as `onToolChange={setTool}` does. An update deferred to a timer or a promise lands after the revert. A host that never updates `tool` should pass `defaultTool` instead.
@@ -365,7 +366,7 @@ which resolves to a PDF `Blob` with one page per frame in `frameIds`, or one pag
 
 ## Minimap
 
-Render `<Minimap>` inside `<FieldNotesCanvas>` and position it with `style` or `className`. `width` and `height` default to 200 and 140 CSS pixels, `background` and `viewportStroke` set its colours, and `defaultCollapsed` starts it folded. Leave `minimapFeature()` out of `options.plugins` when you render `<Minimap>`, or the board shows two.
+Render `<Minimap>` inside `<FieldNotesCanvas>` and position it with `style` or `className`. `width` and `height` default to 200 and 140 CSS pixels, `background` and `viewportStroke` set its colours, and `defaultCollapsed` starts it folded. Leave `minimapFeature()` out of `options.plugins` when you render `<Minimap>`, or the board shows two. The expand and collapse buttons are labelled from the board's `minimap` strings ("Expand minimap", "Collapse minimap") and follow `setStrings`.
 
 ```tsx
 import { FieldNotesCanvas, Minimap } from '@fieldnotes/react';

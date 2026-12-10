@@ -433,67 +433,83 @@ OF THIS SOFTWARE.
 
 The labels the package writes itself come from `UiStrings`. Pass `strings` to a piece or to
 `mountEditor` to override any of them; `DEFAULT_UI_STRINGS` holds the English defaults. Tool and
-action labels come from core (the tool's `label`, the action's `label`), so they match the command
-palette.
+action labels come from core's `viewport.actions.label(id)`, and the key names in shortcut hints
+from the board's `keys`, so they match the command palette.
 
-In the layer strings, `{name}` is the layer's name and `{n}` is the number of the new layer.
+In the layer strings, `{name}` is the layer's name and `{n}` is the number of the new layer;
+`{percent}` in `zoomPercent` is the zoom level. An entry that takes a value can also be a function
+of it, as `layerHide` is in the example below. A new layer from the layers panel is named with
+`layerNew` when you set it, and otherwise with the board's `names.layer`.
 
-| Key                | Default            | Used for                                             |
-| ------------------ | ------------------ | ---------------------------------------------------- |
-| `toolbar`          | `Tools`            | The toolbar's accessible name                        |
-| `zoomBar`          | `Zoom and history` | The zoom bar's accessible name                       |
-| `themeSwitch`      | `Theme`            | The theme switch's accessible name                   |
-| `themeLight`       | `Light theme`      | The light radio                                      |
-| `themeDark`        | `Dark theme`       | The dark radio                                       |
-| `themeSystem`      | `System theme`     | The system radio                                     |
-| `formatPanel`      | `Format`           | The format panel's accessible name and toggle        |
-| `layersPanel`      | `Layers`           | The layers panel's title, accessible name and toggle |
-| `styleColor`       | `Stroke`           | The stroke colour picker                             |
-| `styleFill`        | `Fill`             | The fill colour picker                               |
-| `styleStrokeWidth` | `Width`            | The stroke width slider                              |
-| `styleOpacity`     | `Opacity`          | The opacity slider                                   |
-| `styleFontSize`    | `Font size`        | The font size field                                  |
-| `styleStrokeStyle` | `Line`             | The line style choices                               |
-| `strokeSolid`      | `Solid`            | A line style                                         |
-| `strokeDashed`     | `Dashed`           | A line style                                         |
-| `strokeDotted`     | `Dotted`           | A line style                                         |
-| `mixed`            | `Mixed`            | A control whose selected elements disagree           |
-| `colorNone`        | `None`             | The no-fill swatch                                   |
-| `colorMore`        | `More colours`     | The browser's colour input                           |
-| `colorHex`         | `Hex colour`       | The hex field                                        |
-| `arrange`          | `Arrange`          | The arrange buttons                                  |
-| `eraser`           | `Eraser`           | The eraser's options                                 |
-| `eraserSize`       | `Size`             | The eraser's size slider                             |
-| `eraserPartial`    | `Partial`          | An eraser mode                                       |
-| `eraserStroke`     | `Whole stroke`     | An eraser mode                                       |
-| `arrowRouting`     | `Routing`          | The arrow tool's routing                             |
-| `routingBezier`    | `Curved`           | An arrow routing                                     |
-| `routingElbow`     | `Elbow`            | An arrow routing                                     |
-| `textAlign`        | `Alignment`        | The text tool's alignment                            |
-| `alignLeft`        | `Left`             | A text alignment                                     |
-| `alignCenter`      | `Centre`           | A text alignment                                     |
-| `alignRight`       | `Right`            | A text alignment                                     |
-| `noteSize`         | `Note size`        | The note tool's size                                 |
-| `sizeSmall`        | `Small`            | A note size                                          |
-| `sizeMedium`       | `Medium`           | A note size                                          |
-| `sizeLarge`        | `Large`            | A note size                                          |
-| `imageAlt`         | `Alt text`         | The image alt text field                             |
-| `layerList`        | `Layer list`       | The layers panel's list of layers                    |
-| `layerAdd`         | `Add layer`        | The add layer button                                 |
-| `layerName`        | `Layer name`       | The rename field                                     |
-| `layerNew`         | `Layer {n}`        | A new layer                                          |
-| `layerHide`        | `Hide {name}`      | The hide button                                      |
-| `layerShow`        | `Show {name}`      | The show button                                      |
-| `layerLock`        | `Lock {name}`      | The lock button                                      |
-| `layerUnlock`      | `Unlock {name}`    | The unlock button                                    |
-| `layerOpacity`     | `{name} opacity`   | A layer's opacity slider                             |
-| `layerMoveUp`      | `Move {name} up`   | The move up button                                   |
-| `layerMoveDown`    | `Move {name} down` | The move down button                                 |
-| `layerDelete`      | `Delete {name}`    | The delete button                                    |
-| `layerDrag`        | `Reorder {name}`   | The drag handle                                      |
+`mountEditor`'s `boardStrings` option passes the board's strings table to `viewport.setStrings`: on
+mount when it is set, and on `update()` when it is a different object, so leaving it out of an
+update resets the table. The toolbar, zoom bar and format panel relabel in place when the board's
+table changes. Use `boardStrings` or a framework canvas component's `strings` prop, not both; each
+replaces the table. See [Translations](https://fieldnotesjs.dev/docs/translations/).
+
+| Key                | Default               | Used for                                             |
+| ------------------ | --------------------- | ---------------------------------------------------- |
+| `toolbar`          | `Tools`               | The toolbar's accessible name                        |
+| `zoomBar`          | `Zoom and history`    | The zoom bar's accessible name                       |
+| `themeSwitch`      | `Theme`               | The theme switch's accessible name                   |
+| `themeLight`       | `Light theme`         | The light radio                                      |
+| `themeDark`        | `Dark theme`          | The dark radio                                       |
+| `themeSystem`      | `System theme`        | The system radio                                     |
+| `formatPanel`      | `Format`              | The format panel's accessible name and toggle        |
+| `layersPanel`      | `Layers`              | The layers panel's title, accessible name and toggle |
+| `styleColor`       | `Stroke`              | The stroke colour picker                             |
+| `styleFill`        | `Fill`                | The fill colour picker                               |
+| `styleStrokeWidth` | `Width`               | The stroke width slider                              |
+| `styleOpacity`     | `Opacity`             | The opacity slider                                   |
+| `styleFontSize`    | `Font size`           | The font size field                                  |
+| `styleStrokeStyle` | `Line`                | The line style choices                               |
+| `strokeSolid`      | `Solid`               | A line style                                         |
+| `strokeDashed`     | `Dashed`              | A line style                                         |
+| `strokeDotted`     | `Dotted`              | A line style                                         |
+| `mixed`            | `Mixed`               | A control whose selected elements disagree           |
+| `colorNone`        | `None`                | The no-fill swatch                                   |
+| `colorMore`        | `More colours`        | The browser's colour input                           |
+| `colorHex`         | `Hex colour`          | The hex field                                        |
+| `arrange`          | `Arrange`             | The arrange buttons                                  |
+| `eraser`           | `Eraser`              | The eraser's options                                 |
+| `eraserSize`       | `Size`                | The eraser's size slider                             |
+| `eraserPartial`    | `Partial`             | An eraser mode                                       |
+| `eraserStroke`     | `Whole stroke`        | An eraser mode                                       |
+| `arrowRouting`     | `Routing`             | The arrow tool's routing                             |
+| `routingBezier`    | `Curved`              | An arrow routing                                     |
+| `routingElbow`     | `Elbow`               | An arrow routing                                     |
+| `textAlign`        | `Alignment`           | The text tool's alignment                            |
+| `alignLeft`        | `Left`                | A text alignment                                     |
+| `alignCenter`      | `Centre`              | A text alignment                                     |
+| `alignRight`       | `Right`               | A text alignment                                     |
+| `noteSize`         | `Note size`           | The note tool's size                                 |
+| `sizeSmall`        | `Small`               | A note size                                          |
+| `sizeMedium`       | `Medium`              | A note size                                          |
+| `sizeLarge`        | `Large`               | A note size                                          |
+| `imageAlt`         | `Alt text`            | The image alt text field                             |
+| `layerList`        | `Layer list`          | The layers panel's list of layers                    |
+| `layerAdd`         | `Add layer`           | The add layer button                                 |
+| `layerName`        | `Layer name`          | The rename field                                     |
+| `layerNew`         | `Layer {n}`           | A new layer                                          |
+| `layerHide`        | `Hide {name}`         | The hide button                                      |
+| `layerShow`        | `Show {name}`         | The show button                                      |
+| `layerLock`        | `Lock {name}`         | The lock button                                      |
+| `layerUnlock`      | `Unlock {name}`       | The unlock button                                    |
+| `layerOpacity`     | `{name} opacity`      | A layer's opacity slider                             |
+| `layerMoveUp`      | `Move {name} up`      | The move up button                                   |
+| `layerMoveDown`    | `Move {name} down`    | The move down button                                 |
+| `layerDelete`      | `Delete {name}`       | The delete button                                    |
+| `layerDrag`        | `Reorder {name}`      | The drag handle                                      |
+| `selectRectangle`  | `Rectangle selection` | The select tool's rectangle variant                  |
+| `selectLasso`      | `Lasso selection`     | The select tool's lasso variant                      |
+| `shapeRectangle`   | `Rectangle`           | The shape tool's rectangle variant                   |
+| `shapeEllipse`     | `Ellipse`             | The shape tool's ellipse variant                     |
+| `shapeLine`        | `Line`                | The shape tool's line variant                        |
+| `zoomPercent`      | `{percent}%`          | The zoom level in the zoom bar                       |
 
 ```ts
 createThemeSwitch(viewport, { strings: { themeSystem: 'Match my device' } });
+createLayersPanel(viewport, { strings: { layerHide: ({ name }) => `Masquer ${name}` } });
 ```
 
 ## Keyboard
@@ -514,6 +530,16 @@ createThemeSwitch(viewport, { strings: { themeSystem: 'Match my device' } });
 - On a layer's name, Alt+ArrowUp and Alt+ArrowDown move the layer, and Enter or F2 renames it.
 - Escape closes an open panel from inside it or from its toggle. In the hex field and the layer
   name field, Escape stays in the field.
+
+## Right to left
+
+The pieces read their direction from the computed style, so `dir="rtl"` on the page, the container
+or a shadow host, or a CSS `direction: rtl`, lays them out right to left. The stylesheet uses
+logical properties: in the wide layout the format panel and the zoom bar sit on the right and the
+layers panel and panel toggles on the left, and the toolbar stays centred. Left and right arrows
+reverse in the toolbar and the theme switch, a flyout lines up with its button's right edge, and
+the `undo` and `redo` icons are mirrored. Up and down in a flyout, the other icons and the board's
+content stay as they are.
 
 ## Stacking
 

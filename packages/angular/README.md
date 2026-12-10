@@ -123,19 +123,20 @@ reference, and a new array registers whatever tools in it are new.
 The canvas is stateful, so some inputs are read only at mount. Changing a mount-only input
 afterwards has no effect:
 
-| Member             | Kind                        | Reactivity                                                                     |
-| ------------------ | --------------------------- | ------------------------------------------------------------------------------ |
-| `options`          | input `ViewportOptions`     | Mount-only. The canvas is stateful; construct it with the right options        |
-| `theme`            | input `Theme`               | Reactive; `undefined` leaves the viewport's theme alone; hoist a theme object. |
-| `tools`            | input `Tool[]`              | An array is append-only: a new array reference registers its new tools.        |
-| `initialData`      | input                       | Mount-only. Loaded once before `ready`                                         |
-| `changeDebounceMs` | input, default `250`        | Read each time a change is scheduled                                           |
-| `tool`             | model `string \| undefined` | Controlled; `[(tool)]` binds both ways                                         |
-| `defaultTool`      | input `string`              | Mount-only (uncontrolled initial tool); ignored when `tool` is set             |
-| `ready`            | output `Viewport`           | Once, after the viewport exists and `initialData` is loaded                    |
-| `stateChange`      | output `CanvasState`        | Trailing-debounced exported state; a pending one is emitted on destroy         |
-| `toolChange`       | output `string`             | The `tool` model's change event; see below                                     |
-| `viewport`         | `Signal<Viewport \| null>`  | Public field; `null` before mount, on the server and after destroy             |
+| Member             | Kind                        | Reactivity                                                                                                                                   |
+| ------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options`          | input `ViewportOptions`     | Mount-only. The canvas is stateful; construct it with the right options                                                                      |
+| `theme`            | input `Theme`               | Reactive; `undefined` leaves the viewport's theme alone; hoist a theme object.                                                               |
+| `strings`          | input `BoardStringsInput`   | Reactive; `undefined` leaves the viewport's strings alone; hoist the table. See [Translations](https://fieldnotesjs.dev/docs/translations/). |
+| `tools`            | input `Tool[]`              | An array is append-only: a new array reference registers its new tools.                                                                      |
+| `initialData`      | input                       | Mount-only. Loaded once before `ready`                                                                                                       |
+| `changeDebounceMs` | input, default `250`        | Read each time a change is scheduled                                                                                                         |
+| `tool`             | model `string \| undefined` | Controlled; `[(tool)]` binds both ways                                                                                                       |
+| `defaultTool`      | input `string`              | Mount-only (uncontrolled initial tool); ignored when `tool` is set                                                                           |
+| `ready`            | output `Viewport`           | Once, after the viewport exists and `initialData` is loaded                                                                                  |
+| `stateChange`      | output `CanvasState`        | Trailing-debounced exported state; a pending one is emitted on destroy                                                                       |
+| `toolChange`       | output `string`             | The `tool` model's change event; see below                                                                                                   |
+| `viewport`         | `Signal<Viewport \| null>`  | Public field; `null` before mount, on the server and after destroy                                                                           |
 
 `tools` as an array registers each tool once (tools cannot be unregistered). Only a new array
 reference is seen: pushing into the array you passed registers nothing, so pass
@@ -226,7 +227,7 @@ A collapsible thumbnail navigator. Inputs: `width` (default `200`), `height` (de
 `defaultCollapsed` (uncontrolled, default `false`), `background`, `viewportStroke`. Positioning is
 yours: style the `<fn-minimap>` host with `class` or `style`. While collapsed no controller exists:
 zero listeners, zero rendering. Works inside `<fn-canvas>` or under a host-provided
-`FIELDNOTES_VIEWPORT`.
+`FIELDNOTES_VIEWPORT`. The expand and collapse buttons are labelled from the board's `minimap` strings ("Expand minimap", "Collapse minimap") and follow `setStrings`.
 
 ## Editor interface
 

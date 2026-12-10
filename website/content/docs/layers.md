@@ -5,7 +5,7 @@ group: Guides
 order: 3
 ---
 
-Every board starts with one layer, "Layer 1". New elements go on the active layer. Every element on a higher layer is drawn above every element on a lower one, whatever their order within each layer.
+Every board starts with one layer, "Layer 1", or the `names.layer` entry of its [strings table](/docs/translations/#names-of-new-frames-and-layers). New elements go on the active layer. Every element on a higher layer is drawn above every element on a lower one, whatever their order within each layer.
 
 ## Create and lock layers
 

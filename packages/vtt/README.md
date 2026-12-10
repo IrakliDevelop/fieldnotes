@@ -276,6 +276,30 @@ const template = new TemplateTool({ templateShape: 'cone', feetPerCell: 5 });
 viewport.toolManager.register(template);
 ```
 
+## Strings
+
+The text vtt draws on the board comes from the board's strings table, under `extra`.
+`DEFAULT_VTT_STRINGS` holds the English entries, and `VttStringKey` names the keys:
+
+| Key                 | Default                    | Values                                                     | Used for                                                 |
+| ------------------- | -------------------------- | ---------------------------------------------------------- | -------------------------------------------------------- |
+| `vtt.distance`      | `{feet} ft`                | `feet`, rounded                                            | Measure, path, template and movement distances           |
+| `vtt.movementLeft`  | `{distance} · {left} left` | `distance` (filled `vtt.distance`), `left` (feet, rounded) | A tracked token's movement within a band                 |
+| `vtt.placementHint` | `Click where to appear`    |                                                            | The `startPlacement` hint when `options.hint` is not set |
+
+An entry can be a function of its values, which it gets as `string | number`. Tool names come
+from the table's `tools` section, under `measure`, `path`, `fog` and `template`. Template labels
+in exported images, SVG and PDF stay in English.
+
+```typescript
+viewport.setStrings({
+  tools: { measure: 'Outil de mesure' },
+  extra: { 'vtt.distance': '{feet} pieds' },
+});
+```
+
+See [Translations](https://fieldnotesjs.dev/docs/translations/#plugins-and-tabletop-tools).
+
 ## Fog Redis persistence
 
 Lua scripts and preprocessing helpers for Redis-backed fog persistence, used by

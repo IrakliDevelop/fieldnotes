@@ -99,17 +99,18 @@ this package proxies it for you.
 
 Not all props are reactive — the canvas is stateful. Changing a mount-only prop after mount has no effect:
 
-| Prop                            | Reactivity                                                                     |
-| ------------------------------- | ------------------------------------------------------------------------------ |
-| `options`                       | Mount-only — the canvas is stateful; construct with the right options          |
-| `tools`                         | Array: reactive, append-only (pushes into a reactive array register too)       |
-| `initialData`                   | Mount-only — loaded once before `onReady`                                      |
-| `onChange` / `changeDebounceMs` | Reactive — the latest callback is used without resubscribing                   |
-| `tool` / `onToolChange`         | Reactive (controlled). `v-model:tool` binds both                               |
-| `defaultTool`                   | Mount-only (uncontrolled initial tool); ignored when `tool` is set             |
-| `snapToGrid` (deprecated)       | Reactive compatibility prop; prefer a domain constraint service                |
-| `theme`                         | Reactive; `undefined` leaves the viewport's theme alone; hoist a theme object. |
-| `class` / `style`               | Fall through to the root `<div>`                                               |
+| Prop                            | Reactivity                                                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options`                       | Mount-only — the canvas is stateful; construct with the right options                                                                        |
+| `tools`                         | Array: reactive, append-only (pushes into a reactive array register too)                                                                     |
+| `initialData`                   | Mount-only — loaded once before `onReady`                                                                                                    |
+| `onChange` / `changeDebounceMs` | Reactive — the latest callback is used without resubscribing                                                                                 |
+| `tool` / `onToolChange`         | Reactive (controlled). `v-model:tool` binds both                                                                                             |
+| `defaultTool`                   | Mount-only (uncontrolled initial tool); ignored when `tool` is set                                                                           |
+| `snapToGrid` (deprecated)       | Reactive compatibility prop; prefer a domain constraint service                                                                              |
+| `theme`                         | Reactive; `undefined` leaves the viewport's theme alone; hoist a theme object.                                                               |
+| `strings`                       | Reactive; `undefined` leaves the viewport's strings alone; hoist the table. See [Translations](https://fieldnotesjs.dev/docs/translations/). |
+| `class` / `style`               | Fall through to the root `<div>`                                                                                                             |
 
 `tools` as an array registers each tool once (tools cannot be unregistered). They register
 at mount, before `onReady` (so you can customise them there), then `tool`, `defaultTool` or
@@ -172,7 +173,7 @@ yours: every attribute (`class`, `style`, `data-*`, `aria-*`) falls through to t
 the wrapper `<div>`, or the expand button while collapsed. A host `aria-label` therefore replaces
 the built-in "Expand minimap" label on the collapsed button. While collapsed no controller exists:
 zero listeners, zero rendering. Works inside `<FieldNotesCanvas>` or under a host-provided
-`ViewportKey`.
+`ViewportKey`. The expand and collapse buttons are labelled from the board's `minimap` strings ("Expand minimap", "Collapse minimap") and follow `setStrings`.
 
 ## Editor interface
 

@@ -82,17 +82,18 @@ For your own toolbar, pass an explicit tool array and control the active tool wi
 
 Not all props are reactive — the canvas is stateful. Changing a mount-only prop after mount has no effect:
 
-| Prop                            | Reactivity                                                                     |
-| ------------------------------- | ------------------------------------------------------------------------------ |
-| `options`                       | Mount-only — the canvas is stateful; construct with the right options          |
-| `tools`                         | Array: reactive, append-only (see below)                                       |
-| `initialData`                   | Mount-only — loaded once before `onready`                                      |
-| `onchange` / `changeDebounceMs` | Reactive — the latest callback is used without resubscribing                   |
-| `tool` / `ontoolchange`         | Reactive (controlled)                                                          |
-| `defaultTool`                   | Mount-only (uncontrolled initial tool); ignored when `tool` is set             |
-| `snapToGrid` (deprecated)       | Reactive compatibility prop; prefer a domain constraint service                |
-| `theme`                         | Reactive; `undefined` leaves the viewport's theme alone; hoist a theme object. |
-| `class` / `style` / `children`  | Reactive; `class` and `style` apply to the root `<div>`                        |
+| Prop                            | Reactivity                                                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options`                       | Mount-only — the canvas is stateful; construct with the right options                                                                        |
+| `tools`                         | Array: reactive, append-only (see below)                                                                                                     |
+| `initialData`                   | Mount-only — loaded once before `onready`                                                                                                    |
+| `onchange` / `changeDebounceMs` | Reactive — the latest callback is used without resubscribing                                                                                 |
+| `tool` / `ontoolchange`         | Reactive (controlled)                                                                                                                        |
+| `defaultTool`                   | Mount-only (uncontrolled initial tool); ignored when `tool` is set                                                                           |
+| `snapToGrid` (deprecated)       | Reactive compatibility prop; prefer a domain constraint service                                                                              |
+| `theme`                         | Reactive; `undefined` leaves the viewport's theme alone; hoist a theme object.                                                               |
+| `strings`                       | Reactive; `undefined` leaves the viewport's strings alone; hoist the table. See [Translations](https://fieldnotesjs.dev/docs/translations/). |
+| `class` / `style` / `children`  | Reactive; `class` and `style` apply to the root `<div>`                                                                                      |
 
 `tools` as an array registers each tool once (tools cannot be unregistered). They register
 at mount, before `onready` (so you can customise them there), then `tool`, `defaultTool` or
@@ -146,7 +147,7 @@ reorders of `CanvasElement`s leave their content on the canvas.
 A collapsible thumbnail navigator. Props: `width` (default `200`), `height` (default `140`),
 `defaultCollapsed` (uncontrolled, default `false`), `background`, `viewportStroke`, and `class` /
 `style` for positioning, which is yours. While collapsed no controller exists: zero listeners,
-zero rendering. Works inside `<FieldNotesCanvas>` or under `setViewportContext(viewport)`.
+zero rendering. Works inside `<FieldNotesCanvas>` or under `setViewportContext(viewport)`. The expand and collapse buttons are labelled from the board's `minimap` strings ("Expand minimap", "Collapse minimap") and follow `setStrings`.
 
 ## Editor interface
 
