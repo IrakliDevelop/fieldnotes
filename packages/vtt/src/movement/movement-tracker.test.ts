@@ -908,6 +908,51 @@ describe('MovementTracker', () => {
     });
   });
 
+  describe('board strings', () => {
+    const kind = { id: 'teleport', counts: false };
+    const hintDrawn = (vp: ReturnType<typeof setup>['vp']): unknown => {
+      const { ctx, calls } = recordingCtx();
+      vp.toolManager.activeTool?.renderOverlay?.(ctx);
+      return calls.find(([name]) => name === 'fillText')?.[1];
+    };
+
+    it("the placement hint comes from the board's strings", () => {
+      const { vp, tracker, token } = setup();
+      vp.setStrings({ extra: { 'vtt.placementHint': 'Cliquez' } });
+
+      tracker.startPlacement(token(0, 0), kind);
+
+      expect(hintDrawn(vp)).toBe('Cliquez');
+    });
+
+    it("startPlacement's own hint beats the board's strings", () => {
+      const { vp, tracker, token } = setup();
+      vp.setStrings({ extra: { 'vtt.placementHint': 'Cliquez' } });
+
+      tracker.startPlacement(token(0, 0), kind, { hint: 'Mine' });
+
+      expect(hintDrawn(vp)).toBe('Mine');
+    });
+
+    it("the live movement label comes from the board's strings", () => {
+      const { vp, token, gesture, track } = setup();
+      vp.setStrings({ extra: { 'vtt.movementLeft': '{distance}, noch {left}' } });
+      const a = token(0, 0);
+      track(a);
+      let texts: unknown[] = [];
+
+      gesture(
+        [
+          [25, 25],
+          [145, 25],
+        ],
+        () => (texts = drawOverlay(vp).filter(([name]) => name === 'fillText')),
+      );
+
+      expect(texts).toEqual([['fillText', '15 ft, noch 15', 140, expect.any(Number)]]);
+    });
+  });
+
   describe('live overlay', () => {
     it('draws tinted cells and the label while a tracked drag is live, nothing after drop', () => {
       const { vp, token, gesture, track } = setup();

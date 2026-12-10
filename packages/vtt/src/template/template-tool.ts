@@ -1,4 +1,11 @@
-import type { ElementStyle, Point, Tool, ToolContext, PointerState } from '@fieldnotes/core';
+import type {
+  BoardStrings,
+  ElementStyle,
+  Point,
+  Tool,
+  ToolContext,
+  PointerState,
+} from '@fieldnotes/core';
 import { getDefaultElementRegistry } from '@fieldnotes/core';
 import type { TemplateShape, HexOrientation, TemplateRenderStyle } from '../elements/types';
 import { createTemplate } from '../elements/element-factory';
@@ -53,6 +60,7 @@ export class TemplateTool implements Tool {
   private feetPerCell: number;
   private renderStyle: TemplateRenderStyle;
   private optionListeners = new Set<() => void>();
+  private getStrings: (() => BoardStrings) | undefined;
 
   constructor(options: TemplateToolOptions = {}) {
     this.templateShape = options.templateShape ?? 'circle';
@@ -107,6 +115,7 @@ export class TemplateTool implements Tool {
 
   onPointerDown(state: PointerState, ctx: ToolContext): void {
     this.drawing = true;
+    this.getStrings = ctx.getStrings;
     const cs = ctx.constraintService;
     // Grid info is read even when snapping is off so the preview matches the committed hex cells.
     const info = cs?.getConstraintInfo();
@@ -384,6 +393,7 @@ export class TemplateTool implements Tool {
       templateShape: this.templateShape,
       feet,
       color: this.strokeColor,
+      strings: this.getStrings?.(),
     });
   }
 

@@ -1,4 +1,4 @@
-import type { Point, OverlayRenderer } from '@fieldnotes/core';
+import type { BoardStrings, Point, OverlayRenderer } from '@fieldnotes/core';
 import { LingerOverlay } from '@fieldnotes/core';
 import type { MeasureEmission } from './measure-tool';
 import { drawMeasurement } from './measure-render';
@@ -75,6 +75,8 @@ export interface RemoteMeasureOverlayHost {
   requestRender(): void;
   /** Repaints only overlays; the overlay falls back to requestRender when absent. */
   requestOverlayRender?(): void;
+  /** The board's strings, read at draw. */
+  getStrings?(): BoardStrings;
 }
 
 export interface RemoteMeasureOverlayOptions {
@@ -119,7 +121,7 @@ export class RemoteMeasureOverlay {
     this.overlay = new LingerOverlay<RemoteMeasurement>(
       host,
       options,
-      (ctx, entry, alpha) => drawMeasurement(ctx, entry, { alpha }),
+      (ctx, entry, alpha) => drawMeasurement(ctx, entry, { alpha, strings: host.getStrings?.() }),
       () => this.now(),
     );
   }

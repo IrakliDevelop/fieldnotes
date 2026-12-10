@@ -1,4 +1,5 @@
 import type {
+  BoardStrings,
   ElementStyle,
   Point,
   Tool,
@@ -129,6 +130,7 @@ export class PathTool implements Tool {
   private pathListeners = new Set<(emission: PathEmission | null) => void>();
   private commitListeners = new Set<(emission: PathEmission) => void>();
   private emissionRafId: number | null = null;
+  private getStrings: (() => BoardStrings) | undefined;
 
   constructor(options: PathToolOptions = {}) {
     this.feetPerCell = options.feetPerCell ?? 5;
@@ -210,6 +212,7 @@ export class PathTool implements Tool {
   }
 
   onPointerDown(state: PointerState, ctx: ToolContext): void {
+    this.getStrings = ctx.getStrings;
     const world = ctx.camera.screenToWorld({ x: state.x, y: state.y });
     if (!this.isOpen) {
       const anchor = this.resolveStart ? this.resolveStart(world, ctx) : { origin: world };
@@ -286,6 +289,7 @@ export class PathTool implements Tool {
 
   onHover(state: PointerState, ctx: ToolContext): void {
     if (!this.isOpen || this.pointerDown) return;
+    this.getStrings = ctx.getStrings;
     const world = ctx.camera.screenToWorld({ x: state.x, y: state.y });
     this.cursor = this.snap(world);
     this.scheduleEmission();
@@ -318,12 +322,16 @@ export class PathTool implements Tool {
     if (!this.isOpen) return;
     const { points, cumulative, total } = this.measure(this.cursor);
     const cumulativeFeet = cumulative.map((cells) => cells * this.feetPerCell);
-    drawPath(ctx, {
-      points,
-      segmentColors: resolveSegmentColors(cumulativeFeet, this.rangeBands, this.color),
-      color: this.color,
-      feet: total * this.feetPerCell,
-    });
+    drawPath(
+      ctx,
+      {
+        points,
+        segmentColors: resolveSegmentColors(cumulativeFeet, this.rangeBands, this.color),
+        color: this.color,
+        feet: total * this.feetPerCell,
+      },
+      { strings: this.getStrings?.() },
+    );
   }
 
   private lastWaypoint(): Point | undefined {

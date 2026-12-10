@@ -1,5 +1,6 @@
 import { SelectTool } from '@fieldnotes/core';
 import type {
+  BoardStrings,
   CanvasElement,
   ElementChangeMeta,
   ElementStore,
@@ -15,6 +16,7 @@ import type { DiagonalRule, GridMetric } from '../grid/grid-metric';
 import { footprintFromSize } from '../grid/snap';
 import type { Footprint } from '../grid/snap';
 import type { PathRangeBand } from '../path-tool';
+import { vttString } from '../strings';
 import {
   MOVEMENT_RECORD_ID_PREFIX,
   appendTrail,
@@ -47,6 +49,7 @@ export interface MovementTrackerHost {
   requestOverlayRender(): void;
   setTool(name: string): void;
   transaction<T>(fn: () => T): T;
+  getStrings?(): BoardStrings;
 }
 
 /** Table-wide measuring rules: feet per cell (5), diagonal rule (chebyshev), over-budget color. */
@@ -343,7 +346,7 @@ export class MovementTracker {
     this.placement = {
       elementId,
       kind,
-      hint: options.hint ?? 'Click where to appear',
+      hint: options.hint ?? vttString(this.host.getStrings?.(), 'vtt.placementHint', {}),
       previousTool: active?.name ?? 'select',
       selection: active instanceof SelectTool ? [...active.selectedIds] : [],
     };
@@ -486,6 +489,7 @@ export class MovementTracker {
         overColor: this.options.overColor,
         footprint: move.footprint,
         labelAnchor: { x: center.x, y: top },
+        strings: this.host.getStrings?.(),
       });
       move.model = id === live.labelId ? model : { ...model, label: '' };
     }

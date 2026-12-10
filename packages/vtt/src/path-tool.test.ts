@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PathTool } from './path-tool';
 import type { PathEmission, PathToolOptions } from './path-tool';
 import { ElementStore } from '@fieldnotes/core';
-import { Camera, ConstraintServiceProxy } from '@fieldnotes/core';
+import { Camera, ConstraintServiceProxy, resolveBoardStrings } from '@fieldnotes/core';
 import { snapPoint, snapToCellCenter, snapToHexCenter } from './grid/snap';
 import { getHexDistance } from './grid/hex-fill';
 import type { ToolContext, PointerState } from '@fieldnotes/core';
@@ -489,6 +489,20 @@ describe('PathTool', () => {
 
     const strokeColours = canvas.calls.filter((c) => c[0] === 'strokeStyle').map((c) => c[1]);
     expect(strokeColours).toEqual(['green', '#FF5722']);
+  });
+
+  it("renderOverlay draws the label from the context's board strings", () => {
+    const tool = new PathTool();
+    const strings = resolveBoardStrings({ extra: { 'vtt.distance': '{feet} pi' } });
+    const ctx = makeCtx({ getStrings: () => strings });
+
+    tool.onPointerDown(pt(60, 60), ctx);
+    tool.onPointerUp(pt(60, 60), ctx);
+    tool.onHover(pt(140, 60), ctx);
+    const canvas = makeRecordingCanvas();
+    tool.renderOverlay(canvas);
+
+    expect(canvas.fillText).toHaveBeenCalledWith('10 pi', expect.any(Number), expect.any(Number));
   });
 
   it('renderOverlay draws nothing when no path is open', () => {

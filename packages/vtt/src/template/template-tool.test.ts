@@ -5,6 +5,7 @@ import {
   ElementRegistry,
   ElementStore,
   SelectTool,
+  resolveBoardStrings,
 } from '@fieldnotes/core';
 import type { Point, PointerState, ToolContext } from '@fieldnotes/core';
 import { GridConstraintService } from '../grid/grid-constraint-service';
@@ -97,6 +98,24 @@ describe('TemplateTool', () => {
       position: { x: 1000, y: 390 },
       data: { radius: 200 },
     });
+  });
+
+  it("draws the preview feet label from the context's board strings", () => {
+    const { ctx } = hexGridContext(false);
+    const strings = resolveBoardStrings({ extra: { 'vtt.distance': '{feet} pi' } });
+    const tool = new TemplateTool({ templateShape: 'circle' });
+    tool.onPointerDown(pointer(1000, 390), { ...ctx, getStrings: () => strings });
+    tool.onPointerMove(pointer(1200, 390), ctx);
+
+    const { ctx: canvas } = recordingCtx();
+    const fillText = vi.spyOn(canvas, 'fillText');
+    tool.renderOverlay(canvas);
+
+    expect(fillText).toHaveBeenCalledWith(
+      expect.stringMatching(/^\d+ pi$/),
+      expect.any(Number),
+      expect.any(Number),
+    );
   });
 
   it('draws the geometric preview when a hex grid reports a zero cell size', () => {

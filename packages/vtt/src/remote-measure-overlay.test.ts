@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { resolveBoardStrings } from '@fieldnotes/core';
 import type { OverlayRenderer } from '@fieldnotes/core';
 import {
   isMeasurePresence,
@@ -167,6 +168,18 @@ describe('RemoteMeasureOverlay', () => {
     expect(overlay.apply('a', { ...active, feet: 60 })).toBe(true);
     expect(overlay.activeSenderCount).toBe(1);
     expect(host.requestRender).toHaveBeenCalled();
+  });
+
+  it("draws the remote pill from the host's board strings", () => {
+    const host = makeHost();
+    const strings = resolveBoardStrings({ extra: { 'vtt.distance': '{feet} pi' } });
+    new RemoteMeasureOverlay({ ...host, getStrings: () => strings }).apply('a', active);
+    host.drawFrame();
+    expect(host.lastContext?.['fillText']).toHaveBeenCalledWith(
+      '30 pi',
+      expect.any(Number),
+      expect.any(Number),
+    );
   });
 
   it('uses requestOverlayRender when the host provides it, else requestRender', () => {

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 import { describe, it, expect, vi } from 'vitest';
 import { templateElementTypeDefinition } from './template/template-definition';
-import { ElementRegistry, resolveTheme } from '@fieldnotes/core';
+import { ElementRegistry, resolveBoardStrings, resolveTheme } from '@fieldnotes/core';
 import type { ExtensionElementEnvelope } from '@fieldnotes/core';
 import type { TemplateElement } from './elements/types';
 
@@ -75,6 +75,31 @@ describe('TemplateElementTypeDefinition', () => {
     });
 
     expect(fills).toEqual(['#1e1f22', '#ffffff']);
+  });
+
+  it("render draws the feet label from the context's board strings", () => {
+    const fillText = vi.fn();
+    const ctx = new Proxy(
+      {
+        fillText,
+        measureText: () => ({ width: 30 }),
+        getTransform: () => ({ a: 1, b: 0, c: 0, d: 1 }),
+      } as Record<string, unknown>,
+      { get: (t, name: string) => t[name] ?? (() => undefined), set: () => true },
+    ) as unknown as CanvasRenderingContext2D;
+
+    templateElementTypeDefinition.render?.(
+      ctx,
+      makeTemplate({ radiusFeet: 15 }),
+      [],
+      { minX: 0, minY: 0, maxX: 1000, maxY: 1000 },
+      {
+        theme: resolveTheme('light'),
+        strings: resolveBoardStrings({ extra: { 'vtt.distance': '{feet} pi' } }),
+      },
+    );
+
+    expect(fillText).toHaveBeenCalledWith('15 pi', expect.any(Number), expect.any(Number));
   });
 
   it('has correct type and legacy types', () => {

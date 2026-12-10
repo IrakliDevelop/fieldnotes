@@ -1,9 +1,10 @@
-import type { Point } from '@fieldnotes/core';
+import type { BoardStrings, Point } from '@fieldnotes/core';
 import { drawLabelPill, worldUnitsPerCssPx } from './screen-scale';
+import { vttString } from './strings';
 
 /** Label parity contract: local tool and remote overlay must format identically. */
-export function formatMeasureLabel(feet: number): string {
-  return `${Math.round(feet)} ft`;
+export function formatMeasureLabel(feet: number, strings?: Pick<BoardStrings, 'extra'>): string {
+  return vttString(strings, 'vtt.distance', { feet: Math.round(feet) });
 }
 
 export interface MeasureRenderModel {
@@ -21,7 +22,7 @@ export interface MeasureRenderModel {
 export function drawMeasurement(
   ctx: CanvasRenderingContext2D,
   m: MeasureRenderModel,
-  opts: { alpha?: number } = {},
+  opts: { alpha?: number; strings?: BoardStrings } = {},
 ): void {
   ctx.save();
   if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
@@ -46,7 +47,7 @@ export function drawMeasurement(
   ctx.fill();
 
   const mid = { x: (m.start.x + m.end.x) / 2, y: (m.start.y + m.end.y) / 2 };
-  drawLabelPill(ctx, formatMeasureLabel(m.feet), mid, { offsetCssPx: 0 });
+  drawLabelPill(ctx, formatMeasureLabel(m.feet, opts.strings), mid, { offsetCssPx: 0 });
 
   ctx.restore();
 }

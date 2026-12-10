@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveBoardStrings } from '@fieldnotes/core';
 import type { Point } from '@fieldnotes/core';
 import type { PathEmission } from './path-tool';
 import {
@@ -352,6 +353,14 @@ describe('RemotePathOverlay', () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it("draws the remote label from the host's board strings", () => {
+    const host = makeHost();
+    const strings = resolveBoardStrings({ extra: { 'vtt.distance': '{feet} pi' } });
+    new RemotePathOverlay({ ...host, getStrings: () => strings }).apply('a', active);
+    const texts = host.drawFrame().filter(([name]) => name === 'fillText');
+    expect(texts[0]?.[1]).toBe('20 pi');
   });
 
   it('applies an active payload per sender and replaces on update', () => {
