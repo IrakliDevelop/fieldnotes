@@ -80,6 +80,20 @@ export class NoteToolbar {
     return this.el;
   }
 
+  /** Renames the buttons and presets of the shown toolbar in place. */
+  refreshStrings(): void {
+    if (!this.el) return;
+    for (const config of FORMAT_BUTTONS) {
+      const btn = this.el.querySelector<HTMLButtonElement>(`[data-format="${config.format}"]`);
+      if (btn) this.nameButton(btn, config);
+    }
+    const options = this.el.querySelectorAll('option');
+    this.fontSizePresets.forEach((preset, i) => {
+      const option = options[i];
+      if (option) option.textContent = this.presetLabel(preset);
+    });
+  }
+
   updatePosition(): void {
     if (this.el) {
       this.positionToolbar();
@@ -118,9 +132,7 @@ export class NoteToolbar {
     const btn = document.createElement('button');
     btn.dataset['format'] = config.format;
     btn.textContent = config.label;
-    const name = this.strings().a11y[config.name];
-    btn.setAttribute('aria-label', name);
-    btn.title = name;
+    this.nameButton(btn, config);
     Object.assign(btn.style, {
       border: '1px solid transparent',
       borderRadius: '3px',
@@ -149,6 +161,16 @@ export class NoteToolbar {
     return btn;
   }
 
+  private nameButton(btn: HTMLButtonElement, config: FormatButton): void {
+    const name = this.strings().a11y[config.name];
+    btn.setAttribute('aria-label', name);
+    btn.title = name;
+  }
+
+  private presetLabel(preset: FontSizePreset): string {
+    return this.strings().editor.fontSizes[String(preset.size)] ?? preset.label;
+  }
+
   private createFontSizeSelect(): HTMLSelectElement {
     const select = document.createElement('select');
     Object.assign(select.style, {
@@ -164,7 +186,7 @@ export class NoteToolbar {
     for (const preset of this.fontSizePresets) {
       const option = document.createElement('option');
       option.value = String(preset.size);
-      option.textContent = preset.label;
+      option.textContent = this.presetLabel(preset);
       select.appendChild(option);
     }
 

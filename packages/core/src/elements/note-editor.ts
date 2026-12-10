@@ -17,7 +17,6 @@ const FORMAT_SHORTCUTS: Record<string, () => void> = {
 export interface NoteEditorOptions {
   fontSizePresets?: FontSizePreset[];
   toolbar?: boolean;
-  placeholder?: string;
   /** Read on use; DEFAULT_BOARD_STRINGS when absent. */
   strings?: () => BoardStrings;
 }
@@ -57,14 +56,13 @@ export class NoteEditor {
   private focusReturnTarget: HTMLElement | null = null;
   private theme: ResolvedTheme = DEFAULT_THEME;
   private toolbar: NoteToolbar | null;
-  private readonly placeholder: string;
+  private editingLabel: 'editText' | 'editNote' | 'editLabel' = 'editText';
   private readonly strings: () => BoardStrings;
 
   constructor(options?: NoteEditorOptions) {
     this.strings = options?.strings ?? (() => DEFAULT_BOARD_STRINGS);
     this.toolbar =
       options?.toolbar === false ? null : new NoteToolbar(options?.fontSizePresets, this.strings);
-    this.placeholder = options?.placeholder ?? 'Type…';
   }
 
   get isEditing(): boolean {
@@ -198,6 +196,15 @@ export class NoteEditor {
     }
   }
 
+  /** Re-reads labels, placeholder and toolbar names for the node being edited. */
+  refreshStrings(): void {
+    this.toolbar?.refreshStrings();
+    if (!this.editingNode) return;
+    const strings = this.strings();
+    this.editingNode.setAttribute('aria-label', strings.a11y[this.editingLabel]);
+    this.editingNode.setAttribute('data-fn-placeholder', strings.editor.placeholder);
+  }
+
   updateToolbarPosition(): void {
     if (this.editingNode) {
       this.toolbar?.updatePosition();
@@ -211,13 +218,13 @@ export class NoteEditor {
 
     node.contentEditable = 'true';
     const element = store.getById(elementId);
-    const strings = this.strings().a11y;
-    let label = strings.editText;
-    if (element?.type === 'note') label = strings.editNote;
-    else if (element?.type === 'text' && element.containerId) label = strings.editLabel;
+    const strings = this.strings();
+    this.editingLabel = 'editText';
+    if (element?.type === 'note') this.editingLabel = 'editNote';
+    else if (element?.type === 'text' && element.containerId) this.editingLabel = 'editLabel';
     node.setAttribute('role', 'textbox');
     node.setAttribute('aria-multiline', 'true');
-    node.setAttribute('aria-label', label);
+    node.setAttribute('aria-label', strings.a11y[this.editingLabel]);
     Object.assign(node.style, {
       userSelect: 'text',
       cursor: 'text',
@@ -236,7 +243,7 @@ export class NoteEditor {
     }
 
     ensureEditorStyles();
-    node.setAttribute('data-fn-placeholder', this.placeholder);
+    node.setAttribute('data-fn-placeholder', strings.editor.placeholder);
     node.setAttribute('data-fn-empty', String(isNodeEmpty(node)));
     this.inputHandler = () => {
       node.setAttribute('data-fn-empty', String(isNodeEmpty(node)));

@@ -14,7 +14,7 @@ import { PingTool } from '../tools/ping-tool';
 import { ImageTool } from '../tools/image-tool';
 import { PencilTool } from '../tools/pencil-tool';
 import { HandTool } from '../tools/hand-tool';
-import { createShape } from '../elements/element-factory';
+import { createNote, createShape } from '../elements/element-factory';
 import { installRecordingContexts } from '../test-helpers/recording-contexts';
 
 let container: HTMLDivElement;
@@ -317,6 +317,37 @@ describe('viewport strings', () => {
     viewport.shortcutsHelp.open();
     const helpRows = [...container.querySelectorAll('.fieldnotes-help-row span')];
     expect(helpRows.map((n) => n.textContent)).toContain('Copier');
+  });
+
+  it('placeholder', async () => {
+    const placeholderWhileEditing = async (options: ViewportOptions) => {
+      const viewport = createViewport(options);
+      sizeCanvas();
+      const note = createNote({
+        position: { x: 10, y: 10 },
+        size: { w: 100, h: 50 },
+        layerId: viewport.layerManager.activeLayerId,
+      });
+      viewport.store.add(note);
+      viewport.setSelection([note.id]);
+      viewport.runAction('selection.edit-text');
+      await nextFrame();
+      return container
+        .querySelector(`[data-element-id="${note.id}"]`)
+        ?.getAttribute('data-fn-placeholder');
+    };
+    const contexts = installRecordingContexts();
+    try {
+      expect(
+        await placeholderWhileEditing({
+          placeholder: 'Écrire',
+          strings: { editor: { placeholder: 'Schreiben' } },
+        }),
+      ).toBe('Schreiben');
+      expect(await placeholderWhileEditing({ placeholder: 'Écrire' })).toBe('Écrire');
+    } finally {
+      contexts.restore();
+    }
   });
 
   it('after destroy setStrings is inert', () => {

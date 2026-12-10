@@ -22,6 +22,7 @@ function setup(
     wrapper,
     initialValue,
     label,
+    placeholder: 'https://',
     onSubmit,
     onClose,
     getTheme,
@@ -47,6 +48,25 @@ afterEach(() => {
 });
 
 describe('openLinkPrompt', () => {
+  it('shows the placeholder it is given', () => {
+    const wrapper = document.createElement('div');
+    document.body.append(wrapper);
+    opened.push(
+      openLinkPrompt({
+        container: document.body,
+        wrapper,
+        initialValue: '',
+        label: 'Add link',
+        placeholder: 'https://beispiel',
+        onSubmit: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(document.querySelector<HTMLInputElement>('.fieldnotes-palette-input')?.placeholder).toBe(
+      'https://beispiel',
+    );
+  });
+
   it('marks dark prompt roots and leaves default roots unmarked', () => {
     const dark = setup('', 'Add link', () => resolveTheme('dark'));
     const darkRoot = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Add link"]');

@@ -7,6 +7,7 @@ export interface LinkPromptDeps {
   wrapper: HTMLElement;
   initialValue: string;
   label: string;
+  placeholder: string;
   onSubmit: (link: string | null) => void;
   onClose: () => void;
   getTheme?: () => ResolvedTheme;
@@ -24,7 +25,7 @@ export function openLinkPrompt(deps: LinkPromptDeps): () => void {
   input.type = 'text';
   input.autocomplete = 'off';
   input.spellcheck = false;
-  input.placeholder = 'https://';
+  input.placeholder = deps.placeholder;
   input.value = deps.initialValue;
   root.append(input);
 

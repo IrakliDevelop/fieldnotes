@@ -27,6 +27,7 @@ export interface LinkControllerDeps {
   transaction: (run: () => void) => void;
   requestRender: () => void;
   reducedMotion: () => boolean;
+  linkPlaceholder(): string;
 }
 
 export class LinkController {
@@ -57,6 +58,7 @@ export class LinkController {
       getTheme: this.deps.getTheme,
       initialValue: initial,
       label,
+      placeholder: this.deps.linkPlaceholder(),
       // A peer may delete or lock an id while the prompt is open.
       onSubmit: (link) => {
         const ids = frozen.filter((id) => {

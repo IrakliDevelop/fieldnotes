@@ -43,7 +43,7 @@ import { LayerManager } from '../layers/layer-manager';
 import { InteractMode } from './interact-mode';
 import { EmbeddedMode } from './embedded-mode';
 import { bindWrapperEvents } from './wrapper-events';
-import { DomNodeManager } from './dom-node-manager';
+import { DomNodeManager, htmlPlaceholderText } from './dom-node-manager';
 import { RenderLoop } from './render-loop';
 import type { OverlayRenderer } from './render-loop';
 import type { HtmlPainter, HtmlPainterRegistry } from './html-painter-registry';
@@ -261,7 +261,6 @@ export class Viewport {
     this.noteEditor = new NoteEditor({
       fontSizePresets: options.fontSizePresets,
       toolbar: options.toolbar,
-      placeholder: options.placeholder,
       strings: () => this.strings.get(),
     });
     this.noteEditor.setTheme(this.theme);
@@ -464,6 +463,7 @@ export class Viewport {
       transaction: (run) => this.transaction(run),
       requestRender: () => this.requestRender(),
       reducedMotion: () => this.motion.isReduced(),
+      linkPlaceholder: () => this.strings.get().editor.linkPlaceholder,
     });
     const coreActions = [
       ...createLinkActions({
@@ -522,6 +522,7 @@ export class Viewport {
       this.strings.onChange((strings) => {
         this.contextMenu?.dismiss();
         this.links.closePrompt();
+        this.noteEditor.refreshStrings();
         this.renderer.setStrings(strings);
         this.renderLoop.markAllLayersDirty();
         this.requestRender();
@@ -579,6 +580,7 @@ export class Viewport {
       getVersion: (id) => this.store.getVersion(id),
       isInteracting: (id) => this.interactMode.interactingId === id,
       htmlPlaceholders: !options.onHtmlElementMount,
+      htmlPlaceholder: (t) => htmlPlaceholderText(this.strings.get().editor, t),
       acceptsPointer,
       containerFill: (element) => {
         const containerId = getBoundTextContainerId(element);
