@@ -40,9 +40,8 @@
   {#if pieces.includes('themeSwitch')}<ThemeSwitch class="host" />{/if}
   {#if pieces.includes('formatPanel')}<FormatPanel class="host" />{/if}
   {#if pieces.includes('layersPanel')}<LayersPanel class="host" />{/if}
-  {#if pieces.includes('libraryPanel') && library}<LibraryPanel
-      options={library}
-      class="host"
-    />{/if}
+  {#if pieces.includes('libraryPanel') && library}
+    <LibraryPanel options={library} class="host" />
+  {/if}
   {#if pieces.includes('editor')}<Editor options={editor} />{/if}
 </FieldNotesCanvas>

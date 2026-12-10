@@ -754,7 +754,10 @@ test.describe('ui editor library on the demo page', () => {
     const from = await openSheet(page, true);
     const to = await dropPoint(page);
     const client = await page.context().newCDPSession(page);
-    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: readonly Point[]) =>
+    const touch = (
+      type: 'touchStart' | 'touchMove' | 'touchEnd',
+      points: readonly Point[],
+    ): Promise<unknown> =>
       client.send('Input.dispatchTouchEvent', {
         type,
         touchPoints: points.map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })),

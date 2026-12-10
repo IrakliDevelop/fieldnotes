@@ -236,8 +236,20 @@ describe('@fieldnotes/react/ui', () => {
     },
   );
 
-  it('LibraryPanel shows its items, follows new options and unmount removes it', () => {
+  it('LibraryPanel shows its items, follows new options and unmount destroys it once', () => {
     const onItemsChange = vi.fn();
+    let destroys = 0;
+    vi.spyOn(ui, 'createLibraryPanel').mockImplementation((viewport, options) => {
+      const piece = actual.createLibraryPanel(viewport, options);
+      const destroy = piece.destroy.bind(piece);
+      return {
+        ...piece,
+        destroy: () => {
+          destroys++;
+          destroy();
+        },
+      };
+    });
     const { container, rerender, unmount } = render(
       <FieldNotesCanvas>
         <LibraryPanel options={{ items: [item('Box')], onItemsChange }} className="host" />
@@ -256,6 +268,7 @@ describe('@fieldnotes/react/ui', () => {
     expect(itemNames(container)).toEqual(['Box', 'Star']);
     unmount();
     expect(root?.isConnected).toBe(false);
+    expect(destroys).toBe(1);
   });
 
   it('Editor with options.library shows the library toggle and panel', () => {

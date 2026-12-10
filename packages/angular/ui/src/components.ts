@@ -86,8 +86,7 @@ export class LibraryPanel {
   readonly options = input.required<LibraryPanelOptions>();
 
   constructor() {
-    // mountPiece's create takes optional options; this piece requires them. Untracked, so a new
-    // options value updates the panel instead of recreating it.
+    // Untracked: a new options value updates the panel instead of recreating it.
     mountPiece((viewport) => createLibraryPanel(viewport, untracked(this.options)), this.options);
   }
 }

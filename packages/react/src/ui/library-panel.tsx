@@ -12,7 +12,7 @@ export interface LibraryPanelProps {
 
 /** Mounts the @fieldnotes/ui library panel inside <FieldNotesCanvas>. */
 export function LibraryPanel({ options, className, style }: LibraryPanelProps) {
-  // usePiece's create takes optional options; this piece requires them, and runs with this render's.
+  // usePiece passes options as optional and createLibraryPanel requires them, so close over this render's.
   const host = usePiece((viewport) => createLibraryPanel(viewport, options), options);
   return <div ref={host} className={className} style={style} />;
 }

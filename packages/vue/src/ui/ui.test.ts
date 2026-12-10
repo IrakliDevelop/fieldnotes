@@ -148,8 +148,20 @@ describe('@fieldnotes/vue/ui', () => {
     expect(updates[0]).toBe(next);
   });
 
-  it('LibraryPanel shows its items, follows new options and unmount removes it', async () => {
+  it('LibraryPanel shows its items, follows new options and unmount destroys it once', async () => {
     const onItemsChange = vi.fn();
+    let destroys = 0;
+    vi.spyOn(ui, 'createLibraryPanel').mockImplementation((viewport, options) => {
+      const piece = actual.createLibraryPanel(viewport, options);
+      const destroy = piece.destroy.bind(piece);
+      return {
+        ...piece,
+        destroy: () => {
+          destroys++;
+          destroy();
+        },
+      };
+    });
     const options = shallowRef<LibraryPanelOptions>({ items: [item('Box')], onItemsChange });
     const wrapper = mount(() =>
       h(FieldNotesCanvas, null, () => h(LibraryPanel, { options: options.value, class: 'host' })),
@@ -164,6 +176,7 @@ describe('@fieldnotes/vue/ui', () => {
     expect(itemNames(wrapper.element)).toEqual(['Box', 'Star']);
     wrapper.unmount();
     expect(root?.isConnected).toBe(false);
+    expect(destroys).toBe(1);
   });
 
   it('Editor with options.library shows the library toggle and panel', async () => {

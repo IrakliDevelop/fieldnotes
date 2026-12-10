@@ -214,12 +214,12 @@ export function mountEditor(
     return made;
   };
   // Per key with ??, so an explicit undefined in a piece's options keeps the shared value.
-  const merge = <O extends PieceOptions>(common: PieceOptions, own: O | undefined) => ({
+  const merge = <O extends PieceOptions>(common: PieceOptions, own: O) => ({
     ...own,
-    strings: own?.strings ?? common.strings,
-    injectStyles: own?.injectStyles ?? common.injectStyles,
-    styleRoot: own?.styleRoot ?? common.styleRoot,
-    document: own?.document ?? common.document,
+    strings: own.strings ?? common.strings,
+    injectStyles: own.injectStyles ?? common.injectStyles,
+    styleRoot: own.styleRoot ?? common.styleRoot,
+    document: own.document ?? common.document,
   });
   const apply = (next: EditorOptions) => {
     const common = shared(next);
@@ -230,21 +230,21 @@ export function mountEditor(
     }
     toolbar = place(
       toolbar,
-      next.toolbar !== false && merge(common, next.toolbar),
+      next.toolbar !== false && merge(common, next.toolbar ?? {}),
       createToolbar,
       root,
       corner,
     );
     zoomBar = place(
       zoomBar,
-      next.zoomBar !== false && merge(common, next.zoomBar),
+      next.zoomBar !== false && merge(common, next.zoomBar ?? {}),
       createZoomBar,
       root,
       corner,
     );
     themeSwitch = place(
       themeSwitch,
-      next.themeSwitch !== false && merge(common, next.themeSwitch),
+      next.themeSwitch !== false && merge(common, next.themeSwitch ?? {}),
       createThemeSwitch,
       corner,
     );
@@ -253,7 +253,7 @@ export function mountEditor(
     formatPanel = place(
       formatPanel,
       format !== false && {
-        ...merge(common, format),
+        ...merge(common, format ?? {}),
         onContentChange: (has: boolean) => {
           hasFormat = has;
           format?.onContentChange?.(has);
@@ -264,7 +264,7 @@ export function mountEditor(
     );
     layersPanel = place(
       layersPanel,
-      next.layersPanel !== false && merge(common, next.layersPanel),
+      next.layersPanel !== false && merge(common, next.layersPanel ?? {}),
       createLayersPanel,
     );
     const library = next.library;
@@ -272,8 +272,6 @@ export function mountEditor(
     libraryPanel = place(
       libraryPanel,
       library !== undefined && {
-        // merge spreads an optional generic, which drops the required items and onItemsChange.
-        ...library,
         ...merge(common, library),
         onDragStart: () => {
           root.dataset.fieldnotesUiDragging = '';

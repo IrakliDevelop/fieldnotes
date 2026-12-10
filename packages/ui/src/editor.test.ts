@@ -688,5 +688,17 @@ describe('mountEditor', () => {
       expect(editor.libraryPanel?.element.hidden).toBe(false);
       expect(toggle(container, 'library')?.getAttribute('aria-expanded')).toBe('true');
     });
+
+    it('ends a drag once when destroyed mid-drag', () => {
+      const { viewport, container } = setup();
+      const onDragEnd = vi.fn();
+      const editor = mountEditor(viewport, container, { library: library({ onDragEnd }) });
+      press(toggle(container, 'library'), 1);
+      startDrag(itemButton(container));
+      const root = editor.element;
+      editor.destroy();
+      expect(onDragEnd).toHaveBeenCalledTimes(1);
+      expect(root.hasAttribute('data-fieldnotes-ui-dragging')).toBe(false);
+    });
   });
 });

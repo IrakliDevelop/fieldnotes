@@ -119,8 +119,10 @@ describe('createLibraryPanel', () => {
     const panel = mount({ items: [box()] });
     const item = button(panel.element, 'Item 1');
     item.focus();
-    // jsdom does not turn Enter or Space into a click; the browser does, with detail 0.
-    item.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    // The grid must leave the key alone; jsdom never turns it into the browser's detail-0 click.
+    const keydown = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    item.dispatchEvent(keydown);
+    expect(keydown.defaultPrevented).toBe(false);
     click(item, 0);
     await vi.waitFor(() => expect(announce).toHaveBeenCalledWith('Inserted Item 1'));
     expect(viewport.store.count).toBe(1);

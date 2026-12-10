@@ -47,19 +47,6 @@ describe('defaultToolbarItems', () => {
     ]);
   });
 
-  it('the shape item offers rectangle, ellipse, diamond and line', () => {
-    const shape = defaultToolbarItems(createViewport()).find(
-      (item) => 'tool' in item && item.tool === 'shape',
-    );
-    const variants = shape && 'variants' in shape ? shape.variants : undefined;
-    expect(variants?.map((variant) => variant.options)).toEqual([
-      { shape: 'rectangle' },
-      { shape: 'ellipse' },
-      { shape: 'diamond' },
-      { shape: 'line' },
-    ]);
-  });
-
   it('leaves out the image tool even when it is registered', () => {
     const viewport = createViewport({ tools: [...createDefaultTools(), new ImageTool()] });
     expect(

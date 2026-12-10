@@ -254,7 +254,6 @@ describe('@fieldnotes/angular/ui', () => {
       const destroy = piece.destroy.bind(piece);
       return {
         ...piece,
-        element: piece.element,
         destroy: () => {
           destroys++;
           destroy();

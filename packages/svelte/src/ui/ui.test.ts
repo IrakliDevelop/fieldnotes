@@ -108,7 +108,6 @@ describe('@fieldnotes/svelte/ui', () => {
       const destroy = piece.destroy.bind(piece);
       return {
         ...piece,
-        element: piece.element,
         destroy: () => {
           destroys++;
           destroy();
