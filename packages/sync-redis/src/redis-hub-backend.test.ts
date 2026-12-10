@@ -457,7 +457,12 @@ describe('RedisHubBackend element contract', () => {
 
   it('a stored diamond reads back', async () => {
     const backend = new RedisHubBackend(new FakeRedis());
-    const diamond: SyncElement = { ...shape('d', 1), shape: 'diamond' };
+    const diamond: SyncElement = {
+      ...createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, shape: 'diamond' }),
+      id: 'd',
+      index: 'a0',
+      version: 1,
+    };
     await backend.applyElement('R', { kind: 'upsert', element: diamond }, null);
 
     expect(await backend.getRecord('R', 'd')).toEqual({ kind: 'element', element: diamond });
