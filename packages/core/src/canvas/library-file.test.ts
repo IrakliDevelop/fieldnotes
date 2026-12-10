@@ -12,6 +12,7 @@ import {
   createImage,
   createNote,
   createShape,
+  createStroke,
   createText,
 } from '../elements/element-factory';
 import { createFrame } from '../elements/frame-element';
@@ -231,6 +232,55 @@ describe('parseLibrary', () => {
           elements: keyed(createArrow({ from: { x: 0, y: 0 }, to: { x: 0, y: -1e10 } })),
         },
         { id: 'ok', elements: keyed(rect(1e9, -1e9)) },
+      ]),
+    );
+    expect(items?.map((item) => item.id)).toEqual(['ok']);
+  });
+
+  it.each([
+    ['size', createShape({ position: { x: 0, y: 0 }, size: { w: 2e9, h: 10 } })],
+    ['arrow from', createArrow({ from: { x: -2e9, y: 0 }, to: { x: 0, y: 0 } })],
+    [
+      'fixedSegments',
+      createArrow({
+        from: { x: 0, y: 0 },
+        to: { x: 100, y: 100 },
+        routing: 'elbow',
+        fixedSegments: [{ axis: 'x', value: 2e9 }],
+      }),
+    ],
+    [
+      'stroke points',
+      createStroke({
+        points: [
+          { x: 0, y: 0, pressure: 0.5 },
+          { x: 0, y: 2e9, pressure: 0.5 },
+        ],
+      }),
+    ],
+    ['arrow bend', { ...createArrow({ from: { x: 0, y: 0 }, to: { x: 10, y: 0 } }), bend: -2e9 }],
+  ])('skips an item with a huge %s', (_field, element) => {
+    const items = parseLibrary(
+      file([
+        { id: 'huge', elements: keyed(element) },
+        { id: 'ok', elements: keyed(rect()) },
+      ]),
+    );
+    expect(items?.map((item) => item.id)).toEqual(['ok']);
+  });
+
+  it.each([[42], [{}]])('removes a non-string link %j', (link) => {
+    const [el] = only(parseLibrary(file([{ id: 'one', elements: keyed({ ...rect(), link }) }])));
+    expect(el).toBeDefined();
+    expect(el).not.toHaveProperty('link');
+  });
+
+  it('skips an item with repeated element ids', () => {
+    const shape = rect();
+    const items = parseLibrary(
+      file([
+        { id: 'twice', elements: keyed(shape, { ...shape, position: { x: 50, y: 50 } }) },
+        { id: 'ok', elements: keyed(rect()) },
       ]),
     );
     expect(items?.map((item) => item.id)).toEqual(['ok']);

@@ -119,7 +119,7 @@ function withinBounds(el: CanvasElement): boolean {
   const values = [el.position.x, el.position.y];
   if ('size' in el && el.size) values.push(el.size.w, el.size.h);
   if (el.type === 'arrow') {
-    values.push(el.from.x, el.from.y, el.to.x, el.to.y);
+    values.push(el.from.x, el.from.y, el.to.x, el.to.y, el.bend);
     for (const segment of el.fixedSegments ?? []) values.push(segment.value);
   }
   if (el.type === 'stroke') for (const point of el.points) values.push(point.x, point.y);

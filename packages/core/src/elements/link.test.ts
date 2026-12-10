@@ -92,4 +92,8 @@ describe('link', () => {
     'ws://a',
     '\tjavascript:x',
   ])('isAllowedImageSrc rejects %j', (src) => expect(isAllowedImageSrc(src)).toBe(false));
+
+  it('isAllowedImageSrc allows a multi-megabyte data:image/ URL', () => {
+    expect(isAllowedImageSrc(`data:image/png;base64,${'A'.repeat(4 * 1024 * 1024)}`)).toBe(true);
+  });
 });
