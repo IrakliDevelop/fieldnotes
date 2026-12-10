@@ -26,19 +26,6 @@ const mount = (options?: Parameters<typeof createZoomBar>[1]) => {
 };
 const buttons = (root: HTMLElement) => [...root.querySelectorAll('button')];
 
-const spyUnsubscribe = (viewport: Viewport) => {
-  const subscribe = viewport.onStringsChange.bind(viewport);
-  const unsubscribe = vi.fn();
-  vi.spyOn(viewport, 'onStringsChange').mockImplementation((listener) => {
-    const off = subscribe(listener);
-    return () => {
-      unsubscribe();
-      off();
-    };
-  });
-  return unsubscribe;
-};
-
 describe('createZoomBar', () => {
   it('enables undo from the history, not from the action', () => {
     const bar = createZoomBar(viewport);
@@ -195,11 +182,11 @@ describe('createZoomBar', () => {
   });
 
   it('stops listening when destroyed', () => {
-    const unsubscribe = spyUnsubscribe(viewport);
+    const tracker = trackSubscriptions(viewport);
     const bar = mount();
     bar.destroy();
     viewport.setStrings({ actions: { 'view.zoom-in': 'X' } });
     expect(buttons(bar.element)[2]?.getAttribute('aria-label')).toBe('Zoom in');
-    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(tracker.open()).toBe(0);
   });
 });

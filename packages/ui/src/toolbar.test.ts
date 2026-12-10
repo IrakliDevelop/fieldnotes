@@ -42,19 +42,6 @@ const defaultShapeVariants = (viewport: Viewport) => {
 };
 const active = (viewport: Viewport) => viewport.toolManager.activeTool?.name;
 
-const spyUnsubscribe = (viewport: Viewport) => {
-  const subscribe = viewport.onStringsChange.bind(viewport);
-  const unsubscribe = vi.fn();
-  vi.spyOn(viewport, 'onStringsChange').mockImplementation((listener) => {
-    const off = subscribe(listener);
-    return () => {
-      unsubscribe();
-      off();
-    };
-  });
-  return unsubscribe;
-};
-
 describe('createToolbar', () => {
   it('shows a tool registered after mount and marks the active tool', () => {
     const viewport = createViewport({ tools: [new SelectTool(), new HandTool()] });
@@ -564,11 +551,11 @@ describe('createToolbar', () => {
 
   it('stops listening when destroyed', () => {
     const viewport = createViewport();
-    const unsubscribe = spyUnsubscribe(viewport);
+    const tracker = trackSubscriptions(viewport);
     const bar = mount(viewport);
     bar.destroy();
     viewport.setStrings({ tools: { hand: 'X' } });
     expect(button(bar.element, 'Hand tool')).toBeTruthy();
-    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(tracker.open()).toBe(0);
   });
 });

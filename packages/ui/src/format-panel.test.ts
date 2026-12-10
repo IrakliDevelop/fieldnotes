@@ -64,19 +64,6 @@ const commit = (el: HTMLInputElement, value: string) => {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 };
 
-const spyUnsubscribe = (viewport: Viewport) => {
-  const subscribe = viewport.onStringsChange.bind(viewport);
-  const unsubscribe = vi.fn();
-  vi.spyOn(viewport, 'onStringsChange').mockImplementation((listener) => {
-    const off = subscribe(listener);
-    return () => {
-      unsubscribe();
-      off();
-    };
-  });
-  return unsubscribe;
-};
-
 describe('createFormatPanel', () => {
   it('a slider drag on a selection is one undo step', () => {
     const id = viewport.addShape();
@@ -374,25 +361,30 @@ describe('createFormatPanel', () => {
     viewport.addShape();
     viewport.addShape();
     viewport.actions.run('select.all', { source: 'api' });
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
     const panel = mount();
-    button(panel.element, 'Group');
+    const group = button(panel.element, 'Group');
+    group.focus();
     viewport.setStrings({
       tools: { hand: 'Hand' },
       actions: { 'view.zoom-in': 'Vergrößern', 'arrange.group': 'Gruppieren' },
+      keys: { ctrl: 'Strg' },
     });
-    expect(button(panel.element, 'Gruppieren').title).toMatch(/^Gruppieren/);
+    expect(document.activeElement).toBe(group);
+    expect(group.getAttribute('aria-label')).toBe('Gruppieren');
+    expect(group.title).toBe('Gruppieren (Strg+G)');
   });
 
   it('stops listening when destroyed', () => {
     viewport.addShape();
     viewport.addShape();
     viewport.actions.run('select.all', { source: 'api' });
-    const unsubscribe = spyUnsubscribe(viewport);
+    const tracker = trackSubscriptions(viewport);
     const panel = mount();
     panel.destroy();
     viewport.setStrings({ actions: { 'arrange.group': 'X' } });
     expect(button(panel.element, 'Group')).toBeTruthy();
-    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(tracker.open()).toBe(0);
   });
 });
 
