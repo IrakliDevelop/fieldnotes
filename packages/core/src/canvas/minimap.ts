@@ -8,7 +8,7 @@ const HEIGHT = 140;
 const MARGIN = 16;
 
 /**
- * Built-in bottom-right minimap installed by `minimapFeature()`. Thin DOM
+ * Built-in bottom, inline-end minimap installed by `minimapFeature()`. Thin DOM
  * wrapper over `MinimapController`, which owns rendering, invalidation, and
  * tap/drag navigation.
  */
@@ -24,7 +24,7 @@ export class Minimap {
     const canvas = document.createElement('canvas');
     Object.assign(canvas.style, {
       position: 'absolute',
-      right: `${MARGIN}px`,
+      insetInlineEnd: `${MARGIN}px`,
       bottom: `${MARGIN}px`,
       width: `${WIDTH}px`,
       height: `${HEIGHT}px`,

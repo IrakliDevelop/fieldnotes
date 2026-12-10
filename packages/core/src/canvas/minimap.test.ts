@@ -83,7 +83,9 @@ describe('Minimap (built-in wrapper)', () => {
 
     expect(canvas).toBeDefined();
     expect(canvas?.style.position).toBe('absolute');
-    expect(canvas?.style.right).toBe('16px');
+    // Logical, so the minimap sits at the inline end: right in ltr, left under rtl.
+    expect(canvas?.style.getPropertyValue('inset-inline-end')).toBe('16px');
+    expect(canvas?.style.right).toBe('');
     expect(canvas?.style.bottom).toBe('16px');
     expect(canvas?.style.zIndex).toBe('10');
 
