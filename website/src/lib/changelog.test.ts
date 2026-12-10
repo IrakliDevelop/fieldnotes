@@ -230,7 +230,13 @@ describe('parseChangelog on the current CHANGELOG.md', () => {
     const frames = release('@fieldnotes/core', '0.102.0');
     const prior = release('@fieldnotes/core', '0.101.0');
 
-    expect(current.slice(0, 7)).toMatchObject([
+    expect(current.slice(0, 4)).toMatchObject([
+      { npmName: '@fieldnotes/core', version: '0.116.0' },
+      { npmName: '@fieldnotes/sync', version: '0.34.0' },
+      { npmName: '@fieldnotes/sync-server', version: '0.34.3' },
+      { npmName: '@fieldnotes/sync-redis', version: '0.16.1' },
+    ]);
+    expect(current.slice(4, 11)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.115.0' },
       { npmName: '@fieldnotes/ui', version: '0.5.0' },
       { npmName: '@fieldnotes/vtt', version: '0.23.0' },
@@ -239,13 +245,13 @@ describe('parseChangelog on the current CHANGELOG.md', () => {
       { npmName: '@fieldnotes/svelte', version: '0.6.0' },
       { npmName: '@fieldnotes/angular', version: '0.6.0' },
     ]);
-    expect(current.slice(7, 11)).toMatchObject([
+    expect(current.slice(11, 15)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.114.0' },
       { npmName: '@fieldnotes/sync', version: '0.33.0' },
       { npmName: '@fieldnotes/sync-server', version: '0.34.2' },
       { npmName: '@fieldnotes/ui', version: '0.4.0' },
     ]);
-    expect(current.slice(11, 19)).toMatchObject([
+    expect(current.slice(15, 23)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.113.0' },
       { npmName: '@fieldnotes/sync', version: '0.32.0' },
       { npmName: '@fieldnotes/sync-server', version: '0.34.1' },
@@ -255,7 +261,7 @@ describe('parseChangelog on the current CHANGELOG.md', () => {
       { npmName: '@fieldnotes/svelte', version: '0.5.0' },
       { npmName: '@fieldnotes/angular', version: '0.5.0' },
     ]);
-    expect(current.slice(19, 25)).toMatchObject([
+    expect(current.slice(23, 29)).toMatchObject([
       { npmName: '@fieldnotes/ui', version: '0.2.0' },
       { npmName: '@fieldnotes/react', version: '0.20.0' },
       { npmName: '@fieldnotes/vue', version: '0.4.0' },
@@ -263,39 +269,39 @@ describe('parseChangelog on the current CHANGELOG.md', () => {
       { npmName: '@fieldnotes/angular', version: '0.4.0' },
       { npmName: '@fieldnotes/vtt', version: '0.22.0' },
     ]);
-    expect(current[25]).toMatchObject({ npmName: '@fieldnotes/ui', version: '0.1.0' });
-    expect(current[26]).toMatchObject({ npmName: '@fieldnotes/react', version: '0.19.0' });
-    expect(current[27]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.112.0' });
-    expect(current[28]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.21.2' });
-    expect(current[29]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.21.1' });
-    expect(current.slice(30, 32)).toMatchObject([
+    expect(current[29]).toMatchObject({ npmName: '@fieldnotes/ui', version: '0.1.0' });
+    expect(current[30]).toMatchObject({ npmName: '@fieldnotes/react', version: '0.19.0' });
+    expect(current[31]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.112.0' });
+    expect(current[32]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.21.2' });
+    expect(current[33]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.21.1' });
+    expect(current.slice(34, 36)).toMatchObject([
       { npmName: '@fieldnotes/sync-server', version: '0.34.0' },
       { npmName: '@fieldnotes/sync-redis', version: '0.16.0' },
     ]);
-    expect(current[32]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.21.0' });
-    expect(current[33]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.3' });
-    expect(current[34]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.2' });
-    expect(current[35]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.20.2' });
-    expect(current[36]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.1' });
-    expect(current.slice(42, 44)).toMatchObject([
+    expect(current[36]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.21.0' });
+    expect(current[37]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.3' });
+    expect(current[38]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.2' });
+    expect(current[39]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.20.2' });
+    expect(current[40]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.111.1' });
+    expect(current.slice(46, 48)).toMatchObject([
       { npmName: '@fieldnotes/sync-server', version: '0.33.1' },
       { npmName: '@fieldnotes/vtt', version: '0.20.1' },
     ]);
-    expect(current.slice(44, 46)).toMatchObject([
+    expect(current.slice(48, 50)).toMatchObject([
       { npmName: '@fieldnotes/sync-server', version: '0.33.0' },
       { npmName: '@fieldnotes/vtt', version: '0.20.0' },
     ]);
-    expect(current.slice(46, 48)).toMatchObject([
+    expect(current.slice(50, 52)).toMatchObject([
       { npmName: '@fieldnotes/sync-server', version: '0.32.0' },
       { npmName: '@fieldnotes/vtt', version: '0.19.0' },
     ]);
-    expect(current.slice(48, 50)).toMatchObject([
+    expect(current.slice(52, 54)).toMatchObject([
       { npmName: '@fieldnotes/sync', version: '0.31.0' },
       { npmName: '@fieldnotes/sync-server', version: '0.31.0' },
     ]);
-    expect(current[50]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.110.2' });
-    expect(current[51]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.110.1' });
-    expect(current.slice(52, 58)).toMatchObject([
+    expect(current[54]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.110.2' });
+    expect(current[55]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.110.1' });
+    expect(current.slice(56, 62)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.110.0' },
       { npmName: '@fieldnotes/react', version: '0.17.0' },
       { npmName: '@fieldnotes/vue', version: '0.2.0' },
@@ -303,21 +309,21 @@ describe('parseChangelog on the current CHANGELOG.md', () => {
       { npmName: '@fieldnotes/angular', version: '0.2.0' },
       { npmName: '@fieldnotes/vtt', version: '0.18.0' },
     ]);
-    expect(current.slice(58, 63)).toMatchObject([
+    expect(current.slice(62, 67)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.109.0' },
       { npmName: '@fieldnotes/react', version: '0.16.0' },
       { npmName: '@fieldnotes/core', version: '0.108.0' },
       { npmName: '@fieldnotes/sync', version: '0.30.4' },
       { npmName: '@fieldnotes/sync-server', version: '0.30.4' },
     ]);
-    expect(current[63]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.17.2' });
-    expect(current.slice(64, 67)).toMatchObject([
+    expect(current[67]).toMatchObject({ npmName: '@fieldnotes/vtt', version: '0.17.2' });
+    expect(current.slice(68, 71)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.107.0' },
       { npmName: '@fieldnotes/sync', version: '0.30.3' },
       { npmName: '@fieldnotes/sync-server', version: '0.30.3' },
     ]);
-    expect(current[67]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.106.1' });
-    expect(current.slice(68, 71)).toMatchObject([
+    expect(current[71]).toMatchObject({ npmName: '@fieldnotes/core', version: '0.106.1' });
+    expect(current.slice(72, 75)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.106.0' },
       { npmName: '@fieldnotes/sync', version: '0.30.2' },
       { npmName: '@fieldnotes/sync-server', version: '0.30.2' },

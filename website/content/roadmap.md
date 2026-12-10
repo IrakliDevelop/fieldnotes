@@ -50,7 +50,7 @@
 
 ## Next
 
-- I'm working on vector PDF export with selectable text.
+- I'm working on shape libraries you can drag onto the board, including Excalidraw's.
 
 ## Not built yet
 

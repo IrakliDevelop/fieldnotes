@@ -1,6 +1,6 @@
 {
   "name": "@fieldnotes/sync",
-  "version": "0.33.0",
+  "version": "0.34.0",
   "description": "Real-time element sync for Field Notes canvas SDK",
   "type": "module",
   "sideEffects": false,
@@ -51,7 +51,7 @@
     "self-hosted"
   ],
   "peerDependencies": {
-    "@fieldnotes/core": ">=0.108.0 <1.0.0"
+    "@fieldnotes/core": ">=0.116.0 <1.0.0"
   },
   "devDependencies": {
     "@fieldnotes/core": "workspace:*",
