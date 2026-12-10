@@ -156,9 +156,7 @@ export class ContextMenu {
   private clampToViewport(el: HTMLElement, screenPos: Point, rtl: boolean): void {
     const rect = el.getBoundingClientRect();
     // Under rtl the menu's top-right corner sits at the pointer.
-    if (rtl) {
-      el.style.left = `${Math.max(0, screenPos.x - rect.width)}px`;
-    } else if (rect.width > 0 && screenPos.x + rect.width > window.innerWidth) {
+    if (rtl || (rect.width > 0 && screenPos.x + rect.width > window.innerWidth)) {
       el.style.left = `${Math.max(0, screenPos.x - rect.width)}px`;
     }
     if (rect.height > 0 && screenPos.y + rect.height > window.innerHeight) {

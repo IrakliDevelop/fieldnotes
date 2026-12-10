@@ -4,7 +4,7 @@ const CONTEXT_MENU_STYLES =
   'background:var(--fieldnotes-context-menu-bg,var(--fieldnotes-context-menu-theme-bg,#fff));' +
   'border:1px solid var(--fieldnotes-context-menu-border,var(--fieldnotes-context-menu-theme-border,#ccc));' +
   'color:var(--fieldnotes-context-menu-fg,var(--fieldnotes-context-menu-theme-fg,#1a1a1a))}' +
-  ':where(.fieldnotes-context-menu-item){background:transparent;border:0;color:inherit;text-align:start}' +
+  ':where(.fieldnotes-context-menu-item){background:transparent;border:0;color:inherit}' +
   ':where(.fieldnotes-context-menu-item:hover,.fieldnotes-context-menu-item:focus-visible){' +
   'background:var(--fieldnotes-context-menu-active,var(--fieldnotes-context-menu-theme-active,#e0e0e0))}' +
   ':where(.fieldnotes-context-menu-item:focus-visible){' +
