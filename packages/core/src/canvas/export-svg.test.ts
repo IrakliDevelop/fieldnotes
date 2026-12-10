@@ -1848,6 +1848,35 @@ describe('exportSvg', () => {
     expect(svg).toMatch(/<g transform="rotate\(90 /);
   });
 
+  it('draws a diamond as a polygon', async () => {
+    const store = new ElementStore();
+    store.add(
+      createShape({
+        shape: 'diamond',
+        position: { x: 10, y: 20 },
+        size: { w: 100, h: 60 },
+        fillColor: '#ffeeaa',
+      }),
+    );
+    const svg = await exportSvg(store);
+    expect(svg).toContain('<polygon points="60,20 110,50 60,80 10,50" fill="#ffeeaa"');
+  });
+
+  it('keeps a rotated diamond rotation in its group', async () => {
+    const store = new ElementStore();
+    const diamond = createShape({
+      shape: 'diamond',
+      position: { x: 10, y: 20 },
+      size: { w: 100, h: 60 },
+    });
+    diamond.rotation = 0.5;
+    store.add(diamond);
+    const svg = await exportSvg(store);
+    expect(svg).toContain(
+      '<g transform="rotate(28.648 60 50)"><polygon points="60,20 110,50 60,80 10,50"',
+    );
+  });
+
   it('respects the filter option', async () => {
     const store = buildStore();
     const svg = await exportSvg(store, { filter: (el) => el.type === 'shape' });

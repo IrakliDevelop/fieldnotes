@@ -352,6 +352,42 @@ describe('exportPdf', () => {
     );
     expect(contexts).toBe(0);
   });
+  it('draws the closed path of a diamond', async () => {
+    const calls: string[] = [];
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      return new Proxy(
+        {
+          canvas: this,
+          moveTo: (x: number, y: number) => calls.push(`moveTo ${x},${y}`),
+          lineTo: (x: number, y: number) => calls.push(`lineTo ${x},${y}`),
+          closePath: () => calls.push('closePath'),
+          getImageData: (_x: number, _y: number, width: number, height: number) => ({
+            data: new Uint8ClampedArray(width * height * 4).fill(255),
+          }),
+        },
+        { get: (target, key) => (key in target ? Reflect.get(target, key) : () => undefined) },
+      ) as unknown as CanvasRenderingContext2D;
+    });
+    const store = new ElementStore();
+    store.add(
+      createShape({
+        shape: 'diamond',
+        position: { x: 10, y: 20 },
+        size: { w: 100, h: 60 },
+        fillColor: 'none',
+      }),
+    );
+    expect(await exportPdf(store, { dpi: 18 })).not.toBeNull();
+    expect(calls).toEqual([
+      'moveTo 60,20',
+      'lineTo 110,50',
+      'lineTo 60,80',
+      'lineTo 10,50',
+      'closePath',
+    ]);
+  });
   it('deduplicates asset warnings across PDF pages', async () => {
     const { store, wide, tall } = fixture();
     vi.useFakeTimers();

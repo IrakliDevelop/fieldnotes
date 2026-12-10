@@ -11,7 +11,7 @@ import type {
 import type { ElementStore } from '../elements/element-store';
 import type { LayerManager } from '../layers/layer-manager';
 import { getStrokeRenderData } from '../elements/stroke-cache';
-import { lineEndpoints } from '../elements/shape-geometry';
+import { diamondVertices, lineEndpoints } from '../elements/shape-geometry';
 import { getArrowCurve, getArrowEndTangent, getArrowLabelAnchor } from '../elements/arrow-geometry';
 import { getArrowDashPattern } from '../elements/renderers/arrow-renderer';
 import { getElementBounds } from '../elements/element-bounds';
@@ -168,6 +168,12 @@ function emitShape(shape: ShapeElement, theme: ResolvedTheme): string {
       return `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${fill}" stroke="${stroke}"${sw} />`;
     case 'ellipse':
       return `<ellipse cx="${n(x + w / 2)}" cy="${n(y + h / 2)}" rx="${n(w / 2)}" ry="${n(h / 2)}" fill="${fill}" stroke="${stroke}"${sw} />`;
+    case 'diamond': {
+      const points = diamondVertices(shape)
+        .map((p) => `${n(p.x)},${n(p.y)}`)
+        .join(' ');
+      return `<polygon points="${points}" fill="${fill}" stroke="${stroke}"${sw} />`;
+    }
     case 'line': {
       const [a, b] = lineEndpoints(shape);
       return `<line x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}" stroke="${stroke}"${sw} stroke-linecap="round" />`;
