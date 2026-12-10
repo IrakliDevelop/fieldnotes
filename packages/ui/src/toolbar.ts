@@ -1,5 +1,6 @@
 import type { Tool, Viewport } from '@fieldnotes/core';
 import { canRunNow, createActionButton, createButton } from './button';
+import { isRtl } from './direction';
 import { createIcon } from './icons';
 import { createPieceBase, nextId } from './piece';
 import { defaultToolbarItems } from './toolbar-items';
@@ -133,9 +134,11 @@ export function createToolbar(
       event.preventDefault();
       event.stopPropagation();
     });
-    menu.style.left = `${button.offsetLeft - strip.scrollLeft}px`;
-    // Open toward the larger visible part of the board, wherever the host wraps the toolbar.
     const r = root.getBoundingClientRect();
+    // Rects, not scrollLeft, under rtl: Chromium's rtl scrollLeft is negative.
+    if (isRtl(root)) menu.style.right = `${r.right - button.getBoundingClientRect().right}px`;
+    else menu.style.left = `${button.offsetLeft - strip.scrollLeft}px`;
+    // Open toward the larger visible part of the board, wherever the host wraps the toolbar.
     const a = (viewport.domLayer.parentElement ?? root).getBoundingClientRect();
     const win = doc.defaultView ?? window;
     const top = Math.max(a.top, 0);
@@ -257,12 +260,13 @@ export function createToolbar(
   strip.addEventListener('keydown', (event) => {
     const buttons = controls.map((control) => control.button).filter((button) => !button.disabled);
     const index = buttons.findIndex((button) => button === doc.activeElement);
+    const rtl = isRtl(strip);
     let next: number;
     switch (event.key) {
-      case 'ArrowRight':
+      case rtl ? 'ArrowLeft' : 'ArrowRight':
         next = (index + 1) % buttons.length;
         break;
-      case 'ArrowLeft':
+      case rtl ? 'ArrowRight' : 'ArrowLeft':
         next = index - 1;
         break;
       case 'Home':

@@ -1,5 +1,6 @@
 import type { Theme, Viewport } from '@fieldnotes/core';
 import { createButton } from './button';
+import { isRtl } from './direction';
 import { createPieceBase } from './piece';
 import type { PieceOptions, UiPiece } from './types';
 
@@ -66,9 +67,10 @@ export function createThemeSwitch(
   };
 
   root.addEventListener('keydown', (event) => {
-    // WAI-ARIA radiogroup: Down moves like Right, Up like Left.
-    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
-    if (!forward && event.key !== 'ArrowLeft' && event.key !== 'ArrowUp') return;
+    // WAI-ARIA radiogroup: Down moves like the inline-end arrow, Up like the inline-start one.
+    const [back, ahead] = isRtl(root) ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight'];
+    const forward = event.key === ahead || event.key === 'ArrowDown';
+    if (!forward && event.key !== back && event.key !== 'ArrowUp') return;
     const index = entries.findIndex(({ button }) => button === doc.activeElement);
     const next = entries.at(forward ? (index + 1) % entries.length : index - 1);
     if (!next) return;

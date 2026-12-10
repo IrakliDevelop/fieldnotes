@@ -107,6 +107,24 @@ describe('createThemeSwitch', () => {
     expect(document.activeElement).toBe(radio(piece.element, 'System theme'));
   });
 
+  it('reverses ArrowLeft and ArrowRight under rtl but keeps ArrowDown forward', () => {
+    const container = document.createElement('div');
+    container.dir = 'rtl';
+    document.body.append(container);
+    const piece = createThemeSwitch(viewport);
+    container.append(piece.element);
+    const light = radio(piece.element, 'Light theme');
+    const dark = radio(piece.element, 'Dark theme');
+    light.focus();
+    keydown(light, 'ArrowLeft');
+    expect(document.activeElement).toBe(dark);
+    expect(viewport.getThemeSpec()).toBe('dark');
+    keydown(dark, 'ArrowRight');
+    expect(document.activeElement).toBe(light);
+    keydown(light, 'ArrowDown');
+    expect(document.activeElement).toBe(dark);
+  });
+
   it('keeps a tab stop on the first radio when none is checked', () => {
     const piece = mount();
     viewport.setTheme({ base: 'dark' });

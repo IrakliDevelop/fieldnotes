@@ -406,6 +406,50 @@ describe('createToolbar', () => {
     expect(reached).toEqual([]);
   });
 
+  it('reverses the arrow keys under rtl', () => {
+    const viewport = createViewport();
+    const container = document.createElement('div');
+    container.dir = 'rtl';
+    document.body.append(container);
+    const bar = createToolbar(viewport);
+    container.append(bar.element);
+    const [first, second] = bar.element.querySelectorAll<HTMLButtonElement>('button');
+    if (!first || !second) throw new Error('no buttons');
+    first.focus();
+    keydown(first, 'ArrowLeft');
+    expect(document.activeElement).toBe(second);
+    keydown(second, 'ArrowRight');
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('opens the flyout from the button inline-start edge under rtl, and from offsetLeft in ltr', () => {
+    const viewport = createViewport();
+    const container = document.createElement('div');
+    document.body.append(container);
+    const bar = createToolbar(viewport);
+    container.append(bar.element);
+    const strip = bar.element.querySelector<HTMLElement>('[role="toolbar"]');
+    const select = button(bar.element, 'Select tool');
+    if (!strip) throw new Error('no strip');
+    const right = (value: number) => DOMRect.fromRect({ x: value - 40, width: 40 });
+    const open = (buttonRight: number, scrollLeft: number) => {
+      vi.spyOn(bar.element, 'getBoundingClientRect').mockReturnValue(right(400));
+      vi.spyOn(select, 'getBoundingClientRect').mockReturnValue(right(buttonRight));
+      strip.scrollLeft = scrollLeft;
+      select.click();
+      const menu = bar.element.querySelector<HTMLElement>('[role="menu"]');
+      const style = { left: menu?.style.left, right: menu?.style.right };
+      select.click();
+      return style;
+    };
+    container.dir = 'rtl';
+    expect(open(360, 0)).toEqual({ left: '', right: '40px' });
+    expect(open(240, -120)).toEqual({ left: '', right: '160px' });
+    container.dir = 'ltr';
+    vi.spyOn(select, 'offsetLeft', 'get').mockReturnValue(40);
+    expect(open(360, 0)).toEqual({ left: '40px', right: '' });
+  });
+
   it('moves the tab stop to the active tool and keeps focus across a re-render', () => {
     const viewport = createViewport();
     const bar = mount(viewport);

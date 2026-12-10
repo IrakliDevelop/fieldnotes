@@ -117,6 +117,7 @@ export function createIcon(id: string, target: Document = requireDocument()): SV
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('data-icon', id);
   const path = target.createElementNS(SVG_NS, 'path');
   path.setAttribute('d', d);
   svg.appendChild(path);
