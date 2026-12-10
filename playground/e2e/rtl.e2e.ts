@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { expectNoAxeViolations } from './helpers/axe';
-import { openStyle } from './helpers/layout';
+import { expectNoOverlap, openStyle } from './helpers/layout';
 
 type Dir = 'ltr' | 'rtl';
 interface Box {
@@ -123,7 +123,9 @@ test('board content stays ltr', async ({ page }) => {
   }
 });
 
-test('flyout in a scrolled strip opens toward inline-start', async ({ page }, testInfo) => {
+test('flyout in a scrolled strip at phone width (390px) opens toward inline-start', async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== 'ipad', 'narrow strip');
   // The iPad's own width fits every tool; a phone width makes the strip scroll.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -161,6 +163,7 @@ for (const theme of ['light', 'dark'] as const) {
 
   test(`baseline, ${theme}`, async ({ page }) => {
     await openThemed(page);
+    await expectNoOverlap(page);
     await expect(page).toHaveScreenshot(`rtl-editor-${theme}.png`, { maxDiffPixelRatio: 0.01 });
   });
 }
