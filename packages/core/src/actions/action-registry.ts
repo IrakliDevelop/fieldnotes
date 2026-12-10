@@ -33,6 +33,8 @@ export class ActionRegistry implements ActionsApi {
   constructor(
     private readonly getContext: () => ActionContext,
     private readonly getLabels: () => BoardStrings['actions'] = () => DEFAULT_BOARD_STRINGS.actions,
+    /** The host table's name for a tool, or undefined. */
+    private readonly getToolName: (name: string) => string | undefined = () => undefined,
   ) {}
 
   /** Internal: the resolved `actions` section. */
@@ -43,7 +45,8 @@ export class ActionRegistry implements ActionsApi {
   label(id: string): string {
     const def = this.get(id);
     if (!def) return '';
-    return this.getLabels()[def.id] ?? resolveActionLabel(def, this.getContext());
+    const toolName = def.id.startsWith('tool.') ? this.getToolName(def.id.slice(5)) : undefined;
+    return this.getLabels()[def.id] ?? toolName ?? resolveActionLabel(def, this.getContext());
   }
 
   attachShortcuts(sink: ShortcutDefaultsSink): void {

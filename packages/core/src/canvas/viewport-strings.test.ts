@@ -12,6 +12,8 @@ import { createDefaultTools } from '../tools/default-tools';
 import { LaserTool } from '../tools/laser-tool';
 import { PingTool } from '../tools/ping-tool';
 import { ImageTool } from '../tools/image-tool';
+import { PencilTool } from '../tools/pencil-tool';
+import { HandTool } from '../tools/hand-tool';
 import { createShape } from '../elements/element-factory';
 import { installRecordingContexts } from '../test-helpers/recording-contexts';
 
@@ -257,6 +259,39 @@ describe('viewport strings', () => {
     for (const key of keys) {
       expect(ids, key).toContain(key.split(':')[0]);
     }
+  });
+
+  it('every built-in tool has an entry', () => {
+    const tools = [...createDefaultTools(), new LaserTool(), new PingTool(), new ImageTool()];
+    const viewport = createViewport({ tools, plugins: defaultFeatures() });
+    const names = viewport.actions
+      .list()
+      .filter((def) => def.id.startsWith('tool.'))
+      .map((def) => def.id.slice('tool.'.length));
+    expect(names).toHaveLength(12);
+    for (const name of names) expect(name in DEFAULT_BOARD_STRINGS.tools, name).toBe(true);
+    for (const tool of tools) {
+      expect(tool.label, tool.name).toBe(DEFAULT_BOARD_STRINGS.tools[tool.name]);
+    }
+  });
+
+  it('tool names', () => {
+    const viewport = createViewport({
+      strings: { tools: { pencil: 'Bleistift' } },
+      tools: [
+        new PencilTool(),
+        new PencilTool({ name: 'highlighter', label: 'Highlighter' }),
+        new HandTool(),
+      ],
+    });
+    expect(viewport.actions.label('tool.pencil')).toBe('Bleistift');
+    expect(viewport.actions.label('tool.highlighter')).toBe('Highlighter');
+    expect(viewport.actions.label('tool.hand')).toBe('Hand tool');
+    expect(viewport.actions.get('tool.pencil')?.label).toBe('Pencil tool');
+
+    viewport.setStrings({ tools: { highlighter: 'Surligneur' } });
+    expect(viewport.actions.label('tool.highlighter')).toBe('Surligneur');
+    expect(viewport.actions.label('tool.pencil')).toBe('Pencil tool');
   });
 
   it('actions read the table', () => {

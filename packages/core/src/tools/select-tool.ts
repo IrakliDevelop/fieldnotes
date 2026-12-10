@@ -56,6 +56,7 @@ import {
 } from './select-overlay';
 import { DEFAULT_THEME } from '../canvas/theme';
 import { computeResize, computeRotatedResize } from './select-resize';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
 
 const SNAP_PX = 6;
 const ROTATE_SNAP = Math.PI / 12; // 15°
@@ -125,7 +126,7 @@ type DragHook = 'onDragStart' | 'onDragMove' | 'onDragEnd' | 'onDragCancel';
 
 export class SelectTool implements Tool {
   readonly name = 'select';
-  readonly label = 'Select tool';
+  readonly label = DEFAULT_BOARD_STRINGS.tools.select;
   readonly icon = 'select';
   private _selectedIds: string[] = [];
   private selectionListeners = new Set<() => void>();

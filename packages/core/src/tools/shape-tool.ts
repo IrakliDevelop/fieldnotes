@@ -7,6 +7,7 @@ import type { ResolvedTheme } from '../canvas/theme';
 import type { ElementStyle } from '../elements/element-style';
 import { readToolStyle, toToolOptions } from './tool-style';
 import type { ToolStyleMap } from './tool-style';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
 
 function snapTo45(start: Point, end: Point): Point {
   const dx = end.x - start.x;
@@ -33,7 +34,7 @@ const SHAPE_STYLE: ToolStyleMap = {
 
 export class ShapeTool implements Tool {
   readonly name = 'shape';
-  readonly label = 'Shape tool';
+  readonly label = DEFAULT_BOARD_STRINGS.tools.shape;
   readonly icon = 'shape';
   private drawing = false;
   private start: Point = { x: 0, y: 0 };

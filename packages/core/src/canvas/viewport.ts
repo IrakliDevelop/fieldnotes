@@ -221,6 +221,7 @@ export class Viewport {
     this.actionRegistry = new ActionRegistry(
       () => this.currentActionContext(),
       () => this.strings.get().actions,
+      (name) => this.strings.input()?.tools?.[name],
     );
     const unsubToolRegister = this.toolManager.onRegister((tool) => {
       if (isSelectionSource(tool)) this.selectionTracker.attach(tool);

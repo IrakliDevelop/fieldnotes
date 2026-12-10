@@ -134,7 +134,7 @@ export function boardA11yFeature(options?: A11yOptions): ViewportPlugin {
         if (run.id.startsWith('tool.')) {
           const tool = viewport.toolManager.activeTool?.name ?? null;
           if (tool !== null && tool !== run.toolBefore && !host.isSilent()) {
-            announcer.say(toolLabel(tool), 'tool');
+            announcer.say(host.strings.input()?.tools?.[tool] ?? toolLabel(tool), 'tool');
           }
           return;
         }

@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Viewport } from '../viewport';
 import type { ViewportOptions } from '../viewport';
 import { createDefaultTools } from '../../tools/default-tools';
+import { PencilTool } from '../../tools/pencil-tool';
 import { createNote, createShape } from '../../elements/element-factory';
 import { defaultFeatures } from './default-feature';
 
@@ -306,6 +307,25 @@ describe('result announcements', () => {
     vi.advanceTimersByTime(1000);
     expect(observer.takeRecords()).toHaveLength(0);
     observer.disconnect();
+  });
+
+  it('speaks the translated tool', () => {
+    const viewport = createViewport({ strings: { tools: { hand: 'Hand-Werkzeug' } } });
+    vi.advanceTimersByTime(1000);
+    viewport.actions.run('tool.hand', { source: 'keyboard' });
+    expect(spoken()).toBe('Hand-Werkzeug');
+  });
+
+  it("speaks today's name without a table", () => {
+    const viewport = createViewport({
+      tools: [
+        ...createDefaultTools(),
+        new PencilTool({ name: 'highlighter', label: 'Highlighter' }),
+      ],
+    });
+    vi.advanceTimersByTime(1000);
+    viewport.actions.run('tool.highlighter', { source: 'keyboard' });
+    expect(spoken()).toBe('Highlighter tool');
   });
 
   it('says how many elements a native paste added instead of the selection', () => {

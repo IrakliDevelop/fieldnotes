@@ -3,6 +3,7 @@ import type { Point } from '../core/types';
 import type { ElementStyle } from '../elements/element-style';
 import { readToolStyle, toToolOptions, toolLabel } from './tool-style';
 import type { ToolStyleMap } from './tool-style';
+import { DEFAULT_BOARD_STRINGS } from '../canvas/board-strings';
 
 export interface LaserToolOptions {
   name?: string;
@@ -57,7 +58,7 @@ export class LaserTool implements Tool {
 
   constructor(options: LaserToolOptions = {}) {
     this.name = options.name ?? 'laser';
-    this.label = options.label ?? toolLabel(this.name);
+    this.label = options.label ?? DEFAULT_BOARD_STRINGS.tools[this.name] ?? toolLabel(this.name);
     this.icon = options.icon ?? this.name;
     this.color = options.color ?? DEFAULT_COLOR;
     this.width = options.width ?? DEFAULT_WIDTH;
