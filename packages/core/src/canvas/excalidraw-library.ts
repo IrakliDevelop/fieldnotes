@@ -4,7 +4,6 @@ import type {
   ElementSkeleton,
   FrameSkeleton,
   ShapeSkeleton,
-  SkeletonEnd,
   SkeletonLabel,
   TextSkeleton,
 } from '../elements/skeleton';
@@ -32,11 +31,19 @@ interface Draft {
 }
 
 const LABEL_CONTAINERS = new Set(['rectangle', 'ellipse', 'diamond', 'arrow']);
+const MAX_CHARS = 16 * 1024 * 1024;
+const MAX_ITEMS = 1000;
+const MAX_ITEM_ELEMENTS = 2000;
+const MAX_STROKE_POINTS = 100_000;
+const MAX_MAGNITUDE = 1e9;
+const MAX_COLOUR_LENGTH = 256;
+const MAX_KEY_LENGTH = 64;
 
 /** Converts an untrusted Excalidraw library (text or parsed JSON, version 1 or 2); `null` when it is not one. */
 export function convertExcalidrawLibrary(input: unknown): ExcalidrawConversion | null {
   let data: unknown = input;
   if (typeof input === 'string') {
+    if (input.length > MAX_CHARS) return null;
     try {
       data = JSON.parse(input);
     } catch {
@@ -47,21 +54,28 @@ export function convertExcalidrawLibrary(input: unknown): ExcalidrawConversion |
   const { libraryItems, library } = data;
   let entries: { id?: unknown; name?: unknown; elements: unknown[] }[];
   if (Array.isArray(libraryItems)) {
+    if (libraryItems.length > MAX_ITEMS) return null;
     entries = libraryItems.flatMap((item: unknown) =>
       isRecord(item) && Array.isArray(item.elements)
         ? [{ id: item.id, name: item.name, elements: item.elements }]
         : [],
     );
   } else if (Array.isArray(library)) {
+    if (library.length > MAX_ITEMS) return null;
     entries = library.flatMap((elements: unknown) =>
       Array.isArray(elements) ? [{ elements }] : [],
     );
   } else {
     return null;
   }
+  if (entries.some(({ elements }) => elements.length > MAX_ITEM_ELEMENTS || elements.some(isHuge)))
+    return null;
   // A Map, not an object: keys are type strings from the file.
   const skipped = new Map<string, number>();
-  const skip = (key: string, count = 1) => skipped.set(key, (skipped.get(key) ?? 0) + count);
+  const skip = (type: string, count = 1) => {
+    const key = type.slice(0, MAX_KEY_LENGTH);
+    skipped.set(key, (skipped.get(key) ?? 0) + count);
+  };
   const seen = new Set<string>();
   const items: LibraryItem[] = [];
   for (const entry of entries) {
@@ -114,11 +128,46 @@ function convertElements(
     });
     labelContainers.set(id, containerId);
   }
+
+  const bound = (binding: unknown) => {
+    if (!isRecord(binding) || typeof binding.elementId !== 'string') return undefined;
+    const target = drafts.get(labelContainers.get(binding.elementId) ?? binding.elementId);
+    if (!target) return undefined;
+    const { skeleton, raw } = target;
+    // Shapes (two-point lines included) and free text; multi-point lines became strokes.
+    if (skeleton.type !== 'shape' && skeleton.type !== 'text') return undefined;
+    // Text is measured when built; the file's size stands in for it.
+    const width = skeleton.type === 'shape' ? skeleton.width : raw.width;
+    const height = skeleton.type === 'shape' ? skeleton.height : raw.height;
+    const centre = {
+      x: skeleton.x + (isSize(width) ? width : 0) / 2,
+      y: skeleton.y + (isSize(height) ? height : 0) / 2,
+    };
+    return { end: { id: target.name }, centre };
+  };
+  const ends = new Map<Draft, Pick<ArrowSkeleton, 'from' | 'to'>>();
+  const kept = order.filter((entry) => {
+    const { skeleton, raw } = entry;
+    if (skeleton.type !== 'arrow' || 'id' in skeleton.from || 'id' in skeleton.to) return true;
+    const { from, to } = skeleton;
+    const start = bound(raw.startBinding);
+    const finish = bound(raw.endBinding);
+    // Ends on one centre would build a zero-length arrow, so it falls back to its drawn points.
+    if (!samePoint(start?.centre ?? from, finish?.centre ?? to)) {
+      ends.set(entry, { from: start?.end ?? from, to: finish?.end ?? to });
+      return true;
+    }
+    if (!samePoint(from, to)) return true;
+    skip('arrow');
+    for (const [text, container] of labelContainers)
+      if (container === raw.id) labelContainers.delete(text);
+    return false;
+  });
   const isLabel = (entry: Draft) =>
     typeof entry.raw.id === 'string' && labelContainers.has(entry.raw.id);
 
   const children = new Map<string, string[]>();
-  for (const entry of order) {
+  for (const entry of kept) {
     const { frameId } = entry.raw;
     if (typeof frameId !== 'string' || entry.type === 'frame' || isLabel(entry)) continue;
     if (drafts.get(frameId)?.type !== 'frame') continue;
@@ -127,27 +176,11 @@ function convertElements(
     children.set(frameId, list);
   }
 
-  const end = (binding: unknown, drawn: SkeletonEnd): SkeletonEnd => {
-    if (!isRecord(binding) || typeof binding.elementId !== 'string') return drawn;
-    const target = drafts.get(labelContainers.get(binding.elementId) ?? binding.elementId);
-    // Shapes (two-point lines included) and free text; multi-point lines became strokes.
-    const type = target?.skeleton.type;
-    return target && (type === 'shape' || type === 'text') ? { id: target.name } : drawn;
-  };
-
-  const skeletons = order.flatMap((entry): ElementSkeleton[] => {
+  const skeletons = kept.flatMap((entry): ElementSkeleton[] => {
     if (isLabel(entry)) return [];
     const { skeleton, raw } = entry;
     const label = labels.get(entry);
-    if (skeleton.type === 'arrow')
-      return [
-        {
-          ...skeleton,
-          from: end(raw.startBinding, skeleton.from),
-          to: end(raw.endBinding, skeleton.to),
-          label,
-        },
-      ];
+    if (skeleton.type === 'arrow') return [{ ...skeleton, ...ends.get(entry), label }];
     if (skeleton.type === 'shape') return [{ ...skeleton, label }];
     if (skeleton.type === 'frame' && typeof raw.id === 'string')
       return [{ ...skeleton, children: children.get(raw.id) ?? [] }];
@@ -166,6 +199,8 @@ function convertElements(
 function draft(raw: Raw, type: string, name: string): ElementSkeleton | null {
   const { x, y } = raw;
   if (!isFiniteNumber(x) || !isFiniteNumber(y)) return null;
+  const geometry: unknown[] = [x, y, raw.width, raw.height];
+  if (geometry.some((v) => isFiniteNumber(v) && Math.abs(v) > MAX_MAGNITUDE)) return null;
   const groupIds: unknown[] = Array.isArray(raw.groupIds) ? raw.groupIds : [];
   // Excalidraw lists groups innermost first; only the outermost is kept.
   const group = groupIds.at(-1);
@@ -238,13 +273,12 @@ function draft(raw: Raw, type: string, name: string): ElementSkeleton | null {
       };
     }
     case 'text': {
-      if (typeof raw.text !== 'string') return null;
       const { textAlign } = raw;
       return {
         type: 'text',
         x,
         y,
-        text: raw.text,
+        text: typeof raw.text === 'string' ? raw.text : '',
         rotation,
         ...common,
         fontSize: positive(raw.fontSize),
@@ -348,9 +382,20 @@ function readPoints(value: unknown): Point[] | null {
     if (!Array.isArray(pair)) return null;
     const [px, py]: unknown[] = pair;
     if (!isFiniteNumber(px) || !isFiniteNumber(py)) return null;
+    if (Math.abs(px) > MAX_MAGNITUDE || Math.abs(py) > MAX_MAGNITUDE) return null;
     points.push({ x: px, y: py });
   }
   return points;
+}
+
+/** A freedraw or multi-point line becomes a stroke, which keeps every point. */
+function isHuge(element: unknown): boolean {
+  if (!isRecord(element) || (element.type !== 'freedraw' && element.type !== 'line')) return false;
+  return Array.isArray(element.points) && element.points.length > MAX_STROKE_POINTS;
+}
+
+function samePoint(a: Point, b: Point): boolean {
+  return a.x === b.x && a.y === b.y;
 }
 
 function isRecord(value: unknown): value is Raw {
@@ -366,7 +411,7 @@ function isSize(value: unknown): value is number {
 }
 
 function positive(value: unknown): number | undefined {
-  return isFiniteNumber(value) && value > 0 ? value : undefined;
+  return isFiniteNumber(value) && value > 0 && value <= MAX_MAGNITUDE ? value : undefined;
 }
 
 function unit(value: unknown): number | undefined {
@@ -374,5 +419,5 @@ function unit(value: unknown): number | undefined {
 }
 
 function colour(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
+  return typeof value === 'string' && value.length <= MAX_COLOUR_LENGTH ? value : undefined;
 }

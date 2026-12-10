@@ -1,0 +1,32 @@
+{
+  "type": "excalidrawlib",
+  "version": 2,
+  "source": "https://example.test",
+  "libraryItems": [
+    {
+      "id": "item-skipped",
+      "name": "Skipped",
+      "status": "unpublished",
+      "created": 1700000000000,
+      "elements": [
+        { "id": "img", "type": "image", "x": 0, "y": 0, "width": 50, "height": 50, "angle": 0, "fileId": "file-1", "status": "saved", "groupIds": [], "isDeleted": false, "boundElements": [{ "id": "img-text", "type": "text" }, { "id": "to-image", "type": "arrow" }] },
+        { "id": "emb", "type": "embeddable", "x": 60, "y": 0, "width": 50, "height": 50, "angle": 0, "link": "https://example.test/video", "groupIds": [], "isDeleted": false },
+        { "id": "ifr", "type": "iframe", "x": 120, "y": 0, "width": 50, "height": 50, "angle": 0, "groupIds": [], "isDeleted": false },
+        { "id": "magic", "type": "magicframe", "x": 0, "y": 400, "width": 200, "height": 200, "angle": 0, "name": "Magic", "groupIds": [], "isDeleted": false },
+        { "id": "gone", "type": "rectangle", "x": 0, "y": 0, "width": 30, "height": 30, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "isDeleted": true },
+        { "id": "small", "type": "frame", "x": 300, "y": 0, "width": 40, "height": 30, "angle": 0, "name": "Small", "groupIds": [], "isDeleted": false },
+        { "id": "child", "type": "ellipse", "x": 305, "y": 5, "width": 20, "height": 10, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "frameId": "small", "isDeleted": false },
+        { "id": "img-text", "type": "text", "x": 0, "y": 60, "width": 30, "height": 20, "angle": 0, "strokeColor": "#1e1e1e", "groupIds": [], "isDeleted": false, "text": "Pic", "originalText": "Pic", "fontSize": 16, "textAlign": "center", "containerId": "img" },
+        { "id": "to-image", "type": "arrow", "x": 100, "y": 100, "width": 60, "height": 70, "angle": 0, "strokeColor": "#1e1e1e", "strokeWidth": 2, "groupIds": [], "isDeleted": false, "points": [[0, 0], [-60, -70]], "startBinding": null, "endBinding": { "elementId": "img", "focus": 0, "gap": 4 } },
+        { "id": "box", "type": "rectangle", "x": 200, "y": 200, "width": 100, "height": 60, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "isDeleted": false, "boundElements": [{ "id": "loop", "type": "arrow" }, { "id": "loop-flat", "type": "arrow" }, { "id": "c-2", "type": "arrow" }] },
+        { "id": "loop", "type": "arrow", "x": 300, "y": 220, "width": 40, "height": 20, "angle": 0, "strokeColor": "#1e1e1e", "strokeWidth": 2, "groupIds": [], "isDeleted": false, "points": [[0, 0], [40, 10], [0, 20]], "startBinding": { "elementId": "box", "focus": 0, "gap": 4 }, "endBinding": { "elementId": "box", "focus": 0, "gap": 4 } },
+        { "id": "loop-flat", "type": "arrow", "x": 300, "y": 200, "width": 30, "height": 30, "angle": 0, "strokeColor": "#1e1e1e", "strokeWidth": 2, "groupIds": [], "isDeleted": false, "points": [[0, 0], [30, -30], [0, 0]], "startBinding": { "elementId": "box", "focus": 0, "gap": 4 }, "endBinding": { "elementId": "box", "focus": 0, "gap": 4 } },
+        { "id": "dot-arrow", "type": "arrow", "x": 0, "y": 300, "width": 0, "height": 0, "angle": 0, "strokeColor": "#1e1e1e", "strokeWidth": 2, "groupIds": [], "isDeleted": false, "points": [[0, 0]], "startBinding": null, "endBinding": null },
+        { "id": "t-1", "type": "text", "x": 230, "y": 220, "width": 40, "height": 20, "angle": 0, "strokeColor": "#1e1e1e", "groupIds": [], "isDeleted": false, "text": "A", "originalText": "A", "fontSize": 16, "textAlign": "center", "containerId": null },
+        { "id": "t-2", "type": "text", "x": 240, "y": 220, "width": 20, "height": 20, "angle": 0, "strokeColor": "#1e1e1e", "groupIds": [], "isDeleted": false, "text": "B", "originalText": "B", "fontSize": 16, "textAlign": "center", "containerId": null },
+        { "id": "c-1", "type": "arrow", "x": 400, "y": 300, "width": 50, "height": 0, "angle": 0, "strokeColor": "#1e1e1e", "strokeWidth": 2, "groupIds": [], "isDeleted": false, "points": [[0, 0], [50, 0]], "startBinding": { "elementId": "t-1", "focus": 0, "gap": 4 }, "endBinding": { "elementId": "t-2", "focus": 0, "gap": 4 } },
+        { "id": "c-2", "type": "arrow", "x": 400, "y": 350, "width": 50, "height": 0, "angle": 0, "strokeColor": "#1e1e1e", "strokeWidth": 2, "groupIds": [], "isDeleted": false, "points": [[0, 0], [50, 0]], "startBinding": { "elementId": "t-1", "focus": 0, "gap": 4 }, "endBinding": { "elementId": "box", "focus": 0, "gap": 4 } }
+      ]
+    }
+  ]
+}

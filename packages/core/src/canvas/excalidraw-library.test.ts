@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { convertExcalidrawLibrary } from './excalidraw-library';
+import { parseLibrary, serializeLibrary } from './library-file';
 import type { ExcalidrawConversion } from './excalidraw-library';
 import { getArrowMidpoint } from '../elements/arrow-geometry';
 import { setTextMeasurer } from '../elements/text-measure';
 import flowchart from './__fixtures__/excalidraw/flowchart.excalidrawlib?raw';
+import skippedFixture from './__fixtures__/excalidraw/skipped.excalidrawlib?raw';
 import v1 from './__fixtures__/excalidraw/v1.excalidrawlib?raw';
 import v2EachType from './__fixtures__/excalidraw/v2-each-type.excalidrawlib?raw';
 import type {
@@ -18,6 +20,7 @@ const FIXTURES = new Map([
   ['v2-each-type.excalidrawlib', v2EachType],
   ['v1.excalidrawlib', v1],
   ['flowchart.excalidrawlib', flowchart],
+  ['skipped.excalidrawlib', skippedFixture],
 ]);
 
 function convert(name: string): ExcalidrawConversion {
@@ -38,6 +41,13 @@ const arrows = (elements: CanvasElement[]) =>
   elements.filter((e): e is ArrowElement => e.type === 'arrow');
 const texts = (elements: CanvasElement[]) =>
   elements.filter((e): e is TextElement => e.type === 'text');
+const libWith = (elements: unknown[]) => ({
+  type: 'excalidrawlib',
+  version: 2,
+  libraryItems: [{ id: 'i', elements }],
+});
+const ownCount = (skipped: Record<string, number> | undefined, key: string): unknown =>
+  skipped && Object.getOwnPropertyDescriptor(skipped, key)?.value;
 const strokeOf = (elements: CanvasElement[]) =>
   elements.find((e): e is StrokeElement => e.type === 'stroke');
 
@@ -278,5 +288,200 @@ describe('convertExcalidrawLibrary', () => {
     expect(children.sort()).toEqual(
       [start, ok, done, first, second, third].map((e) => e?.id).sort(),
     );
+  });
+  it('counts what it skips', () => {
+    const result = convert('skipped.excalidrawlib');
+    expect(result.skipped).toEqual({
+      image: 1,
+      embeddable: 1,
+      iframe: 1,
+      magicframe: 1,
+      deleted: 1,
+      frame: 1,
+      arrow: 2,
+    });
+    const elements = elementsOf(result, 0);
+    expect(elements.some((e) => e.type === 'extension')).toBe(false);
+    const [child, box] = shapes(elements);
+    expect(child).toMatchObject({ shape: 'ellipse', position: { x: 305, y: 5 } });
+    expect(child).not.toHaveProperty('parentId');
+    const pic = texts(elements).find((t) => t.text === 'Pic');
+    expect(pic).toMatchObject({ position: { x: 0, y: 60 } });
+    expect(pic).not.toHaveProperty('containerId');
+    expect(pic).not.toHaveProperty('parentId');
+    const [toImage] = arrows(elements);
+    expect(toImage).toMatchObject({ from: { x: 100, y: 100 }, to: { x: 40, y: 30 } });
+    expect(toImage).not.toHaveProperty('toBinding');
+    expect(box).toMatchObject({ shape: 'rectangle', position: { x: 200, y: 200 } });
+  });
+
+  it('self-loops and coincident ends', () => {
+    const elements = elementsOf(convert('skipped.excalidrawlib'), 0);
+    const [toImage, loop, textToText, textToBox, ...rest] = arrows(elements);
+    expect(toImage).toMatchObject({ from: { x: 100, y: 100 } });
+    expect(rest).toEqual([]);
+    expect(loop).toMatchObject({ from: { x: 300, y: 220 }, to: { x: 300, y: 240 } });
+    expect(textToText).toMatchObject({ from: { x: 400, y: 300 }, to: { x: 450, y: 300 } });
+    expect(textToBox).toMatchObject({ from: { x: 400, y: 350 }, to: { x: 450, y: 350 } });
+    for (const arrow of [loop, textToText, textToBox]) {
+      expect(arrow).not.toHaveProperty('fromBinding');
+      expect(arrow).not.toHaveProperty('toBinding');
+    }
+    const dropped = convertExcalidrawLibrary(
+      libWith([
+        {
+          id: 'a',
+          type: 'arrow',
+          x: 0,
+          y: 0,
+          points: [
+            [0, 0],
+            [0, 0],
+          ],
+        },
+        { id: 't', type: 'text', x: 5, y: 5, text: 'kept', containerId: 'a' },
+      ]),
+    );
+    expect(dropped?.skipped).toEqual({ arrow: 1 });
+    expect(dropped?.items[0]?.elements).toEqual([
+      expect.objectContaining({ type: 'text', text: 'kept', position: { x: 5, y: 5 } }),
+    ]);
+  });
+
+  it('malformed elements are skipped, never thrown', () => {
+    const result = convertExcalidrawLibrary(
+      libWith([
+        null,
+        7,
+        {},
+        { type: 'rectangle' },
+        { type: 'rectangle', x: 'a', y: 0 },
+        { type: 'rectangle', x: 0, y: 0, width: 1e10, height: 5 },
+        { type: 'rectangle', x: 0, y: 0, width: -5, height: 5 },
+        { type: 'arrow', x: 0, y: 0, points: 'no' },
+        { type: 'text', x: 0, y: 0, fontSize: -3 },
+        { type: 'freedraw', x: 0, y: 0, points: [[0, 0]], opacity: 400 },
+        {
+          type: 'line',
+          x: 0,
+          y: 0,
+          points: [
+            [0, 0],
+            ['a', 1],
+          ],
+        },
+        { type: 'rectangle', x: 0, y: 0, width: 5, height: 5, strokeColor: 'x'.repeat(300) },
+        { type: 'rectangle', id: 'r', x: 0, y: 0, width: 10, height: 10 },
+        { type: 'rectangle', id: 'r', x: 5, y: 5, width: 10, height: 10 },
+        { type: 'text', x: 0, y: 0, text: 'big', fontSize: 1e10, strokeColor: '#e03131' },
+        { type: 'ellipse', x: 0, y: 0, width: 5, height: 5, strokeWidth: 2e9 },
+        { type: 'x'.repeat(100), x: 0, y: 0 },
+      ]),
+    );
+    expect(result?.skipped).toEqual({
+      unknown: 3,
+      rectangle: 5,
+      arrow: 1,
+      line: 1,
+      ['x'.repeat(64)]: 1,
+    });
+    expect(result?.items).toHaveLength(1);
+    const elements = result?.items[0]?.elements ?? [];
+    const [empty, big] = texts(elements);
+    expect(empty).toMatchObject({ fontSize: 16 });
+    expect(big).toMatchObject({ text: 'big', fontSize: 16, color: '#e03131' });
+    expect(strokeOf(elements)).toMatchObject({ opacity: 1 });
+    const [long, r, ellipse] = shapes(elements);
+    expect(long).toMatchObject({ size: { w: 5, h: 5 }, strokeColor: '#000000' });
+    expect(r).toMatchObject({ position: { x: 0, y: 0 } });
+    expect(ellipse).toMatchObject({ shape: 'ellipse', strokeWidth: 2 });
+  });
+
+  it('counts proto-named types correctly', () => {
+    const skipped = convertExcalidrawLibrary(
+      libWith([
+        { type: '__proto__', x: 0, y: 0 },
+        { type: 'constructor', x: 0, y: 0 },
+        { type: 'constructor', x: 0, y: 0 },
+      ]),
+    )?.skipped;
+    expect(ownCount(skipped, '__proto__')).toBe(1);
+    expect(ownCount(skipped, 'constructor')).toBe(2);
+  });
+
+  it('round-trips through the library file', () => {
+    for (const name of [
+      'v2-each-type.excalidrawlib',
+      'flowchart.excalidrawlib',
+      'skipped.excalidrawlib',
+    ]) {
+      const { items } = convert(name);
+      expect(parseLibrary(serializeLibrary(items))).toEqual(
+        items.map((item) => ({
+          ...item,
+          elements: item.elements.map((e) => ({ ...e, layerId: 'default-layer' })),
+        })),
+      );
+    }
+  });
+
+  it('returns null for anything that is not an Excalidraw library', () => {
+    for (const input of [
+      '',
+      'not json',
+      '{}',
+      '[]',
+      null,
+      3,
+      { type: 'excalidraw', elements: [] },
+      { type: 'excalidrawlib', version: 2 },
+      { type: 'fieldnotes/library', version: 1, stateVersion: 6, items: [] },
+    ])
+      expect(convertExcalidrawLibrary(input)).toBeNull();
+  });
+
+  it('caps', () => {
+    const items = (count: number) => ({
+      type: 'excalidrawlib',
+      version: 2,
+      libraryItems: Array.from({ length: count }, () => ({ elements: [] })),
+    });
+    expect(convertExcalidrawLibrary(items(1000))).toEqual({ items: [], skipped: {} });
+    expect(convertExcalidrawLibrary(items(1001))).toBeNull();
+    const v1 = {
+      type: 'excalidrawlib',
+      version: 1,
+      library: Array.from({ length: 1001 }, () => []),
+    };
+    expect(convertExcalidrawLibrary(v1)).toBeNull();
+
+    expect(convertExcalidrawLibrary(libWith(Array(2000).fill(null)))?.skipped).toEqual({
+      unknown: 2000,
+    });
+    expect(convertExcalidrawLibrary(libWith(Array(2001).fill(null)))).toBeNull();
+
+    const pointed = (type: string, count: number) =>
+      libWith([{ type, x: 0, y: 0, points: Array.from({ length: count }, (_, i) => [i, i % 2]) }]);
+    for (const type of ['freedraw', 'line']) {
+      expect(convertExcalidrawLibrary(pointed(type, 100_000))?.items).toHaveLength(1);
+      expect(convertExcalidrawLibrary(pointed(type, 100_001))).toBeNull();
+    }
+
+    const file = '{"type":"excalidrawlib","version":2,"libraryItems":[]}';
+    expect(convertExcalidrawLibrary(file.padEnd(16 * 1024 * 1024))).toEqual({
+      items: [],
+      skipped: {},
+    });
+    expect(convertExcalidrawLibrary(file.padEnd(16 * 1024 * 1024 + 1))).toBeNull();
+  });
+
+  it('never fetches', () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    try {
+      for (const name of FIXTURES.keys()) convert(name);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
   });
 });
