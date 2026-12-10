@@ -6,7 +6,7 @@ import { createId } from './create-id';
 import { getDefaultElementRegistry } from './default-registry';
 import { createImage, createNote, createShape, createStroke, createText } from './element-factory';
 import type { ElementRegistry } from './element-registry';
-import { escapePlainTextHtml, sanitizeNoteHtml } from './note-sanitizer';
+import { escapePlainTextHtml, isNoteContentEmpty, sanitizeNoteHtml } from './note-sanitizer';
 import { measureText } from './text-measure';
 import type { ArrowStrokeStyle, BaseElement, CanvasElement, ShapeKind } from './types';
 
@@ -248,15 +248,18 @@ function build(skeleton: Buildable, base: BaseFields, registry: ElementRegistry)
           strokeColor: skeleton.strokeColor,
           strokeWidth: skeleton.strokeWidth,
           fillColor: skeleton.fillColor,
-          flip: skeleton.flip,
+          flip: skeleton.shape === 'line' ? skeleton.flip : undefined,
         }),
         ...base,
       };
       if (skeleton.label === undefined || !isBoundTextContainer(shape, registry)) return [shape];
       const label = typeof skeleton.label === 'string' ? { text: skeleton.label } : skeleton.label;
+      const html = toHtml(label.text, label.html);
+      // An empty label leaves no bound text, as clearing it while typing does.
+      if (isNoteContentEmpty(html)) return [shape];
       const laid = layoutNewBoundText(
         shape,
-        { text: toHtml(label.text, label.html), fontSize: label.fontSize, color: label.color },
+        { text: html, fontSize: label.fontSize, color: label.color },
         registry,
       );
       // The store skips label derivation on replay, so the built shape carries its growth.

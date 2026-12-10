@@ -178,6 +178,27 @@ describe('buildElements', () => {
     expect(b?.locked).toBe(false);
   });
 
+  it.each([
+    ['', false],
+    ['', true],
+    ['<br>', true],
+  ])('builds no bound text for the empty label %j (html %s)', (text, html) => {
+    const built = buildElements([
+      { type: 'shape', x: 0, y: 0, width: 100, height: 10, label: { text, html } },
+    ]);
+    expect(built).toHaveLength(1);
+    expect(built[0]).toMatchObject({ size: { w: 100, h: 10 } });
+  });
+
+  it('keeps flip on lines only', () => {
+    const [line, rectangle] = buildElements([
+      { type: 'shape', shape: 'line', x: 0, y: 0, flip: true },
+      { type: 'shape', x: 0, y: 0, flip: true },
+    ]);
+    expect(line).toMatchObject({ flip: true });
+    expect(rectangle).not.toHaveProperty('flip');
+  });
+
   it('keeps a labelled shape group on the shape only', () => {
     const [shape, label] = buildElements([{ type: 'shape', x: 0, y: 0, group: 'g', label: 'x' }]);
     expect(shape?.groupId).toEqual(expect.any(String));
