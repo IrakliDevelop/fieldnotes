@@ -32,7 +32,6 @@ interface Draft {
 }
 
 const LABEL_CONTAINERS = new Set(['rectangle', 'ellipse', 'diamond', 'arrow']);
-const BINDABLE = new Set(['rectangle', 'ellipse', 'diamond', 'text']);
 
 /** Converts an untrusted Excalidraw library (text or parsed JSON, version 1 or 2); `null` when it is not one. */
 export function convertExcalidrawLibrary(input: unknown): ExcalidrawConversion | null {
@@ -122,14 +121,18 @@ function convertElements(
   for (const entry of order) {
     const { frameId } = entry.raw;
     if (typeof frameId !== 'string' || entry.type === 'frame' || isLabel(entry)) continue;
-    if (drafts.get(frameId)?.type === 'frame')
-      children.set(frameId, [...(children.get(frameId) ?? []), entry.name]);
+    if (drafts.get(frameId)?.type !== 'frame') continue;
+    const list = children.get(frameId) ?? [];
+    list.push(entry.name);
+    children.set(frameId, list);
   }
 
   const end = (binding: unknown, drawn: SkeletonEnd): SkeletonEnd => {
     if (!isRecord(binding) || typeof binding.elementId !== 'string') return drawn;
     const target = drafts.get(labelContainers.get(binding.elementId) ?? binding.elementId);
-    return target && BINDABLE.has(target.type) ? { id: target.name } : drawn;
+    // Shapes (two-point lines included) and free text; multi-point lines became strokes.
+    const type = target?.skeleton.type;
+    return target && (type === 'shape' || type === 'text') ? { id: target.name } : drawn;
   };
 
   const skeletons = order.flatMap((entry): ElementSkeleton[] => {
@@ -319,10 +322,16 @@ function bendThrough(from: Point, to: Point, middle: Point): number {
 /** Rotates clockwise (y down) about the centre of the points' bounding box. */
 function rotatePoints(points: readonly Point[], angle: number): Point[] {
   if (angle === 0) return [...points];
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  // A loop, not Math.min(...xs): a file's point list can overflow the call stack.
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of points) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   return points.map((p) => ({

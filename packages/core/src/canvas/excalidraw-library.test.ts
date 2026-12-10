@@ -207,13 +207,30 @@ describe('convertExcalidrawLibrary', () => {
     expect(text).not.toHaveProperty('parentId');
   });
 
+  it('converts an angled arrow with 200,000 points', () => {
+    const points = Array.from({ length: 200_000 }, (_, i) => [i, 0]);
+    const result = convertExcalidrawLibrary({
+      type: 'excalidrawlib',
+      version: 2,
+      libraryItems: [
+        { id: 'long', elements: [{ type: 'arrow', x: 0, y: 0, angle: Math.PI / 2, points }] },
+      ],
+    });
+    // (0,0) and (199999,0) turned a quarter about their box centre (99999.5, 0).
+    const [arrow] = arrows(result?.items[0]?.elements ?? []);
+    expect(arrow?.from.x).toBeCloseTo(99999.5);
+    expect(arrow?.from.y).toBeCloseTo(-99999.5);
+    expect(arrow?.to.x).toBeCloseTo(99999.5);
+    expect(arrow?.to.y).toBeCloseTo(99999.5);
+  });
+
   it('keeps a bound flowchart bound', () => {
     const result = convert('flowchart.excalidrawlib');
     expect(result.skipped).toEqual({});
     const elements = elementsOf(result, 0);
     const frame = elements.find((e) => e.type === 'extension');
     expect(frame).toMatchObject({ data: { title: 'Flow' }, size: { w: 600, h: 240 } });
-    const [start, ok, done] = shapes(elements);
+    const [start, ok, done, rule] = shapes(elements);
     expect([start?.shape, ok?.shape, done?.shape]).toEqual(['rectangle', 'diamond', 'ellipse']);
 
     const labelOf = (container: CanvasElement | undefined) =>
@@ -221,9 +238,13 @@ describe('convertExcalidrawLibrary', () => {
     expect(labelOf(start)).toMatchObject({ text: 'Start', parentId: start?.id });
     expect(labelOf(ok)).toMatchObject({ text: 'OK?', parentId: ok?.id });
     expect(labelOf(done)).toMatchObject({ text: 'Done', parentId: done?.id });
-    expect(texts(elements)).toHaveLength(4);
+    expect(texts(elements)).toHaveLength(5);
+    const later = texts(elements).find((t) => t.text === 'later');
+    expect(later).toMatchObject({ position: { x: 430, y: 130 } });
+    expect(later).not.toHaveProperty('containerId');
+    expect(later).not.toHaveProperty('parentId');
 
-    const [first, second, third] = arrows(elements);
+    const [first, second, third, toRule, toZig] = arrows(elements);
     expect(labelOf(second)).toMatchObject({ text: 'yes', parentId: second?.id });
     expect(first).toMatchObject({
       from: { x: 80, y: 90 },
@@ -243,6 +264,15 @@ describe('convertExcalidrawLibrary', () => {
       fromBinding: { elementId: ok?.id },
     });
     expect(third).not.toHaveProperty('toBinding');
+    expect(rule).toMatchObject({ shape: 'line', position: { x: 20, y: 300 } });
+    expect(toRule).toMatchObject({
+      from: { x: 70, y: 300 },
+      to: { x: 70, y: 330 },
+      fromBinding: { elementId: rule?.id },
+    });
+    // A three-point line becomes a stroke, which arrows cannot bind to.
+    expect(toZig).toMatchObject({ from: { x: 150, y: 365 }, to: { x: 200, y: 365 } });
+    expect(toZig).not.toHaveProperty('toBinding');
 
     const children = elements.filter((e) => frame && e.parentId === frame.id).map((e) => e.id);
     expect(children.sort()).toEqual(
