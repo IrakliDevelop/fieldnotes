@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { createChoices, createField, createNumberField, createSlider } from './controls';
-import { fill } from './strings';
 
 function slider() {
   const commits: number[] = [];
@@ -144,16 +143,5 @@ describe('createField', () => {
     field.setMixed(false, 'Mixed');
     expect(field.element.hasAttribute('data-mixed')).toBe(false);
     expect(field.element.querySelector('.fieldnotes-ui-mixed')).toBeNull();
-  });
-});
-
-describe('fill', () => {
-  it('replaces placeholders', () => {
-    expect(fill('Hide {name}', { name: 'Ink' })).toBe('Hide Ink');
-    expect(fill('Layer {n}', { n: 3 })).toBe('Layer 3');
-  });
-
-  it('keeps a token with no value', () => {
-    expect(fill('{x}', {})).toBe('{x}');
   });
 });

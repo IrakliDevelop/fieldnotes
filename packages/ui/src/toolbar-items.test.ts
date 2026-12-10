@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ImageTool, LaserTool, createDefaultTools } from '@fieldnotes/core';
 import { defaultToolbarItems } from './toolbar-items';
+import { DEFAULT_UI_STRINGS } from './strings';
 import { createViewport, destroyViewports } from './test-utils/create-viewport';
 
 afterEach(() => destroyViewports());
@@ -50,5 +51,15 @@ describe('defaultToolbarItems', () => {
     expect(
       defaultToolbarItems(viewport).some((item) => 'tool' in item && item.tool === 'image'),
     ).toBe(false);
+  });
+
+  it('labels the flyout variants from the strings it is given', () => {
+    const viewport = createViewport();
+    const select = defaultToolbarItems(viewport, {
+      ...DEFAULT_UI_STRINGS,
+      selectLasso: 'Lasso',
+    }).find((item) => 'tool' in item && item.tool === 'select');
+    const variants = select && 'variants' in select ? select.variants : undefined;
+    expect(variants?.map((variant) => variant.label)).toEqual(['Rectangle selection', 'Lasso']);
   });
 });

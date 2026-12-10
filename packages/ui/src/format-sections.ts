@@ -227,10 +227,9 @@ export function createArrange(
   return {
     element: field.element,
     sync() {
-      const ctx = { viewport, store: viewport.store, selectedIds: viewport.getSelectedIds() };
-      for (const { id, action, button, suffix } of buttons) {
+      for (const { id, button, suffix } of buttons) {
         button.hidden = !viewport.actions.isEnabled(id);
-        const text = typeof action.label === 'function' ? action.label(ctx) : action.label;
+        const text = viewport.actions.label(id);
         button.setAttribute('aria-label', text);
         button.title = text + suffix;
         const visible = button.querySelector('.fieldnotes-ui-button-label');

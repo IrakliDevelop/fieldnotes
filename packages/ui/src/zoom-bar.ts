@@ -1,3 +1,4 @@
+import { formatString } from '@fieldnotes/core';
 import type { Viewport } from '@fieldnotes/core';
 import { canRunNow, createActionButton } from './button';
 import { createPieceBase } from './piece';
@@ -43,7 +44,7 @@ export function createZoomBar(
 
   const syncZoom = () => {
     if (!percent) return;
-    const text = `${Math.round(camera.zoom * 100)}%`;
+    const text = formatString(base.strings.zoomPercent, { percent: Math.round(camera.zoom * 100) });
     percent.button.textContent = text;
     percent.button.setAttribute('aria-label', `${percent.label} (${text})`);
   };

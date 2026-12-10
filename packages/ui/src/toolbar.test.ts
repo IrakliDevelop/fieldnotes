@@ -459,6 +459,26 @@ describe('createToolbar', () => {
     expect(bar.element.querySelectorAll('button')).toHaveLength(count);
   });
 
+  it('labels from the board table', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const viewport = createViewport({
+      strings: {
+        tools: { pencil: 'Bleistift' },
+        keys: { shift: 'Umschalt' },
+        actions: { 'acme.go': 'Los' },
+      },
+    });
+    viewport.actions.register({
+      id: 'acme.go',
+      label: 'Go',
+      shortcut: ['shift+g'],
+      perform: () => undefined,
+    });
+    const bar = mount(viewport, { items: [{ tool: 'pencil' }, { action: 'acme.go' }] });
+    expect(button(bar.element, 'Bleistift').title).toBe('Bleistift (P)');
+    expect(button(bar.element, 'Los').title).toBe('Los (Umschalt+G)');
+  });
+
   it('labels the strip from strings', () => {
     const bar = mount(createViewport(), { strings: { toolbar: 'Outils' } });
     const strip = bar.element.querySelector('[role="toolbar"]');

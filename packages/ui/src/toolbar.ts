@@ -236,7 +236,7 @@ export function createToolbar(
     strip.setAttribute('aria-label', base.strings.toolbar);
     controls = [];
     const nodes: HTMLElement[] = [];
-    for (const item of current.items ?? defaultToolbarItems(viewport)) {
+    for (const item of current.items ?? defaultToolbarItems(viewport, base.strings)) {
       if ('separator' in item) {
         const separator = doc.createElement('div');
         separator.className = 'fieldnotes-ui-separator';

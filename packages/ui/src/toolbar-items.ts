@@ -1,4 +1,6 @@
 import type { Viewport } from '@fieldnotes/core';
+import { DEFAULT_UI_STRINGS } from './strings';
+import type { UiStrings } from './strings';
 
 /** One choice in a tool's flyout. */
 export interface ToolVariant {
@@ -21,17 +23,6 @@ export type ToolbarItem =
   | { readonly action: string }
   | { readonly separator: true };
 
-const SELECT_VARIANTS: readonly ToolVariant[] = [
-  { id: 'rect', label: 'Rectangle selection', icon: 'select', options: { marquee: 'rect' } },
-  { id: 'lasso', label: 'Lasso selection', icon: 'lasso', options: { marquee: 'lasso' } },
-];
-
-const SHAPE_VARIANTS: readonly ToolVariant[] = [
-  { id: 'rectangle', label: 'Rectangle', icon: 'rectangle', options: { shape: 'rectangle' } },
-  { id: 'ellipse', label: 'Ellipse', icon: 'ellipse', options: { shape: 'ellipse' } },
-  { id: 'line', label: 'Line', icon: 'line', options: { shape: 'line' } },
-];
-
 // `image` is left out: it needs a host-supplied source through beforeActivate.
 const ORDER = [
   'select',
@@ -48,10 +39,45 @@ const ORDER = [
 ];
 
 /** The built-in tools that are registered on the viewport, in toolbar order. */
-export function defaultToolbarItems(viewport: Viewport): ToolbarItem[] {
+export function defaultToolbarItems(
+  viewport: Viewport,
+  strings: UiStrings = DEFAULT_UI_STRINGS,
+): ToolbarItem[] {
   return ORDER.filter((name) => viewport.toolManager.getTool(name) !== undefined).map((name) => {
-    if (name === 'select') return { tool: name, variants: SELECT_VARIANTS };
-    if (name === 'shape') return { tool: name, variants: SHAPE_VARIANTS };
+    if (name === 'select') {
+      return {
+        tool: name,
+        variants: [
+          {
+            id: 'rect',
+            label: strings.selectRectangle,
+            icon: 'select',
+            options: { marquee: 'rect' },
+          },
+          { id: 'lasso', label: strings.selectLasso, icon: 'lasso', options: { marquee: 'lasso' } },
+        ],
+      };
+    }
+    if (name === 'shape') {
+      return {
+        tool: name,
+        variants: [
+          {
+            id: 'rectangle',
+            label: strings.shapeRectangle,
+            icon: 'rectangle',
+            options: { shape: 'rectangle' },
+          },
+          {
+            id: 'ellipse',
+            label: strings.shapeEllipse,
+            icon: 'ellipse',
+            options: { shape: 'ellipse' },
+          },
+          { id: 'line', label: strings.shapeLine, icon: 'line', options: { shape: 'line' } },
+        ],
+      };
+    }
     return { tool: name };
   });
 }

@@ -104,6 +104,13 @@ describe('createZoomBar', () => {
     expect(percent?.textContent).toBe('100%');
   });
 
+  it('formats the percentage with a function entry', () => {
+    const bar = mount({ strings: { zoomPercent: ({ percent }) => `${String(percent)} %` } });
+    const [, percent] = buttons(bar.element);
+    expect(percent?.textContent).toBe('100 %');
+    expect(percent?.getAttribute('aria-label')).toBe('Reset zoom (100 %)');
+  });
+
   it('zooms out and fits through the actions', () => {
     const bar = mount();
     const [zoomOut, , , fit] = buttons(bar.element);
