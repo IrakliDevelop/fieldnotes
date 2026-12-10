@@ -110,9 +110,26 @@ function parseItem(
     }
   }
   if (elements.length === 0) return null;
+  // Insertion adds in array order, so each parent must come before its children.
+  const byId = new Map(elements.map((el) => [el.id, el]));
+  const placed = new Set<string>();
+  const ordered: CanvasElement[] = [];
+  for (const el of elements) {
+    const chain: CanvasElement[] = [];
+    let current: CanvasElement | undefined = el;
+    while (current && !placed.has(current.id)) {
+      if (chain.includes(current)) return null;
+      chain.push(current);
+      current = current.parentId === undefined ? undefined : byId.get(current.parentId);
+    }
+    for (const link of chain.reverse()) {
+      placed.add(link.id);
+      ordered.push(link);
+    }
+  }
   return typeof name === 'string'
-    ? { id, name: name.slice(0, MAX_NAME_LENGTH), elements }
-    : { id, elements };
+    ? { id, name: name.slice(0, MAX_NAME_LENGTH), elements: ordered }
+    : { id, elements: ordered };
 }
 
 /** Whether every coordinate, size and bend of `el` is within the library file's bounds. */

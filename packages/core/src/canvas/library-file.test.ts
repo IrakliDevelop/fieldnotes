@@ -105,6 +105,25 @@ describe('parseLibrary', () => {
     expect(value).toEqual(before);
   });
 
+  it('orders parents before children', async () => {
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 400, h: 300 } });
+    const shape = createShape({
+      position: { x: 50, y: 50 },
+      size: { w: 100, h: 100 },
+      parentId: frame.id,
+    });
+    const label = createBoundText(shape, { text: 'go' });
+    const elements = only(
+      parseLibrary(file([{ id: 'one', elements: keyed(label, shape, frame) }])),
+    );
+    expect(elements.map((el) => el.id)).toEqual([frame.id, shape.id, label.id]);
+
+    const viewport = setup();
+    const ids = await viewport.insertElements(elements);
+    expect(ids).toHaveLength(1);
+    expect(viewport.store.getAll()).toHaveLength(3);
+  });
+
   it('removes html elements and unsafe links', () => {
     const html = createHtmlElement({ position: { x: 0, y: 0 }, size: { w: 50, h: 50 } });
     const child = createText({ position: { x: 5, y: 5 }, text: 'hi', parentId: html.id });
