@@ -455,6 +455,15 @@ describe('RedisHubBackend element contract', () => {
     expect(await backend.snapshot('R')).toEqual({ elements: [el], tombstones: [] });
   });
 
+  it('a stored diamond reads back', async () => {
+    const backend = new RedisHubBackend(new FakeRedis());
+    const diamond: SyncElement = { ...shape('d', 1), shape: 'diamond' };
+    await backend.applyElement('R', { kind: 'upsert', element: diamond }, null);
+
+    expect(await backend.getRecord('R', 'd')).toEqual({ kind: 'element', element: diamond });
+    expect(await backend.snapshot('R')).toEqual({ elements: [diamond], tombstones: [] });
+  });
+
   it('rejects a null expected version when a record exists and reports it', async () => {
     const backend = new RedisHubBackend(new FakeRedis());
     const el = shape('a', 1);

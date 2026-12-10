@@ -305,6 +305,38 @@ describe('parseState', () => {
     expect(parseState(serialized).elements[0]?.type).toBe('shape');
   });
 
+  it('loads a diamond', () => {
+    const state = validState();
+    state.elements = [
+      createShape({
+        index: 'a0',
+        shape: 'diamond',
+        position: { x: 0, y: 0 },
+        size: { w: 20, h: 10 },
+        layerId: 'default-layer',
+      }),
+    ];
+
+    expect(parseState(JSON.stringify(state)).elements[0]).toMatchObject({ shape: 'diamond' });
+  });
+
+  it('an unknown shape kind rejects the whole state', () => {
+    const rect = createShape({
+      index: 'a0',
+      position: { x: 0, y: 0 },
+      size: { w: 20, h: 10 },
+      layerId: 'default-layer',
+    });
+    const state = {
+      ...validState(),
+      elements: [rect, { ...rect, id: 'h', index: 'a1', shape: 'hexagon' }],
+    };
+
+    expect(() => parseState(JSON.stringify(state))).toThrow(
+      'Invalid element "h": malformed shape data',
+    );
+  });
+
   it('rejects an empty text containerId', () => {
     const state = validState();
     const text = createText({
@@ -1984,13 +2016,8 @@ describe('persisted state v5', () => {
       }),
       id: 'arrow',
     };
-    const migrated = migrateState({
-      version: 5,
-      camera: makeCamera(),
-      elements: [diamond, arrow],
-      layers: [],
-    });
-    const label = migrated.elements.find((element) => element.id === 'arrow_label');
+    const parsed = parseState(JSON.stringify(legacyState(5, [diamond, arrow])));
+    const label = parsed.elements.find((element) => element.id === 'arrow_label');
     if (label?.type !== 'text') throw new Error('expected migrated label');
     expect(label.position.x + label.size.w / 2).toBeCloseTo(-12.5, 1);
     expect(label.position.y + label.size.h / 2).toBeCloseTo(-12.5, 1);

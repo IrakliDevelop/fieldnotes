@@ -142,6 +142,17 @@ describe('clipboard codec', () => {
     expect(decodeClipboard({ vendor })).toBeNull();
   });
 
+  it('pastes a diamond', () => {
+    const diamond = createShape({ ...box, index: 'a0', shape: 'diamond' });
+    expect(decodeClipboard({ vendor: envelope({ elements: [diamond] }) })).toHaveLength(1);
+  });
+
+  it('an unknown shape kind fails the whole paste', () => {
+    const shape = createShape({ ...box, index: 'a0' });
+    const vendor = envelope({ elements: [shape, { ...shape, id: 'h', shape: 'hexagon' }] });
+    expect(decodeClipboard({ vendor })).toBeNull();
+  });
+
   it.each([
     ['version 2', { version: 2 }],
     ['version 0', { version: 0 }],

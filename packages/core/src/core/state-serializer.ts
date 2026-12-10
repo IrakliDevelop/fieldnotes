@@ -577,7 +577,7 @@ function validateTypeFields(
       );
     case 'shape':
       return (
-        isEnum(el['shape'], ['rectangle', 'ellipse', 'line']) &&
+        isEnum(el['shape'], ['rectangle', 'ellipse', 'diamond', 'line']) &&
         isSize(el['size']) &&
         isString(el['strokeColor']) &&
         isFiniteNumber(el['strokeWidth']) &&
