@@ -37,7 +37,7 @@ function intersection(a: Bounds, b: Bounds): Bounds | null {
   const y = Math.max(a.y, b.y);
   const right = Math.min(a.x + a.w, b.x + b.w);
   const bottom = Math.min(a.y + a.h, b.y + b.h);
-  return x < right && y < bottom ? { x, y, w: right - x, h: bottom - y } : null;
+  return x <= right && y <= bottom ? { x, y, w: right - x, h: bottom - y } : null;
 }
 
 // The NUL prefix keeps run bitmaps apart from layer ids in the shared LayerCache.
