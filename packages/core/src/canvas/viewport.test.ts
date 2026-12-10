@@ -42,6 +42,7 @@ import { createViewportHarness } from '../test-helpers/viewport-harness';
 import { CameraAnimator } from './camera-animator';
 import { pointerDown, pointerMove, pointerUp } from '../test-helpers/pointer-helpers';
 import { LaserTool } from '../tools/laser-tool';
+import { DEFAULT_BOARD_STRINGS } from './board-strings';
 import { FIXED_HELP_ROWS } from './palette-model';
 import { setTextMeasurer } from '../elements/text-measure';
 import { ElementRegistry } from '../elements/element-registry';
@@ -4366,7 +4367,7 @@ describe('Viewport', () => {
       };
       const wrapper = wrapperOf(container);
       const presentationRows = FIXED_HELP_ROWS.filter((row) => row.group === 'presentation');
-      expect(presentationRows.map((row) => row.label)).toEqual([
+      expect(presentationRows.map((row) => DEFAULT_BOARD_STRINGS.help[row.key])).toEqual([
         'Next slide',
         'Previous slide',
         'First slide',
@@ -4387,9 +4388,10 @@ describe('Viewport', () => {
         'escape',
       ]);
       for (const row of presentationRows) {
-        expect(labels).toHaveProperty(row.label);
-        const target = labels[row.label];
-        if (target === undefined) throw new Error(`missing label mapping: ${row.label}`);
+        const label = DEFAULT_BOARD_STRINGS.help[row.key];
+        expect(labels).toHaveProperty(label);
+        const target = labels[label];
+        if (target === undefined) throw new Error(`missing label mapping: ${label}`);
         for (const binding of row.keys) {
           expect(keys).toHaveProperty(binding);
           const expected = keys[binding];

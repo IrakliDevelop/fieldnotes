@@ -13,7 +13,8 @@ import { LingerOverlay } from './linger-overlay';
 import { systemPrefersReducedMotion } from './motion';
 import type { LingerOverlayHost } from './linger-overlay';
 import { DEFAULT_BOARD_STRINGS, formatString } from './board-strings';
-import { formatBinding, revealView, searchActions } from './palette-model';
+import { formatBinding } from './format-binding';
+import { revealView, searchActions } from './palette-model';
 import type { PaletteActionRow } from './palette-model';
 import type { PaletteStrings } from './palette-strings';
 import type { ShortcutsHelpApi } from './shortcuts-help';
@@ -278,7 +279,9 @@ export class CommandPalette implements PaletteApi {
           return [
             this.key(row),
             row.label,
-            row.keys.map((binding) => formatBinding(binding, this.deps.isMac())),
+            row.keys.map((binding) =>
+              formatBinding(binding, { mac: this.deps.isMac(), keys: DEFAULT_BOARD_STRINGS.keys }),
+            ),
           ];
         }
         const excerpt = hitExcerpt(row.hit);
@@ -345,7 +348,10 @@ export class CommandPalette implements PaletteApi {
       for (const binding of row.keys) {
         const kbd = document.createElement('kbd');
         kbd.className = 'fieldnotes-key';
-        kbd.textContent = formatBinding(binding, this.deps.isMac());
+        kbd.textContent = formatBinding(binding, {
+          mac: this.deps.isMac(),
+          keys: DEFAULT_BOARD_STRINGS.keys,
+        });
         keys.append(kbd);
       }
       option.append(label, keys);

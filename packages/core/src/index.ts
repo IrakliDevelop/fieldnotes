@@ -213,6 +213,7 @@ export type { ShortcutsHelpApi } from './canvas/shortcuts-help';
 export type { PaletteOptions, PaletteStrings } from './canvas/palette-strings';
 export type { A11yOptions, A11yStrings } from './canvas/a11y-strings';
 export { DEFAULT_BOARD_STRINGS, resolveBoardStrings, formatString } from './canvas/board-strings';
+export { formatBinding } from './canvas/format-binding';
 export type {
   BoardStrings,
   BoardStringsInput,

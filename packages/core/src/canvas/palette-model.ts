@@ -1,37 +1,37 @@
 import type { ActionDefinition } from '../actions/types';
 import type { Bounds } from '../core/types';
 import { foldText } from '../elements/scene-search';
+import type { BoardStrings } from './board-strings';
 import type { CameraView } from './camera-view';
-import type { PaletteStrings } from './palette-strings';
 
 interface HelpFixedRow {
   readonly group: string;
-  readonly label: string;
+  readonly key: keyof BoardStrings['help'];
   readonly keys: readonly string[];
   readonly requires?: 'select.cycle' | 'context-menu';
 }
 
 /** Fixed shortcut rows that do not correspond to registered actions. */
 export const FIXED_HELP_ROWS: readonly HelpFixedRow[] = [
-  { group: 'edit', label: 'Paste', keys: ['mod+v'] },
-  { group: 'select', label: 'Select the first element', keys: ['enter'], requires: 'select.cycle' },
-  { group: 'edit', label: 'Open the context menu', keys: ['shift+f10'], requires: 'context-menu' },
-  { group: 'palette', label: 'Move through results', keys: ['arrowup', 'arrowdown'] },
-  { group: 'palette', label: 'Run the action or go to the element', keys: ['enter'] },
-  { group: 'palette', label: 'Close the palette', keys: ['escape'] },
+  { group: 'edit', key: 'paste', keys: ['mod+v'] },
+  { group: 'select', key: 'selectFirst', keys: ['enter'], requires: 'select.cycle' },
+  { group: 'edit', key: 'contextMenu', keys: ['shift+f10'], requires: 'context-menu' },
+  { group: 'palette', key: 'resultsMove', keys: ['arrowup', 'arrowdown'] },
+  { group: 'palette', key: 'resultsRun', keys: ['enter'] },
+  { group: 'palette', key: 'paletteClose', keys: ['escape'] },
   {
     group: 'presentation',
-    label: 'Next slide',
+    key: 'slideNext',
     keys: ['arrowright', 'arrowdown', 'pagedown', 'space'],
   },
   {
     group: 'presentation',
-    label: 'Previous slide',
+    key: 'slidePrevious',
     keys: ['arrowleft', 'arrowup', 'pageup', 'shift+space'],
   },
-  { group: 'presentation', label: 'First slide', keys: ['home'] },
-  { group: 'presentation', label: 'Last slide', keys: ['end'] },
-  { group: 'presentation', label: 'End the presentation', keys: ['escape'] },
+  { group: 'presentation', key: 'slideFirst', keys: ['home'] },
+  { group: 'presentation', key: 'slideLast', keys: ['end'] },
+  { group: 'presentation', key: 'presentationEnd', keys: ['escape'] },
 ];
 
 /** A command palette row for a registered action. */
@@ -92,51 +92,6 @@ export function searchActions(
   return matches.map(({ row }) => row);
 }
 
-/** Formats a shortcut-map binding for display. */
-export function formatBinding(binding: string, mac: boolean): string {
-  const modifiers = new Set(binding.split('+'));
-  const labels: string[] = [];
-  const modifierLabels: readonly (readonly [string, string])[] = mac
-    ? [
-        ['ctrl', '⌃'],
-        ['alt', '⌥'],
-        ['shift', '⇧'],
-        ['mod', '⌘'],
-        ['meta', '⌘'],
-      ]
-    : [
-        ['ctrl', 'Ctrl'],
-        ['mod', 'Ctrl'],
-        ['alt', 'Alt'],
-        ['shift', 'Shift'],
-        ['meta', 'Win'],
-      ];
-  for (const [modifier, label] of modifierLabels) {
-    if (modifiers.delete(modifier)) labels.push(label);
-  }
-  const key = [...modifiers][0] ?? '';
-  const names: Record<string, string> = {
-    arrowleft: '←',
-    arrowright: '→',
-    arrowup: '↑',
-    arrowdown: '↓',
-    ' ': 'Space',
-    space: 'Space',
-    escape: 'Esc',
-    delete: 'Del',
-    backspace: mac ? '⌫' : 'Backspace',
-    enter: 'Enter',
-    tab: 'Tab',
-    home: 'Home',
-    end: 'End',
-    pageup: 'PgUp',
-    pagedown: 'PgDn',
-  };
-  const keyLabel =
-    names[key] ?? (key.length === 1 ? key.toUpperCase() : key[0]?.toUpperCase() + key.slice(1));
-  return [...labels, keyLabel].filter(Boolean).join(mac ? '' : '+');
-}
-
 /** A section in the shortcuts help dialog. */
 export interface HelpSection {
   readonly title: string;
@@ -148,7 +103,7 @@ export function buildHelpSections(
   definitions: readonly ActionDefinition[],
   bindings: Readonly<Record<string, readonly string[]>>,
   label: (def: ActionDefinition) => string,
-  strings: PaletteStrings,
+  strings: Pick<BoardStrings, 'palette' | 'help'>,
   options?: { readonly contextMenu?: boolean },
 ): HelpSection[] {
   const groups = new Map<string, { label: string; keys: readonly string[] }[]>();
@@ -168,18 +123,18 @@ export function buildHelpSections(
     if (fixed.requires === 'select.cycle' && !bindings['select.cycle']?.length) continue;
     if (fixed.requires === 'context-menu' && options?.contextMenu === false) continue;
     const rows = groups.get(fixed.group);
-    const row = { label: fixed.label, keys: fixed.keys };
+    const row = { label: strings.help[fixed.key], keys: fixed.keys };
     if (rows) rows.push(row);
     else groups.set(fixed.group, [row]);
   }
 
   const sections: HelpSection[] = [];
-  for (const [group, title] of Object.entries(strings.groups)) {
+  for (const [group, title] of Object.entries(strings.palette.groups)) {
     const rows = groups.get(group);
     if (rows?.length) sections.push({ title, rows });
   }
   for (const [group, rows] of groups) {
-    if (Object.prototype.hasOwnProperty.call(strings.groups, group)) continue;
+    if (Object.prototype.hasOwnProperty.call(strings.palette.groups, group)) continue;
     sections.push({ title: group[0]?.toUpperCase() + group.slice(1), rows });
   }
   return sections;

@@ -1,6 +1,8 @@
 import type { ActionContext, ActionsApi } from '../actions/types';
 import { focusBoard, openDialogShell } from './dialog-shell';
-import { buildHelpSections, formatBinding } from './palette-model';
+import { DEFAULT_BOARD_STRINGS } from './board-strings';
+import { formatBinding } from './format-binding';
+import { buildHelpSections } from './palette-model';
 import type { PaletteStrings } from './palette-strings';
 import type { ResolvedTheme } from './theme';
 
@@ -53,7 +55,7 @@ export class ShortcutsHelp implements ShortcutsHelpApi {
       this.deps.actions.list(),
       this.deps.getBindings(),
       (definition) => this.deps.actions.label(definition.id),
-      this.deps.strings,
+      { ...DEFAULT_BOARD_STRINGS, palette: this.deps.strings },
       { contextMenu: this.deps.hasContextMenu() },
     )) {
       const sectionNode = document.createElement('section');
@@ -70,7 +72,10 @@ export class ShortcutsHelp implements ShortcutsHelpApi {
         for (const binding of row.keys) {
           const key = document.createElement('kbd');
           key.className = 'fieldnotes-key';
-          key.textContent = formatBinding(binding, this.deps.isMac());
+          key.textContent = formatBinding(binding, {
+            mac: this.deps.isMac(),
+            keys: DEFAULT_BOARD_STRINGS.keys,
+          });
           rowNode.append(key);
         }
         sectionNode.append(rowNode);

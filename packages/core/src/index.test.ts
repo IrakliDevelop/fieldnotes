@@ -439,7 +439,6 @@ describe('core public surface', () => {
       'focusBoard',
       'searchActions',
       'buildHelpSections',
-      'formatBinding',
       'revealView',
       'resolvePaletteStrings',
       'foldText',
@@ -512,6 +511,7 @@ describe('core public surface', () => {
       'DEFAULT_BOARD_STRINGS',
       'resolveBoardStrings',
       'formatString',
+      'formatBinding',
     ];
     for (const name of kept) {
       expect(name in FN, `${name} should be exported`).toBe(true);
