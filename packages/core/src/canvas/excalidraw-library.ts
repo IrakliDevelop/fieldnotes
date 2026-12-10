@@ -1,16 +1,16 @@
 import type { Point } from '../core/types';
-import type {
-  ArrowSkeleton,
-  ElementSkeleton,
-  FrameSkeleton,
-  ShapeSkeleton,
-  SkeletonLabel,
-  TextSkeleton,
+import { rotatePoint } from '../core/geometry';
+import {
+  buildElements,
+  type ArrowSkeleton,
+  type ElementSkeleton,
+  type FrameSkeleton,
+  type ShapeSkeleton,
+  type SkeletonLabel,
+  type TextSkeleton,
 } from '../elements/skeleton';
 import type { CanvasElement } from '../elements/types';
-import type { LibraryItem } from './library-file';
-import { MAX_NAME_LENGTH, withinBounds } from './library-file';
-import { buildElements } from '../elements/skeleton';
+import { MAX_NAME_LENGTH, withinBounds, type LibraryItem } from './library-file';
 import { createId } from '../elements/create-id';
 import { normalizeLink } from '../elements/link';
 import { lineFromEndpoints } from '../elements/shape-geometry';
@@ -372,14 +372,8 @@ function rotatePoints(points: readonly Point[], angle: number): Point[] {
     maxX = Math.max(maxX, p.x);
     maxY = Math.max(maxY, p.y);
   }
-  const cx = (minX + maxX) / 2;
-  const cy = (minY + maxY) / 2;
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  return points.map((p) => ({
-    x: cx + (p.x - cx) * cos - (p.y - cy) * sin,
-    y: cy + (p.x - cx) * sin + (p.y - cy) * cos,
-  }));
+  const centre = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+  return points.map((p) => rotatePoint(p, centre, angle));
 }
 
 function readPoints(value: unknown): Point[] | null {

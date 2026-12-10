@@ -4,8 +4,7 @@ import { generateNKeysBetween } from '../core/fractional-index';
 import type { Bounds, Point } from '../core/types';
 import type { ArrowEndBounds } from './arrow-geometry';
 import { getElementCenter } from './arrow-binding';
-import { isBoundTextContainer, layoutNewBoundText } from './bound-text';
-import type { BoundTextContainer } from './bound-text';
+import { isBoundTextContainer, layoutNewBoundText, type BoundTextContainer } from './bound-text';
 import { createId } from './create-id';
 import { getDefaultElementRegistry } from './default-registry';
 import { getArrowEndBounds, getElementVisualBounds } from './element-bounds';
@@ -458,8 +457,6 @@ export function buildElements(
   // Arrows need their targets built (and grown), frames need their children.
   const built: CanvasElement[][] = [];
   const byName = new Map<string, CanvasElement[]>();
-  const named = (name: string, index: number) =>
-    byName.get(name) ?? fail(index, `unknown id "${name}"`);
   const record = (index: number, skeleton: ElementSkeleton, elements: CanvasElement[]) => {
     built[index] = elements;
     if (skeleton.id !== undefined) byName.set(skeleton.id, elements);
@@ -475,13 +472,14 @@ export function buildElements(
   };
   skeletons.forEach((skeleton, index) => {
     if (skeleton.type !== 'arrow') return;
-    const target = (name: string) => named(name, index)[0] ?? fail(index, `unknown id "${name}"`);
+    // checkReferences already rejected unknown names.
+    const target = (name: string) => byName.get(name)?.[0] ?? fail(index, `unknown id "${name}"`);
     const elements = buildArrow(skeleton, index, baseOf(skeleton), target, registry, resolveBounds);
     record(index, skeleton, elements);
   });
   skeletons.forEach((skeleton, index) => {
     if (skeleton.type !== 'frame') return;
-    const children = (skeleton.children ?? []).map((name) => named(name, index));
+    const children = (skeleton.children ?? []).map((name) => byName.get(name) ?? []);
     record(index, skeleton, buildFrame(skeleton, baseOf(skeleton), children, options, registry));
   });
   // A child follows its parent; an arrow follows its targets so a store derives its label alike.

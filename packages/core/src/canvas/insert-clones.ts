@@ -7,6 +7,7 @@ import { elementLink, parseElementLink } from '../elements/link';
 import { dropDanglingReferences } from '../elements/element-hierarchy';
 import { generateNKeysBetween } from '../core/fractional-index';
 import { CANVAS_STATE_VERSION, parseElements } from '../core/state-serializer';
+import { withoutHostFields } from './clipboard-codec';
 
 export interface CloneTarget {
   readonly store: ElementStore;
@@ -38,12 +39,10 @@ export function prepareTemplate(
   elements: readonly CanvasElement[],
   registry: ElementRegistry,
 ): CanvasElement[] {
-  const copies = elements.map((el) => structuredClone(el));
+  const copies = elements.map(withoutHostFields);
   const keys = generateNKeysBetween(null, null, copies.length);
   dropDanglingReferences(copies);
   copies.forEach((copy, i) => {
-    // ownerId and audience belong to the source board's host, not this one.
-    for (const key of ['editor', 'ownerId', 'audience']) Reflect.deleteProperty(copy, key);
     // Provisional keys so the validator accepts the set; insertClones resets both.
     copy.index = keys[i] ?? '';
     copy.version = 1;

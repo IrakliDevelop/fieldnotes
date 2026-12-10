@@ -1,6 +1,5 @@
 import type { Bounds } from '../core/types';
-import { getArrowLabelAnchor, getArrowMidpoint } from './arrow-geometry';
-import type { ArrowEndBounds } from './arrow-geometry';
+import { getArrowLabelAnchor, getArrowMidpoint, type ArrowEndBounds } from './arrow-geometry';
 import { createText } from './element-factory';
 import { getDefaultElementRegistry } from './default-registry';
 import { compareElementOrder } from './element-hierarchy';

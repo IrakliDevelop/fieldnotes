@@ -1,5 +1,5 @@
 import type { Bounds, Point } from '../core/types';
-import { distSqToSegment } from '../core/geometry';
+import { distSqToSegment, rotatePoint } from '../core/geometry';
 import type { ArrowElement } from './types';
 import { getAuthoredElbowRoute } from './elbow-routing';
 
@@ -255,14 +255,9 @@ function isInsideBounds(point: Point, bounds: ArrowEndBounds): boolean {
   if (bounds.diamond) {
     const halfW = bounds.w / 2;
     const halfH = bounds.h / 2;
-    const dx = point.x - bounds.x - halfW;
-    const dy = point.y - bounds.y - halfH;
-    // Undo the diamond's rotation about its centre, then test against the unrotated outline.
-    const cos = Math.cos(bounds.diamond.rotation);
-    const sin = Math.sin(bounds.diamond.rotation);
-    const x = dx * cos + dy * sin;
-    const y = -dx * sin + dy * cos;
-    return Math.abs(x) / halfW + Math.abs(y) / halfH <= 1;
+    const center = { x: bounds.x + halfW, y: bounds.y + halfH };
+    const local = rotatePoint(point, center, -bounds.diamond.rotation);
+    return Math.abs(local.x - center.x) / halfW + Math.abs(local.y - center.y) / halfH <= 1;
   }
   return (
     point.x >= bounds.x &&

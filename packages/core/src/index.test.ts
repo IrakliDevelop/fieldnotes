@@ -240,6 +240,13 @@ describe('core public surface', () => {
       'insertClones',
       'offsetElement',
       'prepareTemplate',
+    ]) {
+      expect(name in FN, `${name} should not be exported`).toBe(false);
+    }
+  });
+
+  it('keeps the diamond, arrow-end and bound-text layout helpers internal', () => {
+    for (const name of [
       'diamondVertices',
       'diamondPath',
       'getArrowEndBounds',
@@ -337,7 +344,13 @@ describe('core public surface', () => {
       items: FN.LibraryItem[];
     }>();
     expect(FN.parseLibrary('nope')).toBeNull();
-    for (const name of ['decodeElements', 'isAllowedImageSrc', 'withinBounds', 'MAX_NAME_LENGTH']) {
+    for (const name of [
+      'decodeElements',
+      'withoutHostFields',
+      'isAllowedImageSrc',
+      'withinBounds',
+      'MAX_NAME_LENGTH',
+    ]) {
       expect(name in FN, `${name} should not be exported`).toBe(false);
     }
   });

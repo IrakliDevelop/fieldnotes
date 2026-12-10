@@ -25,16 +25,19 @@ export interface ClipboardPayload {
   text: string;
 }
 
+/** A deep copy without the host fields `editor`, `ownerId` and `audience`. */
+export function withoutHostFields(el: CanvasElement): CanvasElement {
+  const clone = structuredClone(el);
+  // ownerId and audience are host fields outside the element types.
+  for (const key of ['editor', 'ownerId', 'audience']) Reflect.deleteProperty(clone, key);
+  return clone;
+}
+
 /** Encodes elements into vendor, html and readable plain-text clipboard formats. */
 export function encodeClipboard(elements: readonly CanvasElement[]): ClipboardPayload {
   const copied = elements
     .filter((el) => !(el.type === 'html' && el.transient === true))
-    .map((el) => {
-      const clone = structuredClone(el);
-      // ownerId and audience are host fields outside the element types.
-      for (const key of ['editor', 'ownerId', 'audience']) Reflect.deleteProperty(clone, key);
-      return clone;
-    });
+    .map(withoutHostFields);
   const readable = elements
     .flatMap((el) => (el.type === 'note' || el.type === 'text' ? [plainTextOf(el.text)] : []))
     .join('\n\n');

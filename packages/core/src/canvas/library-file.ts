@@ -8,7 +8,7 @@ import { getHierarchyClosure } from '../elements/hierarchy-ops';
 import { getElementsBoundingBox } from '../elements/bounds';
 import { createId } from '../elements/create-id';
 import { isAllowedImageSrc, isAllowedLink } from '../elements/link';
-import { decodeElements } from './clipboard-codec';
+import { decodeElements, withoutHostFields } from './clipboard-codec';
 import { offsetElement } from './insert-clones';
 
 /** Envelope `type` of a Field Notes library file. */
@@ -24,7 +24,6 @@ const MAX_ITEM_ELEMENTS = 2000;
 const MAX_COORDINATE = 1e9;
 /** Longest item name a library file keeps. */
 export const MAX_NAME_LENGTH = 200;
-const HOST_FIELDS = ['editor', 'ownerId', 'audience'];
 
 /** A reusable set of elements in a library. */
 export interface LibraryItem {
@@ -140,14 +139,7 @@ export function serializeLibrary(items: readonly LibraryItem[]): string {
 }
 
 function stripped(elements: readonly CanvasElement[]): CanvasElement[] {
-  return elements
-    .filter((el) => el.type !== 'html')
-    .map((el) => {
-      const clone = structuredClone(el);
-      // ownerId and audience are host fields outside the element types.
-      for (const key of HOST_FIELDS) Reflect.deleteProperty(clone, key);
-      return clone;
-    });
+  return elements.filter((el) => el.type !== 'html').map(withoutHostFields);
 }
 
 /** A library item from `ids` (default: the selection) and their descendants, moved so its box starts at (0, 0); `null` when nothing remains. */

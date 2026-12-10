@@ -1,8 +1,7 @@
 import type { Bounds } from '../core/types';
 import { rotatedAABB } from '../core/geometry';
 import type { CanvasElement } from './types';
-import { getArrowControlPoint } from './arrow-geometry';
-import type { ArrowEndBounds } from './arrow-geometry';
+import { getArrowControlPoint, type ArrowEndBounds } from './arrow-geometry';
 import { getElbowRouteBounds } from './elbow-routing';
 import { getDefaultElementRegistry } from './default-registry';
 import type { ElementRegistry } from './element-registry';
