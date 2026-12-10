@@ -32,6 +32,7 @@ import { HistoryRecorder } from '../history/history-recorder';
 import { InsertQueue } from './insert-queue';
 import { ContentInserter, textToolStyle } from './content-inserter';
 import type { AddShapeOptions, InsertElementsOptions } from './content-inserter';
+import { buildElements, type ElementSkeleton } from '../elements/skeleton';
 import { getBoundText, getBoundTextContainerId, writeBoundText } from '../elements/bound-text';
 import { exportState as exportCanvasState, parseState } from '../core/state-serializer';
 import type { ExportImageOptions } from './export-image';
@@ -1156,6 +1157,15 @@ export class Viewport {
     options?: InsertElementsOptions,
   ): Promise<string[]> {
     return this.inserter.insertTemplate(elements, options);
+  }
+
+  /** Builds `skeletons`, then inserts them as `insertElements` does. */
+  async createElements(skeletons: readonly ElementSkeleton[], options?: InsertElementsOptions) {
+    const built = buildElements(skeletons, {
+      registry: this.elementRegistry,
+      strings: this.strings.get(),
+    });
+    return this.inserter.insertTemplate(built, options);
   }
 
   getBoundText(containerId: string) {

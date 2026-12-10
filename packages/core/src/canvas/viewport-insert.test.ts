@@ -14,11 +14,13 @@ import {
   createShape,
   createText,
 } from '../elements/element-factory';
-import { createFrame } from '../elements/frame-element';
+import { createFrame, isFrameElement } from '../elements/frame-element';
 import { createBoundText } from '../elements/bound-text';
 import { elementLink } from '../elements/link';
 import { createTestBoxRegistry } from '../test-helpers/test-box-type';
 import type { CanvasElement, ExtensionElementEnvelope } from '../elements/types';
+import type { ElementSkeleton } from '../elements/skeleton';
+import { getElementsBoundingBox } from '../elements/bounds';
 
 const raw = (value: unknown) => value as never;
 
@@ -465,5 +467,78 @@ describe('viewport.insertElements', () => {
 
     expect(viewport.store.count).toBe(1);
     await pending;
+  });
+});
+
+const flowchart: ElementSkeleton[] = [
+  { type: 'shape', id: 'a', x: 0, y: 0 },
+  { type: 'shape', id: 'b', shape: 'diamond', x: 200, y: 0, label: 'Ok?' },
+  { type: 'shape', id: 'c', shape: 'ellipse', x: 400, y: 0 },
+  { type: 'arrow', from: { id: 'a' }, to: { id: 'b' } },
+  { type: 'arrow', from: { id: 'b' }, to: { id: 'c' } },
+];
+
+describe('viewport.createElements', () => {
+  it('createElements builds a flowchart in one undo step', async () => {
+    const viewport = setup();
+
+    const ids = await viewport.createElements(flowchart);
+
+    expect(ids).toHaveLength(5);
+    expect(viewport.store.count).toBe(6);
+    expect(viewport.store.getAll().filter((el) => el.type === 'text')).toHaveLength(1);
+    expect(viewport.undo()).toBe(true);
+    expect(viewport.store.count).toBe(0);
+  });
+
+  it('createElements centres on at and selects the roots', async () => {
+    const viewport = setup();
+
+    const ids = await viewport.createElements(flowchart, { at: { x: 0, y: 0 } });
+
+    const box = getElementsBoundingBox(viewport.store.getAll(), viewport.elementRegistry);
+    expect(box).not.toBeNull();
+    expect(Math.abs((box?.x ?? NaN) + (box?.w ?? NaN) / 2)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((box?.y ?? NaN) + (box?.h ?? NaN) / 2)).toBeLessThanOrEqual(0.5);
+    expect(viewport.getSelectedIds().sort()).toEqual([...ids].sort());
+  });
+
+  it('moving a built node moves its arrows', async () => {
+    vi.useFakeTimers();
+    try {
+      const viewport = setup();
+      const [a, , , arrowId] = await viewport.createElements(flowchart);
+      const arrow = byId(viewport, arrowId);
+      const fromX = arrow.type === 'arrow' ? arrow.from.x : NaN;
+
+      viewport.setSelection([a ?? '']);
+      viewport.actions.run('arrange.nudge-right');
+      vi.advanceTimersByTime(400);
+
+      const moved = byId(viewport, arrowId);
+      expect(moved.type === 'arrow' ? moved.from.x : NaN).toBe(fromX + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('createElements rejects a bad skeleton and changes nothing', async () => {
+    const viewport = seeded();
+    const before = snapshot(viewport);
+
+    await expect(viewport.createElements([raw({ type: 'circle', x: 0, y: 0 })])).rejects.toThrow(
+      'Skeleton 0: unknown type "circle"',
+    );
+
+    expect(snapshot(viewport)).toEqual(before);
+  });
+
+  it("new frames take the table's name", async () => {
+    const viewport = setup({ strings: { names: { frame: 'Cadre' } } });
+
+    const [id] = await viewport.createElements([{ type: 'frame', x: 0, y: 0 }]);
+
+    const frame = byId(viewport, id);
+    expect(isFrameElement(frame) ? frame.data.title : undefined).toBe('Cadre');
   });
 });
