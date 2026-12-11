@@ -45,7 +45,7 @@ function crossesBlocker(route: ReturnType<typeof getElbowRoute>): boolean {
   });
 }
 
-function boundScene(blockerParentId?: string) {
+function boundScene() {
   const store = new ElementStore();
   const source = createShape({
     position: { x: -10, y: -10 },
@@ -74,7 +74,7 @@ function boundScene(blockerParentId?: string) {
     if (!current || current.type !== 'arrow') throw new Error('expected arrow');
     return getElbowRoute(store, current);
   };
-  const addBlocker = (parentId = blockerParentId) => {
+  const addBlocker = (parentId?: string) => {
     const blocker = createShape({
       position: { x: 40, y: -10 },
       size: { w: 20, h: 20 },

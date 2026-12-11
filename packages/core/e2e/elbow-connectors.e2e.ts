@@ -21,6 +21,7 @@ const readRoute = async (page: Page) =>
     const viewport = window.__fieldnotes_viewport;
     if (!viewport) throw new Error('Demo viewport is not ready');
     const arrow = viewport.store.getElementsByType('arrow')[0];
+    // Both tests draw the blocker as the second shape.
     const blocker = viewport.store.getElementsByType('shape')[1];
     if (!arrow || !blocker) throw new Error('Arrow fixture is incomplete');
     const svg = await window.__fieldnotes_export.exportSvg(viewport);
