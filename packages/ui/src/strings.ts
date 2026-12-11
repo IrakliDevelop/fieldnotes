@@ -73,6 +73,9 @@ export interface UiStrings {
   libraryRemoved: StringEntry<{ name: string }>;
   libraryImported: StringEntry<{ count: number; skipped: number }>;
   libraryImportFailed: string;
+  libraryImportLimited: StringEntry<{ count: number; left: number }>;
+  libraryFull: string;
+  libraryItemTooLarge: string;
 }
 
 /** The English labels used when a host passes no `strings`. */
@@ -152,4 +155,11 @@ export const DEFAULT_UI_STRINGS: UiStrings = {
     return skipped === 1 ? `${items}; 1 element skipped` : `${items}; ${skipped} elements skipped`;
   },
   libraryImportFailed: 'This file is not a library Field Notes can read.',
+  libraryImportLimited: ({ count, left }) => {
+    const items = count === 1 ? 'Imported 1 item' : `Imported ${count} items`;
+    const out = left === 1 ? '1 item' : `${left} items`;
+    return `${items}; ${out} left out because the library is full`;
+  },
+  libraryFull: 'The library is full.',
+  libraryItemTooLarge: 'The selection is too large to add to the library.',
 };

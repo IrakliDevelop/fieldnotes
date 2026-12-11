@@ -45,6 +45,19 @@ const box = (name?: string): LibraryItem => ({
   elements: buildElements([{ type: 'shape', x: 0, y: 0, width: 30, height: 30 }]),
 });
 
+// The limits of core's parseLibrary; 'core parseLibrary limits' checks core still enforces them.
+const MAX_ITEMS = 1000;
+const MAX_ITEM_ELEMENTS = 2000;
+const MAX_LIBRARY_CHARS = 16 * 1024 * 1024;
+const dot = buildElements([{ type: 'shape', x: 0, y: 0, width: 1, height: 1 }]);
+const dots = (count: number) =>
+  buildElements(
+    Array.from({ length: count }, (_, i) => ({ type: 'shape', x: i, y: 0, width: 1, height: 1 })),
+  );
+const many = (count: number, prefix: string): LibraryItem[] =>
+  Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}`, elements: dot }));
+const parses = (items: LibraryItem[]) => parseLibrary(serializeLibrary(items))?.length ?? null;
+
 const mount = (options: Partial<LibraryPanelOptions> = {}) => {
   const panel = createLibraryPanel(viewport, { items: [], onItemsChange: vi.fn(), ...options });
   document.body.append(panel.element);
@@ -518,6 +531,73 @@ describe('createLibraryPanel', () => {
       await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:library'));
     });
 
+    it('imports only what fits under the item limit, so the saved list still parses', async () => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn();
+      const panel = mount({ items: many(600, 'old'), onItemsChange });
+      pick(panel.element, libraryFile(many(600, 'new')));
+      await vi.waitFor(() =>
+        expect(announce).toHaveBeenCalledWith(
+          'Imported 400 items; 200 items left out because the library is full',
+        ),
+      );
+      const [items] = onItemsChange.mock.calls[0] ?? [];
+      expect(parses(items)).toBe(1000);
+      expect(items[599].id).toBe('old599');
+      expect(items[600].id).toBe('new0');
+      expect(items[999].id).toBe('new399');
+    });
+
+    it('refuses an import into a full library', async () => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn();
+      const panel = mount({ items: many(MAX_ITEMS, 'old'), onItemsChange });
+      pick(panel.element, libraryFile([box('Box')]));
+      await vi.waitFor(() => expect(announce).toHaveBeenCalledWith('The library is full.'));
+      expect(onItemsChange).not.toHaveBeenCalled();
+    });
+
+    it('refuses to add to a full library', () => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn();
+      const panel = mount({ items: many(MAX_ITEMS, 'old'), onItemsChange });
+      selectShape();
+      click(button(panel.element, 'Add selection'));
+      expect(onItemsChange).not.toHaveBeenCalled();
+      expect(announce).toHaveBeenCalledWith('The library is full.');
+    });
+
+    it('refuses to add a selection over the element limit', () => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn();
+      const panel = mount({ onItemsChange });
+      const ids = Array.from({ length: MAX_ITEM_ELEMENTS + 1 }, (_, i) =>
+        viewport.addShape({ position: { x: i, y: 0 }, size: { w: 1, h: 1 } }),
+      );
+      viewport.toolManager.getTool<SelectTool>('select')?.setSelection(ids);
+      click(button(panel.element, 'Add selection'));
+      expect(onItemsChange).not.toHaveBeenCalled();
+      expect(announce).toHaveBeenCalledWith('The selection is too large to add to the library.');
+    });
+
+    it.each(['add', 'import'])('refuses to %s past the file size limit', async (action) => {
+      const announce = vi.spyOn(viewport, 'announce');
+      const onItemsChange = vi.fn();
+      // Its name alone makes the saved text just under the limit.
+      const big = { id: 'big', name: '', elements: dot };
+      big.name = 'x'.repeat(MAX_LIBRARY_CHARS - serializeLibrary([big]).length - 10);
+      expect(parses([big])).toBe(1);
+      const panel = mount({ items: [big], onItemsChange });
+      if (action === 'add') {
+        selectShape();
+        click(button(panel.element, 'Add selection'));
+      } else {
+        pick(panel.element, libraryFile([box('Box')]));
+      }
+      await vi.waitFor(() => expect(announce).toHaveBeenCalledWith('The library is full.'));
+      expect(onItemsChange).not.toHaveBeenCalled();
+    });
+
     it('focuses Import after deleting the last item', () => {
       selectShape();
       const onItemsChange = vi.fn((items: LibraryItem[]) => panel.update({ items, onItemsChange }));
@@ -527,5 +607,32 @@ describe('createLibraryPanel', () => {
       keydown(button(panel.element, 'A'), 'Delete');
       expect(document.activeElement).toBe(button(panel.element, 'Import'));
     });
+  });
+});
+
+describe('core parseLibrary limits', () => {
+  it.each([
+    ['MAX_ITEMS items', () => many(MAX_ITEMS, 'i'), MAX_ITEMS],
+    ['MAX_ITEMS + 1 items', () => many(MAX_ITEMS + 1, 'i'), null],
+    [
+      'an item of MAX_ITEM_ELEMENTS elements',
+      () => [{ id: 'a', elements: dots(MAX_ITEM_ELEMENTS) }],
+      1,
+    ],
+    [
+      'an item of MAX_ITEM_ELEMENTS + 1 elements',
+      () => [{ id: 'a', elements: dots(MAX_ITEM_ELEMENTS + 1) }],
+      null,
+    ],
+  ])('reads a file of %s as %s items', (_, make, expected) => {
+    expect(parses(make())).toBe(expected);
+  });
+
+  it.each([
+    [MAX_LIBRARY_CHARS, 1],
+    [MAX_LIBRARY_CHARS + 1, null],
+  ])('reads a file of %i characters as %s items', (length, expected) => {
+    const text = serializeLibrary(many(1, 'i'));
+    expect(parseLibrary(text.padEnd(length, ' '))?.length ?? null).toBe(expected);
   });
 });

@@ -13,3 +13,13 @@ describe('DEFAULT_UI_STRINGS.libraryImported', () => {
     expect(typeof entry === 'function' ? entry({ count, skipped }) : entry).toBe(text);
   });
 });
+
+describe('DEFAULT_UI_STRINGS.libraryImportLimited', () => {
+  it.each([
+    [1, 1, 'Imported 1 item; 1 item left out because the library is full'],
+    [400, 200, 'Imported 400 items; 200 items left out because the library is full'],
+  ])('count %i, left %i reads %s', (count, left, text) => {
+    const entry = DEFAULT_UI_STRINGS.libraryImportLimited;
+    expect(typeof entry === 'function' ? entry({ count, left }) : entry).toBe(text);
+  });
+});

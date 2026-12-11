@@ -57,6 +57,11 @@ describe('createLocalLibrary', () => {
     expect(items[0]?.elements[0]?.type).toBe('shape');
   });
 
+  it('reads back a list at the 1,000-item limit', () => {
+    createLocalLibrary(KEY).set(Array.from({ length: 1000 }, (_, i) => ({ ...box, id: `b${i}` })));
+    expect(createLocalLibrary(KEY).items).toHaveLength(1000);
+  });
+
   it('starts from the seed while the key was never written', () => {
     expect(createLocalLibrary(KEY, { seed: [box] }).items).toEqual([box]);
   });

@@ -494,9 +494,11 @@ In the layer strings, `{name}` is the layer's name and `{n}` is the number of th
 `{percent}` in `zoomPercent` is the zoom level. In the library strings, `{name}` is the item's name,
 or its `libraryItem` label with `{n}` its place in the grid. The default `libraryImported` is a
 function: it writes "Imported 3 items; 2 elements skipped", with "1 item" and "1 element" for one,
-and leaves out the part after the semicolon when nothing was skipped. An entry that takes a value
-can also be a function of it, as `layerHide` is in the example below. A new layer from the layers
-panel is named with `layerNew` when you set it, and otherwise with the board's `names.layer`.
+and leaves out the part after the semicolon when nothing was skipped. The default
+`libraryImportLimited` writes "Imported 400 items; 200 items left out because the library is full".
+An entry that takes a value can also be a function of it, as `layerHide` is in the example below. A
+new layer from the layers panel is named with `layerNew` when you set it, and otherwise with the
+board's `names.layer`.
 
 `mountEditor`'s `boardStrings` option passes the board's strings table to `viewport.setStrings`: on
 mount when it is set, and on `update()` when it is a different object, so leaving it out of an
@@ -504,79 +506,82 @@ update resets the table. The toolbar, zoom bar and format panel relabel in place
 table changes. Use `boardStrings` or a framework canvas component's `strings` prop, not both; each
 replaces the table. See [Translations](https://fieldnotesjs.dev/docs/translations/).
 
-| Key                   | Default                                                       | Used for                                              |
-| --------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
-| `toolbar`             | `Tools`                                                       | The toolbar's accessible name                         |
-| `zoomBar`             | `Zoom and history`                                            | The zoom bar's accessible name                        |
-| `themeSwitch`         | `Theme`                                                       | The theme switch's accessible name                    |
-| `themeLight`          | `Light theme`                                                 | The light radio                                       |
-| `themeDark`           | `Dark theme`                                                  | The dark radio                                        |
-| `themeSystem`         | `System theme`                                                | The system radio                                      |
-| `formatPanel`         | `Format`                                                      | The format panel's accessible name and toggle         |
-| `layersPanel`         | `Layers`                                                      | The layers panel's title, accessible name and toggle  |
-| `styleColor`          | `Stroke`                                                      | The stroke colour picker                              |
-| `styleFill`           | `Fill`                                                        | The fill colour picker                                |
-| `styleStrokeWidth`    | `Width`                                                       | The stroke width slider                               |
-| `styleOpacity`        | `Opacity`                                                     | The opacity slider                                    |
-| `styleFontSize`       | `Font size`                                                   | The font size field                                   |
-| `styleStrokeStyle`    | `Line`                                                        | The line style choices                                |
-| `strokeSolid`         | `Solid`                                                       | A line style                                          |
-| `strokeDashed`        | `Dashed`                                                      | A line style                                          |
-| `strokeDotted`        | `Dotted`                                                      | A line style                                          |
-| `mixed`               | `Mixed`                                                       | A control whose selected elements disagree            |
-| `colorNone`           | `None`                                                        | The no-fill swatch                                    |
-| `colorMore`           | `More colours`                                                | The browser's colour input                            |
-| `colorHex`            | `Hex colour`                                                  | The hex field                                         |
-| `arrange`             | `Arrange`                                                     | The arrange buttons                                   |
-| `eraser`              | `Eraser`                                                      | The eraser's options                                  |
-| `eraserSize`          | `Size`                                                        | The eraser's size slider                              |
-| `eraserPartial`       | `Partial`                                                     | An eraser mode                                        |
-| `eraserStroke`        | `Whole stroke`                                                | An eraser mode                                        |
-| `arrowRouting`        | `Routing`                                                     | The arrow tool's routing                              |
-| `routingBezier`       | `Curved`                                                      | An arrow routing                                      |
-| `routingElbow`        | `Elbow`                                                       | An arrow routing                                      |
-| `textAlign`           | `Alignment`                                                   | The text tool's alignment                             |
-| `alignLeft`           | `Left`                                                        | A text alignment                                      |
-| `alignCenter`         | `Centre`                                                      | A text alignment                                      |
-| `alignRight`          | `Right`                                                       | A text alignment                                      |
-| `noteSize`            | `Note size`                                                   | The note tool's size                                  |
-| `sizeSmall`           | `Small`                                                       | A note size                                           |
-| `sizeMedium`          | `Medium`                                                      | A note size                                           |
-| `sizeLarge`           | `Large`                                                       | A note size                                           |
-| `imageAlt`            | `Alt text`                                                    | The image alt text field                              |
-| `layerList`           | `Layer list`                                                  | The layers panel's list of layers                     |
-| `layerAdd`            | `Add layer`                                                   | The add layer button                                  |
-| `layerName`           | `Layer name`                                                  | The rename field                                      |
-| `layerNew`            | `Layer {n}`                                                   | A new layer                                           |
-| `layerHide`           | `Hide {name}`                                                 | The hide button                                       |
-| `layerShow`           | `Show {name}`                                                 | The show button                                       |
-| `layerLock`           | `Lock {name}`                                                 | The lock button                                       |
-| `layerUnlock`         | `Unlock {name}`                                               | The unlock button                                     |
-| `layerOpacity`        | `{name} opacity`                                              | A layer's opacity slider                              |
-| `layerMoveUp`         | `Move {name} up`                                              | The move up button                                    |
-| `layerMoveDown`       | `Move {name} down`                                            | The move down button                                  |
-| `layerDelete`         | `Delete {name}`                                               | The delete button                                     |
-| `layerDrag`           | `Reorder {name}`                                              | The drag handle                                       |
-| `selectRectangle`     | `Rectangle selection`                                         | The select tool's rectangle variant                   |
-| `selectLasso`         | `Lasso selection`                                             | The select tool's lasso variant                       |
-| `shapeRectangle`      | `Rectangle`                                                   | The shape tool's rectangle variant                    |
-| `shapeEllipse`        | `Ellipse`                                                     | The shape tool's ellipse variant                      |
-| `shapeDiamond`        | `Diamond`                                                     | The shape tool's diamond variant                      |
-| `shapeLine`           | `Line`                                                        | The shape tool's line variant                         |
-| `zoomPercent`         | `{percent}%`                                                  | The zoom level in the zoom bar                        |
-| `libraryPanel`        | `Library`                                                     | The library panel's title, accessible name and toggle |
-| `libraryItems`        | `Library items`                                               | The library panel's grid of items                     |
-| `libraryItem`         | `Item {n}`                                                    | An item without a name                                |
-| `libraryAdd`          | `Add selection`                                               | The add selection button                              |
-| `libraryImport`       | `Import`                                                      | The import button                                     |
-| `libraryExport`       | `Export`                                                      | The export button                                     |
-| `libraryRemove`       | `Remove {name}`                                               | An item's remove button                               |
-| `libraryEmpty`        | `Select something and add it here, or import a library file.` | The empty library                                     |
-| `libraryInserted`     | `Inserted {name}`                                             | Announced after an insert                             |
-| `libraryAdded`        | `Added {name} to the library`                                 | Announced after Add selection                         |
-| `libraryRemoved`      | `Removed {name}`                                              | Announced after a remove                              |
-| `libraryImported`     | (function)                                                    | Announced after an import                             |
-| `libraryImportFailed` | `This file is not a library Field Notes can read.`            | Announced when an import fails                        |
+| Key                    | Default                                                       | Used for                                                |
+| ---------------------- | ------------------------------------------------------------- | ------------------------------------------------------- |
+| `toolbar`              | `Tools`                                                       | The toolbar's accessible name                           |
+| `zoomBar`              | `Zoom and history`                                            | The zoom bar's accessible name                          |
+| `themeSwitch`          | `Theme`                                                       | The theme switch's accessible name                      |
+| `themeLight`           | `Light theme`                                                 | The light radio                                         |
+| `themeDark`            | `Dark theme`                                                  | The dark radio                                          |
+| `themeSystem`          | `System theme`                                                | The system radio                                        |
+| `formatPanel`          | `Format`                                                      | The format panel's accessible name and toggle           |
+| `layersPanel`          | `Layers`                                                      | The layers panel's title, accessible name and toggle    |
+| `styleColor`           | `Stroke`                                                      | The stroke colour picker                                |
+| `styleFill`            | `Fill`                                                        | The fill colour picker                                  |
+| `styleStrokeWidth`     | `Width`                                                       | The stroke width slider                                 |
+| `styleOpacity`         | `Opacity`                                                     | The opacity slider                                      |
+| `styleFontSize`        | `Font size`                                                   | The font size field                                     |
+| `styleStrokeStyle`     | `Line`                                                        | The line style choices                                  |
+| `strokeSolid`          | `Solid`                                                       | A line style                                            |
+| `strokeDashed`         | `Dashed`                                                      | A line style                                            |
+| `strokeDotted`         | `Dotted`                                                      | A line style                                            |
+| `mixed`                | `Mixed`                                                       | A control whose selected elements disagree              |
+| `colorNone`            | `None`                                                        | The no-fill swatch                                      |
+| `colorMore`            | `More colours`                                                | The browser's colour input                              |
+| `colorHex`             | `Hex colour`                                                  | The hex field                                           |
+| `arrange`              | `Arrange`                                                     | The arrange buttons                                     |
+| `eraser`               | `Eraser`                                                      | The eraser's options                                    |
+| `eraserSize`           | `Size`                                                        | The eraser's size slider                                |
+| `eraserPartial`        | `Partial`                                                     | An eraser mode                                          |
+| `eraserStroke`         | `Whole stroke`                                                | An eraser mode                                          |
+| `arrowRouting`         | `Routing`                                                     | The arrow tool's routing                                |
+| `routingBezier`        | `Curved`                                                      | An arrow routing                                        |
+| `routingElbow`         | `Elbow`                                                       | An arrow routing                                        |
+| `textAlign`            | `Alignment`                                                   | The text tool's alignment                               |
+| `alignLeft`            | `Left`                                                        | A text alignment                                        |
+| `alignCenter`          | `Centre`                                                      | A text alignment                                        |
+| `alignRight`           | `Right`                                                       | A text alignment                                        |
+| `noteSize`             | `Note size`                                                   | The note tool's size                                    |
+| `sizeSmall`            | `Small`                                                       | A note size                                             |
+| `sizeMedium`           | `Medium`                                                      | A note size                                             |
+| `sizeLarge`            | `Large`                                                       | A note size                                             |
+| `imageAlt`             | `Alt text`                                                    | The image alt text field                                |
+| `layerList`            | `Layer list`                                                  | The layers panel's list of layers                       |
+| `layerAdd`             | `Add layer`                                                   | The add layer button                                    |
+| `layerName`            | `Layer name`                                                  | The rename field                                        |
+| `layerNew`             | `Layer {n}`                                                   | A new layer                                             |
+| `layerHide`            | `Hide {name}`                                                 | The hide button                                         |
+| `layerShow`            | `Show {name}`                                                 | The show button                                         |
+| `layerLock`            | `Lock {name}`                                                 | The lock button                                         |
+| `layerUnlock`          | `Unlock {name}`                                               | The unlock button                                       |
+| `layerOpacity`         | `{name} opacity`                                              | A layer's opacity slider                                |
+| `layerMoveUp`          | `Move {name} up`                                              | The move up button                                      |
+| `layerMoveDown`        | `Move {name} down`                                            | The move down button                                    |
+| `layerDelete`          | `Delete {name}`                                               | The delete button                                       |
+| `layerDrag`            | `Reorder {name}`                                              | The drag handle                                         |
+| `selectRectangle`      | `Rectangle selection`                                         | The select tool's rectangle variant                     |
+| `selectLasso`          | `Lasso selection`                                             | The select tool's lasso variant                         |
+| `shapeRectangle`       | `Rectangle`                                                   | The shape tool's rectangle variant                      |
+| `shapeEllipse`         | `Ellipse`                                                     | The shape tool's ellipse variant                        |
+| `shapeDiamond`         | `Diamond`                                                     | The shape tool's diamond variant                        |
+| `shapeLine`            | `Line`                                                        | The shape tool's line variant                           |
+| `zoomPercent`          | `{percent}%`                                                  | The zoom level in the zoom bar                          |
+| `libraryPanel`         | `Library`                                                     | The library panel's title, accessible name and toggle   |
+| `libraryItems`         | `Library items`                                               | The library panel's grid of items                       |
+| `libraryItem`          | `Item {n}`                                                    | An item without a name                                  |
+| `libraryAdd`           | `Add selection`                                               | The add selection button                                |
+| `libraryImport`        | `Import`                                                      | The import button                                       |
+| `libraryExport`        | `Export`                                                      | The export button                                       |
+| `libraryRemove`        | `Remove {name}`                                               | An item's remove button                                 |
+| `libraryEmpty`         | `Select something and add it here, or import a library file.` | The empty library                                       |
+| `libraryInserted`      | `Inserted {name}`                                             | Announced after an insert                               |
+| `libraryAdded`         | `Added {name} to the library`                                 | Announced after Add selection                           |
+| `libraryRemoved`       | `Removed {name}`                                              | Announced after a remove                                |
+| `libraryImported`      | (function)                                                    | Announced after an import                               |
+| `libraryImportFailed`  | `This file is not a library Field Notes can read.`            | Announced when an import fails                          |
+| `libraryImportLimited` | (function)                                                    | Announced after an import that met the 1,000-item limit |
+| `libraryFull`          | `The library is full.`                                        | Announced when an add or import would pass a limit      |
+| `libraryItemTooLarge`  | `The selection is too large to add to the library.`           | Announced when a selection has over 2,000 elements      |
 
 ```ts
 createThemeSwitch(viewport, { strings: { themeSystem: 'Match my device' } });

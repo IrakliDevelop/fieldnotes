@@ -16,6 +16,10 @@ import { createPieceBase } from './piece';
 import type { PieceOptions, UiPiece } from './types';
 
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
+// Match core's parseLibrary, which reads a whole file over any of them as no library at all.
+const MAX_ITEMS = 1000;
+const MAX_ITEM_ELEMENTS = 2000;
+const MAX_LIBRARY_CHARS = 16 * 1024 * 1024;
 
 /** Options for createLibraryPanel. The panel stores nothing: it shows `items` and reports changes. */
 export interface LibraryPanelOptions extends PieceOptions {
@@ -127,6 +131,7 @@ export function createLibraryPanel(
     },
   });
 
+  const fits = (items: LibraryItem[]) => serializeLibrary(items).length <= MAX_LIBRARY_CHARS;
   const readLibrary = (text: string) => {
     let data: unknown;
     try {
@@ -150,20 +155,43 @@ export function createLibraryPanel(
       viewport.announce(base.strings.libraryImportFailed);
       return;
     }
-    current.onItemsChange([...current.items, ...read.items]);
+    const room = MAX_ITEMS - current.items.length;
+    const fitting = read.items.slice(0, Math.max(0, room));
+    const left = read.items.length - fitting.length;
+    const next = [...current.items, ...fitting];
+    if ((left > 0 && fitting.length === 0) || !fits(next)) {
+      viewport.announce(base.strings.libraryFull);
+      return;
+    }
+    current.onItemsChange(next);
     viewport.announce(
-      formatString(base.strings.libraryImported, {
-        count: read.items.length,
-        skipped: read.skipped,
-      }),
+      left > 0
+        ? formatString(base.strings.libraryImportLimited, { count: fitting.length, left })
+        : formatString(base.strings.libraryImported, {
+            count: read.items.length,
+            skipped: read.skipped,
+          }),
     );
   };
 
   add.addEventListener('click', () => {
+    if (current.items.length >= MAX_ITEMS) {
+      viewport.announce(base.strings.libraryFull);
+      return;
+    }
     const item = createLibraryItem(viewport);
     if (!item) return;
+    if (item.elements.length > MAX_ITEM_ELEMENTS) {
+      viewport.announce(base.strings.libraryItemTooLarge);
+      return;
+    }
+    const next = [...current.items, item];
+    if (!fits(next)) {
+      viewport.announce(base.strings.libraryFull);
+      return;
+    }
     const name = formatString(base.strings.libraryItem, { n: current.items.length + 1 });
-    current.onItemsChange([...current.items, item]);
+    current.onItemsChange(next);
     viewport.announce(formatString(base.strings.libraryAdded, { name }));
   });
   importButton.addEventListener('click', () => input.click());
