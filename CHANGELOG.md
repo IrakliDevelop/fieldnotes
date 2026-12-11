@@ -32,6 +32,10 @@ Entries are added when a pull request merges, newest first. A version is publish
   panel, and `MountedEditor.libraryPanel` returns it (`null` without `library`). It opens where
   the layers panel does, one of the two at a time. In a narrow layout the sheet hides during a
   drag and stays closed after it. Without `library` the editor is unchanged.
+- The panel keeps the list within `parseLibrary`'s limits (1,000 items, 2,000 elements per item,
+  16 MiB): Import adds what fits and announces how many were left out, and Add selection is
+  refused with an announcement, through the new `libraryImportLimited`, `libraryFull` and
+  `libraryItemTooLarge` strings.
 - The diamond in the shape tool's flyout, labelled by the new `shapeDiamond` string.
 - The strings `libraryPanel`, `libraryItems`, `libraryItem`, `libraryAdd`, `libraryImport`,
   `libraryExport`, `libraryRemove`, `libraryEmpty`, `libraryInserted`, `libraryAdded`,

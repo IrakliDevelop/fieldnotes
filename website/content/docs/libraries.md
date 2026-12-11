@@ -41,7 +41,15 @@ The inserted copies go through [`insertElements`](/docs/creating-elements/#inser
 - Add selection makes an item from the selection with [`createLibraryItem`](/docs/creating-elements/#library-files) and appends it. It is disabled while nothing is selected.
 - Import opens a file picker for `.fieldnoteslib`, `.excalidrawlib` and `.json` files up to 16 MiB. The file is read with `parseLibrary`, and when that fails, with `convertExcalidrawLibrary`. The items read are appended, and the board [announces](/docs/accessibility/#what-the-board-announces) how many were imported and how many elements were skipped. A larger file, or one neither can read, adds nothing, and the board announces that it is not a library Field Notes can read.
 - Export downloads the list as `library.fieldnoteslib`. It is disabled while the library is empty.
-- Each item has a remove button, and Delete or Backspace removes the focused item. Removing asks for no confirmation and is not an undo step: the item is gone from the list you store.
+- Each item has a remove button, and Delete or Backspace removes the focused item. Removing asks for no confirmation and cannot be undone: the item is gone from the list you store.
+
+## Limits
+
+The panel keeps the list within what `parseLibrary` reads, since it reads a file over any limit as no library at all: 1,000 items, 2,000 elements per item and 16 MiB of library file text.
+
+- Import appends the items that fit under 1,000, in file order, and the board announces how many were left out. When none fit, it adds nothing and announces that the library is full.
+- Add selection adds nothing and announces why when the library already holds 1,000 items or the selection has more than 2,000 elements.
+- When the new list would save as more than 16 MiB, Add selection or Import adds nothing and the board announces that the library is full.
 
 [Convert an Excalidraw library](/docs/creating-elements/#convert-an-excalidraw-library) lists what an Excalidraw item keeps and loses on import.
 
