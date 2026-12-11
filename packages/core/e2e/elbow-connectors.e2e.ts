@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import type { Point, Viewport } from '../src';
 import { test, expect } from './fixtures/canvas-page';
 import { singleFingerDraw } from './helpers/touch';
@@ -8,6 +9,64 @@ declare global {
   }
 }
 
+const drag = async (page: Page, touch: boolean, from: Point, to: Point) => {
+  if (touch) return singleFingerDraw(page, [from, to]);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await page.mouse.up();
+};
+const readRoute = async (page: Page) =>
+  page.evaluate(async (color) => {
+    const viewport = window.__fieldnotes_viewport;
+    if (!viewport) throw new Error('Demo viewport is not ready');
+    const arrow = viewport.store.getElementsByType('arrow')[0];
+    // Both tests draw the blocker as the second shape.
+    const blocker = viewport.store.getElementsByType('shape')[1];
+    if (!arrow || !blocker) throw new Error('Arrow fixture is incomplete');
+    const svg = await window.__fieldnotes_export.exportSvg(viewport);
+    const paths = [
+      ...new DOMParser()
+        .parseFromString(svg, 'image/svg+xml')
+        .querySelectorAll(`path[stroke="${color}"][stroke-linecap="round"]`),
+    ];
+    if (paths.length !== 1) throw new Error(`Expected one arrow path, got ${paths.length}`);
+    const data = paths[0]?.getAttribute('d');
+    if (!data) throw new Error('Elbow route SVG path is missing');
+    const matches = [...data.matchAll(/([ML])(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)];
+    if (matches.map((match) => match[0]).join(' ') !== data) {
+      throw new Error(`Unexpected SVG command in arrow route: ${data}`);
+    }
+    const points = matches.map((match) => ({ x: Number(match[2]), y: Number(match[3]) }));
+    return {
+      arrow: { fixedSegments: arrow.fixedSegments, routing: arrow.routing, width: arrow.width },
+      blocker: { position: blocker.position, size: blocker.size },
+      points,
+    };
+  }, '#7c3aed');
+const expectAutomaticRoute = (route: Awaited<ReturnType<typeof readRoute>>) => {
+  expect(route.arrow.routing).toBe('elbow');
+  expect(route.points.length).toBeGreaterThanOrEqual(4);
+  const clearance = 12 + route.arrow.width / 2;
+  const left = route.blocker.position.x - clearance;
+  const right = route.blocker.position.x + route.blocker.size.w + clearance;
+  const top = route.blocker.position.y - clearance;
+  const bottom = route.blocker.position.y + route.blocker.size.h + clearance;
+  for (let index = 1; index < route.points.length; index++) {
+    const from = route.points[index - 1];
+    const to = route.points[index];
+    if (!from || !to) throw new Error('Route point is missing');
+    expect(Number.isFinite(from.x) && Number.isFinite(from.y)).toBe(true);
+    expect(from.x === to.x || from.y === to.y).toBe(true);
+    expect(from.x !== to.x || from.y !== to.y).toBe(true);
+    const minX = Math.min(from.x, to.x);
+    const maxX = Math.max(from.x, to.x);
+    const minY = Math.min(from.y, to.y);
+    const maxY = Math.max(from.y, to.y);
+    expect(minX >= right || maxX <= left || minY >= bottom || maxY <= top).toBe(true);
+  }
+};
+
 test.describe('elbow connectors', () => {
   test('draws an elbow arrow around an obstacle, moves a bound shape, fixes a segment and undoes', async ({
     canvasPage,
@@ -17,13 +76,7 @@ test.describe('elbow connectors', () => {
     const box = await canvasPage.wrapper().boundingBox();
     if (!box) throw new Error('Canvas wrapper not found');
 
-    const draw = async (from: Point, to: Point) => {
-      if (touch) return singleFingerDraw(page, [from, to]);
-      await page.mouse.move(from.x, from.y);
-      await page.mouse.down();
-      await page.mouse.move(to.x, to.y, { steps: 6 });
-      await page.mouse.up();
-    };
+    const draw = (from: Point, to: Point) => drag(page, touch, from, to);
     const tap = async (point: Point) => {
       if (!touch) return page.mouse.click(point.x, point.y);
       const client = await page.context().newCDPSession(page);
@@ -52,56 +105,6 @@ test.describe('elbow connectors', () => {
       });
       await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
-    const readRoute = async () =>
-      page.evaluate(async (color) => {
-        const viewport = window.__fieldnotes_viewport;
-        if (!viewport) throw new Error('Demo viewport is not ready');
-        const arrow = viewport.store.getElementsByType('arrow')[0];
-        const blocker = viewport.store.getElementsByType('shape')[1];
-        if (!arrow || !blocker) throw new Error('Arrow fixture is incomplete');
-        const svg = await window.__fieldnotes_export.exportSvg(viewport);
-        const paths = [
-          ...new DOMParser()
-            .parseFromString(svg, 'image/svg+xml')
-            .querySelectorAll(`path[stroke="${color}"][stroke-linecap="round"]`),
-        ];
-        if (paths.length !== 1) throw new Error(`Expected one arrow path, got ${paths.length}`);
-        const data = paths[0]?.getAttribute('d');
-        if (!data) throw new Error('Elbow route SVG path is missing');
-        const matches = [...data.matchAll(/([ML])(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)];
-        if (matches.map((match) => match[0]).join(' ') !== data) {
-          throw new Error(`Unexpected SVG command in arrow route: ${data}`);
-        }
-        const points = matches.map((match) => ({ x: Number(match[2]), y: Number(match[3]) }));
-        return {
-          arrow: { fixedSegments: arrow.fixedSegments, routing: arrow.routing, width: arrow.width },
-          blocker: { position: blocker.position, size: blocker.size },
-          points,
-        };
-      }, '#7c3aed');
-    const expectAutomaticRoute = (route: Awaited<ReturnType<typeof readRoute>>) => {
-      expect(route.arrow.routing).toBe('elbow');
-      expect(route.points.length).toBeGreaterThanOrEqual(4);
-      const clearance = 12 + route.arrow.width / 2;
-      const left = route.blocker.position.x - clearance;
-      const right = route.blocker.position.x + route.blocker.size.w + clearance;
-      const top = route.blocker.position.y - clearance;
-      const bottom = route.blocker.position.y + route.blocker.size.h + clearance;
-      for (let index = 1; index < route.points.length; index++) {
-        const from = route.points[index - 1];
-        const to = route.points[index];
-        if (!from || !to) throw new Error('Route point is missing');
-        expect(Number.isFinite(from.x) && Number.isFinite(from.y)).toBe(true);
-        expect(from.x === to.x || from.y === to.y).toBe(true);
-        expect(from.x !== to.x || from.y !== to.y).toBe(true);
-        const minX = Math.min(from.x, to.x);
-        const maxX = Math.max(from.x, to.x);
-        const minY = Math.min(from.y, to.y);
-        const maxY = Math.max(from.y, to.y);
-        expect(minX >= right || maxX <= left || minY >= bottom || maxY <= top).toBe(true);
-      }
-    };
-
     const y = box.y + Math.min(450, box.height - 160);
     const source = { x: box.x + 180, y: y - 60 };
     const blocker = { x: box.x + 410, y };
@@ -141,7 +144,7 @@ test.describe('elbow connectors', () => {
       () => window.__fieldnotes_viewport?.store.getElementsByType('arrow').length === 1,
     );
 
-    expectAutomaticRoute(await readRoute());
+    expectAutomaticRoute(await readRoute(page));
 
     const fromBeforeMove = await page.evaluate(() => {
       const arrow = window.__fieldnotes_viewport?.store.getElementsByType('arrow')[0];
@@ -154,7 +157,7 @@ test.describe('elbow connectors', () => {
       const arrow = window.__fieldnotes_viewport?.store.getElementsByType('arrow')[0];
       return arrow?.from.x !== before.x || arrow?.from.y !== before.y;
     }, fromBeforeMove);
-    expectAutomaticRoute(await readRoute());
+    expectAutomaticRoute(await readRoute(page));
 
     const arrowHit = await page.evaluate(() => {
       const viewport = window.__fieldnotes_viewport;
@@ -175,7 +178,7 @@ test.describe('elbow connectors', () => {
     await page.waitForFunction(() => window.__fieldnotes_viewport?.getSelectedIds().length === 1);
     await expect(routing).toHaveValue('elbow');
 
-    const routeBeforePin = await readRoute();
+    const routeBeforePin = await readRoute(page);
     const from = routeBeforePin.points[1];
     const to = routeBeforePin.points[2];
     if (!from || !to) throw new Error('Elbow route has no draggable interior segment');
@@ -299,7 +302,7 @@ test.describe('elbow connectors', () => {
     await expect(resetRoute).toBeEnabled();
 
     if (touch) {
-      const currentRoute = await readRoute();
+      const currentRoute = await readRoute(page);
       const currentFrom = currentRoute.points[1];
       const currentTo = currentRoute.points[2];
       if (!currentFrom || !currentTo)
@@ -391,5 +394,62 @@ test.describe('elbow connectors', () => {
         { expected: original, history: undoCount },
       );
     }
+  });
+
+  test('routes an elbow arrow between labelled shapes around a shape between them', async ({
+    canvasPage,
+  }, testInfo) => {
+    const page = canvasPage.page;
+    const touch = testInfo.project.name === 'ipad';
+    const box = await canvasPage.wrapper().boundingBox();
+    if (!box) throw new Error('Canvas wrapper not found');
+
+    const y = box.y + Math.min(450, box.height - 160);
+    const source = { x: box.x + 180, y };
+    const target = { x: box.x + 650, y };
+    for (const [center, half] of [
+      [source, { w: 35, h: 35 }],
+      [
+        { x: box.x + 410, y },
+        { w: 45, h: 90 },
+      ],
+      [target, { w: 35, h: 35 }],
+    ] as const) {
+      await canvasPage.selectTool('shape');
+      await drag(
+        page,
+        touch,
+        { x: center.x - half.w, y: center.y - half.h },
+        { x: center.x + half.w, y: center.y + half.h },
+      );
+    }
+    const ends = await page.evaluate(() => {
+      const viewport = window.__fieldnotes_viewport;
+      if (!viewport) throw new Error('Demo viewport is not ready');
+      const [first, , last] = viewport.store.getElementsByType('shape');
+      if (!first || !last) throw new Error('Shapes were not created');
+      viewport.setBoundText(first.id, 'Start');
+      viewport.setBoundText(last.id, 'End');
+      return [first.id, last.id];
+    });
+    await page.waitForFunction(
+      () => window.__fieldnotes_viewport?.store.getElementsByType('text').length === 2,
+    );
+
+    await canvasPage.selectTool('arrow');
+    await page.locator('#tool-color').fill('#7c3aed');
+    await page.locator('#arrow-routing').selectOption('elbow');
+    await drag(page, touch, source, target);
+    await page.waitForFunction(
+      () => window.__fieldnotes_viewport?.store.getElementsByType('arrow').length === 1,
+    );
+
+    expect(
+      await page.evaluate(() => {
+        const arrow = window.__fieldnotes_viewport?.store.getElementsByType('arrow')[0];
+        return [arrow?.fromBinding?.elementId, arrow?.toBinding?.elementId];
+      }),
+    ).toEqual(ends);
+    expectAutomaticRoute(await readRoute(page));
   });
 });
