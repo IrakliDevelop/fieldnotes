@@ -98,6 +98,8 @@ export function createLibraryPanel(
   const nameOf = (index: number) =>
     current.items[index]?.name ?? formatString(base.strings.libraryItem, { n: index + 1 });
   const removeAt = (index: number) => {
+    // A held render means this index belongs to an older list than `current.items`.
+    if (stale) return;
     const name = nameOf(index);
     current.onItemsChange(current.items.filter((_, i) => i !== index));
     viewport.announce(formatString(base.strings.libraryRemoved, { name }));

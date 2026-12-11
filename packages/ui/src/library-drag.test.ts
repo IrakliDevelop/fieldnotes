@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { buildElements, getElementsBoundingBox } from '@fieldnotes/core';
 import type { LibraryItem, Viewport } from '@fieldnotes/core';
 import { createLibraryPanel } from './library-panel';
@@ -379,6 +379,31 @@ describe('library drag', () => {
     vi.advanceTimersByTime(0);
     expect(panel.element.querySelectorAll('.fieldnotes-ui-library-item')).toHaveLength(2);
   });
+
+  it.each(['Delete', 'click'])(
+    'ignores a %s removal while a press holds back the new list',
+    (how) => {
+      const onItemsChange = vi.fn();
+      const panel = mount({ onItemsChange });
+      const button = item(panel.element);
+      button.focus();
+      pointer(button, 'pointerdown', { clientX: 300, clientY: 300 });
+      // The held grid still shows Pair at index 0; the new list has Other there.
+      panel.update({ items: [{ ...pair(), name: 'Other' }, pair()], onItemsChange });
+      const reached: string[] = [];
+      const listen = (event: KeyboardEvent) => reached.push(event.key);
+      window.addEventListener('keydown', listen);
+      onTestFinished(() => window.removeEventListener('keydown', listen));
+      if (how === 'Delete') keydown(button, 'Delete');
+      else {
+        const remove = panel.element.querySelector('.fieldnotes-ui-library-remove');
+        if (!remove) throw new Error('no remove button');
+        click(remove);
+      }
+      expect(onItemsChange).not.toHaveBeenCalled();
+      expect(reached).toEqual([]);
+    },
+  );
 
   it('lets a tap during a host update still insert, then renders', async () => {
     vi.useFakeTimers();
