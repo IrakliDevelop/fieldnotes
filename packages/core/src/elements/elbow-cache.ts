@@ -164,6 +164,18 @@ function isObstacle(store: ElementStore, element: CanvasElement, arrow: ArrowEle
   for (let parent = arrow.parentId; parent; parent = store.getById(parent)?.parentId) {
     if (parent === element.id) return false;
   }
+  // Endpoint labels and frames enclose the endpoint, which would leave the search no first move.
+  for (const endpoint of [arrow.fromBinding?.elementId, arrow.toBinding?.elementId]) {
+    if (!endpoint) continue;
+    if (element.parentId === endpoint) return false;
+    for (
+      let parent = store.getById(endpoint)?.parentId;
+      parent;
+      parent = store.getById(parent)?.parentId
+    ) {
+      if (parent === element.id) return false;
+    }
+  }
   return true;
 }
 

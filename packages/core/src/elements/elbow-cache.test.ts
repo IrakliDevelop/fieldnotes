@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createArrow, createShape, createStroke, createText } from './element-factory';
 import { getElbowRoute, setElbowVisibleLayers, takeAffectedElbowLayers } from './elbow-cache';
 import { ElementStore } from './element-store';
+import { createFrame } from './frame-element';
 import { ElementRegistry } from './element-registry';
 import { HistoryRecorder } from '../history/history-recorder';
 import { HistoryStack } from '../history/history-stack';
@@ -21,6 +22,81 @@ function elbow(store: ElementStore) {
 
 function detours(route: ReturnType<typeof getElbowRoute>): boolean {
   return route?.points.some((point) => point.y !== 0) ?? false;
+}
+
+function crossesBlocker(route: ReturnType<typeof getElbowRoute>): boolean {
+  const points = route?.points ?? [];
+  return points.some((point, index) => {
+    const previous = points[index - 1];
+    if (!previous) return false;
+    if (point.y === previous.y)
+      return (
+        point.y > -10 &&
+        point.y < 10 &&
+        Math.max(point.x, previous.x) > 40 &&
+        Math.min(point.x, previous.x) < 60
+      );
+    return (
+      point.x > 40 &&
+      point.x < 60 &&
+      Math.max(point.y, previous.y) > -10 &&
+      Math.min(point.y, previous.y) < 10
+    );
+  });
+}
+
+function boundScene(blockerParentId?: string) {
+  const store = new ElementStore();
+  const source = createShape({
+    position: { x: -10, y: -10 },
+    size: { w: 20, h: 20 },
+    shape: 'rectangle',
+  });
+  source.id = 'source';
+  const target = createShape({
+    position: { x: 90, y: -10 },
+    size: { w: 20, h: 20 },
+    shape: 'rectangle',
+  });
+  target.id = 'target';
+  store.add(source);
+  store.add(target);
+  const arrow = createArrow({
+    from: { x: 0, y: 0 },
+    to: { x: 100, y: 0 },
+    routing: 'elbow',
+    fromBinding: { elementId: source.id },
+    toBinding: { elementId: target.id },
+  });
+  store.add(arrow);
+  const route = () => {
+    const current = store.getById(arrow.id);
+    if (!current || current.type !== 'arrow') throw new Error('expected arrow');
+    return getElbowRoute(store, current);
+  };
+  const addBlocker = (parentId = blockerParentId) => {
+    const blocker = createShape({
+      position: { x: 40, y: -10 },
+      size: { w: 20, h: 20 },
+      shape: 'rectangle',
+      parentId,
+    });
+    store.add(blocker);
+  };
+  return { store, route, addBlocker };
+}
+
+function label(parentId: string, center: { x: number; y: number }) {
+  return createText({
+    position: { x: center.x - 5, y: center.y - 5 },
+    size: { w: 10, h: 10 },
+    parentId,
+    containerId: parentId,
+  });
+}
+
+function frameAround(x: number, w: number) {
+  return createFrame({ position: { x, y: -50 }, size: { w, h: 80 } });
 }
 
 function extension(
@@ -823,27 +899,8 @@ describe('elbow route cache', () => {
     };
     const route = () => getElbowRoute(store, currentArrow());
     const expectDetour = () => {
-      const points = route()?.points ?? [];
       expect(detours(route())).toBe(true);
-      expect(
-        points.some((point, index) => {
-          const previous = points[index - 1];
-          if (!previous) return false;
-          if (point.y === previous.y)
-            return (
-              point.y > -10 &&
-              point.y < 10 &&
-              Math.max(point.x, previous.x) > 40 &&
-              Math.min(point.x, previous.x) < 60
-            );
-          return (
-            point.x > 40 &&
-            point.x < 60 &&
-            Math.max(point.y, previous.y) > -10 &&
-            Math.min(point.y, previous.y) < 10
-          );
-        }),
-      ).toBe(false);
+      expect(crossesBlocker(route())).toBe(false);
     };
 
     expectDetour();
@@ -860,6 +917,87 @@ describe('elbow route cache', () => {
     store.add(target);
     expectDetour();
     expect(route()?.points.at(-1)).toEqual({ x: 100, y: -10 });
+  });
+
+  it.each([
+    ['the source', ['source']],
+    ['the target', ['target']],
+    ['both endpoints', ['source', 'target']],
+  ])('routes around a blocker with a label on %s', (_name, labelled) => {
+    const { store, route, addBlocker } = boundScene();
+    addBlocker();
+    for (const id of labelled)
+      store.add(label(id, id === 'source' ? { x: 0, y: 0 } : { x: 100, y: 0 }));
+
+    expect(detours(route())).toBe(true);
+    expect(crossesBlocker(route())).toBe(false);
+  });
+
+  it('routes around a blocker when the source sits in a frame the arrow is not in', () => {
+    const { store, route, addBlocker } = boundScene();
+    addBlocker();
+    const frame = frameAround(-60, 80);
+    store.add(frame);
+    store.update('source', { parentId: frame.id });
+
+    expect(detours(route())).toBe(true);
+    expect(crossesBlocker(route())).toBe(false);
+  });
+
+  it('still avoids a label whose parent is not an endpoint', () => {
+    const { store, route } = boundScene();
+    const owner = createShape({
+      position: { x: 1_000, y: 1_000 },
+      size: { w: 20, h: 20 },
+      shape: 'rectangle',
+    });
+    store.add(owner);
+    store.add(
+      createText({
+        position: { x: 40, y: -10 },
+        size: { w: 20, h: 20 },
+        parentId: owner.id,
+      }),
+    );
+
+    expect(detours(route())).toBe(true);
+    expect(crossesBlocker(route())).toBe(false);
+  });
+
+  it('still avoids another child of the frame holding an endpoint', () => {
+    const { store, route, addBlocker } = boundScene();
+    const frame = frameAround(-60, 130);
+    store.add(frame);
+    store.update('source', { parentId: frame.id });
+    addBlocker(frame.id);
+
+    expect(detours(route())).toBe(true);
+    expect(crossesBlocker(route())).toBe(false);
+  });
+
+  it('recomputes cached routes when endpoint labels and frames change', () => {
+    const { store, route, addBlocker } = boundScene();
+    addBlocker();
+    const expectDetour = () => {
+      expect(detours(route())).toBe(true);
+      expect(crossesBlocker(route())).toBe(false);
+    };
+    expectDetour();
+
+    const sourceLabel = label('source', { x: 0, y: 0 });
+    store.add(sourceLabel);
+    expectDetour();
+    store.remove(sourceLabel.id);
+    expectDetour();
+
+    const frame = frameAround(-60, 80);
+    store.add(frame);
+    // An unrelated frame enclosing the endpoint is a real obstacle, so no detour exists.
+    expect(crossesBlocker(route())).toBe(true);
+    store.update('source', { parentId: frame.id });
+    expectDetour();
+    store.update('source', { parentId: undefined });
+    expect(crossesBlocker(route())).toBe(true);
   });
 
   it('uses effective clipped rotated bounds and visible layers', () => {
