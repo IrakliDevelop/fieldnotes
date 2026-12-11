@@ -49,7 +49,7 @@
   },
   "full": { "gzip": 136105, "forbidden": [] },
   "editor": {
-    "gzip": 18333,
+    "gzip": 21982,
     "external": ["@fieldnotes/core"],
     "forbidden": [
       "packages/vtt",

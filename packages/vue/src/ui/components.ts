@@ -4,6 +4,7 @@ import {
   createColorPicker,
   createFormatPanel,
   createLayersPanel,
+  createLibraryPanel,
   createThemeSwitch,
   createToolbar,
   createZoomBar,
@@ -14,6 +15,7 @@ import type {
   EditorOptions,
   FormatPanelOptions,
   LayersPanelOptions,
+  LibraryPanelOptions,
   MountedEditor,
   ThemeSwitchOptions,
   ToolbarOptions,
@@ -69,6 +71,20 @@ export const LayersPanel = defineComponent({
   props: { options: Object as PropType<LayersPanelOptions> },
   setup(props) {
     const host = usePiece(createLayersPanel, () => props.options);
+    return () => h('div', { ref: host });
+  },
+});
+
+/** Mounts the @fieldnotes/ui library panel inside <FieldNotesCanvas>. */
+export const LibraryPanel = defineComponent({
+  name: 'LibraryPanel',
+  props: { options: { type: Object as PropType<LibraryPanelOptions>, required: true } },
+  setup(props) {
+    // usePiece's create takes optional options; this piece requires them.
+    const host = usePiece(
+      (viewport) => createLibraryPanel(viewport, props.options),
+      () => props.options,
+    );
     return () => h('div', { ref: host });
   },
 });

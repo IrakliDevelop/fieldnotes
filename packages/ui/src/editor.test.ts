@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Viewport, createDefaultTools } from '@fieldnotes/core';
+import { Viewport, buildElements, createDefaultTools } from '@fieldnotes/core';
+import type { LibraryItem } from '@fieldnotes/core';
 import { mountEditor } from './editor';
 import { trackSubscriptions } from './test-utils/track-subscriptions';
 
@@ -60,7 +61,7 @@ const islands = (root: HTMLElement) => root.querySelectorAll(':scope > .fieldnot
 const resize = () => {
   for (const observer of observers) observer.callback([], observer);
 };
-const toggle = (container: HTMLElement, which: 'format' | 'layers') =>
+const toggle = (container: HTMLElement, which: 'format' | 'layers' | 'library') =>
   container.querySelector<HTMLButtonElement>(`.fieldnotes-ui-toggle-${which}`);
 const press = (button: HTMLElement | null, detail: number) =>
   button?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
@@ -561,5 +562,143 @@ describe('mountEditor', () => {
     editor.update({});
     expect(setStrings).not.toHaveBeenCalled();
     expect(viewport.getStrings().names.frame).toBe('R');
+  });
+
+  describe('library', () => {
+    const box: LibraryItem = {
+      id: 'box',
+      name: 'Box',
+      elements: buildElements([{ type: 'shape', x: 0, y: 0, width: 30, height: 30 }]),
+    };
+    const library = (extra: { onDragStart?: () => void; onDragEnd?: () => void } = {}) => ({
+      items: [box],
+      onItemsChange: vi.fn(),
+      ...extra,
+    });
+    const panelOf = (container: HTMLElement) =>
+      container.querySelector<HTMLElement>('.fieldnotes-ui-library-panel');
+    const pointer = (target: Element, type: string, clientX: number) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          isPrimary: true,
+          button: 0,
+          pointerType: 'mouse',
+          clientX,
+          clientY: 300,
+        }),
+      );
+    const itemButton = (container: HTMLElement) => {
+      const button = panelOf(container)?.querySelector<HTMLButtonElement>(
+        '.fieldnotes-ui-library-item',
+      );
+      if (!button) throw new Error('no library item');
+      button.setPointerCapture = vi.fn();
+      return button;
+    };
+    const startDrag = (button: HTMLElement) => {
+      pointer(button, 'pointerdown', 300);
+      pointer(button, 'pointermove', 320);
+    };
+
+    it('adds no library toggle or panel without library', () => {
+      const { viewport, container } = setup();
+      const editor = mountEditor(viewport, container);
+      const toggles = container.querySelector('.fieldnotes-ui-panel-toggles');
+      expect([...(toggles?.children ?? [])].map((child) => child.classList[1])).toEqual([
+        'fieldnotes-ui-toggle-format',
+        'fieldnotes-ui-toggle-layers',
+      ]);
+      expect(container.querySelector('.fieldnotes-ui-library-panel')).toBeNull();
+      expect(editor.libraryPanel).toBeNull();
+    });
+
+    it('opens the library panel from a third toggle, closing layers, and Escape returns focus', () => {
+      const { viewport, container } = setup();
+      const editor = mountEditor(viewport, container, { library: library() });
+      const libraryToggle = toggle(container, 'library');
+      expect(libraryToggle?.previousElementSibling).toBe(toggle(container, 'layers'));
+      expect(libraryToggle?.getAttribute('aria-label')).toBe('Library');
+      expect(libraryToggle?.getAttribute('aria-controls')).toBe(editor.libraryPanel?.element.id);
+      expect(editor.libraryPanel?.element.parentElement).toBe(editor.element);
+      expect(editor.libraryPanel?.element.hidden).toBe(true);
+      openLayers(container);
+      press(libraryToggle ?? null, 1);
+      expect(editor.layersPanel?.element.hidden).toBe(true);
+      expect(editor.libraryPanel?.element.hidden).toBe(false);
+      expect(libraryToggle?.getAttribute('aria-expanded')).toBe('true');
+      escape(editor.libraryPanel?.element);
+      expect(editor.libraryPanel?.element.hidden).toBe(true);
+      expect(libraryToggle?.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(libraryToggle);
+    });
+
+    it('adds and removes the library panel on update', () => {
+      const { viewport, container } = setup();
+      const editor = mountEditor(viewport, container);
+      editor.update({ library: library() });
+      const panel = editor.libraryPanel?.element;
+      expect(panel?.parentElement).toBe(editor.element);
+      expect(toggle(container, 'library')).not.toBeNull();
+      press(toggle(container, 'library'), 1);
+      editor.update({});
+      expect(editor.libraryPanel).toBeNull();
+      expect(panel?.isConnected).toBe(false);
+      expect(toggle(container, 'library')).toBeNull();
+      expect(editor.element.hasAttribute('data-fieldnotes-ui-sheet')).toBe(false);
+    });
+
+    it('below wide, hides the sheet only visually while dragging and closes it after', () => {
+      const { viewport, container, setWidth } = setup();
+      setWidth(640);
+      const onDragStart = vi.fn();
+      const onDragEnd = vi.fn();
+      const editor = mountEditor(viewport, container, {
+        library: library({ onDragStart, onDragEnd }),
+      });
+      press(toggle(container, 'library'), 1);
+      const button = itemButton(container);
+      button.focus();
+      startDrag(button);
+      expect(onDragStart).toHaveBeenCalledTimes(1);
+      expect(editor.element.hasAttribute('data-fieldnotes-ui-dragging')).toBe(true);
+      expect(editor.libraryPanel?.element.hidden).toBe(false);
+      expect(getComputedStyle(button).visibility).toBe('hidden');
+      expect(document.activeElement).toBe(button);
+      pointer(button, 'pointercancel', 320);
+      expect(onDragEnd).toHaveBeenCalledTimes(1);
+      expect(editor.element.hasAttribute('data-fieldnotes-ui-dragging')).toBe(false);
+      expect(editor.libraryPanel?.element.hidden).toBe(true);
+      expect(toggle(container, 'library')?.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('keeps the library panel open and visible through a drag on a wide container', () => {
+      const { viewport, container } = setup();
+      const onDragEnd = vi.fn();
+      const editor = mountEditor(viewport, container, { library: library({ onDragEnd }) });
+      press(toggle(container, 'library'), 1);
+      const button = itemButton(container);
+      startDrag(button);
+      expect(editor.element.hasAttribute('data-fieldnotes-ui-dragging')).toBe(true);
+      expect(getComputedStyle(button).visibility).toBe('visible');
+      pointer(button, 'pointercancel', 320);
+      expect(onDragEnd).toHaveBeenCalledTimes(1);
+      expect(editor.libraryPanel?.element.hidden).toBe(false);
+      expect(toggle(container, 'library')?.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('ends a drag once when destroyed mid-drag', () => {
+      const { viewport, container } = setup();
+      const onDragEnd = vi.fn();
+      const editor = mountEditor(viewport, container, { library: library({ onDragEnd }) });
+      press(toggle(container, 'library'), 1);
+      startDrag(itemButton(container));
+      const root = editor.element;
+      editor.destroy();
+      expect(onDragEnd).toHaveBeenCalledTimes(1);
+      expect(root.hasAttribute('data-fieldnotes-ui-dragging')).toBe(false);
+    });
   });
 });

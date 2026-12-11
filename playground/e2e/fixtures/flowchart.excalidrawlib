@@ -1,0 +1,23 @@
+{
+  "type": "excalidrawlib",
+  "version": 2,
+  "source": "fieldnotes-playground-e2e",
+  "libraryItems": [
+    {
+      "id": "flowchart",
+      "status": "unpublished",
+      "created": 1,
+      "name": "Flowchart",
+      "elements": [
+        { "id": "plan", "type": "rectangle", "x": 0, "y": 0, "width": 160, "height": 80, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "#a5d8ff", "strokeWidth": 2, "groupIds": [], "isDeleted": false },
+        { "id": "plan-label", "type": "text", "x": 60, "y": 28, "width": 40, "height": 25, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "groupIds": [], "isDeleted": false, "text": "Plan", "originalText": "Plan", "fontSize": 20, "textAlign": "center", "containerId": "plan" },
+        { "id": "check", "type": "diamond", "x": 240, "y": -20, "width": 120, "height": 120, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "#ffec99", "strokeWidth": 2, "groupIds": [], "isDeleted": false },
+        { "id": "check-label", "type": "text", "x": 270, "y": 28, "width": 60, "height": 25, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "groupIds": [], "isDeleted": false, "text": "Check?", "originalText": "Check?", "fontSize": 20, "textAlign": "center", "containerId": "check" },
+        { "id": "ship", "type": "rectangle", "x": 440, "y": 0, "width": 160, "height": 80, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "#b2f2bb", "strokeWidth": 2, "groupIds": [], "isDeleted": false },
+        { "id": "ship-label", "type": "text", "x": 500, "y": 28, "width": 40, "height": 25, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "groupIds": [], "isDeleted": false, "text": "Ship", "originalText": "Ship", "fontSize": 20, "textAlign": "center", "containerId": "ship" },
+        { "id": "plan-to-check", "type": "arrow", "x": 160, "y": 40, "width": 80, "height": 0, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "groupIds": [], "isDeleted": false, "points": [[0, 0], [80, 0]], "startBinding": { "elementId": "plan", "focus": 0, "gap": 0 }, "endBinding": { "elementId": "check", "focus": 0, "gap": 0 } },
+        { "id": "check-to-ship", "type": "arrow", "x": 360, "y": 40, "width": 80, "height": 0, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "groupIds": [], "isDeleted": false, "points": [[0, 0], [80, 0]], "startBinding": { "elementId": "check", "focus": 0, "gap": 0 }, "endBinding": { "elementId": "ship", "focus": 0, "gap": 0 } }
+      ]
+    }
+  ]
+}

@@ -10,5 +10,7 @@ export { default as FormatPanel } from './FormatPanel.svelte';
 export type { FormatPanelProps } from './FormatPanel.svelte';
 export { default as LayersPanel } from './LayersPanel.svelte';
 export type { LayersPanelProps } from './LayersPanel.svelte';
+export { default as LibraryPanel } from './LibraryPanel.svelte';
+export type { LibraryPanelProps } from './LibraryPanel.svelte';
 export { default as ColorPicker } from './ColorPicker.svelte';
 export type { ColorPickerProps } from './ColorPicker.svelte';

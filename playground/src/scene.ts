@@ -1,5 +1,5 @@
 import type { Viewport } from '@fieldnotes/core';
-import type { FormatPanelOptions, ToolbarItem } from '@fieldnotes/ui';
+import type { FormatPanelOptions, LocalLibrary, ToolbarItem } from '@fieldnotes/ui';
 
 export type SceneId = 'whiteboard' | 'tabletop' | 'embeds';
 
@@ -37,6 +37,8 @@ export interface SceneInstance {
   readonly keys: Readonly<Record<string, string>>;
   /** Options for the scene's format panel: its style keys and its own sections. */
   readonly format: Pick<FormatPanelOptions, 'keys' | 'sections'>;
+  /** Shown in the library sheet; absent, the scene has no library toggle. */
+  readonly library?: LocalLibrary;
   /** Replaces the board with the scene's sample and fits the view. */
   loadSample(): void;
   dispose(): void;

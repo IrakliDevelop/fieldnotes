@@ -5,7 +5,7 @@ group: Guides
 order: 12
 ---
 
-`@fieldnotes/ui` builds editor controls around a board: a toolbar with the registered tools, a zoom bar with undo and redo, a light, dark and system theme switch, a format panel for the selection's style and a layers panel. The toolbar, zoom bar and arrange buttons run the viewport's actions, so a button does what its shortcut or command palette entry does.
+`@fieldnotes/ui` builds editor controls around a board: a toolbar with the registered tools, a zoom bar with undo and redo, a light, dark and system theme switch, a format panel for the selection's style, a layers panel and, when you pass a library, a [library panel](/docs/libraries/). The toolbar, zoom bar and arrange buttons run the viewport's actions, so a button does what its shortcut or command palette entry does.
 
 ## Install
 
@@ -13,7 +13,7 @@ order: 12
 npm install @fieldnotes/core @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is plain DOM with no runtime dependencies, runs nothing at import, and needs `@fieldnotes/core` 0.115.0 or later.
+`@fieldnotes/ui` is plain DOM with no runtime dependencies, runs nothing at import, and needs `@fieldnotes/core` 0.116.0 or later.
 
 ## Mount the editor
 
@@ -21,11 +21,12 @@ npm install @fieldnotes/core @fieldnotes/ui
 
 ::code{example="editor-interface" region="mount"}
 
-- The layout follows the container's width. At 901px or more with a fine pointer, the toolbar sits top centre, the format panel on the left and the layers panel on the right. Below that, or with a coarse pointer, the toolbar moves to the bottom and both panels open as sheets above it, one at a time.
+- The layout follows the container's width. At 901px or more with a fine pointer, the toolbar sits top centre, the format panel on the left and the layers panel on the right. Below that, or with a coarse pointer, the toolbar moves to the bottom and the panels open as sheets above it, one at a time.
 - Each option takes a piece's options, or `false` to leave the piece out. `update(options)` replaces them, and `destroy()` removes the controls.
-- The select button opens a flyout with Rectangle selection and [Lasso selection](/docs/tools-and-input/#lasso-and-flip), so touch and pen can draw a lasso without Alt. The shape button's flyout has rectangle, ellipse and line.
+- The select button opens a flyout with Rectangle selection and [Lasso selection](/docs/tools-and-input/#lasso-and-flip), so touch and pen can draw a lasso without Alt. The shape button's flyout has rectangle, ellipse, [diamond](/docs/creating-elements/#diamonds) and line.
 - The format panel shows the style controls of the selection, or of the active tool when nothing is selected, followed by the tool's other options and the arrange buttons. The arrange buttons include [flip](/docs/tools-and-input/#lasso-and-flip) horizontally and vertically. `keys` limits which style controls appear. A slider applies when you let go, so one drag is one [undo step](/docs/undo-and-history/). With one unlocked image selected, an Alt text field sets the image's [alt text](/docs/accessibility/#alt-text-for-images); it saves when it changes or when you press anywhere else, as one undo step.
 - The layers panel lists the [layers](/docs/layers/) top first. Each row can rename, hide, lock, move or delete its layer, or set its opacity, and dragging the handle reorders it.
+- `library` adds a library toggle after the layers toggle and a [library panel](/docs/libraries/) that opens where the layers panel does, one at a time. Without it there is no library toggle.
 
 ## Place the pieces yourself
 
@@ -71,17 +72,17 @@ For a board inside a shadow root, `mountEditor` puts the style in the shadow roo
 
 ## Translate the labels
 
-`strings` replaces the interface's own labels, such as the panel titles and the layer buttons. `DEFAULT_UI_STRINGS` holds the English ones, and the [`@fieldnotes/ui` README](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/ui/README.md#strings) lists every key. The flyout variants (`selectRectangle`, `selectLasso`, `shapeRectangle`, `shapeEllipse`, `shapeLine`) and the zoom level (`zoomPercent`) are keys too. An entry that takes a layer name or a number can be a function of it.
+`strings` replaces the interface's own labels, such as the panel titles and the layer buttons. `DEFAULT_UI_STRINGS` holds the English ones, and the [`@fieldnotes/ui` README](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/ui/README.md#strings) lists every key. The flyout variants (`selectRectangle`, `selectLasso`, `shapeRectangle`, `shapeEllipse`, `shapeDiamond`, `shapeLine`) and the zoom level (`zoomPercent`) are keys too. An entry that takes a layer name or a number can be a function of it.
 
 Tool and action names and the key names in shortcut hints come from the board's strings table. `boardStrings` passes a table to `viewport.setStrings`, and the toolbar, zoom bar and format panel relabel in place when it changes. [Translations](/docs/translations/#editor-interface-and-framework-components) shows both together.
 
 ## Right to left
 
-Under `dir="rtl"` on the page, the container or a shadow host, or a CSS `direction: rtl`, the wide layout puts the format panel and the zoom bar on the right and the layers panel on the left. Left and Right reverse in the toolbar and the theme switch, a flyout lines up with its button's right edge, and the undo and redo icons are mirrored. Other icons and the board's content stay as they are. See [Translations](/docs/translations/#right-to-left).
+Under `dir="rtl"` on the page, the container or a shadow host, or a CSS `direction: rtl`, the wide layout puts the format panel and the zoom bar on the right and the layers and library panels on the left. Left and Right reverse in the toolbar, the theme switch and the library grid, a flyout lines up with its button's right edge, and the undo and redo icons are mirrored. Other icons and the board's content stay as they are. See [Translations](/docs/translations/#right-to-left).
 
 ## Framework components
 
-Each binding wraps the pieces as components under a `/ui` subpath: `Editor` runs `mountEditor`, and `Toolbar`, `ZoomBar`, `ThemeSwitch`, `FormatPanel`, `LayersPanel` and `ColorPicker` each mount one piece. They go inside the binding's canvas component, except `ColorPicker`, which needs no board. Install `@fieldnotes/ui` beside the binding.
+Each binding wraps the pieces as components under a `/ui` subpath: `Editor` runs `mountEditor`, and `Toolbar`, `ZoomBar`, `ThemeSwitch`, `FormatPanel`, `LayersPanel`, `LibraryPanel` and `ColorPicker` each mount one piece. They go inside the binding's canvas component, except `ColorPicker`, which needs no board. Install `@fieldnotes/ui` beside the binding.
 
 - React: `import { Editor } from '@fieldnotes/react/ui';`, then `<Editor options={EDITOR} />` inside `<FieldNotesCanvas>`. See the [React README](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/react/README.md#editor-interface).
 - Vue: `import { Editor } from '@fieldnotes/vue/ui';`, then `<Editor :options="editor" />` in the default slot of `<FieldNotesCanvas>`. See the [Vue README](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/vue/README.md#editor-interface).

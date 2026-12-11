@@ -44,6 +44,10 @@ body {
   box-shadow: var(--shadow);
 }
 
+.island[hidden] {
+  display: none;
+}
+
 [data-chrome] {
   position: fixed;
   z-index: 10;
@@ -270,6 +274,8 @@ body {
 [data-chrome='zoom'] {
   top: var(--gap);
   inset-inline-start: calc(var(--gap) + 50px + var(--gap));
+  display: flex;
+  gap: var(--gap);
 }
 
 [data-chrome='zoom'] .fieldnotes-ui-zoom-step {
@@ -289,7 +295,8 @@ body {
 }
 
 [data-chrome='style'],
-[data-chrome='layers'] {
+[data-chrome='layers'],
+[data-chrome='library'] {
   inset-inline: var(--gap);
   bottom: 76px;
   max-height: 45vh;
@@ -299,13 +306,19 @@ body {
 
 /* The panel fills its zone and scrolls inside it. */
 [data-chrome='style'] > .fieldnotes-ui-panel,
-[data-chrome='layers'] > .fieldnotes-ui-panel {
+[data-chrome='layers'] > .fieldnotes-ui-panel,
+[data-chrome='library'] > .fieldnotes-ui-panel {
   flex: 1 1 auto;
   width: auto;
   min-height: 0;
 }
 
-/* Narrow: the two bottom sheets are mutually exclusive; an open layers sheet wins. */
+/* The item under the pointer keeps its capture while the sheet looks closed. */
+[data-chrome='library'][data-dragging] {
+  visibility: hidden;
+}
+
+/* Narrow: the bottom sheets are mutually exclusive; an open layers or library sheet wins. */
 @media not all and (min-width: 901px) and (pointer: fine) {
   [data-chrome='style']:not([data-open]) {
     display: none;
@@ -336,7 +349,8 @@ body {
     background: var(--island-border);
   }
 
-  #chrome:has(> [data-chrome='layers']:not([hidden])) > [data-chrome='style'] {
+  #chrome:has(> [data-chrome='layers']:not([hidden])) > [data-chrome='style'],
+  #chrome:has(> [data-chrome='library']:not([hidden])) > [data-chrome='style'] {
     display: none;
   }
 }
@@ -422,7 +436,8 @@ body {
     max-height: calc(100vh - 152px);
   }
 
-  [data-chrome='layers'] {
+  [data-chrome='layers'],
+  [data-chrome='library'] {
     top: calc(var(--gap) + 52px + var(--gap));
     bottom: 164px;
     inset-inline-start: auto;
@@ -438,6 +453,17 @@ body {
 
   .scene-select-wrap {
     display: inline-flex;
+  }
+
+  /* No room beside the zoom bar, so the library toggle takes a second row under it. */
+  [data-chrome='zoom'] {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* Below the zoom bar and the library toggle's second row. */
+  [data-chrome='toast'] {
+    top: calc(var(--gap) + 50px + var(--gap) + 50px + var(--gap));
   }
 
   /* Keeps a clear margin to the zoom bar at 390 px. */

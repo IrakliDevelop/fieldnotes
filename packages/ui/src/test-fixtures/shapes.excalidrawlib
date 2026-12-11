@@ -1,0 +1,20 @@
+{
+  "type": "excalidrawlib",
+  "version": 2,
+  "source": "https://example.test",
+  "libraryItems": [
+    {
+      "id": "item-shapes",
+      "name": "Shapes",
+      "status": "unpublished",
+      "created": 1700000000000,
+      "elements": [
+        { "id": "box", "type": "rectangle", "x": 0, "y": 0, "width": 100, "height": 60, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "isDeleted": false, "boundElements": [{ "id": "link", "type": "arrow" }] },
+        { "id": "choice", "type": "diamond", "x": 200, "y": 0, "width": 100, "height": 60, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "#ffc9c9", "strokeWidth": 2, "opacity": 100, "groupIds": [], "isDeleted": false, "boundElements": [{ "id": "choice-label", "type": "text" }, { "id": "link", "type": "arrow" }] },
+        { "id": "choice-label", "type": "text", "x": 235, "y": 18, "width": 30, "height": 25, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "isDeleted": false, "text": "Yes?", "originalText": "Yes?", "fontSize": 20, "textAlign": "center", "verticalAlign": "middle", "containerId": "choice" },
+        { "id": "link", "type": "arrow", "x": 100, "y": 30, "width": 100, "height": 0, "angle": 0, "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "strokeWidth": 2, "opacity": 100, "groupIds": [], "isDeleted": false, "points": [[0, 0], [100, 0]], "startBinding": { "elementId": "box" }, "endBinding": { "elementId": "choice" } },
+        { "id": "photo", "type": "image", "x": 0, "y": 100, "width": 50, "height": 50, "angle": 0, "fileId": "file-1", "status": "saved", "groupIds": [], "isDeleted": false }
+      ]
+    }
+  ]
+}

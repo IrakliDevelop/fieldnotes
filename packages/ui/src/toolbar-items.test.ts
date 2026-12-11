@@ -36,6 +36,7 @@ describe('defaultToolbarItems', () => {
             options: { shape: 'rectangle' },
           },
           { id: 'ellipse', label: 'Ellipse', icon: 'ellipse', options: { shape: 'ellipse' } },
+          { id: 'diamond', label: 'Diamond', icon: 'diamond', options: { shape: 'diamond' } },
           { id: 'line', label: 'Line', icon: 'line', options: { shape: 'line' } },
         ],
       },

@@ -29,6 +29,8 @@ function collect(
       found.push({ where, text: trimmed });
     };
     const attributes = (el: Element): void => {
+      // A library item's name is content, as element text on the board is.
+      if (el.matches('.fieldnotes-ui-library-item')) return;
       for (const attribute of ATTRIBUTES) {
         const value = el.getAttribute(attribute);
         if (value !== null) add(el, `${name(el)}[${attribute}]`, value);

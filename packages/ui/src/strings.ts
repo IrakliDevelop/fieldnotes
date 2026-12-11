@@ -57,8 +57,25 @@ export interface UiStrings {
   selectLasso: string;
   shapeRectangle: string;
   shapeEllipse: string;
+  shapeDiamond: string;
   shapeLine: string;
   zoomPercent: StringEntry<{ percent: number }>;
+  libraryPanel: string;
+  libraryItems: string;
+  libraryItem: StringEntry<{ n: number }>;
+  libraryAdd: string;
+  libraryImport: string;
+  libraryExport: string;
+  libraryRemove: StringEntry<{ name: string }>;
+  libraryEmpty: string;
+  libraryInserted: StringEntry<{ name: string }>;
+  libraryAdded: StringEntry<{ name: string }>;
+  libraryRemoved: StringEntry<{ name: string }>;
+  libraryImported: StringEntry<{ count: number; skipped: number }>;
+  libraryImportFailed: string;
+  libraryImportLimited: StringEntry<{ count: number; left: number }>;
+  libraryFull: string;
+  libraryItemTooLarge: string;
 }
 
 /** The English labels used when a host passes no `strings`. */
@@ -118,6 +135,31 @@ export const DEFAULT_UI_STRINGS: UiStrings = {
   selectLasso: 'Lasso selection',
   shapeRectangle: 'Rectangle',
   shapeEllipse: 'Ellipse',
+  shapeDiamond: 'Diamond',
   shapeLine: 'Line',
   zoomPercent: '{percent}%',
+  libraryPanel: 'Library',
+  libraryItems: 'Library items',
+  libraryItem: 'Item {n}',
+  libraryAdd: 'Add selection',
+  libraryImport: 'Import',
+  libraryExport: 'Export',
+  libraryRemove: 'Remove {name}',
+  libraryEmpty: 'Select something and add it here, or import a library file.',
+  libraryInserted: 'Inserted {name}',
+  libraryAdded: 'Added {name} to the library',
+  libraryRemoved: 'Removed {name}',
+  libraryImported: ({ count, skipped }) => {
+    const items = count === 1 ? 'Imported 1 item' : `Imported ${count} items`;
+    if (skipped === 0) return items;
+    return skipped === 1 ? `${items}; 1 element skipped` : `${items}; ${skipped} elements skipped`;
+  },
+  libraryImportFailed: 'This file is not a library Field Notes can read.',
+  libraryImportLimited: ({ count, left }) => {
+    const items = count === 1 ? 'Imported 1 item' : `Imported ${count} items`;
+    const out = left === 1 ? '1 item' : `${left} items`;
+    return `${items}; ${out} left out because the library is full`;
+  },
+  libraryFull: 'The library is full.',
+  libraryItemTooLarge: 'The selection is too large to add to the library.',
 };

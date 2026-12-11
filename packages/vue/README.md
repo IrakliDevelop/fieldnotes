@@ -183,7 +183,7 @@ zero listeners, zero rendering. Works inside `<FieldNotesCanvas>` or under a hos
 npm install @fieldnotes/ui
 ```
 
-`@fieldnotes/ui` is an optional peer (`>=0.2.0 <1.0.0`) and needs `@fieldnotes/core >=0.115.0`.
+`@fieldnotes/ui` is an optional peer (`>=0.6.0 <1.0.0`) and needs `@fieldnotes/core >=0.116.0`.
 Render the components inside `<FieldNotesCanvas>`:
 
 ```vue
@@ -204,11 +204,13 @@ const editor: EditorOptions = { themeSwitch: false, formatPanel: { keys: ['color
 </template>
 ```
 
-- `<Editor>` runs `mountEditor`: the toolbar, zoom bar, theme switch and both panels over the
-  board, laid out by the canvas container's width. It mounts on its parent element, so put it
+- `<Editor>` runs `mountEditor`: the toolbar, zoom bar, theme switch and panels over the board,
+  laid out by the canvas container's width. It mounts on its parent element, so put it
   directly in the default slot of `<FieldNotesCanvas>`.
 - `<Toolbar>`, `<ZoomBar>`, `<ThemeSwitch>`, `<FormatPanel>` and `<LayersPanel>` each mount one
   piece into a `div` you position with `class` or `style`.
+- `<LibraryPanel>` mounts a [library panel](https://fieldnotesjs.dev/docs/libraries/) the same
+  way, and its `options` prop is required: it holds the `items` and `onItemsChange`.
 - `<ColorPicker>` mounts a colour picker. It needs no viewport, so it also works outside
   `<FieldNotesCanvas>`, and its `options` prop is required.
 

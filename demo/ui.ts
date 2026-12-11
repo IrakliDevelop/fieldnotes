@@ -2,6 +2,7 @@ import {
   DEFAULT_BOARD_STRINGS,
   Viewport,
   LaserTool,
+  buildElements,
   createDefaultTools,
   defaultFeatures,
 } from '@fieldnotes/core';
@@ -22,11 +23,20 @@ const viewport = new Viewport(board, {
   plugins: defaultFeatures(),
   ...(pseudo && { strings: pseudoStrings(DEFAULT_BOARD_STRINGS) }),
 });
-const editor = mountEditor(
-  viewport,
-  board,
-  pseudo ? { strings: pseudoStrings(DEFAULT_UI_STRINGS) } : {},
-);
+const library = params.has('library') && {
+  items: [
+    {
+      id: 'box',
+      name: 'Box',
+      elements: buildElements([{ type: 'shape', x: 0, y: 0, width: 120, height: 80 }]),
+    },
+  ],
+  onItemsChange: () => undefined,
+};
+const editor = mountEditor(viewport, board, {
+  ...(pseudo && { strings: pseudoStrings(DEFAULT_UI_STRINGS) }),
+  ...(library && { library }),
+});
 
 const globals = window as unknown as Record<string, unknown>;
 globals.__fieldnotes_viewport = viewport;

@@ -16,9 +16,10 @@ import {
   Viewport,
 } from '@fieldnotes/core';
 import type { ViewportOptions } from '@fieldnotes/core';
-import { DEFAULT_UI_STRINGS, defaultToolbarItems } from '@fieldnotes/ui';
+import { createLocalLibrary, DEFAULT_UI_STRINGS, defaultToolbarItems } from '@fieldnotes/ui';
 import type { ToolbarItem } from '@fieldnotes/ui';
 import { pseudoStrings } from '../pseudo-strings';
+import { librarySeed } from '../samples/library';
 import { buildWhiteboardSample } from '../samples/whiteboard';
 import type { Scene } from '../scene';
 import { registerWidgets } from '../widgets';
@@ -188,6 +189,10 @@ export const whiteboard: Scene = {
           text: '9',
         },
         format: {},
+        library: createLocalLibrary('fieldnotes-playground-library', {
+          seed: librarySeed(viewport.elementRegistry),
+          registry: viewport.elementRegistry,
+        }),
         loadSample: () => buildWhiteboardSample(viewport),
         dispose,
       };

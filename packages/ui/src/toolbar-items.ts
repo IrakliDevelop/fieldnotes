@@ -67,6 +67,7 @@ export function defaultToolbarItems(
         variants: [
           shape('rectangle', strings.shapeRectangle),
           shape('ellipse', strings.shapeEllipse),
+          shape('diamond', strings.shapeDiamond),
           shape('line', strings.shapeLine),
         ],
       };

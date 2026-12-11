@@ -28,13 +28,14 @@ describe('@fieldnotes/svelte/ui server rendering', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('the index exports seven components', async () => {
+  it('the index exports eight components', async () => {
     const mod = await import('./index.js');
     expect(Object.keys(mod).sort()).toEqual([
       'ColorPicker',
       'Editor',
       'FormatPanel',
       'LayersPanel',
+      'LibraryPanel',
       'ThemeSwitch',
       'Toolbar',
       'ZoomBar',
