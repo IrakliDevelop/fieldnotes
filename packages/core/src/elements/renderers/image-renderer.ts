@@ -84,27 +84,8 @@ function getImage(
 
   const load = (img: HTMLImageElement): void => {
     img.onload = () => {
-      if (imageCache.get(src) !== img) return;
-      if (typeof createImageBitmap === 'undefined') {
-        onImageLoad?.(src);
-        return;
-      }
-      // Decode from already-loaded image in memory, not a re-fetch
-      createImageBitmap(img).then(
-        (bitmap) => {
-          // The cache was cleared (viewport destroyed) while decoding; do not leak the bitmap.
-          if (imageCache.get(src) !== img) {
-            bitmap.close();
-            return;
-          }
-          imageCache.set(src, bitmap);
-          onImageLoad?.(src);
-        },
-        // keep HTMLImageElement fallback — handles CORS rejection
-        () => {
-          if (imageCache.get(src) === img) onImageLoad?.(src);
-        },
-      );
+      // Switching to a bitmap after drawing the original can crash Chrome's canvas renderer.
+      if (imageCache.get(src) === img) onImageLoad?.(src);
     };
   };
 

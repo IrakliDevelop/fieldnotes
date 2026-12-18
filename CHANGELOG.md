@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### Core 0.116.3 — canvas image redraws
+
+**Fixed**
+
+- Canvas redraws reuse the original image to avoid a Chrome renderer crash when redrawing JPEGs.
+
 ### Core 0.116.2 — elbow arrows between labelled shapes
 
 **Fixed**
