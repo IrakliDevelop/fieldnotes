@@ -713,14 +713,27 @@ describe('ElementRenderer', () => {
       expect(ctx.drawImage).not.toHaveBeenCalled();
     });
 
-    it('calls onImageLoad callback', () => {
-      const renderer = new ElementRenderer();
-      const cb = vi.fn();
-      renderer.setOnImageLoad(cb);
-      const ctx = mockCtx();
-      renderer.renderCanvasElement(ctx, makeImage());
+    function pendingImage(renderer: ElementRenderer, onLoad: (src: string) => void) {
+      const img = new Image();
+      vi.stubGlobal(
+        'Image',
+        vi.fn(function () {
+          return img;
+        }),
+      );
+      renderer.setOnImageLoad(onLoad);
+      renderer.renderCanvasElement(mockCtx(), makeImage());
+      return img;
+    }
 
-      expect(ctx.drawImage).not.toHaveBeenCalled();
+    it('notifies onImageLoad once with the loaded src', () => {
+      const onLoad = vi.fn();
+      const img = pendingImage(new ElementRenderer(), onLoad);
+      expect(onLoad).not.toHaveBeenCalled();
+
+      img.dispatchEvent(new Event('load'));
+
+      expect(onLoad.mock.calls).toEqual([['test.png']]);
     });
 
     it('returns null on second call before image loads', () => {
@@ -751,67 +764,24 @@ describe('ElementRenderer', () => {
       expect(ctx.drawImage).toHaveBeenCalled();
     });
 
-    it('closes a bitmap that finishes decoding after the image cache is cleared', async () => {
-      let resolveBitmap: (bitmap: unknown) => void = () => undefined;
-      vi.stubGlobal(
-        'createImageBitmap',
-        vi.fn(() => new Promise((resolve) => (resolveBitmap = resolve))),
-      );
+    it('ignores a load after the image cache is cleared', () => {
       const renderer = new ElementRenderer();
-      renderer.renderCanvasElement(mockCtx(), makeImage({ src: 'late.png' }));
-      const cache = (renderer as unknown as { imageCache: Map<string, unknown> }).imageCache;
-      const img = cache.get('late.png');
-      if (img instanceof HTMLImageElement) img.onload?.(new Event('load'));
+      const onLoad = vi.fn();
+      const img = pendingImage(renderer, onLoad);
 
       renderer.clearImageCache();
-      const bitmap = { close: vi.fn() };
-      resolveBitmap(bitmap);
-      await Promise.resolve();
-      await Promise.resolve();
+      img.dispatchEvent(new Event('load'));
 
-      expect(bitmap.close).toHaveBeenCalledTimes(1);
-      expect(cache.size).toBe(0);
+      expect(onLoad).not.toHaveBeenCalled();
     });
 
-    it('notifies onImageLoad once with the src when an image decodes', async () => {
-      vi.stubGlobal(
-        'createImageBitmap',
-        vi.fn(() => Promise.resolve({ close: vi.fn() })),
-      );
-      const onLoad = vi.fn();
-      const renderer = new ElementRenderer();
-      renderer.setOnImageLoad(onLoad);
-      renderer.renderCanvasElement(mockCtx(), makeImage({ src: 'ok.png' }));
-      const img = (renderer as unknown as { imageCache: Map<string, unknown> }).imageCache.get(
-        'ok.png',
-      );
-      if (img instanceof HTMLImageElement) img.onload?.(new Event('load'));
-      await Promise.resolve();
-      await Promise.resolve();
-
-      expect(onLoad.mock.calls).toEqual([['ok.png']]);
-    });
-
-    it('does not notify again when onImageLoad throws after a successful decode', async () => {
-      // Keep the decode chain so the listener error is asserted here, not reported as unhandled.
-      let decoded: Promise<unknown> | undefined;
-      const bitmap = Promise.resolve({ close: vi.fn() });
-      vi.stubGlobal('createImageBitmap', () => ({
-        then: (onOk: (b: unknown) => unknown, onErr?: (e: unknown) => unknown) =>
-          (decoded = bitmap.then(onOk, onErr)),
-      }));
+    it('does not notify again when onImageLoad throws', () => {
       const onLoad = vi.fn().mockImplementationOnce(() => {
         throw new Error('listener failed');
       });
-      const renderer = new ElementRenderer();
-      renderer.setOnImageLoad(onLoad);
-      renderer.renderCanvasElement(mockCtx(), makeImage({ src: 'ok.png' }));
-      const img = (renderer as unknown as { imageCache: Map<string, unknown> }).imageCache.get(
-        'ok.png',
-      );
-      if (img instanceof HTMLImageElement) img.onload?.(new Event('load'));
+      const img = pendingImage(new ElementRenderer(), onLoad);
 
-      await expect(decoded).rejects.toThrow('listener failed');
+      expect(() => img.onload?.(new Event('load'))).toThrow('listener failed');
       expect(onLoad).toHaveBeenCalledTimes(1);
     });
 
