@@ -77,6 +77,28 @@ describe('renderImage', () => {
     return result;
   }
 
+  it('draws the same complete image before and after load without converting it', async () => {
+    const convert = vi.fn().mockResolvedValue({ close: vi.fn() });
+    vi.stubGlobal('createImageBitmap', convert);
+    const onLoad = vi.fn();
+    const { cache, ctx, image } = start(undefined, onLoad);
+    const original = images[0];
+    if (!original) throw new Error('expected first image');
+    Object.defineProperty(original, 'complete', { value: true });
+
+    renderImage(ctx, image, cache, onLoad, null);
+    original.dispatchEvent(new Event('load'));
+    await Promise.resolve();
+    renderImage(ctx, image, cache, onLoad, null);
+
+    expect(convert).not.toHaveBeenCalled();
+    const draws = vi.mocked(ctx.drawImage).mock.calls;
+    expect(draws).toHaveLength(2);
+    expect(draws[0]?.[0]).toBe(original);
+    expect(draws[1]?.[0]).toBe(original);
+    expect(onLoad.mock.calls).toEqual([[image.src]]);
+  });
+
   it('first load is anonymous CORS', () => {
     const { image } = start();
 
@@ -133,39 +155,19 @@ describe('renderImage', () => {
     expect(ctx.drawImage).toHaveBeenCalledWith(second, 10, 20, 30, 40);
   });
 
-  it('replaces the retry image with its bitmap and closes a stale bitmap', async () => {
-    const resolvers: ((bitmap: unknown) => void)[] = [];
-    const bitmap = { close: vi.fn() };
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(() => new Promise((resolve) => resolvers.push(resolve))),
-    );
-    const { cache, image } = start();
+  it('ignores a late load from the original request and keeps the retry image', () => {
+    const onLoad = vi.fn();
+    const { cache, image } = start(undefined, onLoad);
     const first = images[0];
     if (!first) throw new Error('expected first image');
     const second = retry(first);
+
+    first.dispatchEvent(new Event('load'));
+    expect(onLoad).not.toHaveBeenCalled();
     second.dispatchEvent(new Event('load'));
-    const resolveBitmap = resolvers[0];
-    if (!resolveBitmap) throw new Error('expected bitmap request');
-    resolveBitmap(bitmap);
-    await Promise.resolve();
 
-    expect(cache.get(image.src)).toBe(bitmap);
-
-    const stale = start();
-    const staleFirst = images[2];
-    if (!staleFirst) throw new Error('expected first stale image');
-    const staleSecond = retry(staleFirst);
-    staleSecond.dispatchEvent(new Event('load'));
-    stale.cache.clear();
-    const staleBitmap = { close: vi.fn() };
-    const resolveStaleBitmap = resolvers[1];
-    if (!resolveStaleBitmap) throw new Error('expected stale bitmap request');
-    resolveStaleBitmap(staleBitmap);
-    await Promise.resolve();
-
-    expect(stale.cache.size).toBe(0);
-    expect(staleBitmap.close).toHaveBeenCalledTimes(1);
+    expect(cache.get(image.src)).toBe(second);
+    expect(onLoad.mock.calls).toEqual([[image.src]]);
   });
 });
 
