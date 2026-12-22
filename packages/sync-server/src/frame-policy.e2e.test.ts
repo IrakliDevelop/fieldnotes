@@ -538,6 +538,7 @@ describe('frame policy over real WebSockets', () => {
           },
         },
         messageBurst: 1000,
+        snapshotBurst: 1000,
         byteBurst: 10_000_000,
       });
       servers.push(server);
@@ -603,6 +604,7 @@ describe('frame policy over real WebSockets', () => {
           isCapabilityFrame(context.message) ? true : new Promise<boolean>(() => undefined),
       },
       messageBurst: 1000,
+      snapshotBurst: 1000,
       bytesPerSecond: 10_000_000,
       byteBurst: 10_000_000,
     });
@@ -627,6 +629,7 @@ describe('frame policy over real WebSockets', () => {
           isCapabilityFrame(context.message) ? true : new Promise<boolean>(() => undefined),
       },
       messageBurst: 1000,
+      snapshotBurst: 1000,
       byteBurst: 10_000_000,
     });
     servers.push(server);
@@ -663,6 +666,7 @@ describe('frame policy over real WebSockets', () => {
       },
       presenceThrottleMs: 0,
       messageBurst: 1000,
+      snapshotBurst: 1000,
       byteBurst: 10_000_000,
     });
     servers.push(server);
@@ -705,6 +709,7 @@ describe('frame policy over real WebSockets', () => {
           isCapabilityFrame(context.message) ? true : new Promise<boolean>(() => undefined),
       },
       messageBurst: 1000,
+      snapshotBurst: 1000,
       byteBurst: 10_000_000,
     });
     servers.push(server);
@@ -767,6 +772,7 @@ describe('frame policy over real WebSockets', () => {
           isCapabilityFrame(context.message) ? true : new Promise<boolean>(() => undefined),
       },
       messageBurst: 1000,
+      snapshotBurst: 1000,
       byteBurst: 10_000_000,
     });
     servers.push(server);
@@ -804,6 +810,7 @@ describe('frame policy over real WebSockets', () => {
           isCapabilityFrame(context.message) ? true : new Promise<boolean>(() => undefined),
       },
       messageBurst: 1000,
+      snapshotBurst: 1000,
     });
     servers.push(server);
     let received = 0;

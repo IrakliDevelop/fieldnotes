@@ -361,7 +361,7 @@ await server.close();
   adds `code`, `reason` and `durationMs`)
 - `rejected` (`stage`: `origin`, `room`, `cap`, `auth`, `capabilities` or `expired`, with the close
   code or HTTP status, and `room` once the room name is valid)
-- `limit` (`kind`: `message-rate`, `byte-rate`, `op-rate`, `message-size` or `auth-queue`)
+- `limit` (`kind`: `message-rate`, `byte-rate`, `op-rate`, `snapshot-rate`, `message-size` or `auth-queue`)
 - `backpressure` (`bufferedBytes`) and `quota` (`count`), described under
   [Resource limits](#resource-limits)
 - `room-open` and `room-idle-evicted` (`room`)
@@ -415,8 +415,8 @@ createSyncServer({ port: 8080, authenticate, healthPath: '/healthz' });
 ## Resource limits
 
 The reference server bounds work and memory per connection by default. Oversized WebSocket messages
-close with code `1009`; message-rate, byte-rate, element-op and pending-auth queue violations close
-with code `4408`; a socket over the per-address or per-room connection cap closes with `4429`; a
+close with code `1009`; message-rate, byte-rate, element-op, snapshot and pending-auth queue
+violations close with code `4408`; a socket over the per-address or per-room connection cap closes with `4429`; a
 connection that falls more than `maxBufferedBytes` behind closes with `1013`.
 Messages with excessive JSON nesting, and presence payloads over `maxPresenceBytes`, are dropped.
 Presence sends immediately, then coalesces rapid updates so the latest state is forwarded at most
@@ -436,6 +436,8 @@ createSyncServer({
   byteBurst: 8 * 1024 * 1024,
   opsPerSecond: 2000,
   opBurst: 4000,
+  snapshotsPerSecond: 2,
+  snapshotBurst: 30,
   presenceThrottleMs: 50,
   maxPresenceBytes: 4 * 1024,
   maxConnectionsPerIp: 64,
@@ -451,6 +453,9 @@ is allocated, including fragmented messages. The pending-auth limits bound messa
 asynchronous `authenticate` hook is unresolved. Rate limits are per connection and use token
 buckets: `messageBurst` / `byteBurst` are the short spike allowances and `messagesPerSecond` /
 `bytesPerSecond` the refill rates, so relay amplification is bounded in bytes, not just frames.
+`snapshotsPerSecond` / `snapshotBurst` count `request-snapshot` and `clear` ops, which each read the
+whole room. `SyncClient` asks for a snapshot on each connection and sends a `clear` when a board is
+loaded into its store; the VTT fog client asks for one after each fog definition the hub corrects.
 Connection caps are taken at the upgrade, before `authenticate` runs, and count pending-auth
 sockets; behind a trusted proxy supply `clientAddress` to read the forwarded address, and return
 `undefined` to exempt a connection from the per-address cap. Rate and burst values must be positive
@@ -730,11 +735,11 @@ snapshots, corrections) so a viewer's save file never records who
 created what. Pass `canReadOwnerId({ userId, role, room }) => boolean` to reveal it to
 privileged viewers, e.g. `canReadOwnerId: ({ role }) => role === 'dm'`.
 
-With **no hook**, rooms are OPEN (allow-all — every op is accepted).
+With **no hook**, rooms are OPEN (allow-all): any member can change, delete or clear everything in
+the room. `canRead` and plugins with an `elementReadGate` therefore require `authorize`.
 
-When `canRead` filtering is in use, `op.element.audience` is what the sender asserted unless a
-`resolveAudience` hook is configured (see [Read filtering](#read-filtering)); an `authorize` policy
-without that hook must validate the audience itself.
+With `canRead`, `op.element.audience` is what the required `resolveAudience` hook returned (see
+[Read filtering](#read-filtering)).
 
 A copy-paste DM / player / display policy:
 
@@ -784,9 +789,11 @@ unauthorized client on either path: the live broadcast **and** the snapshot a cl
 canRead({ userId, role, room, audience }) => boolean
 ```
 
-`audience` is the opaque tag the client stamps on its own outgoing upserts via `@fieldnotes/sync`'s
-`resolveAudience` (e.g. `'dm'` / `'shared'`, derived from the app's layers). With **no hook**,
-everyone sees everything.
+`audience` is an opaque tag. The client proposes one on its outgoing upserts via `@fieldnotes/sync`'s
+`resolveAudience` (e.g. `'dm'` / `'shared'`, derived from the app's layers), and the relay's own
+`resolveAudience` decides the one that is stored. With **no** `canRead`, everyone sees everything.
+`canRead` must return exactly `true` to admit; any other value or a throw withholds the element from
+that viewer only.
 
 A two-tier DM / player policy — the relay's `canRead` paired with the client's `resolveAudience`:
 
@@ -796,7 +803,19 @@ createSyncServer({
   port: 8080,
   authenticate: /* … supplies userId + role … */,
   canRead: ({ role, audience }) => audience !== 'dm' || role === 'dm',
+  // The relay decides the stored tag: a DM's is kept, a player can neither hide nor reveal.
+  resolveAudience: ({ role, element, currentElement }) =>
+    role === 'dm' ? element.audience : (currentElement?.audience ?? 'shared'),
+  // Players edit only their own visible elements and cannot clear the room.
+  authorize: ({ role, userId, op, currentElement }) => {
+    if (role === 'dm') return true;
+    if (currentElement?.audience === 'dm') return false;
+    if (op.kind === 'upsert') return !currentElement || currentElement.ownerId === userId;
+    if (op.kind === 'remove') return currentElement?.ownerId === userId;
+    return false;
+  },
   canReadLayer: ({ role, layer }) => role === 'dm' || layer.id !== DM_LAYER_ID,
+  authorizeLayer: ({ role }) => role === 'dm',
   resolvePresenceAudience: ({ role }) => (role === 'dm' ? 'dm' : undefined),
 });
 
@@ -807,15 +826,20 @@ new SyncClient({ store, transport, resolveAudience: (el) => layerOf(el) }); // �
 Moving an element between audiences re-evaluates visibility per viewer: a viewer who loses access
 gets a synthetic **remove**, one who gains it gets an **add**.
 
-`canRead` requires `canReadLayer` and `resolvePresenceAudience`; `createSyncServer` and `SyncHub`
-throw without them:
+`canRead` requires `canReadLayer`, `resolvePresenceAudience`, `resolveAudience` and `authorize`;
+`createSyncServer` and `SyncHub` throw without them:
 
 ```
 SyncHub: `canRead` requires `resolvePresenceAudience` (pass `() => undefined` to send presence to everyone)
 SyncHub: `canRead` requires `canReadLayer` (pass `() => true` to send every layer to everyone)
+SyncHub: `canRead` requires `resolveAudience` (pass `({ element }) => element.audience` to keep the client's tag and check it in `authorize`)
+SyncHub: `canRead` or a plugin with `elementReadGate` requires `authorize` (pass `() => true` to let every member change and clear elements they cannot see)
 ```
 
-Passing those values keeps the 0.30 behavior: presence and every layer reach every viewer.
+The values in parentheses keep the behavior of releases before each check, with one difference: any
+`authorize` hook also limits who may re-create a deleted id (see
+[Element versions and tombstones](#element-versions-and-tombstones-0280)). The last two leave hidden
+elements unprotected: with them any member can reveal, change or clear what `canRead` hides.
 
 **Preconditions:**
 
@@ -826,17 +850,18 @@ Passing those values keeps the 0.30 behavior: presence and every layer reach eve
   fanned-out ops for its own connections. Every relay instance needs the same read hooks, as well
   as the shared backend and shared fanout.
   `resolvePresenceAudience` runs on the origin instance only.
-- **Labeling integrity.** `audience` arrives client-asserted. Without a `resolveAudience` hook a
-  player can tag an upsert `dm` to hide it from the table, or retag a hidden element `shared` to
-  reveal it, so **one of the two following hooks is required** for read secrecy:
-  - `resolveAudience({ userId, role, room, element, currentElement }) => string | undefined`
-    (recommended) makes the hub the authority: its return value replaces the client's tag
-    (`undefined` clears it) before `authorize`, storage and relay. A policy such as
-    `({ role, currentElement }) => currentElement?.audience ?? (role === 'dm' ? 'dm' : 'shared')`
-    keeps an element's audience stable and lets only a DM create hidden content.
-  - Otherwise `authorize` **must** enforce the audience contract itself: reject an `upsert` whose
-    `op.element.audience` the sender may not write to, and reject one whose audience differs from
-    `currentElement.audience` unless the sender may move it.
+- **Labeling integrity.** `audience` arrives client-asserted, so
+  `resolveAudience({ userId, role, room, element, currentElement }) => string | undefined` makes the
+  hub the authority: its return value replaces the client's tag (`undefined` clears it) before
+  `authorize`, storage and relay. A returned promise or other non-string counts as a throw: the op is
+  not stored, and the rest of its batch is not processed.
+  A hook that returns `element.audience` for a sender you do not trust leaves the check to
+  `authorize`, which **must** then reject an `upsert` whose `op.element.audience` the sender may not
+  write to, and one whose audience differs from `currentElement.audience` unless the sender may
+  move it.
+- **Write rules.** `canRead` hides an element but does not protect it. `authorize` has to deny a
+  `clear`, and an edit or remove of a hidden element (`currentElement.audience`), to members who may
+  not make it.
 
 ### Presence
 
@@ -872,7 +897,8 @@ viewers who could read the layer.
 - **Consistency with `canRead`.** Keep the two hooks in step: an element on a layer a viewer cannot
   read must have an audience that viewer cannot read, or the viewer receives the element without
   its layer.
-- **Pair it with `authorizeLayer`.** Deny a write to a layer the writer cannot read. Without that, a
+- **Pair it with `authorizeLayer`.** Deny a write to a layer the writer cannot read. Without an
+  `authorizeLayer` hook the hub refuses such a write itself. With one that allows it, a
   player who guesses a hidden layer's id can learn whether it exists from the hub's answer to a
   stale upsert.
 - **Client side.** A viewer that loses a layer gets a `layer-remove`. The client's `applyLayer`
@@ -921,6 +947,7 @@ extension that owns that exact legacy kind. This does not activate a legacy VTT 
 ## Before production
 
 - `authenticate`, with a stable `userId` and `role`. `allowAnonymous: true` is for development.
+- `authorize`, deciding who may change, delete and clear elements. Without it any member can clear the room.
 - `allowedOrigins`, listing the origins your app is served from.
 - `resolveAudience`, so the hub, not the client, decides each element's audience.
 - `resolvePresenceAudience` together with `canRead`, so cursors and drags on hidden content reach only
@@ -967,7 +994,8 @@ hold that the gates now deny, and the element to each viewer that may lack it an
 allow. Stored elements and their versions do not change.
 
 The hub requires `resolvePresenceAudience` with an `elementReadGate` plugin and throws without it.
-The audience it returns takes effect only when the host also passes `canRead`. Without `canRead`,
+It requires `authorize` too, because without it any member could change or clear the elements the gate
+hides. The audience `resolvePresenceAudience` returns takes effect only when the host also passes `canRead`. Without `canRead`,
 every member gets presence, including a DM's drag of a hidden token, so pass both to keep that drag
 from players:
 

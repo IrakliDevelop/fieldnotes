@@ -22,7 +22,8 @@ frame policy, authority runtime), `packages/sync-redis/src`, the VTT `/sync`, `/
 
 - The server decides audience: on an incoming upsert, `resolveAudience` runs before `authorize`.
   A client-supplied audience is never trusted.
-- `mayRead` gates every outbound element. A viewer that could read an element and no longer can
+- `mayRead` gates every outbound element; only an exact `true` from `canRead` admits, and a throw
+  denies that viewer alone. A viewer that could read an element and no longer can
   receives a `remove`; removes go only to viewers who could see the element.
 - A denied edit gets a correction (`sendCorrection`) to the sender only, never a broadcast.
 - `ownerId` is stripped from every outbound frame (`stripOwnerId`) unless the `CanReadOwnerId` hook
@@ -35,8 +36,9 @@ frame policy, authority runtime), `packages/sync-redis/src`, the VTT `/sync`, `/
 
 - `createSyncServer` throws without `authenticate` unless `allowAnonymous: true`, and throws when
   both are set. Never add a default that admits anonymous sockets.
-- With `canRead`, `SyncHub` throws without `resolvePresenceAudience` or `canReadLayer`, so a host
-  that filters elements cannot leak presence or layer names by omission.
+- With `canRead`, `SyncHub` throws without `resolvePresenceAudience`, `canReadLayer`,
+  `resolveAudience` or `authorize`, so a host that filters elements cannot leak presence or layer
+  names, trust a client's audience tag, or let any member clear hidden elements by omission.
 - `allowedOrigins` refuses a browser upgrade from an unlisted origin with HTTP 403 before
   `authenticate`; a throwing host check refuses. A request without `Origin` passes.
 
@@ -52,7 +54,7 @@ frame policy, authority runtime), `packages/sync-redis/src`, the VTT `/sync`, `/
 
 - `canReadLayer` gates every outbound layer definition: live ops, snapshots, and sender
   corrections (a sender who cannot read the stored record gets the unknown-id answer). A throw
-  denies.
+  denies. Without `authorizeLayer`, a write to a layer the sender cannot read is refused.
 - A layer op on fanout carries `prevLayer`, the previous definition, so each receiving instance
   sends a `layer-remove` to a viewer who could read the old record but not the new one.
 - Layer tombstones in snapshots carry only an id and a version and reach every viewer; a live
@@ -69,7 +71,7 @@ frame policy, authority runtime), `packages/sync-redis/src`, the VTT `/sync`, `/
 - A gate change never rewrites stored elements, their versions or `audience`; the hub sends hub
   removes and upserts per viewer instead. Reconcile upserts go only to viewers that may lack the
   element (a gate remove, their last snapshot or the settled set withheld it), never to every viewer.
-- A plugin with `elementReadGate` requires `resolvePresenceAudience` (`SyncHub` throws), but its
+- A plugin with `elementReadGate` requires `authorize` and `resolvePresenceAudience` (`SyncHub` throws), but the presence
   audience takes effect only with `canRead`; without `canRead` every member gets presence, including
   a DM's drag of a hidden token. A host that withholds that drag passes both.
 

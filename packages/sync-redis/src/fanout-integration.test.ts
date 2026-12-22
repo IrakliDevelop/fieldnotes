@@ -174,6 +174,8 @@ describe('RedisHubFanout + RedisHubBackend cross-instance integration', () => {
         resolvePresenceAudience: () => undefined,
         canReadLayer: () => true,
         instanceId: id,
+        authorize: () => true,
+        resolveAudience: ({ element }) => element.audience,
         canRead,
         fanout: new RedisHubFanout(pub, sub),
         backend: new RedisHubBackend(redis),
@@ -256,6 +258,8 @@ describe('RedisHubFanout + RedisHubBackend cross-instance integration', () => {
       const mk = (id: string): SyncHub =>
         new SyncHub({
           instanceId: id,
+          authorize: () => true,
+          resolveAudience: ({ element }) => element.audience,
           canRead: ({ role, audience }) => audience !== 'dm' || role === 'dm',
           resolvePresenceAudience: ({ role }) => (role === 'dm' ? 'dm' : undefined),
           canReadLayer: ({ role, layer }) => role === 'dm' || layer.name !== 'DM Secret',
@@ -364,6 +368,7 @@ describe('RedisHubFanout + RedisHubBackend cross-instance integration', () => {
               seesUnderFog: (viewer) => viewer.role === 'gm',
             }),
           ],
+          authorize: () => true,
           resolvePresenceAudience: () => undefined,
           fanout: new RedisHubFanout(pub, sub),
           backend: new RedisHubBackend(redis),

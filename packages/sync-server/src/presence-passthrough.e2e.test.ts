@@ -9,6 +9,7 @@ import {
 import { ElementStore, isLaserTrailPresence } from '@fieldnotes/core';
 import { createSyncServer, type CreateSyncServerOptions } from './create-sync-server';
 import type { Authenticate } from './authenticate';
+import { trustClients } from './test-support/trust-clients';
 
 type Server = ReturnType<typeof createSyncServer>;
 
@@ -142,6 +143,7 @@ describe('managed presence passthrough (end-to-end)', () => {
       return { userId, role: userId.startsWith('dm') ? 'dm' : 'player' };
     };
     const { server, port } = startServer(authenticate, {
+      ...trustClients,
       presenceThrottleMs: 0,
       canRead: ({ role, audience }) => audience !== 'dm' || role === 'dm',
       canReadLayer: () => true,

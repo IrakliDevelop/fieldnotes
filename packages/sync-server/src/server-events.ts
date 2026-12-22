@@ -29,7 +29,8 @@ export type SyncServerEvent =
     })
   | (Base & {
       type: 'limit';
-      kind: 'message-rate' | 'byte-rate' | 'op-rate' | 'message-size' | 'auth-queue';
+      kind:
+        'message-rate' | 'byte-rate' | 'op-rate' | 'snapshot-rate' | 'message-size' | 'auth-queue';
       connectionId: string;
       room: string;
     })

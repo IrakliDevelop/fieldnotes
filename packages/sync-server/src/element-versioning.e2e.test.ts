@@ -8,6 +8,7 @@ import { MemoryHubBackend } from './memory-hub-backend';
 import { InMemoryHubFanout, type HubFanout } from './hub-fanout';
 import type { Authenticate } from './authenticate';
 import type { Authorize, CanRead } from './authorize';
+import { trustClients } from './test-support/trust-clients';
 
 type Server = ReturnType<typeof createSyncServer>;
 
@@ -62,6 +63,7 @@ describe('element versioning (end-to-end)', () => {
 
   function startServer(options: Omit<CreateSyncServerOptions, 'port'>): number {
     const server = createSyncServer({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       port: 0,

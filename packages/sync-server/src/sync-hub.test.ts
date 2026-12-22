@@ -35,6 +35,7 @@ import type {
 import { registerAuthorityConnection } from './authority-connection';
 import { v2Remove, v2Shape } from './test-support/v2-ops';
 import type { AuthorityDriver, AuthorityRoomDefinition } from './authority-types';
+import { trustClients } from './test-support/trust-clients';
 
 interface FakeConn extends Connection {
   sent: string[];
@@ -735,6 +736,7 @@ describe('SyncHub', () => {
         }
       }
       const h = new SyncHub({
+        ...trustClients,
         resolvePresenceAudience: () => undefined,
         canReadLayer: () => true,
         backend: new ClearWriteFailsBackend(),
@@ -793,6 +795,7 @@ describe('SyncHub', () => {
       }): boolean => audience !== 'dm' || role === 'dm';
       const bus = new InMemoryHubFanout();
       const hubA = new SyncHub({
+        ...trustClients,
         resolvePresenceAudience: () => undefined,
         canReadLayer: () => true,
         instanceId: 'A',
@@ -800,6 +803,7 @@ describe('SyncHub', () => {
         canRead,
       });
       const hubB = new SyncHub({
+        ...trustClients,
         resolvePresenceAudience: () => undefined,
         canReadLayer: () => true,
         instanceId: 'B',
@@ -835,6 +839,7 @@ describe('SyncHub', () => {
       }): boolean => audience !== 'dm' || role === 'dm';
       const bus = new InMemoryHubFanout();
       const hubA = new SyncHub({
+        ...trustClients,
         resolvePresenceAudience: () => undefined,
         canReadLayer: () => true,
         instanceId: 'A',
@@ -842,6 +847,7 @@ describe('SyncHub', () => {
         canRead,
       });
       const hubB = new SyncHub({
+        ...trustClients,
         resolvePresenceAudience: () => undefined,
         canReadLayer: () => true,
         instanceId: 'B',
@@ -1996,8 +2002,21 @@ describe('read hook startup guards', () => {
     expect(() => new SyncHub({ canRead })).toThrow(/resolvePresenceAudience/);
   });
 
-  it('constructs with canRead and both read hooks', () => {
+  it.each([
+    ['resolveAudience', { authorize: () => true }, /`canRead` requires `resolveAudience`/],
+    ['authorize', { resolveAudience: () => undefined }, /`canRead`.* requires `authorize`/],
+  ])('refuses canRead without %s', (_name, hooks, message) => {
+    const readHooks = {
+      canRead,
+      resolvePresenceAudience: () => undefined,
+      canReadLayer: () => true,
+    };
+    expect(() => new SyncHub({ ...readHooks, ...hooks })).toThrow(message);
+  });
+
+  it('constructs with canRead and every hook it requires', () => {
     const hub = new SyncHub({
+      ...trustClients,
       canRead,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
@@ -2026,6 +2045,7 @@ describe('read filtering (canRead)', () => {
 
   it('filters a dm element out of a player snapshot but keeps it for a dm', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead,
@@ -2050,9 +2070,71 @@ describe('read filtering (canRead)', () => {
     expect(dmSnap.op.elements.map((e) => e.id).sort()).toEqual(['secret1', 'shared1']);
   });
 
+  it('delivers an op to the other viewers when canRead throws for one', async () => {
+    const hub = new SyncHub({
+      ...trustClients,
+      resolvePresenceAudience: () => undefined,
+      canReadLayer: () => true,
+      canRead: ({ role }) => {
+        if (role === 'broken') throw new Error('broken policy');
+        return true;
+      },
+    });
+    const broken = admit(hub, conn('broken', 'R', 'broken'));
+    const player = admit(hub, conn('pl', 'R', 'player'));
+    admit(hub, conn('dm', 'R', 'dm'));
+
+    await hub.handleMessage('dm', upsertMsg('cdm', 'e1'));
+
+    expect(broken.sent).toEqual([]);
+    expect(player.sent).toHaveLength(1);
+  });
+
+  it('withholds elements and ownerId when a JS host passes async read hooks', async () => {
+    const asyncYes = (async () => true) as unknown as () => boolean;
+    const read = new SyncHub({
+      ...trustClients,
+      resolvePresenceAudience: () => undefined,
+      canReadLayer: () => true,
+      canRead: asyncYes,
+    });
+    const owner = new SyncHub({ authorize: () => true, canReadOwnerId: asyncYes });
+    const received = [];
+    for (const hub of [read, owner]) {
+      const player = admit(hub, conn('pl', 'R', 'player'));
+      admit(hub, { ...conn('dm', 'R', 'dm'), userId: 'dm-user' });
+      await hub.handleMessage('dm', upsertMsg('cdm', 'e1'));
+      received.push(player.sent.join(''));
+    }
+
+    expect(received[0]).toBe('');
+    expect(received[1]).toContain('e1');
+    expect(received[1]).not.toContain('dm-user');
+  });
+
+  it('rejects an upsert whose resolveAudience returns a promise', async () => {
+    const backend = new MemoryHubBackend();
+    const hub = new SyncHub({
+      ...trustClients,
+      backend,
+      resolvePresenceAudience: () => undefined,
+      canReadLayer: () => true,
+      canRead,
+      resolveAudience: (async () => 'dm') as unknown as ResolveAudience,
+    });
+    const player = admit(hub, conn('pl', 'R', 'player'));
+    admit(hub, conn('dm', 'R', 'dm'));
+
+    await expect(hub.handleMessage('dm', upsertMsg('cdm', 'secret'))).rejects.toThrow(TypeError);
+
+    expect(player.sent).toEqual([]);
+    expect(await storedElement(backend, 'R', 'secret')).toBeUndefined();
+  });
+
   it('filters hidden bytes from every denied-operation correction path', async () => {
     const backend = new MemoryHubBackend();
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       authorize: () => false,
@@ -2092,6 +2174,7 @@ describe('read filtering (canRead)', () => {
   it('keeps canonical correction behavior for viewers allowed to read the element', async () => {
     const backend = new MemoryHubBackend();
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       authorize: () => false,
@@ -2114,6 +2197,7 @@ describe('read filtering (canRead)', () => {
   it('keeps an allowed child parentId in a correction while withholding its private parent', async () => {
     const backend = new MemoryHubBackend();
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       authorize: () => false,
@@ -2143,6 +2227,7 @@ describe('read filtering (canRead)', () => {
 
   it('broadcasts a shared upsert to a player', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead,
@@ -2158,6 +2243,7 @@ describe('read filtering (canRead)', () => {
 
   it('relays an allowed child with a hidden parent reference without sending the parent bytes', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead,
@@ -2194,6 +2280,7 @@ describe('read filtering (canRead)', () => {
 
   it('never sends a newly-created dm element to a player — and no spurious remove (P2)', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead,
@@ -2208,6 +2295,7 @@ describe('read filtering (canRead)', () => {
 
   it('sends a synthetic remove when an element goes shared → dm', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead,
@@ -2230,6 +2318,7 @@ describe('read filtering (canRead)', () => {
 
   it('sends a normal add when an element goes dm → shared', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead,
@@ -2247,6 +2336,7 @@ describe('read filtering (canRead)', () => {
 
   it('filters removes: dm-element remove is hidden, shared-element remove is sent, nonexistent sends nothing', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead,
@@ -2287,6 +2377,7 @@ describe('read filtering (canRead)', () => {
 
   it('relays a clear to a player with the tombstones of the elements it could read', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead,
@@ -2311,6 +2402,7 @@ describe('read filtering (canRead)', () => {
     it('overrides a client-asserted audience so a player cannot hide or reveal content', async () => {
       const backend = new MemoryHubBackend();
       const hub = new SyncHub({
+        ...trustClients,
         resolvePresenceAudience: () => undefined,
         canReadLayer: () => true,
         canRead,
@@ -2345,6 +2437,7 @@ describe('read filtering (canRead)', () => {
     it('clears the audience when the resolver returns undefined', async () => {
       const backend = new MemoryHubBackend();
       const hub = new SyncHub({
+        ...trustClients,
         resolvePresenceAudience: () => undefined,
         canReadLayer: () => true,
         canRead,
@@ -2924,6 +3017,7 @@ describe('presence (ephemeral)', () => {
       audience: string | undefined;
     }): boolean => audience !== 'dm' || role === 'dm';
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead,
@@ -3256,6 +3350,7 @@ describe('layer-definition sync', () => {
 
   it('never carries element bytes on the layer path, even with canRead configured', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead: ({ role, audience }) => audience === undefined || role === 'dm',
@@ -3732,6 +3827,7 @@ describe('legacy hierarchy admission', () => {
     });
     const fanout = new InMemoryHubFanout();
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead: ({ audience }) => audience !== 'private',
@@ -4180,6 +4276,7 @@ describe('versioned element pipeline (D5)', () => {
   beforeEach(() => {
     backend = new MemoryHubBackend();
     hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       backend,
@@ -4422,6 +4519,7 @@ describe('versioned element pipeline (D5)', () => {
     const bus = new InMemoryHubFanout();
     const shared = new MemoryHubBackend();
     const origin = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       backend: shared,
@@ -4430,6 +4528,7 @@ describe('versioned element pipeline (D5)', () => {
       canRead,
     });
     const remote = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       backend: shared,
@@ -4470,6 +4569,7 @@ describe('versioned element pipeline (D5)', () => {
     const bus = new InMemoryHubFanout();
     const shared = new MemoryHubBackend();
     const origin = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       backend: shared,
@@ -4478,6 +4578,7 @@ describe('versioned element pipeline (D5)', () => {
       canRead,
     });
     const remote = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       backend: shared,
@@ -4511,6 +4612,7 @@ describe('versioned element pipeline (D5)', () => {
   ])('drops a fanout clear %s', async (_name, audiences) => {
     const bus = new InMemoryHubFanout();
     const remote = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       fanout: bus,
@@ -4827,6 +4929,7 @@ describe('element op batches', () => {
 
   it('filters every batch per recipient: audience, ownerId and hide-on-retag removes', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       authorize: () => true,
@@ -4879,6 +4982,7 @@ describe('element op batches', () => {
 
   it('omits a forbidden child payload from a batched relay', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       canRead: ({ role, audience }) => audience !== 'private' || role === 'gm',
@@ -5033,6 +5137,78 @@ describe('element op budget', () => {
     ['opsPerSecond', { opsPerSecond: 0 }],
     ['opBurst', { opBurst: Infinity }],
   ])('rejects a non-positive or infinite %s', (_name, options) => {
+    expect(() => new SyncHub(options)).toThrow(RangeError);
+  });
+});
+
+describe('snapshot budget', () => {
+  const request = envelope('A', { kind: 'request-snapshot' });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('counts snapshot requests and denied clears against one budget and closes 4408', async () => {
+    vi.useFakeTimers();
+    const events: string[] = [];
+    const hub = new SyncHub({
+      snapshotsPerSecond: 1,
+      snapshotBurst: 2,
+      authorize: () => false,
+      onEvent: (event) => events.push(event.type === 'limit' ? event.kind : event.type),
+    });
+    const close = vi.fn();
+    const A = admit(hub, { ...makeConn('A', 'R'), close });
+
+    await hub.handleMessage('A', request);
+    await hub.handleMessage('A', envelope('A', { kind: 'clear' }));
+    vi.advanceTimersByTime(1000);
+    await hub.handleMessage('A', request);
+    expect(A.sent).toHaveLength(3);
+    expect(close).not.toHaveBeenCalled();
+
+    await hub.handleMessage('A', envelope('A', { kind: 'clear' }));
+    expect(A.sent).toHaveLength(3);
+    expect(close).toHaveBeenCalledWith(4408);
+    expect(events).toContain('snapshot-rate');
+  });
+
+  it('closes a flood that is still queued behind a slow snapshot read', async () => {
+    const backend = new MemoryHubBackend();
+    let release: () => void = () => undefined;
+    const blocked = new Promise<void>((resolve) => (release = resolve));
+    const read = vi.spyOn(backend, 'snapshot').mockImplementation(async () => {
+      await blocked;
+      return { elements: [], tombstones: [] };
+    });
+    const hub = new SyncHub({ backend, snapshotBurst: 3 });
+    const close = vi.fn();
+    admit(hub, { ...makeConn('A', 'R'), close });
+
+    const flood = Array.from({ length: 20 }, () => hub.handleMessage('A', request));
+
+    expect(close).toHaveBeenCalledExactlyOnceWith(4408);
+    release();
+    await Promise.all(flood);
+    expect(read.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it('leaves the other members of the room their own budget', async () => {
+    vi.useFakeTimers();
+    const hub = new SyncHub({ snapshotBurst: 1 });
+    admit(hub, makeConn('A', 'R'));
+    const B = admit(hub, makeConn('B', 'R'));
+    for (let i = 0; i < 3; i++) await hub.handleMessage('A', request);
+
+    await hub.handleMessage('B', envelope('B', { kind: 'request-snapshot' }));
+
+    expect(B.sent).toHaveLength(1);
+  });
+
+  it.each([
+    ['snapshotsPerSecond', { snapshotsPerSecond: 0 }],
+    ['snapshotBurst', { snapshotBurst: 0.5 }],
+  ])('rejects an out-of-range %s', (_name, options) => {
     expect(() => new SyncHub(options)).toThrow(RangeError);
   });
 });
@@ -5486,6 +5662,7 @@ describe('presence audience (resolvePresenceAudience)', () => {
 
   function dmRoom(options: SyncHubOptions = {}) {
     const hub = new SyncHub({
+      ...trustClients,
       canReadLayer: () => true,
       presenceThrottleMs: 0,
       canRead,
@@ -5551,6 +5728,7 @@ describe('presence audience (resolvePresenceAudience)', () => {
   it('drops a fan-out envelope with a non-string audience and relays one without audience to everyone', async () => {
     const bus = new InMemoryHubFanout();
     const hub = new SyncHub({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       instanceId: 'local',
@@ -5627,6 +5805,7 @@ describe('presence audience (resolvePresenceAudience)', () => {
 
   it('keeps delivering to the other viewers when canRead throws for one', async () => {
     const hub = new SyncHub({
+      ...trustClients,
       canReadLayer: () => true,
       presenceThrottleMs: 0,
       resolvePresenceAudience,
@@ -5666,6 +5845,7 @@ describe('presence audience (resolvePresenceAudience)', () => {
     const strict: SyncHubOptions['canRead'] = ({ role, audience }) =>
       role !== 'banned' && (audience !== 'dm' || role === 'dm');
     const hub = new SyncHub({
+      ...trustClients,
       canReadLayer: () => true,
       instanceId: 'local',
       fanout: bus,
@@ -5815,6 +5995,24 @@ describe('layer read filter (canReadLayer)', () => {
     hub.close();
   });
 
+  it.each([
+    ['rename', upsert(5, 'pl', 'Mine')],
+    ['remove', { kind: 'layer-remove', id: 'L1', version: 5, editor: 'pl' } as const],
+  ])('without authorizeLayer, refuses a player %s of a layer it cannot read', async (_name, op) => {
+    const { hub, dm2, pl } = dmRoom();
+    await hub.handleMessage('dm', envelope('dm', upsert(1, 'dm', 'DM Secret')));
+    dm2.sent.length = 0;
+
+    await hub.handleMessage('pl', envelope('pl', op));
+
+    expect(frames(pl)).toEqual([
+      { from: 'hub', op: { kind: 'layer-remove', id: 'L1', version: 5, editor: 'hub' } },
+    ]);
+    expect(dm2.sent).toEqual([]);
+    expect(await snapshot(hub, dm2)).toContain('DM Secret');
+    hub.close();
+  });
+
   it('answers a denied player edit of a hidden layer exactly as for an unknown id', async () => {
     const authorizeLayer = ({ role }: { role?: string }): boolean => role === 'dm';
     const { hub, pl } = dmRoom({ authorizeLayer });
@@ -5839,7 +6037,7 @@ describe('layer read filter (canReadLayer)', () => {
       publish: () => (fail ? Promise.reject(new Error('down')) : undefined),
       subscribe: () => () => undefined,
     });
-    const { hub, pl } = dmRoom({ fanout: failing() });
+    const { hub, pl } = dmRoom({ fanout: failing(), authorizeLayer: () => true });
     await hub.handleMessage('dm', envelope('dm', upsert(1, 'dm', 'DM Secret')));
     const fresh = new SyncHub({ canReadLayer, fanout: failing() });
     const freshPl = admit(fresh, conn('pl', 'player'));

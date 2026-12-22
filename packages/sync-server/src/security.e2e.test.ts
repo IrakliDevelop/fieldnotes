@@ -70,14 +70,20 @@ describe('sync-server connection hardening (end-to-end)', () => {
       expect(server.hub).toBeDefined();
     });
 
-    it('still starts with only authenticate or only canRead (no authorize)', async () => {
-      startServer({ authenticate: () => ({ userId: 'u1' }) });
-      startServer({
+    it('refuses canRead without authorize or the server-side resolveAudience', () => {
+      const readHooks = {
+        port: 0,
+        authenticate: () => ({ userId: 'u1' }),
         canRead: () => true,
-        resolvePresenceAudience: () => undefined,
         canReadLayer: () => true,
-      });
-      expect(servers).toHaveLength(2);
+        resolvePresenceAudience: () => undefined,
+      };
+      expect(() => createSyncServer({ ...readHooks, authorize: () => true })).toThrow(
+        /`canRead` requires `resolveAudience`/,
+      );
+      expect(() => createSyncServer({ ...readHooks, resolveAudience: () => undefined })).toThrow(
+        /`canRead`.* requires `authorize`/,
+      );
     });
   });
 
