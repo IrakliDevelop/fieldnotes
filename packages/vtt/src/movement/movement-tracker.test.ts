@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { ElementRegistry, SelectTool, Viewport, createShape } from '@fieldnotes/core';
+import { ElementRegistry, SelectTool, Viewport, createFrame, createShape } from '@fieldnotes/core';
 import type { PointerState } from '@fieldnotes/core';
 import { registerVttElementTypes } from '../register';
 import { GridController } from '../grid/grid-controller';
@@ -33,7 +33,8 @@ function recordingCtx(): { ctx: CanvasRenderingContext2D; calls: [string, ...unk
 function setup(opts: { grid?: boolean; tracker?: MovementTrackerOptions } = {}) {
   const registry = new ElementRegistry();
   registerVttElementTypes(registry);
-  const vp = new Viewport(document.createElement('div'), {
+  const container = document.createElement('div');
+  const vp = new Viewport(container, {
     elementRegistry: registry,
     tools: [new SelectTool()],
   });
@@ -59,12 +60,13 @@ function setup(opts: { grid?: boolean; tracker?: MovementTrackerOptions } = {}) 
   const select = vp.toolManager.getTool('select');
   if (!(select instanceof SelectTool)) throw new Error('select tool missing');
 
-  const token = (x: number, y: number, locked = false): string => {
+  const token = (x: number, y: number, locked = false, parentId?: string): string => {
     const shape = createShape({
       position: { x, y },
       size: { w: 40, h: 40 },
       layerId: vp.layerManager.activeLayerId,
       locked,
+      parentId,
     });
     vp.store.add(shape);
     return shape.id;
@@ -120,7 +122,31 @@ function setup(opts: { grid?: boolean; tracker?: MovementTrackerOptions } = {}) 
   const track = (id: string, epoch = 'e1', visibility: MovementVisibility = 'all') =>
     tracker.track(id, { epoch, bands: BANDS, visibility });
 
-  return { vp, tracker, select, token, gesture, press, key, record, position, track };
+  const frame = (locked = false): string => {
+    const el = createFrame({
+      position: { x: 0, y: 0 },
+      size: { w: 200, h: 200 },
+      layerId: vp.layerManager.activeLayerId,
+      locked,
+    });
+    vp.store.add(el);
+    return el.id;
+  };
+
+  return {
+    vp,
+    container,
+    tracker,
+    select,
+    token,
+    frame,
+    gesture,
+    press,
+    key,
+    record,
+    position,
+    track,
+  };
 }
 
 function drawOverlay(vp: ReturnType<typeof setup>['vp']) {
@@ -1111,6 +1137,191 @@ describe('MovementTracker', () => {
 
       expect(emissions).toEqual([expect.objectContaining({ visibility: 'all' }), null]);
       drag.up();
+    });
+  });
+
+  describe('dragging a frame', () => {
+    // Presses the frame header, off the token, then drags three cells right.
+    const dragFrame = [
+      [10, 10],
+      [130, 10],
+    ] as const satisfies readonly [number, number][];
+
+    it('adds the distance to a tracked token inside it, as a direct drag does', () => {
+      const { tracker, token, frame, gesture, position, record, track } = setup();
+      const f = frame();
+      const a = token(40, 40, false, f);
+      track(a);
+
+      gesture([...dragFrame]);
+
+      expect(position(f)).toEqual({ x: 120, y: 0 });
+      expect(position(a)).toEqual({ x: 160, y: 40 });
+      expect(tracker.getMovement(a)).toEqual({ feet: 15, remaining: 15 });
+      expect(record(a)).toMatchObject({
+        data: {
+          trail: [
+            [
+              { x: 60, y: 60 },
+              { x: 180, y: 60 },
+            ],
+          ],
+        },
+      });
+    });
+
+    it('counts a tracked token two levels down', () => {
+      const { vp, tracker, token, frame, gesture, position, track } = setup();
+      const f = frame();
+      const shape = createShape({
+        position: { x: 120, y: 120 },
+        size: { w: 60, h: 60 },
+        layerId: vp.layerManager.activeLayerId,
+        parentId: f,
+      });
+      vp.store.add(shape);
+      const a = token(40, 40, false, shape.id);
+      track(a);
+
+      gesture([...dragFrame]);
+
+      expect(position(a)).toEqual({ x: 160, y: 40 });
+      expect(tracker.getMovement(a)?.feet).toBe(15);
+    });
+
+    it('counts a token once when it and its frame are both selected', () => {
+      const { tracker, select, token, frame, gesture, record, track } = setup();
+      const f = frame();
+      const a = token(40, 40, false, f);
+      track(a);
+      select.setSelection([f, a]);
+
+      gesture([...dragFrame]);
+
+      expect(tracker.getMovement(a)?.feet).toBe(15);
+      expect(record(a)).toMatchObject({
+        data: {
+          trail: [
+            [
+              { x: 60, y: 60 },
+              { x: 180, y: 60 },
+            ],
+          ],
+        },
+      });
+    });
+
+    it('counts a locked tracked token that moves with its frame', () => {
+      const { tracker, token, frame, gesture, position, track } = setup();
+      const f = frame();
+      const a = token(40, 40, true, f);
+      track(a);
+
+      gesture([...dragFrame]);
+
+      expect(position(a)).toEqual({ x: 160, y: 40 });
+      expect(tracker.getMovement(a)?.feet).toBe(15);
+    });
+
+    it('an untracked token inside gets no record', () => {
+      const { token, frame, gesture, position, record } = setup();
+      const f = frame();
+      const a = token(40, 40, false, f);
+
+      gesture([...dragFrame]);
+
+      expect(position(a)).toEqual({ x: 160, y: 40 });
+      expect(record(a)).toBeUndefined();
+    });
+
+    it('a selected token inside a selected locked frame stays and gets no record', () => {
+      const { vp, select, token, frame, gesture, position, record, track } = setup();
+      const f = frame(true);
+      const a = token(40, 40, false, f);
+      track(a);
+      select.setSelection([f, a]);
+      const steps = vp.history.undoCount;
+
+      gesture([...dragFrame]);
+
+      expect(position(a)).toEqual({ x: 40, y: 40 });
+      expect(record(a)).toBeUndefined();
+      expect(vp.history.undoCount).toBe(steps);
+    });
+
+    it('one undo restores frame, token, and record; redo brings all back', () => {
+      const { vp, tracker, token, frame, gesture, position, record, track } = setup();
+      const f = frame();
+      const a = token(40, 40, false, f);
+      track(a);
+      const steps = vp.history.undoCount;
+
+      gesture([...dragFrame]);
+      expect(vp.history.undoCount).toBe(steps + 1);
+      vp.undo();
+
+      expect(position(f)).toEqual({ x: 0, y: 0 });
+      expect(position(a)).toEqual({ x: 40, y: 40 });
+      expect(record(a)).toBeUndefined();
+
+      vp.redo();
+
+      expect(position(f)).toEqual({ x: 120, y: 0 });
+      expect(position(a)).toEqual({ x: 160, y: 40 });
+      expect(tracker.getMovement(a)?.feet).toBe(15);
+    });
+
+    it('Escape restores positions and leaves no record or undo step', () => {
+      const { vp, token, frame, press, key, position, record, track } = setup();
+      const f = frame();
+      const a = token(40, 40, false, f);
+      track(a);
+      const steps = vp.history.undoCount;
+
+      const drag = press(...dragFrame[0]);
+      drag.move(...dragFrame[1]);
+      expect(position(a)).toEqual({ x: 160, y: 40 });
+      key('Escape');
+      drag.up();
+
+      expect(position(f)).toEqual({ x: 0, y: 0 });
+      expect(position(a)).toEqual({ x: 40, y: 40 });
+      expect(record(a)).toBeUndefined();
+      expect(vp.history.undoCount).toBe(steps);
+    });
+
+    it('a second touch finger restores positions and leaves no record or undo step', () => {
+      const { vp, container, token, frame, position, record, track } = setup();
+      const f = frame();
+      const a = token(40, 40, false, f);
+      track(a);
+      const steps = vp.history.undoCount;
+      const board = container.querySelector('.fieldnotes-board');
+      if (!(board instanceof HTMLElement)) throw new Error('board wrapper missing');
+      const fire = (type: string, pointerId: number, clientX: number, clientY: number): void => {
+        board.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            button: 0,
+            pointerType: 'touch',
+            pointerId,
+            clientX,
+            clientY,
+          }),
+        );
+      };
+
+      fire('pointerdown', 1, 10, 10);
+      fire('pointermove', 1, 130, 10);
+      expect(position(a)).toEqual({ x: 160, y: 40 });
+      fire('pointerdown', 2, 300, 300);
+      fire('pointerup', 2, 300, 300);
+      fire('pointerup', 1, 130, 10);
+
+      expect(position(f)).toEqual({ x: 0, y: 0 });
+      expect(position(a)).toEqual({ x: 40, y: 40 });
+      expect(record(a)).toBeUndefined();
+      expect(vp.history.undoCount).toBe(steps);
     });
   });
 });

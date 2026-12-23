@@ -217,7 +217,7 @@ function boundaryEdges(polygons: readonly Point[][]): Edge[] {
   return [...edges.values()].filter((e) => e.count === 1).map((e) => e.edge);
 }
 
-/** Measures select drags of host-tracked elements into synced `vtt:movement` records. */
+/** Measures select drags of tracked elements, descendants included, into `vtt:movement` records. */
 export class MovementTracker {
   private readonly options: Required<MovementTrackerOptions>;
   private readonly tracked = new Map<string, MovementTrackOptions>();
@@ -275,7 +275,7 @@ export class MovementTracker {
     );
   }
 
-  /** Counts select drags of `elementId` from now on, against `options.epoch`. */
+  /** Counts select drags moving `elementId` or an ancestor, against `options.epoch`. */
   track(elementId: string, options: MovementTrackOptions): void {
     this.tracked.set(elementId, options);
   }
@@ -335,7 +335,7 @@ export class MovementTracker {
    */
   startPlacement(elementId: string, kind: MovementKind, options: { hint?: string } = {}): boolean {
     const el = this.host.store.getById(elementId);
-    // Placement moves only `position`, which would leave an arrow's or stroke's points behind.
+    // Placement centers the element on the click, so it needs a size.
     if (!el || el.locked || !('size' in el) || !el.size) return false;
     if (this.host.layerManager?.isLayerLocked(el.layerId)) return false;
     this.cancelPlacement();
@@ -390,9 +390,14 @@ export class MovementTracker {
     const moves = new Map<string, LiveMove>();
     let labelId: string | null = null;
     let nearest = Infinity;
-    for (const id of info.ids) {
-      const el = this.host.store.getById(id);
-      const origin = info.origins.get(id);
+    const { store } = this.host;
+    const ids = new Set(
+      info.ids.flatMap((id) => [id, ...store.getDescendants(id).map((d) => d.id)]),
+    );
+    for (const id of ids) {
+      const el = store.getById(id);
+      // Descendants have not moved yet: onDragStart runs before the first move.
+      const origin = info.origins.get(id) ?? el?.position;
       if (!this.tracked.has(id) || !el || !origin) continue;
       const start = centerOf(el, origin);
       const footprint = 'size' in el && el.size ? footprintFromSize(el.size, grid.gridSize) : 1;
