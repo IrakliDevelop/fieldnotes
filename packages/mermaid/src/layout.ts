@@ -39,7 +39,7 @@ export interface LayoutInput {
 export interface Layout {
   /** Top-left boxes of nodes and clusters. */
   boxes: Map<string, Box>;
-  /** Only for tests: per input edge, the centres of its dummy nodes from source to target. */
+  /** Per input edge, the centres of its dummy nodes from source to target. */
   bends: Point[][];
 }
 

@@ -1,6 +1,10 @@
 import { measureText } from '@fieldnotes/core';
 import type { ArrowSkeleton, ElementSkeleton, ShapeKind, SkeletonEnd } from '@fieldnotes/core';
 import { layoutGraph } from './layout';
+import { curveLabel } from './core-arrows';
+import type { EndBox } from './core-arrows';
+import { routeLinks } from './routes';
+import type { Obstacle, RouteLink } from './routes';
 import type { Box, Cluster, Point, Size } from './layout';
 import type { FlowEdgeEnd, FlowShape, Flowchart, MermaidApproximation } from './types';
 
@@ -110,9 +114,19 @@ export function flowchartSkeletons(
   };
 
   const skeletons: ElementSkeleton[] = [];
-  for (const g of chart.groups) {
+  const obstacles: Obstacle[] = chart.nodes.map((n) => ({
+    box: box(n.id),
+    owner: n.id,
+    kind: 'node',
+  }));
+  chart.groups.forEach((g, i) => {
     const b = box(g.id);
+    const header = clusters[i]?.header ?? { w: 0, h: 0 };
     if (g.framed) {
+      obstacles.push(
+        { box: b, owner: g.id, kind: 'frame' },
+        { box: { ...b, h: FRAME_HEADER }, owner: g.id, kind: 'header' },
+      );
       skeletons.push({
         type: 'frame',
         x: b.x,
@@ -123,9 +137,11 @@ export function flowchartSkeletons(
         children: g.nodeIds,
       });
     } else if (g.title.trim() !== '') {
-      skeletons.push({ type: 'text', x: b.x + CLUSTER_PADDING, y: b.y, text: g.title, fontSize });
+      const x = b.x + CLUSTER_PADDING;
+      skeletons.push({ type: 'text', x, y: b.y, text: g.title, fontSize });
+      obstacles.push({ box: { x, y: b.y, ...header }, owner: g.id, kind: 'title' });
     }
-  }
+  });
   for (const n of chart.nodes) {
     const b = box(n.id);
     skeletons.push({
@@ -140,6 +156,19 @@ export function flowchartSkeletons(
       ...(n.link === undefined ? {} : { link: n.link }),
     });
   }
+  // Each end with the groups around it, whose boxes its links may touch.
+  const parents = new Map<string, string>();
+  for (const g of chart.groups) {
+    if (g.parentId !== undefined) parents.set(g.id, g.parentId);
+    for (const id of g.nodeIds) parents.set(id, g.id);
+  }
+  const owners = (...ids: string[]) => {
+    const out = new Set<string>();
+    for (const id of ids) {
+      for (let at: string | undefined = id; at !== undefined; at = parents.get(at)) out.add(at);
+    }
+    return out;
+  };
 
   const approximated = [...chart.approximated];
   const vertical = chart.direction === 'TB' || chart.direction === 'BT';
@@ -150,17 +179,32 @@ export function flowchartSkeletons(
     const p = centre(box(other.id));
     return { x: clamp(p.x, b.x, b.x + b.w), y: clamp(p.y, b.y, b.y + b.h) };
   };
+  // Where core starts and ends an arrow: a bound end's centre, or the free point.
+  const point = (at: SkeletonEnd) => ('id' in at ? centre(box(at.id)) : at);
+  const diamonds = new Set(chart.nodes.filter((n) => n.shape === 'diamond').map((n) => n.id));
+  // Core cuts an arrow at a diamond's outline and at other shapes' boxes.
+  const endBox = (id: string): EndBox => ({ ...box(id), diamond: diamonds.has(id) });
+  const boundBox = (at: SkeletonEnd) => ('id' in at ? endBox(at.id) : null);
   // Earlier edges per pair of ends, either direction; keys are JSON so no id can collide.
   const seen = new Map<string, { from: string; count: number }>();
-  for (const e of chart.edges) {
+  const elbows: { at: number; link: RouteLink }[] = [];
+  chart.edges.forEach((e, i) => {
     const key = JSON.stringify([e.from.id, e.to.id].sort());
     const pair = seen.get(key) ?? { from: e.from.id, count: 0 };
     seen.set(key, pair);
     const k = pair.count++;
+    const label = edges[i]?.label;
     const style: Partial<ArrowSkeleton> = {
       ...(e.stroke === 'dashed' ? { strokeStyle: 'dashed' } : {}),
       ...(e.width === 'thick' ? { width: 4 } : {}),
       ...(e.label === undefined ? {} : { label: { text: e.label, fontSize } }),
+    };
+    const curve = (from: SkeletonEnd, to: SkeletonEnd, bend: number) => {
+      skeletons.push({ type: 'arrow', from, to, bend, ...style });
+      if (!label) return;
+      const ends = [boundBox(from), boundBox(to)] as const;
+      const placed = curveLabel(point(from), point(to), bend, ends, label);
+      obstacles.push({ box: placed, owner: '', kind: 'label' });
     };
     if (e.from.id === e.to.id) {
       const b = box(e.from.id);
@@ -168,40 +212,53 @@ export function flowchartSkeletons(
       const from = vertical
         ? { x: b.x + b.w + LOOP_REACH, y: b.y + b.h / 2 }
         : { x: b.x + b.w / 2, y: b.y + b.h + LOOP_REACH };
-      skeletons.push({
-        type: 'arrow',
-        from,
-        to: { id: e.to.id },
-        bend: LOOP_BEND * Math.min(k + 1, MAX_BEND_STEPS),
-        ...style,
-      });
+      curve(from, { id: e.to.id }, LOOP_BEND * Math.min(k + 1, MAX_BEND_STEPS));
       approximated.push({
         line: e.line,
         what: `link from "${e.from.id}" to itself`,
         drawnAs: 'arrow from a point beside the node; its start does not follow the node',
       });
-      continue;
+      return;
     }
     const from = end(e.from, e.to);
     const to = end(e.to, e.from);
     if (k === 0) {
+      elbows.push({
+        at: skeletons.length,
+        link: {
+          from: point(from),
+          to: point(to),
+          fromBox: endBox(e.from.id),
+          toBox: endBox(e.to.id),
+          bound: [e.from.kind === 'node', e.to.kind === 'node'],
+          ends: [e.from.id, e.to.id],
+          owners: owners(e.from.id, e.to.id),
+          ...(label ? { label } : {}),
+          width: e.width === 'thick' ? 4 : 2,
+          bends: layout.bends[i] ?? [],
+        },
+      });
       skeletons.push({ type: 'arrow', from, to, routing: 'elbow', ...style });
-      continue;
+      return;
     }
     // Bends alternate sides and grow; a reversed edge flips the sign to stay on its side.
     const side = (k % 2 === 1 ? 1 : -1) * (e.from.id === pair.from ? 1 : -1);
-    skeletons.push({
-      type: 'arrow',
-      from,
-      to,
-      bend: side * PARALLEL_BEND * Math.min(Math.ceil(k / 2), MAX_BEND_STEPS),
-      ...style,
-    });
+    curve(from, to, side * PARALLEL_BEND * Math.min(Math.ceil(k / 2), MAX_BEND_STEPS));
     approximated.push({
       line: e.line,
       what: `another link between "${pair.from}" and "${pair.from === e.from.id ? e.to.id : e.from.id}"`,
       drawnAs: 'curved arrow',
     });
-  }
+  });
+  const fixed = routeLinks(
+    chart.direction,
+    obstacles,
+    elbows.map((e) => e.link),
+  );
+  elbows.forEach(({ at }, i) => {
+    const arrow = skeletons[at];
+    const fixedSegments = fixed[i];
+    if (arrow?.type === 'arrow' && fixedSegments) skeletons[at] = { ...arrow, fixedSegments };
+  });
   return { skeletons, approximated: approximated.sort((a, b) => a.line - b.line) };
 }
