@@ -875,12 +875,15 @@ describe.skipIf(!redisUrl)('fog authority composition against a real Redis', () 
     for (let index = 0; index < 255; index += 1) {
       await connection.command(['HSET', keys.tiles, `${index},0`, 'x']);
     }
-    await connection.command([
-      'HSET',
-      keys.tiles,
-      '9'.repeat(3 * 1024 * 1024),
-      JSON.stringify(tile()),
-    ]);
+    // Default sampling order follows a per-process hash seed, so rename the field until it is missed.
+    for (const digit of '987654321') {
+      const field = digit.repeat(3 * 1024 * 1024);
+      await connection.command(['HSET', keys.tiles, field, JSON.stringify(tile())]);
+      if (Number(await connection.command(['MEMORY', 'USAGE', keys.tiles])) <= 2 * 1024 * 1024) {
+        break;
+      }
+      await connection.command(['HDEL', keys.tiles, field]);
+    }
 
     expect(await connection.command(['HLEN', keys.tiles])).toBe(256);
     expect(Number(await connection.command(['MEMORY', 'USAGE', keys.tiles]))).toBeLessThanOrEqual(
