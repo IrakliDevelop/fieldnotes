@@ -18,9 +18,16 @@ import {
 import { isElementCoveredByFog } from './fog/fog-coverage';
 import type { FogConcealPayload } from './fog/fog-conceal';
 import { FOG_CONCEAL_KIND, fogConcealKind } from './fog/fog-conceal';
-import { createTileBytes, decodeBase64, encodeBase64, isTileBase } from './fog/tile-codec';
+import {
+  canonicalizeFogTile,
+  createTileBytes,
+  decodeBase64,
+  encodeBase64,
+  isTileBase,
+} from './fog/tile-codec';
 import { FogLedger } from './fog/fog-ledger';
 import type { FogMetaRecord, FogSnapshot, FogTileRecord } from './fog/fog-sync-types';
+import type { FogDefinitionV1 } from './fog/types';
 import { FogBackendServiceKey } from './sync/fog-backend-service';
 import {
   MOVEMENT_RECORD_ID_PREFIX,
@@ -105,10 +112,18 @@ export interface FogAuthorizationContext {
 }
 
 export interface FogServerPluginOptions {
+  /**
+   * Decides whether a member may write fog. A conceal request is judged as a fog-patch hiding the
+   * named cells, with `current` showing them revealed.
+   */
   authorize?(context: FogAuthorizationContext): boolean | Promise<boolean>;
   /** Lets every room member write fog. Cannot be combined with `authorize`. */
   allowAnyWriter?: boolean;
   filterSnapshot?(snapshot: PluginSnapshot, viewer: FogViewer): PluginSnapshot | null;
+  /**
+   * Shapes or withholds a live fog op for `viewer`. Also asked about a conceal request as a
+   * fog-patch whose tile data is the mask; the viewer receives it only if returned unchanged.
+   */
   filterOp?(op: FogOp, viewer: FogViewer): FogOp | null;
   /** Turns on withholding elements fully under fog; true lets `viewer` receive `element` anyway. */
   seesUnderFog?(viewer: FogViewer, element: SyncElement): boolean;
@@ -217,13 +232,35 @@ export function createFogServerPlugin(options: FogServerPluginOptions = {}): Ser
       }),
     };
   };
+  // `current` with the masked cells revealed, so a hide of covered cells still reads as a hide.
+  const revealMasked = (
+    { tiles }: FogConcealPayload,
+    current: FogSnapshot,
+    definition: FogDefinitionV1,
+  ): FogSnapshot => {
+    const { generation, base } = definition;
+    const named = tiles.map(({ x, y, mask }): FogTileRecord => {
+      const record = current.tiles.find((tile) => tile.x === x && tile.y === y);
+      const bytes = record?.data ? decodeBase64(record.data) : createTileBytes(base === 'revealed');
+      const shown = decodeBase64(mask);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = (bytes[i] as number) | (shown[i] as number);
+      const data = canonicalizeFogTile({ x, y, data: encodeBase64(bytes) }, definition)?.data;
+      const { version, editor } = record ?? { version: 0, editor: 'hub' };
+      const tile = { generation, x, y, version, editor };
+      return data ? { ...tile, data } : tile;
+    });
+    const rest = current.tiles.filter((t) => !tiles.some(({ x, y }) => t.x === x && t.y === y));
+    return { ...current, tiles: [...rest, ...named] };
+  };
   const conceal = async (payload: FogConcealPayload, context: ServerOpContext) => {
     const dropped: ApplyResult = { accepted: null, corrections: [] };
     const current = await snapshot(context);
-    if (!current || current.meta.definition?.generation !== payload.generation) return dropped;
+    const definition = current?.meta.definition;
+    if (!current || definition?.generation !== payload.generation) return dropped;
     const op = concealAsPatch(payload, current, context.connectionId);
     const { userId, role, room } = context;
-    if (!(await authorized({ userId, role, room, op, current }))) return dropped;
+    const shown = revealMasked(payload, current, definition);
+    if (!(await authorized({ userId, role, room, op, current: shown }))) return dropped;
     return {
       accepted: { kind: 'extension', extensionKind: FOG_CONCEAL_KIND, payload },
       corrections: [],

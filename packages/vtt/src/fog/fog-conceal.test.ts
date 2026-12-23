@@ -478,6 +478,54 @@ describe('the relay', () => {
     expect(gm1.revealed(at.A)).toBe(true);
   });
 
+  it('drops a hide of covered cells from a member who may only reveal', async () => {
+    const authorize: FogServerPluginOptions['authorize'] = ({ role, userId, op, current }) =>
+      role === 'gm' && (userId === 'gm1' || !hides(op, current));
+    const { room, gm1, gm2 } = await setup({ server: { authorize } });
+    gm1.manager.applyRegion(A, 'reveal');
+    gm1.undo();
+    await room.settle();
+    gm1.received.length = 0;
+
+    gm2.manager.applyRegion(A, 'conceal');
+    await room.settle();
+    expect(conceals(gm1.received)).toEqual([]);
+    gm1.redo();
+    await room.settle();
+    expect(gm1.revealed(at.A)).toBe(true);
+
+    gm1.manager.reset('covered');
+    gm1.undo();
+    await room.settle();
+    expect(gm1.revealed(at.A)).toBe(true);
+
+    gm1.drop();
+    gm1.reconnect();
+    await room.settle();
+    gm1.undo();
+    gm1.redo();
+    await room.settle();
+    for (const p of [gm1, gm2]) expect(p.revealed(at.A)).toBe(true);
+  });
+
+  it('passes a hide of covered cells from a game master allowed to hide', async () => {
+    const authorize: FogServerPluginOptions['authorize'] = ({ role, op, current }) =>
+      role === 'gm' || !hides(op, current);
+    const { room, gm1, gm2 } = await setup({ server: { authorize } });
+    gm1.manager.applyRegion(A, 'reveal');
+    gm1.undo();
+    await room.settle();
+    gm1.received.length = 0;
+
+    gm2.manager.applyRegion(A, 'conceal');
+    await room.settle();
+    gm1.redo();
+    await room.settle();
+
+    expect(conceals(gm1.received)).toHaveLength(1);
+    for (const p of [gm1, gm2]) expect(p.revealed(at.A)).toBe(false);
+  });
+
   it.each<[string, (generation: string) => unknown]>([
     ['a malformed mask', (g) => ({ generation: g, tiles: [{ x: 0, y: 0, mask: 'AAAA' }] })],
     [
