@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { createNote, createShape } from '@fieldnotes/core';
 import type { SyncElement, SyncOp } from '@fieldnotes/sync';
 import { MemoryHubBackend } from '@fieldnotes/sync-server';
@@ -213,5 +215,24 @@ describe('createFogServerPlugin with seesUnderFog', () => {
 
     expect(read(covered, viewer)).toBe(true);
     expect(read(covered, { room: 'R' })).toBe(true);
+  });
+});
+
+describe('server entry import graph', () => {
+  it('reaches no renderer or measure-render module by value import', () => {
+    const reached = new Set<string>();
+    const visit = (path: string): void => {
+      if (reached.has(path)) return;
+      reached.add(path);
+      for (const [, specifier] of readFileSync(path, 'utf8').matchAll(
+        /^(?:import|export) (?!type\b)[^;]*?from '(\.[^']+)';/gm,
+      )) {
+        visit(resolve(dirname(path), `${specifier}.ts`));
+      }
+    };
+    visit(resolve(__dirname, 'server.ts'));
+
+    expect([...reached].some((path) => path.endsWith('/fog/fog-coverage.ts'))).toBe(true);
+    expect([...reached].filter((path) => /(-renderer|measure-render)\.ts$/.test(path))).toEqual([]);
   });
 });
