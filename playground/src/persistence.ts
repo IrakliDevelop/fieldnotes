@@ -1,4 +1,4 @@
-import { AutoSave, IndexedDBAdapter } from '@fieldnotes/core';
+import { AutoSave, CANVAS_STATE_VERSION, IndexedDBAdapter } from '@fieldnotes/core';
 import type { Viewport } from '@fieldnotes/core';
 import type { SceneId } from './scene';
 
@@ -32,7 +32,10 @@ export async function attachPersistence(
     onError: warn,
   });
   // Read through the adapter so a storage failure and an unreadable board get different toasts.
+  let writable = true;
   const json = await adapter.load(key).catch(() => {
+    // Nobody knows what is stored, so nothing may overwrite it.
+    writable = false;
     warn();
     return null;
   });
@@ -43,16 +46,49 @@ export async function attachPersistence(
     try {
       viewport.loadJSON(json);
     } catch {
-      opts.toast("Couldn't restore your board");
+      if (isNewer(json)) {
+        // A newer build reads it again; overwriting would downgrade it.
+        writable = false;
+        opts.toast("This board was saved by a newer version. Changes won't be saved.");
+      } else if (await keepCopy(adapter, `${key}:unreadable`, json)) {
+        opts.toast("Couldn't restore your board. A copy was kept.");
+      } else {
+        writable = false;
+        warn();
+      }
+      if (opts.signal?.aborted) return () => autoSave.stop();
       opts.onFirstVisit();
     }
   }
   viewport.history.clear();
-  if (!opts.autosave) return () => autoSave.stop();
+  if (!opts.autosave || !writable) return () => autoSave.stop();
   autoSave.start();
   return () => {
     autoSave.stop();
     // stop() drops the debounced save, so write the board once before the viewport goes away.
     void adapter.save(key, viewport.exportJSON()).catch(warn);
   };
+}
+
+function isNewer(json: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    if (typeof parsed !== 'object' || parsed === null || !('version' in parsed)) return false;
+    return typeof parsed.version === 'number' && parsed.version > CANVAS_STATE_VERSION;
+  } catch {
+    return false;
+  }
+}
+
+/** Saves `json` under `slot` unless the slot already holds another text; false when it is not kept. */
+async function keepCopy(adapter: IndexedDBAdapter, slot: string, json: string): Promise<boolean> {
+  try {
+    const held = await adapter.load(slot);
+    if (held === json) return true;
+    if (held !== null) return false;
+    await adapter.save(slot, json);
+    return true;
+  } catch {
+    return false;
+  }
 }

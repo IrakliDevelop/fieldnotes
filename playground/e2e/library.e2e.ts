@@ -235,6 +235,24 @@ test('an imported Excalidraw library inserts with its bound arrows', async ({ pa
   expect(board).toEqual({ shapes: ['diamond', 'rectangle', 'rectangle'], bound: [true, true] });
 });
 
+test("two pages of one browser keep each other's added items", async ({ page }) => {
+  const other = await page.context().newPage();
+  await open(page);
+  await open(other);
+  const items = (p: Page): Locator => panel(p).locator('.fieldnotes-ui-library-item');
+  await expect(items(page)).toHaveCount(5);
+  await expect(items(other)).toHaveCount(5);
+  for (const p of [page, other]) {
+    await p.evaluate(() => {
+      const { viewport } = window.__playground;
+      viewport.setSelection([viewport.addShape()]);
+    });
+    await panel(p).getByRole('button', { name: 'Add selection' }).click();
+  }
+  await expect(items(page)).toHaveCount(7);
+  await expect(items(other)).toHaveCount(7);
+});
+
 test('under rtl ArrowRight moves focus to the previous item', async ({ page }) => {
   await open(page, '&dir=rtl');
   await item(page, 'Process step').focus();

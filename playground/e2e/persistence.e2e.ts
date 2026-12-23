@@ -153,6 +153,86 @@ async function runMenuItem(page: Page, id: string): Promise<void> {
   await page.locator(`[data-menu-item="${id}"]`).click();
 }
 
+// 'state' is IndexedDBAdapter's default store name (packages/core/src/core/storage).
+const stored = (page: Page, key = 'scene:whiteboard'): Promise<string | null> =>
+  page.evaluate(async (key) => {
+    const dbs = await indexedDB.databases();
+    // Opening a DB the app has not created yet would create it without the store.
+    if (!dbs.some((db) => db.name === 'fieldnotes-playground')) return null;
+    return new Promise<string | null>((resolve, reject) => {
+      const req = indexedDB.open('fieldnotes-playground');
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        const get = db.transaction('state', 'readonly').objectStore('state').get(key);
+        get.onsuccess = () => {
+          db.close();
+          resolve(typeof get.result === 'string' ? get.result : null);
+        };
+        get.onerror = () => reject(get.error);
+      };
+    });
+  }, key);
+
+// Needs the DB and its 'state' store, which the app creates on its first load.
+const store = (page: Page, text: string): Promise<void> =>
+  page.evaluate(
+    (text) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('fieldnotes-playground');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const tx = req.result.transaction('state', 'readwrite');
+          tx.objectStore('state').put(text, 'scene:whiteboard');
+          tx.oncomplete = () => {
+            req.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    text,
+  );
+
+const ids = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    window.__playground.viewport.store
+      .getAll()
+      .map((el) => el.id)
+      .sort(),
+  );
+
+// Toasts expire after 3 s, so log every one shown instead of sampling the zone.
+async function logToasts(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    Object.assign(window, { toastLog: log });
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof HTMLElement && node.classList.contains('toast')) {
+            log.push(node.textContent ?? '');
+          }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+}
+
+const toasts = (page: Page): Promise<string[]> =>
+  page.evaluate(() => Reflect.get(window, 'toastLog') as string[]);
+
+async function switchAndBack(page: Page): Promise<void> {
+  const topRight = page.locator('[data-chrome="top-right"]');
+  for (const [id, label] of [
+    ['tabletop', 'Tabletop'],
+    ['whiteboard', 'Whiteboard'],
+  ] as const) {
+    await topRight.getByRole('button', { name: label, exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.__playground.sceneId)).toBe(id);
+  }
+}
+
 test('first visit loads the sample', async ({ page }) => {
   await open(page);
   expect(await page.evaluate(() => window.__playground.sceneId)).toBe('whiteboard');
@@ -170,32 +250,9 @@ test('edits survive reload', async ({ page }, testInfo) => {
   );
   const hierarchy = await sampleHierarchy(page);
 
-  // 'state' is IndexedDBAdapter's default store name (packages/core/src/core/storage).
-  const saved = (): Promise<string | null> =>
-    page.evaluate(async () => {
-      const dbs = await indexedDB.databases();
-      // Opening a DB the app has not created yet would create it without the store.
-      if (!dbs.some((db) => db.name === 'fieldnotes-playground')) return null;
-      return new Promise<string | null>((resolve, reject) => {
-        const req = indexedDB.open('fieldnotes-playground');
-        req.onerror = () => reject(req.error);
-        req.onsuccess = () => {
-          const db = req.result;
-          const get = db
-            .transaction('state', 'readonly')
-            .objectStore('state')
-            .get('scene:whiteboard');
-          get.onsuccess = () => {
-            db.close();
-            resolve(typeof get.result === 'string' ? get.result : null);
-          };
-          get.onerror = () => reject(get.error);
-        };
-      });
-    });
   await expect
     .poll(async () => {
-      const json = await saved();
+      const json = await stored(page);
       return json !== null && ids.every((id) => json.includes(id));
     })
     .toBe(true);
@@ -398,33 +455,99 @@ test('menu items follow the scene and close on outside click', async ({ page }) 
   await expect(page.locator('[data-menu-item]')).toHaveCount(0);
 });
 
-test('an unreadable saved board falls back to the sample', async ({ page }) => {
+test('an unreadable saved board falls back to the sample', async ({ page }, testInfo) => {
   const errors = collectErrors(page);
+  await logToasts(page);
   await open(page);
   await expectSample(page);
-  // The app has created the DB and its 'state' store by now.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const req = indexedDB.open('fieldnotes-playground');
-        req.onerror = () => reject(req.error);
-        req.onsuccess = () => {
-          const tx = req.result.transaction('state', 'readwrite');
-          tx.objectStore('state').put('{"version": "nope"', 'scene:whiteboard');
-          tx.oncomplete = () => {
-            req.result.close();
-            resolve();
-          };
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-  );
+  await store(page, '{"version": "nope"');
 
   await page.reload();
   await page.waitForFunction(() => window.__playground !== undefined);
-  await expect(page.locator('[data-chrome="toast"]')).toContainText("Couldn't restore your board");
   await expectSample(page);
+  expect(await stored(page, 'scene:whiteboard:unreadable')).toBe('{"version": "nope"');
+
+  await drawStroke(page, testInfo);
+  const edited = await ids(page);
+  await expect
+    .poll(async () => {
+      const json = await stored(page);
+      return json !== null && edited.every((id) => json.includes(id));
+    })
+    .toBe(true);
+  expect(await toasts(page)).toContain("Couldn't restore your board. A copy was kept.");
   expect(errors).toEqual([]);
+});
+
+test('a board saved by a newer version is never overwritten', async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await logToasts(page);
+  await open(page);
+  await expectSample(page);
+  const newer = await page.evaluate(() => {
+    const state = JSON.parse(window.__playground.viewport.exportJSON()) as { version: number };
+    return JSON.stringify({ ...state, version: state.version + 1 });
+  });
+  await store(page, newer);
+
+  await page.reload();
+  await page.waitForFunction(() => window.__playground !== undefined);
+  await expectSample(page);
+  const before = await count(page);
+  await drawStroke(page, testInfo);
+  await expect.poll(() => count(page)).toBe(before + 1);
+  // Wait past AutoSave's 1 s debounce so a save would have landed.
+  await page.waitForTimeout(1500);
+  expect(await stored(page)).toBe(newer);
+  await switchAndBack(page);
+  expect(await stored(page)).toBe(newer);
+
+  expect(await toasts(page)).toContain(
+    "This board was saved by a newer version. Changes won't be saved.",
+  );
+  expect(errors).toEqual([]);
+});
+
+test('a board whose read failed once is not overwritten', async ({ page }, testInfo) => {
+  await logToasts(page);
+  await open(page);
+  await expectSample(page);
+  await drawStroke(page, testInfo);
+  const original = await ids(page);
+  await expect
+    .poll(async () => {
+      const json = await stored(page);
+      return json !== null && original.every((id) => json.includes(id));
+    })
+    .toBe(true);
+
+  // Init scripts run on every navigation, so a sessionStorage flag limits the failure to one read.
+  await page.addInitScript(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (query: IDBValidKey | IDBKeyRange) {
+      if (query === 'scene:whiteboard' && sessionStorage.getItem('fail-read') !== null) {
+        sessionStorage.removeItem('fail-read');
+        throw new DOMException('read failed', 'UnknownError');
+      }
+      return get.call(this, query);
+    };
+  });
+  await page.evaluate(() => sessionStorage.setItem('fail-read', '1'));
+  await page.reload();
+  await page.waitForFunction(() => window.__playground !== undefined);
+  await expectSample(page);
+  const fallback = await count(page);
+  await drawStroke(page, testInfo, 520);
+  await expect.poll(() => count(page)).toBe(fallback + 1);
+  // Wait past AutoSave's 1 s debounce so a save would have landed.
+  await page.waitForTimeout(1500);
+  expect(
+    (await toasts(page)).filter((t) => t.includes('Saving is unavailable in this browser')),
+  ).toHaveLength(1);
+
+  await page.reload();
+  await page.waitForFunction(() => window.__playground !== undefined);
+  await expect.poll(() => ids(page)).toEqual(original);
 });
 
 test('switching scenes while the board is loading stays clean', async ({ page }) => {
@@ -465,14 +588,7 @@ test('an edit right before a scene switch is saved', async ({ page }, testInfo) 
   await drawStroke(page, testInfo);
   await expect.poll(() => count(page)).toBe(before + 1);
 
-  const topRight = page.locator('[data-chrome="top-right"]');
-  for (const [id, label] of [
-    ['tabletop', 'Tabletop'],
-    ['whiteboard', 'Whiteboard'],
-  ] as const) {
-    await topRight.getByRole('button', { name: label, exact: true }).click();
-    await expect.poll(() => page.evaluate(() => window.__playground.sceneId)).toBe(id);
-  }
+  await switchAndBack(page);
   await expect.poll(() => count(page)).toBe(before + 1);
 });
 
