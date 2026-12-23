@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 describe('@fieldnotes/ui without a document', () => {
   it('imports without touching a browser global', async () => {
@@ -13,6 +13,13 @@ describe('@fieldnotes/ui without a document', () => {
     const library = createLocalLibrary('ssr-library');
     library.set([{ id: 'a', elements: [] }]);
     expect(library.items).toEqual([{ id: 'a', elements: [] }]);
+  });
+
+  it('createLocalLibrary reports nothing on set without localStorage', async () => {
+    const { createLocalLibrary } = await import('./index');
+    const onError = vi.fn();
+    createLocalLibrary('ssr-library', { onError }).set([{ id: 'a', elements: [] }]);
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it('injectStyles throws a message that names the browser', async () => {
