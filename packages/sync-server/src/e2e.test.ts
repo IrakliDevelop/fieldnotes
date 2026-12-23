@@ -303,6 +303,35 @@ describe('sync-server WebSocket relay (end-to-end)', () => {
     expect(b.store.getById(post.id)).toBeDefined();
   }, 10000);
 
+  it('delivers an element added while the socket is down once the client reconnects', async () => {
+    const { server, port, backend } = startServer();
+    const sockets: WsClient[] = [];
+    server.wss.on('connection', (ws) => sockets.push(ws));
+
+    const a = connect(port, 'R', RECONNECT_OPTS);
+    await waitFor(() => sockets.length === 1);
+    const b = connect(port, 'R');
+    await waitFor(() => sockets.length === 2);
+    const seed = shape();
+    a.store.add(seed);
+    await waitFor(() => b.store.getById(seed.id) !== undefined);
+
+    const offline = shape();
+    const unsubscribe = a.transport.onClose(() => {
+      unsubscribe();
+      a.store.add(offline);
+      a.client.flush();
+    });
+    sockets[0]?.terminate();
+
+    await waitFor(async () =>
+      (await backend.snapshot('R')).elements.some((e) => e.id === offline.id),
+    );
+    await waitFor(() => b.store.getById(offline.id) !== undefined);
+    expect(sockets.length).toBeGreaterThanOrEqual(3);
+    expect(a.store.getById(offline.id)).toBeDefined();
+  }, 10000);
+
   it('reconciles a deletion missed during the outage on reconnect', async () => {
     const { server, port, backend } = startServer();
 

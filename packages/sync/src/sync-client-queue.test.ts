@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ElementRegistry, ElementStore, createHtmlElement, createShape } from '@fieldnotes/core';
-import type { CanvasElement } from '@fieldnotes/core';
+import type { CanvasElement, Layer } from '@fieldnotes/core';
 import {
   createTemplate,
   registerVttElementTypes,
@@ -33,7 +33,13 @@ interface Frame {
 }
 
 function setup(
-  options: { flushIntervalMs?: number; registry?: ElementRegistry; echo?: boolean } = {},
+  options: {
+    flushIntervalMs?: number;
+    registry?: ElementRegistry;
+    echo?: boolean;
+    capabilityQueueLimit?: number;
+    layers?: boolean;
+  } = {},
 ) {
   const store = new ElementStore();
   const frames: Frame[] = [];
@@ -67,6 +73,8 @@ function setup(
     clientId: 'A',
     flushIntervalMs: options.flushIntervalMs,
     elementRegistry: options.registry,
+    capabilityQueueLimit: options.capabilityQueueLimit,
+    layers: options.layers ? { applyLayer: () => undefined } : undefined,
   });
   client.start();
   const deliver = (from: string, op: SyncOp | Record<string, unknown>): void =>
@@ -107,6 +115,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('SyncClient outgoing queue', () => {
@@ -643,5 +652,200 @@ describe('SyncClient incoming batch', () => {
     capabilities('hub');
 
     expect(store.getById(template.id)).toBeUndefined();
+  });
+});
+
+function layerDef(name: string): Layer {
+  return { id: 'layer-x', name, visible: true, locked: false, order: 100, opacity: 1 };
+}
+
+function sentOps(frames: readonly Frame[]): string[] {
+  return frames.map(({ op }) => [op.kind, ...idsOf(op)].join(':'));
+}
+
+describe('SyncClient offline hold', () => {
+  it('writes nothing while the socket is down and sends capabilities first on reconnect', () => {
+    const { store, client, deliver, capabilities, frames, reconnect, socketClosed } = setup();
+    capabilities('hub');
+    deliver('hub', { kind: 'snapshot', to: 'A', elements: [shape('k')] });
+    const before = frames.length;
+
+    socketClosed();
+    store.add(shape('n', 1, 'A'));
+    store.remove('k');
+    client.sendPresence({ x: 1 });
+    vi.advanceTimersByTime(50);
+    expect(frames).toHaveLength(before);
+
+    reconnect();
+    expect(sentOps(frames.slice(before))).toEqual(['capabilities']);
+    capabilities('hub');
+    expect(sentOps(frames.slice(before + 1))).toEqual([
+      'capabilities',
+      'upsert:n',
+      'remove:k',
+      'request-snapshot',
+    ]);
+  });
+
+  it('sends 1,500 edits made before the first admission exactly once', () => {
+    const { store, capabilities, elementFrames } = setup();
+    const ids = Array.from({ length: 1500 }, (_, i) => `e${String(i)}`);
+
+    for (const id of ids) store.add(shape(id, 1, 'A'));
+    vi.advanceTimersByTime(50);
+    capabilities('hub');
+
+    expect(elementFrames().flatMap(({ op }) => idsOf(op))).toEqual(ids);
+  });
+
+  it('sends one upsert of the final state for an element edited in two flushes while down', () => {
+    const { store, capabilities, reconnect, socketClosed, elementFrames } = setup();
+    capabilities('hub');
+    store.add(shape('x'), REMOTE);
+
+    socketClosed();
+    store.update('x', { position: { x: 1, y: 0 } });
+    vi.advanceTimersByTime(50);
+    store.update('x', { position: { x: 2, y: 0 } });
+    vi.advanceTimersByTime(50);
+    reconnect();
+    capabilities('hub');
+
+    expect(elementFrames()).toHaveLength(1);
+    expect(elementFrames()[0]?.op).toMatchObject({
+      kind: 'upsert',
+      element: { id: 'x', version: 3, position: { x: 2, y: 0 } },
+    });
+  });
+
+  it.each([
+    [
+      'clear',
+      (store: ElementStore) => {
+        store.add(shape('a', 1, 'A'));
+        store.clear();
+        store.add(shape('b', 1, 'A'));
+      },
+    ],
+    [
+      'loadSnapshot',
+      (store: ElementStore) => {
+        store.add(shape('a', 1, 'A'));
+        store.loadSnapshot([shape('b', 1, 'A')]);
+      },
+    ],
+  ])('sends removes, not a clear, for a %s made while down', (_, wipe) => {
+    const { store, deliver, capabilities, frames, reconnect, socketClosed } = setup();
+    capabilities('hub');
+    deliver('hub', { kind: 'snapshot', to: 'A', elements: [shape('k')] });
+    const before = frames.length;
+
+    socketClosed();
+    wipe(store);
+    vi.advanceTimersByTime(50);
+    expect(frames).toHaveLength(before);
+
+    reconnect();
+    capabilities('hub');
+    const sent = sentOps(frames.slice(before));
+    expect(sent).not.toContain('clear');
+    expect(sent).not.toContain('upsert:a');
+    expect(sent).toContain('remove:k');
+    expect(sent).toContain('upsert:b');
+
+    deliver('hub', { kind: 'snapshot', to: 'A', elements: [shape('k'), shape('p', 1, 'P')] });
+    expect(
+      store
+        .getAll()
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual(['b', 'p']);
+  });
+
+  it('sends a clear made before the first admission ahead of a later upsert', () => {
+    const { store, capabilities, sentKinds } = setup();
+    store.add(shape('k'), REMOTE);
+
+    store.clear();
+    store.add(shape('b', 1, 'A'));
+    vi.advanceTimersByTime(50);
+    capabilities('hub');
+
+    expect(sentKinds().filter((kind) => kind === 'clear' || kind === 'upsert')).toEqual([
+      'clear',
+      'upsert',
+    ]);
+  });
+
+  it('drops the oldest held layer op past capabilityQueueLimit and reports it', () => {
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const { client, capabilities, frames, reconnect, socketClosed } = setup({
+      capabilityQueueLimit: 2,
+      layers: true,
+    });
+    capabilities('hub');
+
+    socketClosed();
+    expect(() => {
+      for (const name of ['v1', 'v2', 'v3']) client.publishLayerUpsert(layerDef(name));
+    }).not.toThrow();
+    expect(reportError).toHaveBeenCalledTimes(1);
+    expect(String(reportError.mock.calls[0]?.[0])).toContain('layer-upsert');
+
+    reconnect();
+    capabilities('hub');
+    expect(frames.flatMap(({ op }) => (op.kind === 'layer-upsert' ? [op.layer.name] : []))).toEqual(
+      ['v2', 'v3'],
+    );
+  });
+
+  it('sends a clear held before the first admission ahead of more layer ops than the limit', () => {
+    vi.stubGlobal('reportError', vi.fn());
+    const { store, client, capabilities, sentKinds } = setup({
+      capabilityQueueLimit: 2,
+      layers: true,
+    });
+    store.add(shape('k'), REMOTE);
+
+    store.clear();
+    for (const name of ['v1', 'v2', 'v3']) client.publishLayerUpsert(layerDef(name));
+    capabilities('hub');
+
+    expect(sentKinds().filter((kind) => kind === 'clear' || kind === 'layer-upsert')).toEqual([
+      'clear',
+      'layer-upsert',
+      'layer-upsert',
+    ]);
+  });
+
+  it('sends one snapshot request after two reconnects without admission', () => {
+    const { capabilities, frames, reconnect, socketClosed } = setup();
+    capabilities('hub');
+    const before = frames.length;
+
+    socketClosed();
+    reconnect();
+    socketClosed();
+    reconnect();
+    capabilities('hub');
+
+    expect(sentOps(frames.slice(before)).filter((op) => op === 'request-snapshot')).toHaveLength(1);
+  });
+
+  it('keeps an element edited while down when the reconcile snapshot lacks it', () => {
+    const { store, deliver, capabilities, reconnect, socketClosed } = setup();
+    capabilities('hub');
+    deliver('hub', { kind: 'snapshot', to: 'A', elements: [shape('x', 5, 'B')] });
+
+    socketClosed();
+    store.update('x', { position: { x: 9, y: 0 } });
+    vi.advanceTimersByTime(50);
+    reconnect();
+    capabilities('hub');
+    deliver('hub', { kind: 'snapshot', to: 'A', elements: [] });
+
+    expect(store.getById('x')).toMatchObject({ position: { x: 9, y: 0 } });
   });
 });
