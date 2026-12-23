@@ -203,16 +203,45 @@ function trimRoute(
   fromBounds: Bounds | null,
   toBounds: Bounds | null,
 ): ElbowRoute {
-  const points = route.points.map((point) => ({ ...point }));
-  if (fromBounds && points[0] && points[1])
-    points[0] = trimEndpoint(points[0], points[1], fromBounds);
-  const lastIndex = points.length - 1;
-  const last = points[lastIndex];
-  const penultimate = points[lastIndex - 1];
-  if (toBounds && last && penultimate) {
-    points[lastIndex] = trimEndpoint(last, penultimate, toBounds);
+  let points = route.points.map((point) => ({ ...point }));
+  let segments = route.segments;
+  // Cut where the route last crosses each border, so a turn inside the shape is dropped.
+  if (fromBounds) {
+    const exit = points.findIndex((point) => !containsPoint(fromBounds, point));
+    const inside = points[exit - 1];
+    const outside = points[exit];
+    if (inside && outside) {
+      points = [trimEndpoint(inside, outside, fromBounds), ...points.slice(exit)];
+      segments = segments.slice(exit - 1);
+    } else if (exit === -1 && points[0] && points[1]) {
+      points[0] = trimEndpoint(points[0], points[1], fromBounds);
+    }
   }
-  return dedupeRoute({ points, segments: route.segments });
+  if (toBounds) {
+    let entry = points.length - 1;
+    while (entry >= 0 && containsPoint(toBounds, points[entry])) entry -= 1;
+    const outside = points[entry];
+    const inside = points[entry + 1];
+    const last = points[points.length - 1];
+    const penultimate = points[points.length - 2];
+    if (outside && inside) {
+      points = [...points.slice(0, entry + 1), trimEndpoint(inside, outside, toBounds)];
+      segments = segments.slice(0, entry + 1);
+    } else if (entry === -1 && last && penultimate) {
+      points[points.length - 1] = trimEndpoint(last, penultimate, toBounds);
+    }
+  }
+  return dedupeRoute({ points, segments });
+}
+
+function containsPoint(bounds: Bounds, point: Point | undefined): boolean {
+  return (
+    point !== undefined &&
+    point.x >= bounds.x &&
+    point.x <= bounds.x + bounds.w &&
+    point.y >= bounds.y &&
+    point.y <= bounds.y + bounds.h
+  );
 }
 
 function dedupeRoute(route: ElbowRoute): ElbowRoute {
@@ -229,14 +258,7 @@ function dedupeRoute(route: ElbowRoute): ElbowRoute {
 }
 
 function trimEndpoint(endpoint: Point, join: Point, bounds: Bounds): Point {
-  if (
-    endpoint.x < bounds.x ||
-    endpoint.x > bounds.x + bounds.w ||
-    endpoint.y < bounds.y ||
-    endpoint.y > bounds.y + bounds.h
-  ) {
-    return endpoint;
-  }
+  if (!containsPoint(bounds, endpoint)) return endpoint;
   const dx = join.x - endpoint.x;
   const dy = join.y - endpoint.y;
   if (dx === 0 && dy === 0) return endpoint;

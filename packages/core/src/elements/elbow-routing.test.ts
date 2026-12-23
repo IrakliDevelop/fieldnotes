@@ -61,6 +61,137 @@ describe('routeElbowArrow', () => {
     ).toEqual({ points: [{ x: 5, y: 0 }], segments: [] });
   });
 
+  it('keeps plain trimmed ends and ends outside their bounds unchanged', () => {
+    expect(
+      routeElbowArrow(
+        { from: { x: 0, y: 0 }, to: { x: 200, y: 100 } },
+        { x: -20, y: -20, w: 40, h: 40 },
+        { x: 180, y: 80, w: 40, h: 40 },
+        [],
+      ),
+    ).toEqual({
+      points: [
+        { x: 20, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+        { x: 180, y: 100 },
+      ],
+      segments: [{}, {}, {}],
+    });
+    expect(
+      routeElbowArrow(
+        { from: { x: 0, y: 0 }, to: { x: 100, y: 0 } },
+        { x: 30, y: -10, w: 20, h: 20 },
+        { x: 200, y: -10, w: 20, h: 20 },
+        [],
+      ).points,
+    ).toEqual([
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+    ]);
+  });
+
+  it('ends on the target border when the route turns inside the target', () => {
+    expect(
+      routeElbowArrow(
+        { from: { x: 0, y: 0 }, to: { x: 40, y: 100 } },
+        null,
+        { x: -20, y: 45, w: 120, h: 110 },
+        [],
+      ),
+    ).toEqual({
+      points: [
+        { x: 0, y: 0 },
+        { x: 0, y: 45 },
+      ],
+      segments: [{}],
+    });
+  });
+
+  it('starts on the source border when the route turns inside the source', () => {
+    expect(
+      routeElbowArrow(
+        { from: { x: 0, y: 0 }, to: { x: 40, y: 100 } },
+        { x: -60, y: -55, w: 120, h: 110 },
+        null,
+        [],
+      ),
+    ).toEqual({
+      points: [
+        { x: 40, y: 55 },
+        { x: 40, y: 100 },
+      ],
+      segments: [{}],
+    });
+  });
+
+  it('keeps the fixed segment between two ends that turn inside their shapes', () => {
+    expect(
+      routeElbowArrow(
+        { from: { x: 0, y: 0 }, to: { x: 100, y: 100 }, fixedSegments: [{ axis: 'y', value: 50 }] },
+        { x: -60, y: -60, w: 120, h: 120 },
+        { x: 70, y: 40, w: 60, h: 120 },
+        [],
+      ),
+    ).toEqual({
+      points: [
+        { x: 60, y: 50 },
+        { x: 70, y: 50 },
+      ],
+      segments: [{ fixedIndex: 0 }],
+    });
+  });
+
+  it('keeps the start on the source border when a fixed segment leaves the source', () => {
+    expect(
+      routeElbowArrow(
+        { from: { x: 0, y: 0 }, to: { x: 100, y: 100 }, fixedSegments: [{ axis: 'y', value: 30 }] },
+        { x: -40, y: -40, w: 80, h: 80 },
+        null,
+        [],
+      ),
+    ).toEqual({
+      points: [
+        { x: 40, y: 30 },
+        { x: 100, y: 30 },
+        { x: 100, y: 100 },
+      ],
+      segments: [{ fixedIndex: 0 }, {}],
+    });
+  });
+
+  it.each([
+    {
+      fromBounds: null,
+      points: [
+        { x: 0, y: 0 },
+        { x: 0, y: -22 },
+        { x: 80, y: -22 },
+      ],
+      segments: [{}, {}],
+    },
+    {
+      fromBounds: { x: -20, y: -30, w: 40, h: 60 },
+      points: [
+        { x: 20, y: -22 },
+        { x: 80, y: -22 },
+      ],
+      segments: [{}],
+    },
+  ])(
+    'keeps ends on their borders when an obstacle forces turns inside the shapes',
+    ({ fromBounds, points, segments }) => {
+      expect(
+        routeElbowArrow(
+          { from: { x: 0, y: 0 }, to: { x: 100, y: 0 } },
+          fromBounds,
+          { x: 80, y: -30, w: 40, h: 60 },
+          [{ x: 40, y: -10, w: 20, h: 20 }],
+        ),
+      ).toEqual({ points, segments });
+    },
+  );
+
   it('keeps a truly coincident route empty', () => {
     expect(routeElbowArrow({ from: { x: -3, y: 4 }, to: { x: -3, y: 4 } }, null, null, [])).toEqual(
       { points: [{ x: -3, y: 4 }], segments: [] },
