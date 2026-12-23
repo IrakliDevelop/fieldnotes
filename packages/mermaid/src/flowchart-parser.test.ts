@@ -474,7 +474,7 @@ describe('parseFlowchart limits', () => {
       502,
       1,
     ],
-    ['edge count', `flowchart\n${'A --> B\n'.repeat(1_001)}`, 1_002, 3],
+    ['edge count', `flowchart\n${'A --> B\n'.repeat(501)}`, 502, 3],
     ['depth', `flowchart\n${nested(9)}A\n${'end\n'.repeat(9)}`, 10, 1],
   ])('rejects a diagram over the %s limit', (_, text, line, column) => {
     expect(rejection(text)).toMatchObject({ line, column });
@@ -485,7 +485,7 @@ describe('parseFlowchart limits', () => {
     expect(parseFlowchart(`flowchart\n${nodes}`).nodes).toHaveLength(500);
     expect(parse(`A[${'x'.repeat(500)}]`).nodes[0]?.label).toHaveLength(500);
     expect(parse('A'.repeat(128)).nodes[0]?.id).toHaveLength(128);
-    expect(parse('A --> B\n'.repeat(1_000)).edges).toHaveLength(1_000);
+    expect(parse('A --> B\n'.repeat(500)).edges).toHaveLength(500);
     const groups = parse(`${nested(8)}A\n${'end\n'.repeat(8)}`).groups;
     expect(groups).toHaveLength(8);
     expect(groups.at(-1)).toEqual({

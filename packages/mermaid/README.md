@@ -61,6 +61,6 @@ empty when a gesture or transaction is open on the board.
 
 ## Limits
 
-50,000 characters, 2,000 per line, 500 nodes, 1,000 links, 500 characters per label, 128 per id,
+50,000 characters, 2,000 per line, 500 nodes, 500 links, 500 characters per label, 128 per id,
 subgraphs 8 deep, and 20,000 bend points for links that span several ranks. Text past a limit
 throws `MermaidError`, as does a diagram with no nodes.

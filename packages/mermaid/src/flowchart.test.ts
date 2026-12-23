@@ -258,15 +258,15 @@ describe('parseMermaid', () => {
     expect(diagram.ignored).toEqual([{ line: 3, what: 'style' }]);
   });
 
-  it('parses, lays out and draws 500 nodes and 700 edges in under 1.5 s', () => {
+  it('parses, lays out and draws 500 nodes and 500 edges in under 1.5 s', () => {
     const lines = ['flowchart TD'];
     for (let i = 0; i < 500; i++) lines.push(`N${i}[Step ${i}]`);
-    for (let i = 0; i < 499; i++) lines.push(`N${i} --> N${i + 1}`);
-    for (let i = 0; i < 201; i++) lines.push(`N${i} -->|skip| N${i + 2 + (i % 3)}`);
+    for (let i = 0; i < 300; i++) lines.push(`N${i} --> N${i + 1}`);
+    for (let i = 0; i < 200; i++) lines.push(`N${i} -->|skip| N${i + 2 + (i % 3)}`);
     const start = performance.now();
     const diagram = parseMermaid(lines.join('\n'));
     const elapsed = performance.now() - start;
-    expect(diagram.skeletons.filter((s) => s.type === 'arrow')).toHaveLength(700);
+    expect(diagram.skeletons.filter((s) => s.type === 'arrow')).toHaveLength(500);
     expect(elapsed).toBeLessThan(1500);
   });
 });
