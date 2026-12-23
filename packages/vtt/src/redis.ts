@@ -76,8 +76,7 @@ class RedisFogBackend implements FogBackendService {
     if (!meta.definition) return { meta, tiles: [] };
     const stored = await this.client.hGetAll(this.tilesKey(room));
     const tiles: FogTileRecord[] = [];
-    const seen = new Set<string>();
-    for (const raw of Object.values(stored)) {
+    for (const [field, raw] of Object.entries(stored)) {
       let tile: unknown;
       try {
         tile = JSON.parse(raw);
@@ -86,10 +85,9 @@ class RedisFogBackend implements FogBackendService {
       }
       if (!isValidFogSnapshot({ meta, tiles: [tile] })) continue;
       const valid = tile as FogTileRecord;
+      // Hash fields are unique, so this also dedupes; storedTile and the Lua refuse misfiled records too.
+      if (field !== `${valid.x},${valid.y}`) continue;
       if (!tileIntersectsDefinition(valid.x, valid.y, meta.definition)) continue;
-      const key = `${valid.x},${valid.y}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
       tiles.push(valid);
       if (tiles.length === 256) break;
     }

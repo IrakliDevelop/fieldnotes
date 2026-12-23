@@ -78,3 +78,73 @@ describe('createFogBackendPlugin touchRoom', () => {
     expect(calls).toEqual(['meta', 'touch R', 'patch', 'touch R']);
   });
 });
+
+const definition = {
+  version: 1 as const,
+  generation: 'g',
+  bounds: { x: 0, y: 0, w: 256, h: 128 },
+  cellSize: 1,
+  tileCells: 128 as const,
+  base: 'covered' as const,
+};
+const revealed = fogEncodeBase64(new Uint8Array(2048).fill(0xff));
+const halfRevealed = fogEncodeBase64(new Uint8Array(2048).map((_, i) => (i % 16 < 8 ? 0xff : 0)));
+
+function fogStore(meta: string | undefined, tiles: Record<string, string>) {
+  const hashes = new Map<string, Map<string, string>>([
+    ['R:fog:tiles', new Map(Object.entries(tiles))],
+  ]);
+  if (meta !== undefined) hashes.set('R:fog:meta', new Map([['current', meta]]));
+  const scripts: string[] = [];
+  const client: RedisHashClient = {
+    hGetAll: async (key) => Object.fromEntries(hashes.get(key) ?? []),
+    hGet: async (key, field) => hashes.get(key)?.get(field) ?? null,
+    hSet: async (key, field, value) => {
+      const hash = hashes.get(key) ?? new Map<string, string>();
+      hashes.set(key, hash);
+      hash.set(field, value);
+      return 1;
+    },
+    hDel: async (key, field) => Number(hashes.get(key)?.delete(field) ?? false),
+    del: async (key) => Number(hashes.delete(key)),
+    eval: async (script) => {
+      scripts.push(script);
+      return [0, 0];
+    },
+  };
+  let service: FogBackendService | undefined;
+  createFogBackendPlugin().start({
+    client,
+    roomKeyPrefix: '',
+    roomKey: (room) => room,
+    touchRoom: async () => undefined,
+    registerService: (_key, s) => (service = s as FogBackendService),
+    addDisposer: () => undefined,
+  });
+  if (!service) throw new Error('fog backend did not register');
+  return { service, scripts, hashes };
+}
+
+describe('RedisFogBackend snapshot', () => {
+  const tile = { generation: 'g', x: 0, y: 0, version: 1, editor: 'dm', data: revealed };
+
+  describe('never serves a record filed under another coordinate', () => {
+    const meta = { version: 1, editor: 'dm', definition };
+    const stored = { ...tile, data: halfRevealed };
+    // Reveals more than the stored tile: serving it would show players hidden cells.
+    const misfiled = JSON.stringify({ ...tile, version: 9, data: revealed });
+
+    it.each([
+      ['before', { '1,0': misfiled, '0,0': JSON.stringify(stored) }],
+      ['after', { '0,0': JSON.stringify(stored), '1,0': misfiled }],
+    ])('in place of the stored one, listed %s it', async (_order, tiles) => {
+      const { service } = fogStore(JSON.stringify(meta), tiles);
+      expect((await service.snapshot('R'))?.tiles).toEqual([stored]);
+    });
+
+    it('where no tile is stored, so the base applies', async () => {
+      const { service } = fogStore(JSON.stringify(meta), { '1,0': misfiled });
+      expect((await service.snapshot('R'))?.tiles).toEqual([]);
+    });
+  });
+});
