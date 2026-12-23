@@ -24,6 +24,7 @@ export type {
 export { gridElementTypeDefinition } from './grid/grid-definition';
 export { GridController } from './grid/grid-controller';
 export type { GridInfo, GridControllerDeps } from './grid/grid-controller';
+export { createGridPlugin, GridControllerKey } from './grid/grid-plugin';
 export { GridConstraintService } from './grid/grid-constraint-service';
 export { pathDistanceCells, gridDistanceCells } from './grid/grid-metric';
 export type { DiagonalRule, GridMetric, PathDistance } from './grid/grid-metric';
