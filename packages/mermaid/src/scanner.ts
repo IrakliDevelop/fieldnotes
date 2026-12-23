@@ -11,7 +11,7 @@ export interface Cursor {
 }
 
 /** Where the diagram keyword stands, after front matter, comments and directives. */
-export interface MermaidHeader {
+interface MermaidHeader {
   lines: string[];
   index: number;
   start: number;
@@ -138,8 +138,17 @@ export function readStatements(
   }
 }
 
-/** Reads `}` after `accDescr {`, over several lines if need be. */
-export function skipBraces(c: Cursor, ignored: MermaidNotice[]): void {
+/**
+ * Skips and lists `accTitle: …`, `accDescr: …` and `accDescr { … }` (over several lines if need
+ * be) after `word`; false when none starts there.
+ */
+export function skipAccessibility(c: Cursor, word: string, ignored: MermaidNotice[]): boolean {
+  if ((word === 'accTitle' || word === 'accDescr') && c.s[c.i] === ':') {
+    ignored.push({ line: c.index + 1, what: word });
+    c.i = c.s.length;
+    return true;
+  }
+  if (word !== 'accDescr' || c.s[c.i] !== '{') return false;
   const open = c.i;
   const openLine = c.index;
   ignored.push({ line: openLine + 1, what: 'accDescr' });
@@ -151,6 +160,7 @@ export function skipBraces(c: Cursor, ignored: MermaidNotice[]): void {
     close = c.s.indexOf('}');
   }
   c.i = close + 1;
+  return true;
 }
 
 function idCharLength(s: string, i: number): number {
@@ -281,6 +291,12 @@ export function labelText(
   if (stripped !== text)
     approximated.push({ line, what: 'formatting tags', drawnAs: 'plain text' });
   return decodeLabel(stripped);
+}
+
+/** A cursor just after the diagram keyword. */
+export function afterHeader(header: MermaidHeader): Cursor {
+  const { lines, index, start, keyword } = header;
+  return { lines, index, s: lines[index] ?? '', i: start + keyword.length };
 }
 
 /** Reads the diagram keyword after checking the size limits and skipping what may precede it. */

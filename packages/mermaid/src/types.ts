@@ -70,7 +70,6 @@ export interface Flowchart {
 export interface SequenceParticipant {
   id: string;
   label: string;
-  actor: boolean;
 }
 
 export type NotePlacement = 'left of' | 'right of' | 'over';

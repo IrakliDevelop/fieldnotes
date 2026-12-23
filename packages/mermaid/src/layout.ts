@@ -84,7 +84,7 @@ function get<T>(list: readonly T[], i: number): T {
   return value;
 }
 
-const vertical = (direction: FlowDirection) => direction === 'TB' || direction === 'BT';
+export const isVertical = (direction: FlowDirection) => direction === 'TB' || direction === 'BT';
 
 /** Lays out one connected component in (along, cross) coordinates. */
 function layer(sizes: readonly AC[], links: readonly Link[], budget: { dummies: number }) {
@@ -229,7 +229,7 @@ function layer(sizes: readonly AC[], links: readonly Link[], budget: { dummies: 
 /** Lays out each component alone, then packs them left to right in rows. */
 function arrange(scene: Scene, input: LayoutInput, budget: { dummies: number }): Arranged {
   const { direction } = input;
-  const isVertical = vertical(direction);
+  const vertical = isVertical(direction);
   const flip = direction === 'BT' || direction === 'RL';
   const index = new Map(scene.items.map((item, i) => [item.id, i]));
   const indexOf = (id: string) => {
@@ -244,7 +244,7 @@ function arrange(scene: Scene, input: LayoutInput, budget: { dummies: number }):
     const { line, label } = get(input.edges, edge);
     if (f === t) loops.add(f);
     else {
-      const along = label && (isVertical ? { a: label.h, c: label.w } : { a: label.w, c: label.h });
+      const along = label && (vertical ? { a: label.h, c: label.w } : { a: label.w, c: label.h });
       links.push({ from: f, to: t, edge, line, ...(along ? { label: along } : {}) });
     }
   }
@@ -267,7 +267,7 @@ function arrange(scene: Scene, input: LayoutInput, budget: { dummies: number }):
     const sizes = ids.map((i) => {
       const { w, h } = get(scene.items, i);
       const loop = loops.has(i) ? LOOP_SPACE : 0;
-      return isVertical ? { a: h, c: w + loop } : { a: w, c: h + loop };
+      return vertical ? { a: h, c: w + loop } : { a: w, c: h + loop };
     });
     const at = (i: number) => local.get(i) ?? 0;
     const placed = layer(
@@ -277,18 +277,18 @@ function arrange(scene: Scene, input: LayoutInput, budget: { dummies: number }):
     );
     const toScreen = (p: AC, along: number): Point => {
       const a = flip ? placed.size.a - p.a - along : p.a;
-      return isVertical ? { x: p.c, y: a } : { x: a, y: p.c };
+      return vertical ? { x: p.c, y: a } : { x: a, y: p.c };
     };
     const boxes = ids.map((i, k) => {
       const { id, w, h } = get(scene.items, i);
-      return { id, box: { ...toScreen(get(placed.pos, k), isVertical ? h : w), w, h } };
+      return { id, box: { ...toScreen(get(placed.pos, k), vertical ? h : w), w, h } };
     });
     const bends = own.map((l, k) => ({
       edge: l.edge,
       points: get(placed.chains, k).map((p) => toScreen(p, 0)),
     }));
     const { a, c } = placed.size;
-    return { boxes, bends, w: isVertical ? c : a, h: isVertical ? a : c };
+    return { boxes, bends, w: vertical ? c : a, h: vertical ? a : c };
   });
 
   const area = parts.reduce((t, p) => t + (p.w + COMPONENT_GAP) * (p.h + COMPONENT_GAP), 0);

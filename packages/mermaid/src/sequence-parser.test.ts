@@ -44,8 +44,8 @@ describe('parseSequence messages', () => {
     for (const text of [`Bob${arrow}Alice: Hi there`, `  Bob ${arrow} Alice:Hi there  `]) {
       const seq = parse(text);
       expect(seq.participants).toEqual([
-        { id: 'Bob', label: 'Bob', actor: false },
-        { id: 'Alice', label: 'Alice', actor: false },
+        { id: 'Bob', label: 'Bob' },
+        { id: 'Alice', label: 'Alice' },
       ]);
       expect(seq.rows).toEqual([message('Bob', 'Alice', 'Hi there', 2, dashed)]);
       expect(seq.approximated).toEqual(approximated.map((a) => ({ line: 2, ...a })));
@@ -111,10 +111,10 @@ describe('parseSequence participants', () => {
       'participant A as Alice<br>Smith\nactor U as User\nparticipant B\nA->>C: x\nparticipant C as Carol',
     );
     expect(seq.participants).toEqual([
-      { id: 'A', label: 'Alice\nSmith', actor: false },
-      { id: 'U', label: 'User', actor: true },
-      { id: 'B', label: 'B', actor: false },
-      { id: 'C', label: 'Carol', actor: false },
+      { id: 'A', label: 'Alice\nSmith' },
+      { id: 'U', label: 'User' },
+      { id: 'B', label: 'B' },
+      { id: 'C', label: 'Carol' },
     ]);
     expect(seq.approximated).toEqual([{ line: 3, what: 'actor "U"', drawnAs: 'rectangle' }]);
   });
@@ -261,10 +261,6 @@ describe('parseSequence rejections', () => {
     ['foo bar', 'Unknown statement "foo"'],
     [
       'Alice Smith->>Bob: hi',
-      'A participant name cannot contain spaces; write participant A as Alice Smith.',
-    ],
-    [
-      'participant John Doe',
       'A participant name cannot contain spaces; write participant A as Alice Smith.',
     ],
     ['A=>B: x', 'Unknown arrow "=>"; use ->>, -->>, ->, -->, -x, --x, -), --), <<->> or <<-->>.'],

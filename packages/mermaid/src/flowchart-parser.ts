@@ -1,6 +1,7 @@
 import { normalizeLink } from '@fieldnotes/core';
 import { MAX_DEPTH, MAX_EDGES, MAX_NODES } from './limits';
 import {
+  afterHeader,
   atStatementEnd,
   charAt,
   endStatement,
@@ -13,7 +14,7 @@ import {
   readId,
   readQuoted,
   readStatements,
-  skipBraces,
+  skipAccessibility,
   skipSpaces,
   skipToStatementEnd,
 } from './scanner';
@@ -144,16 +145,11 @@ function readBracketed<Row extends readonly [string, string, ...unknown[]]>(
 /** Parses a Mermaid flowchart; throws `MermaidError` for anything whose meaning it cannot keep. */
 export function parseFlowchart(text: string): Flowchart {
   const header = readHeader(text);
-  const c: Cursor = {
-    lines: header.lines,
-    index: header.index,
-    s: header.lines[header.index] ?? '',
-    i: header.start,
-  };
   if (header.keyword === 'sequenceDiagram') {
-    fail(c, 'Expected a flowchart, found a sequence diagram.', header.keyword);
+    const message = 'Expected a flowchart, found a sequence diagram.';
+    failAt(header.index + 1, header.start + 1, message, header.keyword);
   }
-  c.i += header.keyword.length;
+  const c = afterHeader(header);
   if (header.keyword === 'flowchart-elk') {
     header.ignored.push({ line: c.index + 1, what: 'flowchart-elk renderer' });
   }
@@ -228,12 +224,7 @@ function statement(c: Cursor, st: State): void {
         return skipToStatementEnd(c);
     }
   }
-  if ((word === 'accTitle' || word === 'accDescr') && c.s[c.i] === ':') {
-    st.ignored.push({ line, what: word });
-    c.i = c.s.length;
-    return;
-  }
-  if (word === 'accDescr' && c.s[c.i] === '{') return skipBraces(c, st.ignored);
+  if (skipAccessibility(c, word, st.ignored)) return;
   c.i = start;
   nodeStatement(c, st);
 }

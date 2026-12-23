@@ -1,6 +1,7 @@
 import type { ArrowFixedSegment } from '@fieldnotes/core';
 import { crosses, labelAt, overlaps, plainPath, segmentBox, trim } from './core-arrows';
 import type { EndBox, Segment } from './core-arrows';
+import { isVertical } from './layout';
 import type { Box, Point, Size } from './layout';
 import type { FlowDirection } from './types';
 
@@ -13,7 +14,7 @@ const OUTSIDE = 24;
 // Where a node's links leave and enter at its centre; labels keep off it.
 const STUB = 12;
 /** Box tests routing may spend; past it the remaining links keep core's path. */
-export const ROUTE_BUDGET = 3_000_000;
+const ROUTE_BUDGET = 3_000_000;
 
 /** A box core reroutes free parts of an elbow arrow around; rows also keep off frame headers. */
 export interface Obstacle {
@@ -79,7 +80,7 @@ export function routeLinks(
   links: readonly RouteLink[],
   budget = ROUTE_BUDGET,
 ): (ArrowFixedSegment[] | undefined)[] {
-  const vertical = direction === 'TB' || direction === 'BT';
+  const vertical = isVertical(direction);
   const flip = direction === 'BT' || direction === 'RL' ? -1 : 1;
   // Across (c) and along (a) the direction, as if it were TB.
   const ca = (p: Point) => (vertical ? { c: p.x, a: flip * p.y } : { c: p.y, a: flip * p.x });
@@ -110,7 +111,7 @@ export function routeLinks(
   const runs: Run[] = [];
   // Parts core may reroute; a label placed near one later would move it off its own label.
   const loose: Segment[] = [];
-  const labels = obstacles.filter((o) => o.kind === 'label').map((o) => ({ box: o.box, link: -1 }));
+  const labels = obstacles.filter((o) => o.kind === 'label').map((o) => o.box);
   const result: (ArrowFixedSegment[] | undefined)[] = links.map(() => undefined);
   let spent = 0;
 
@@ -155,7 +156,7 @@ export function routeLinks(
     return (
       kept.some(wall) ||
       ends.some((b) => touches(r, b)) ||
-      labels.some((l) => through(r, l.box)) ||
+      labels.some((l) => through(r, l)) ||
       (routed &&
         !isRow(r) &&
         nodes.some((o) => !link.owners.has(o.owner) && overlaps(box(r), aside(o.box)))) ||
@@ -171,14 +172,14 @@ export function routeLinks(
     // Core reroutes a free part around anything near it, which would take it off its label.
     const near = (f: Segment) =>
       kept.some((o) => o.kind !== 'header' && crosses(f, o.box)) ||
-      labels.some((l) => crosses(f, l.box));
+      labels.some((l) => crosses(f, l));
     if (free.some(near) || mine.some((r) => blocked(r, job, routed))) return undefined;
     if (!label) return { mine, label, free };
     spent += all.length + labels.length + runs.length + stubs.length;
     const margin = (o: Placed) => (routed && o.kind === 'node' ? CLEARANCE : 0);
     const clear =
       !all.some((o) => o.kind !== 'frame' && overlaps(label, o.box, margin(o))) &&
-      !labels.some((l) => overlaps(label, l.box)) &&
+      !labels.some((l) => overlaps(label, l)) &&
       ![...runs, ...stubs].some((r) => through(r, label)) &&
       !loose.some((f) => crosses(f, label));
     return clear ? { mine, label, free } : undefined;
@@ -250,11 +251,10 @@ export function routeLinks(
           for (const c of new Set(far ? outside : near)) {
             if (spent > budget) return undefined;
             const [c0, c3] = [point(p.c, row1), point(q.c, row3)];
-            const ends2 = [
-              [link.from, c0],
-              [c3, link.to],
-            ] as const;
-            const free = ends2.map(([m, n]) => ({ p: m, q: n, inflate }));
+            const free = [
+              { p: link.from, q: c0, inflate },
+              { p: c3, q: link.to, inflate },
+            ];
             const path = [link.from, c0, point(c, row1), point(c, row3), c3, link.to];
             const placed = fits(job, path, free, true);
             if (!placed) continue;
@@ -301,7 +301,7 @@ export function routeLinks(
     const final = placed ?? { ...lay(i, link, plain), free };
     runs.push(...final.mine);
     loose.push(...final.free);
-    if (final.label) labels.push({ box: final.label, link: i });
+    if (final.label) labels.push(final.label);
     return true;
   };
 

@@ -1,6 +1,6 @@
 import { measureText } from '@fieldnotes/core';
 import type { ArrowSkeleton, ElementSkeleton, ShapeKind, SkeletonEnd } from '@fieldnotes/core';
-import { layoutGraph } from './layout';
+import { isVertical, layoutGraph } from './layout';
 import { curveLabel } from './core-arrows';
 import type { EndBox } from './core-arrows';
 import { routeLinks } from './routes';
@@ -77,6 +77,7 @@ export function flowchartSkeletons(
   chart: Flowchart,
   fontSize: number,
 ): { skeletons: ElementSkeleton[]; approximated: MermaidApproximation[] } {
+  const measure = (text: string, size = fontSize) => measureText(toHtml(text), size, null);
   const nodes = chart.nodes.map((n) => ({
     id: n.id,
     ...shapeSize(kindOf(n.shape), n.label, fontSize),
@@ -89,24 +90,17 @@ export function flowchartSkeletons(
       ? {
           w: Math.max(
             MIN_FRAME_HEADER,
-            measureText(toHtml(g.title), FRAME_TITLE_SIZE, null).w -
-              2 * TEXT_PADDING +
-              2 * FRAME_TITLE_INSET,
+            measure(g.title, FRAME_TITLE_SIZE).w - 2 * TEXT_PADDING + 2 * FRAME_TITLE_INSET,
           ),
           h: FRAME_HEADER,
         }
-      : measureText(toHtml(g.title), fontSize, null),
+      : measure(g.title),
     padding: CLUSTER_PADDING,
   }));
   const edges = chart.edges.map((e) => {
-    if (e.label === undefined) return { from: e.from.id, to: e.to.id, line: e.line };
-    const { w, h } = measureText(toHtml(e.label), fontSize, null);
-    return {
-      from: e.from.id,
-      to: e.to.id,
-      line: e.line,
-      label: { w: Math.max(MIN_ARROW_LABEL, w), h },
-    };
+    const size = e.label === undefined ? undefined : measure(e.label);
+    const label = size && { w: Math.max(MIN_ARROW_LABEL, size.w), h: size.h };
+    return { from: e.from.id, to: e.to.id, line: e.line, ...(label ? { label } : {}) };
   });
   const layout = layoutGraph({ direction: chart.direction, nodes, edges, clusters });
   const box = (id: string): Box => {
@@ -173,7 +167,7 @@ export function flowchartSkeletons(
   };
 
   const approximated = [...chart.approximated];
-  const vertical = chart.direction === 'TB' || chart.direction === 'BT';
+  const vertical = isVertical(chart.direction);
   // A group end is a free point on its box, nearest the other end's centre, but off the centre
   // lines of the group's own nodes, where their links run.
   const end = (at: FlowEdgeEnd, other: FlowEdgeEnd): SkeletonEnd => {

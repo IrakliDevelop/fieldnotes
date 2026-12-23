@@ -1,5 +1,6 @@
 import { MAX_DEPTH, MAX_EDGES, MAX_NODES } from './limits';
 import {
+  afterHeader,
   charAt,
   endStatement,
   fail,
@@ -9,7 +10,7 @@ import {
   readHeader,
   readId,
   readStatements,
-  skipBraces,
+  skipAccessibility,
   skipSpaces,
 } from './scanner';
 import type { Cursor } from './scanner';
@@ -80,12 +81,7 @@ const UNSUPPORTED = new Map([
 /** Parses a Mermaid sequence diagram; throws `MermaidError` for anything whose meaning it cannot keep. */
 export function parseSequence(text: string): Sequence {
   const header = readHeader(text);
-  const c: Cursor = {
-    lines: header.lines,
-    index: header.index,
-    s: header.lines[header.index] ?? '',
-    i: header.start + header.keyword.length,
-  };
+  const c = afterHeader(header);
   endStatement(c);
   const st: State = {
     participants: new Map(),
@@ -129,14 +125,9 @@ function statement(c: Cursor, st: State): void {
     c.i = start + cross;
   }
   skipSpaces(c);
-  const arrow = word ? arrowAt(c) : undefined;
+  const arrow = word ? ARROWS.find(([token]) => c.s.startsWith(token, c.i)) : undefined;
   if (arrow) return message(c, st, word, start, arrow);
-  if ((word === 'accTitle' || word === 'accDescr') && c.s[c.i] === ':') {
-    st.ignored.push({ line, what: word });
-    c.i = c.s.length;
-    return;
-  }
-  if (word === 'accDescr' && c.s[c.i] === '{') return skipBraces(c, st.ignored);
+  if (skipAccessibility(c, word, st.ignored)) return;
   const keyword = word.toLowerCase();
   const ignore = (what: string) => {
     st.ignored.push({ line, what });
@@ -185,7 +176,7 @@ function statement(c: Cursor, st: State): void {
   }
   const unsupported = UNSUPPORTED.get(keyword);
   if (unsupported !== undefined) fail(c, `"${word}" is not supported; ${unsupported}`, word, start);
-  if (word) failSpaced(c, start, (c) => arrowAt(c) !== undefined);
+  if (word) failSpaced(c, start, (c) => ARROWS.some(([token]) => c.s.startsWith(token, c.i)));
   const next = c.s.charAt(c.i);
   if (word && next && ARROW_CHARS.includes(next)) {
     let end = c.i;
@@ -197,10 +188,6 @@ function statement(c: Cursor, st: State): void {
   const found = word || charAt(c.s, start);
   const hint = `Unknown statement "${found}"; write a message such as A->>B: Hello, a participant, a note or a block.`;
   fail(c, hint, found, start);
-}
-
-function arrowAt(c: Cursor): ArrowRow | undefined {
-  return ARROWS.find(([token]) => c.s.startsWith(token, c.i));
 }
 
 /** After a name and its spaces: fails if more words follow and `then` holds after them. */
@@ -257,7 +244,7 @@ function use(c: Cursor, st: State, id: string, column: number): SequenceParticip
     const message = `The diagram has more than ${MAX_NODES} participants; split it.`;
     failAt(c.index + 1, column, message, id);
   }
-  const participant = { id, label: id, actor: false };
+  const participant = { id, label: id };
   st.participants.set(id, participant);
   return participant;
 }
@@ -278,7 +265,6 @@ function declare(c: Cursor, st: State, actor: boolean): void {
   skipSpaces(c);
   const [id, column] = readName(c, actor ? 'actor A' : 'participant A');
   const participant = use(c, st, id, column);
-  participant.actor = actor;
   if (actor) st.actors.set(id, line);
   else st.actors.delete(id);
   skipSpaces(c);
