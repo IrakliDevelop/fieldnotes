@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { WebSocket as WsClient } from 'ws';
 import type { AddressInfo } from 'net';
 import {
@@ -11,6 +11,7 @@ import {
 import { ElementStore, createShape, type Layer } from '@fieldnotes/core';
 import { createSyncServer, type CreateSyncServerOptions } from './create-sync-server';
 import { MemoryHubBackend } from './memory-hub-backend';
+import type { HubBackend } from './hub-backend';
 import type { Authenticate } from './authenticate';
 
 type Server = ReturnType<typeof createSyncServer>;
@@ -100,6 +101,7 @@ describe('layer-definition sync (end-to-end)', () => {
   }
 
   afterEach(async () => {
+    vi.useRealTimers();
     for (const c of connections) c.stop();
     connections.length = 0;
     for (const c of clients) c.stop();
@@ -337,6 +339,52 @@ describe('layer-definition sync (end-to-end)', () => {
       record: { id: 'L', version: 1, editor: 'b' },
       source: 'snapshot',
     });
+  }, 10000);
+
+  it('a client away 8 days re-pushes its layer to a restarted relay that kept only elements', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    const inner = new MemoryHubBackend();
+    const backend: HubBackend = {
+      snapshot: (r) => inner.snapshot(r),
+      getRecord: (r, id) => inner.getRecord(r, id),
+      applyElement: (r, write, expected) => inner.applyElement(r, write, expected),
+    };
+    const { server, port } = startServer({ backend });
+    const aApplied: RemoteLayerUpdate[] = [];
+    const managed = createManagedSyncConnection({
+      store: new ElementStore(),
+      clientId: 'a',
+      resolveUrl: () => `ws://127.0.0.1:${port}?room=R&user=a`,
+      layers: { applyLayer: (update) => aApplied.push(update) },
+      transportFactory: (url) => {
+        const transport = new WebSocketTransport(url, {
+          WebSocket: WsClient as unknown as typeof WebSocket,
+          reconnectInitialDelayMs: 20,
+          reconnectMaxDelayMs: 50,
+        });
+        transports.push(transport);
+        return transport;
+      },
+      retryInitialDelayMs: 10,
+      retryMaxDelayMs: 50,
+    });
+    connections.push(managed);
+    await waitFor(() => managed.getStatus() === 'live');
+    const b = connectPeer(port, 'b');
+    managed.publishLayerUpsert(layerDef('L'));
+    b.store.add({ ...createShape({ position: { x: 1, y: 1 }, size: { w: 2, h: 2 } }), id: 'el-1' });
+    await waitFor(async () => (await inner.getRecord('R', 'el-1'))?.kind === 'element');
+    await waitFor(() => b.applied.has('L'));
+
+    await server.close();
+    vi.setSystemTime(Date.now() + 8 * 86_400_000);
+    const appliedBefore = aApplied.length;
+    servers.push(createSyncServer({ port, allowAnonymous: true, backend }));
+
+    const c = connectPeer(port, 'c');
+    await waitFor(() => c.applied.get('L')?.record.definition !== undefined);
+    expect(c.store.getById('el-1')).toBeDefined();
+    expect(aApplied.slice(appliedBefore).filter((u) => !u.record.definition)).toEqual([]);
   }, 10000);
 
   it('never sends a hidden layer to a player, and its reconnect re-push changes nothing', async () => {

@@ -7179,6 +7179,28 @@ describe('layer record limits', () => {
     hub.close();
   });
 
+  it('keeps a removal in its own layer store past 7 days and refuses an older upsert', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { hub, a, b, send, clearSent } = room({ backend: elementsOnly() });
+    await send(create('L1'));
+    await send(drop('L1', 2));
+    vi.setSystemTime(Date.now() + 8 * 86_400_000);
+    clearSent();
+
+    await send({ kind: 'request-snapshot' });
+    const snapshot = frames(a).find((f) => f.op.kind === 'snapshot')?.op;
+    expect(snapshot?.kind === 'snapshot' ? snapshot.layers : undefined).toEqual([
+      { id: 'L1', version: 2, editor: 'ca' },
+    ]);
+    clearSent();
+
+    await send(create('L1'));
+
+    expect(b.sent).toEqual([]);
+    expect(frames(a).map((f) => f.op)).toEqual([drop('L1', 2)]);
+    hub.close();
+  });
+
   describe('unknown fields', () => {
     const junk = 'j'.repeat(500_000);
     const padded = {
@@ -7255,7 +7277,7 @@ describe('layer record limits', () => {
     it.each([
       ['the default backend', undefined, 604_800_000],
       ['a memory backend', new MemoryHubBackend({ tombstoneRetentionMs: 1234 }), 1234],
-      ['a backend without layer methods', elementsOnly(inner), 604_800_000],
+      ['a backend without layer methods', elementsOnly(inner), undefined],
       [
         'a backend with layer methods but no retention',
         {

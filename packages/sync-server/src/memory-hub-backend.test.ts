@@ -312,10 +312,20 @@ describe('MemoryHubBackend', () => {
     });
   });
 
-  it.each([0, Number.NaN, -1, Infinity])('rejects tombstoneRetentionMs %s', (value) => {
+  it.each([0, Number.NaN, -1, -Infinity])('rejects tombstoneRetentionMs %s', (value) => {
     expect(() => new MemoryHubBackend({ tombstoneRetentionMs: value })).toThrow(
-      new RangeError('tombstoneRetentionMs must be a positive finite number'),
+      new RangeError('tombstoneRetentionMs must be a positive number'),
     );
+  });
+
+  it('keeps removals forever with tombstoneRetentionMs Infinity', async () => {
+    let now = 0;
+    const backend = new MemoryHubBackend({ tombstoneRetentionMs: Infinity, now: () => now });
+    await backend.applyLayerRecord('R', { id: 'L1', version: 2, editor: 'c' });
+    await backend.applyElement('R', { kind: 'remove', tombstone: tomb('e1', 1) }, null);
+    now = Number.MAX_SAFE_INTEGER;
+    expect(await backend.layerRecords('R')).toEqual([{ id: 'L1', version: 2, editor: 'c' }]);
+    expect(await backend.snapshot('R')).toEqual({ elements: [], tombstones: [tomb('e1', 1)] });
   });
 });
 
@@ -324,5 +334,14 @@ describe('createSyncServer tombstoneRetentionMs', () => {
     expect(() =>
       createSyncServer({ backend: new MemoryHubBackend(), tombstoneRetentionMs: 1_000 }),
     ).toThrow('tombstoneRetentionMs applies only to the default backend');
+  });
+
+  it('accepts Infinity for the default backend', async () => {
+    const server = createSyncServer({
+      port: 0,
+      allowAnonymous: true,
+      tombstoneRetentionMs: Infinity,
+    });
+    await server.close();
   });
 });

@@ -67,7 +67,10 @@ export interface CreateSyncServerOptions {
   port?: number;
   server?: Server;
   backend?: HubBackend;
-  /** Tombstone retention of the default `MemoryHubBackend`; a custom backend takes its own. */
+  /**
+   * Tombstone retention of the default `MemoryHubBackend`; a custom backend takes its own.
+   * `Infinity` keeps removals forever and advertises no retention to clients.
+   */
   tombstoneRetentionMs?: number;
   fanout?: HubFanout;
   instanceId?: string;

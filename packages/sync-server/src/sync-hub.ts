@@ -406,7 +406,8 @@ export class SyncHub {
     if (isLayerStore(this.backend)) {
       this.layerStore = this.backend;
     } else {
-      this.ownLayerStore = new MemoryHubBackend();
+      // Its layers die with the process while elements may persist, so it expires no removal.
+      this.ownLayerStore = new MemoryHubBackend({ tombstoneRetentionMs: Infinity });
       this.layerStore = this.ownLayerStore;
     }
     this.pluginRegistry = new ServerPluginRegistry(options.plugins ?? []);
@@ -723,7 +724,7 @@ export class SyncHub {
           capabilities: {
             ...createCurrentCapabilities(this.pluginRegistry.extensionKinds),
             ...(this.opBatching ? { opBatching: 1 } : {}),
-            ...(tombstoneRetentionMs === undefined ? {} : { tombstoneRetentionMs }),
+            ...(Number.isFinite(tombstoneRetentionMs) ? { tombstoneRetentionMs } : {}),
           },
         });
         return;

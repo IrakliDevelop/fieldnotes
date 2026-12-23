@@ -7,10 +7,11 @@ export class MemoryHubBackend implements HubBackend {
   readonly tombstoneRetentionMs: number;
   private readonly now: () => number;
 
+  /** `tombstoneRetentionMs` defaults to 7 days; `Infinity` keeps removals forever. */
   constructor(options: { tombstoneRetentionMs?: number; now?: () => number } = {}) {
     const retention = options.tombstoneRetentionMs ?? 604_800_000;
-    if (!Number.isFinite(retention) || retention <= 0) {
-      throw new RangeError('tombstoneRetentionMs must be a positive finite number');
+    if (Number.isNaN(retention) || retention <= 0) {
+      throw new RangeError('tombstoneRetentionMs must be a positive number');
     }
     this.tombstoneRetentionMs = retention;
     this.now = options.now ?? Date.now;
