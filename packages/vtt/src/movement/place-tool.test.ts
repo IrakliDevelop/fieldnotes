@@ -1,5 +1,12 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { ElementRegistry, SelectTool, Viewport, createArrow, createShape } from '@fieldnotes/core';
+import {
+  ElementRegistry,
+  SelectTool,
+  Viewport,
+  createArrow,
+  createFrame,
+  createShape,
+} from '@fieldnotes/core';
 import type { Point, PointerState } from '@fieldnotes/core';
 import { registerVttElementTypes } from '../register';
 import { GridController } from '../grid/grid-controller';
@@ -370,6 +377,83 @@ describe('MovementTracker placement', () => {
 
     expect(tracker.startPlacement(arrow.id, TELEPORT)).toBe(false);
     expect(toolName()).toBe('select');
+  });
+
+  it('a teleport drags the bound arrow end along and one undo restores token, arrow and record', () => {
+    const { vp, tracker, token, click, record, position, track } = setup();
+    const a = token(0, 0);
+    track(a);
+    const arrow = createArrow({
+      from: { x: 20, y: 20 },
+      to: { x: 300, y: 300 },
+      fromBinding: { elementId: a },
+      layerId: vp.layerManager.activeLayerId,
+    });
+    vp.store.add(arrow);
+    tracker.startPlacement(a, TELEPORT);
+
+    click(105, 25);
+
+    expect(position(a)).toEqual({ x: 80, y: 0 });
+    expect(vp.store.getById(arrow.id)).toMatchObject({ from: { x: 100, y: 20 } });
+    expect(record(a)).toBeDefined();
+
+    vp.undo();
+
+    expect(position(a)).toEqual({ x: 0, y: 0 });
+    expect(vp.store.getById(arrow.id)).toMatchObject({ from: { x: 20, y: 20 } });
+    expect(record(a)).toBeUndefined();
+  });
+
+  it('a teleported frame carries its child by the same delta and one undo restores both', () => {
+    const { vp, tracker, position, click, ends } = setup();
+    const layerId = vp.layerManager.activeLayerId;
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 80, h: 80 }, layerId });
+    vp.store.add(frame);
+    const child = createShape({
+      position: { x: 20, y: 20 },
+      size: { w: 40, h: 40 },
+      layerId,
+      parentId: frame.id,
+    });
+    vp.store.add(child);
+    tracker.startPlacement(frame.id, TELEPORT);
+
+    click(125, 45);
+
+    expect(position(frame.id)).toEqual({ x: 80, y: 0 });
+    expect(position(child.id)).toEqual({ x: 100, y: 20 });
+    expect(ends[0]?.travel).toEqual({ from: { x: 40, y: 40 }, to: { x: 120, y: 40 } });
+
+    vp.undo();
+
+    expect(position(frame.id)).toEqual({ x: 0, y: 0 });
+    expect(position(child.id)).toEqual({ x: 20, y: 20 });
+  });
+
+  it('refuses a token on a locked layer', () => {
+    const { vp, tracker, token, toolName } = setup();
+    const a = token(0, 0);
+    const layerId = vp.layerManager.activeLayerId;
+    vp.layerManager.createLayer();
+    vp.layerManager.setLayerLocked(layerId, true);
+
+    expect(tracker.startPlacement(a, TELEPORT)).toBe(false);
+    expect(toolName()).toBe('select');
+  });
+
+  it('a layer locked mid-placement leaves the token and ends the placement unplaced', () => {
+    const { vp, tracker, token, click, position, ends } = setup();
+    const a = token(0, 0);
+    tracker.startPlacement(a, TELEPORT);
+    const layerId = vp.layerManager.activeLayerId;
+    vp.layerManager.createLayer();
+    vp.layerManager.setLayerLocked(layerId, true);
+
+    click(105, 25);
+
+    expect(position(a)).toEqual({ x: 0, y: 0 });
+    expect(ends).toEqual([{ elementId: a, kind: TELEPORT, placed: false }]);
   });
 
   it('with smart guides on, centers on the grid point nearest the pointer', () => {
