@@ -4,13 +4,14 @@ Detailed documentation for each package in the Field Notes monorepo.
 
 ## Packages
 
-| Package                                   | Description                   | Documentation            |
-| ----------------------------------------- | ----------------------------- | ------------------------ |
-| [@fieldnotes/core](core.md)               | Framework-free canvas engine  | [Read →](core.md)        |
-| [@fieldnotes/react](react.md)             | React bindings                | [Read →](react.md)       |
-| [@fieldnotes/sync](sync.md)               | Transport-neutral sync client | [Read →](sync.md)        |
-| [@fieldnotes/sync-server](sync-server.md) | WebSocket relay server        | [Read →](sync-server.md) |
-| [@fieldnotes/sync-redis](sync-redis.md)   | Redis persistence backend     | [Read →](sync-redis.md)  |
+| Package                                          | Description                   | Documentation                                 |
+| ------------------------------------------------ | ----------------------------- | --------------------------------------------- |
+| [@fieldnotes/core](core.md)                      | Framework-free canvas engine  | [Read →](core.md)                             |
+| [@fieldnotes/mermaid](../../../packages/mermaid) | Mermaid import                | [Read →](../../../packages/mermaid/README.md) |
+| [@fieldnotes/react](react.md)                    | React bindings                | [Read →](react.md)                            |
+| [@fieldnotes/sync](sync.md)                      | Transport-neutral sync client | [Read →](sync.md)                             |
+| [@fieldnotes/sync-server](sync-server.md)        | WebSocket relay server        | [Read →](sync-server.md)                      |
+| [@fieldnotes/sync-redis](sync-redis.md)          | Redis persistence backend     | [Read →](sync-redis.md)                       |
 
 ## Package Relationships
 
