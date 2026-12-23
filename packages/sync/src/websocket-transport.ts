@@ -63,9 +63,10 @@ export class WebSocketTransport implements SyncTransport {
       this.attempt = 0;
       const pending = this.buffer;
       this.buffer = [];
-      for (const m of pending) ws.send(m);
+      // A reconnect handler's handshake must reach the server before anything buffered while down.
       if (this.hasConnectedOnce) this.reconnectHandlers.forEach((h) => h());
       else this.hasConnectedOnce = true;
+      for (const m of pending) ws.send(m);
     };
     ws.onmessage = (e: MessageEvent) => {
       if (typeof e.data !== 'string') return;

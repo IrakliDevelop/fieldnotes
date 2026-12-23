@@ -10,6 +10,7 @@ import type {
   ManagedSyncTransport,
 } from './managed-connection';
 import type { RemoteLayerUpdate } from './sync-client';
+import type { ClientSyncPlugin } from './sync-plugin';
 import type { SyncCapabilities, SyncOp } from './protocol';
 import { createCurrentCapabilities } from './capabilities';
 
@@ -699,8 +700,7 @@ describe('createManagedSyncConnection', () => {
     currentTransport().emitMessage(snapshotFor(CLIENT_ID, [known]));
     expect(store.getById(known.id)).toBeDefined();
 
-    // Terminal close; while the manager is down, the host adds a local element
-    // no client is attached to (never sent).
+    // Terminal close; during the gap the host adds a local element, held until admission.
     currentTransport().emitClose(4401);
     const offline = createNote({ position: { x: 5, y: 5 } });
     store.add(offline);
@@ -711,14 +711,9 @@ describe('createManagedSyncConnection', () => {
     currentTransport().emitMessage(snapshotFor(CLIENT_ID));
 
     expect(contexts[1]?.phase).toBe('reconcile');
-    expect(contexts[1]?.localOnly).toEqual(
-      expect.arrayContaining([
-        { id: known.id, hubKnown: true },
-        { id: offline.id, hubKnown: false },
-      ]),
-    );
+    expect(contexts[1]?.localOnly).toEqual([{ id: known.id, hubKnown: true }]);
     expect(store.getById(known.id)).toBeUndefined(); // deleted-while-away, even across a rebuild
-    expect(store.getById(offline.id)).toBeDefined(); // preserved and re-pushed
+    expect(store.getById(offline.id)).toBeDefined(); // a gap edit, sent on admission
     vi.advanceTimersByTime(50);
     const upserts = currentTransport()
       .sent.map((m) => JSON.parse(m) as { op: { kind: string; element?: { id: string } } })
@@ -748,6 +743,199 @@ describe('createManagedSyncConnection', () => {
       envelope(CLIENT_ID, { kind: 'snapshot', to: CLIENT_ID, elements: [] }),
     );
     expect(connection?.getStatus()).toBe('connecting');
+  });
+
+  const hubCapabilities = envelope('hub', {
+    kind: 'capabilities',
+    capabilities: createCurrentCapabilities([]),
+  });
+
+  function sentOps(t: FakeTransport): SyncOp[] {
+    return t.sent.flatMap((raw) => {
+      const op = (JSON.parse(raw) as { op: SyncOp }).op;
+      return op.kind === 'batch' ? op.ops : [op];
+    });
+  }
+
+  it.each([
+    ['the first retry', 0, 100],
+    ['two failed mints', 2, 700],
+  ])(
+    'sends edits made between a terminal close and %s once the hub admits the client',
+    async (_name, failedMints, gapMs) => {
+      const y = createNote({ index: 'a0', position: { x: 0, y: 0 } });
+      const z = createNote({ index: 'a1', position: { x: 1, y: 1 } });
+      start();
+      await flushAsync();
+      const first = currentTransport();
+      first.emitMessage(snapshotFor(CLIENT_ID, [y, z]));
+      resolveUrl.mockClear();
+      for (let i = 0; i < failedMints; i++) resolveUrl.mockResolvedValueOnce(null);
+
+      first.emitClose(4401);
+      const x = createNote({ position: { x: 5, y: 5 } });
+      store.add(x);
+      store.update(y.id, { position: { x: 7, y: 7 } });
+      store.remove(z.id);
+      await vi.advanceTimersByTimeAsync(gapMs);
+      expect(resolveUrl).toHaveBeenCalledTimes(failedMints + 1);
+      const second = currentTransport();
+      expect(second).not.toBe(first);
+      second.autoAdmit = false;
+      expect(sentOps(second).map((op) => op.kind)).toEqual(['capabilities']);
+
+      second.emitMessage(hubCapabilities);
+      const ops = sentOps(second);
+      expect(ops).toContainEqual(
+        expect.objectContaining({ kind: 'upsert', element: expect.objectContaining({ id: x.id }) }),
+      );
+      expect(ops).toContainEqual(
+        expect.objectContaining({
+          kind: 'upsert',
+          element: expect.objectContaining({ id: y.id, position: { x: 7, y: 7 } }),
+        }),
+      );
+      expect(ops).toContainEqual(expect.objectContaining({ kind: 'remove', id: z.id }));
+
+      second.emitMessage(snapshotFor(CLIENT_ID, [y, z]));
+      expect(connection?.getStatus()).toBe('live');
+      expect(store.getById(x.id)).toBeDefined();
+      expect(store.getById(y.id)?.position).toEqual({ x: 7, y: 7 });
+      expect(store.getById(z.id)).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['stop()', 4000, (managed: ManagedSyncConnection) => managed.stop()],
+    ['denied', 4401, () => undefined],
+  ])(
+    'restarts plugins around a rebuild and %s does not clean up a detached plugin again',
+    async (_name, secondClose, finish) => {
+      const events: string[] = [];
+      const plugin: ClientSyncPlugin = {
+        name: 'probe',
+        start: () => {
+          events.push('start');
+          return () => events.push('cleanup');
+        },
+        onReconnect: () => events.push('reconnect'),
+      };
+      const managed = start({ plugins: [plugin], maxAuthFailures: 2 });
+      await flushAsync();
+      currentTransport().emitMessage(snapshotFor(CLIENT_ID));
+      currentTransport().emitClose(4401);
+      expect(events).toEqual(['start', 'cleanup']);
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(transports).toHaveLength(2);
+      expect(events).toEqual(['start', 'cleanup', 'start', 'reconnect']);
+
+      currentTransport().emitClose(secondClose);
+      finish(managed);
+      expect(events).toEqual(['start', 'cleanup', 'start', 'reconnect', 'cleanup']);
+    },
+  );
+
+  it.each([
+    [
+      'denied',
+      async (t: FakeTransport) => {
+        t.emitClose(4401);
+        await vi.advanceTimersByTimeAsync(100);
+        currentTransport().emitClose(4401);
+      },
+    ],
+    ['unsupported', (t: FakeTransport) => t.emitClose(4406)],
+    ['stop()', () => connection?.stop()],
+  ])('after %s store edits send nothing and leave no store listener', async (_name, end) => {
+    let listeners = 0;
+    const on = store.on.bind(store);
+    vi.spyOn(store, 'on').mockImplementation((event, listener) => {
+      listeners++;
+      const off = on(event, listener);
+      return () => {
+        listeners--;
+        off();
+      };
+    });
+    start({ maxAuthFailures: 2 });
+    await flushAsync();
+    currentTransport().emitMessage(snapshotFor(CLIENT_ID));
+    expect(listeners).toBeGreaterThan(0);
+
+    await end(currentTransport());
+    const sends = transports.map((t) => t.sent.length);
+    store.add(createNote({ position: { x: 4, y: 4 } }));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(transports.map((t) => t.sent.length)).toEqual(sends);
+    expect(listeners).toBe(0);
+  });
+
+  it('does not send an edit made before the first resolveUrl settles on its own', async () => {
+    start();
+    const early = createNote({ position: { x: 6, y: 6 } });
+    store.add(early);
+    await flushAsync();
+    currentTransport().emitMessage(snapshotFor(CLIENT_ID));
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(store.getById(early.id)).toBeDefined();
+    expect(JSON.stringify(sentOps(currentTransport()))).not.toContain(early.id);
+  });
+
+  it('ignores close events the detached transport delivers after the rebuild', async () => {
+    start();
+    await flushAsync();
+    const first = currentTransport();
+    first.emitMessage(snapshotFor(CLIENT_ID));
+    const staleHandlers = first.captureCloseHandlers();
+    first.emitClose(4401);
+    await vi.advanceTimersByTimeAsync(100);
+    const second = currentTransport();
+    second.emitMessage(snapshotFor(CLIENT_ID));
+
+    for (const handler of staleHandlers) handler(1006, '');
+    const note = createNote({ position: { x: 8, y: 8 } });
+    store.add(note);
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(connection?.getStatus()).toBe('live');
+    expect(sentOps(second)).toContainEqual(
+      expect.objectContaining({
+        kind: 'upsert',
+        element: expect.objectContaining({ id: note.id }),
+      }),
+    );
+  });
+
+  it('sends a store load made during the rebuild gap as removes and upserts, never a clear', async () => {
+    const a = createNote({ index: 'a0', position: { x: 0, y: 0 } });
+    const b = createNote({ index: 'a1', position: { x: 1, y: 1 } });
+    const peerAdded = createNote({ index: 'a2', position: { x: 2, y: 2 } });
+    start();
+    await flushAsync();
+    currentTransport().emitMessage(snapshotFor(CLIENT_ID, [a]));
+
+    currentTransport().emitClose(4401);
+    store.loadSnapshot([b]);
+    await vi.advanceTimersByTimeAsync(100);
+    const second = currentTransport();
+    second.autoAdmit = false;
+    second.emitMessage(hubCapabilities);
+    const ops = sentOps(second);
+    expect(ops).toContainEqual(
+      expect.objectContaining({ kind: 'upsert', element: expect.objectContaining({ id: b.id }) }),
+    );
+    expect(ops).toContainEqual(expect.objectContaining({ kind: 'remove', id: a.id }));
+    expect(ops.map((op) => op.kind)).not.toContain('clear');
+
+    second.emitMessage(snapshotFor(CLIENT_ID, [a, peerAdded]));
+    expect(
+      store
+        .getAll()
+        .map((element) => element.id)
+        .sort(),
+    ).toEqual([b.id, peerAdded.id].sort());
   });
 });
 
@@ -1036,7 +1224,22 @@ describe('createManagedSyncConnection layer sync', () => {
     await vi.advanceTimersByTimeAsync(100);
     await flushAsync();
     expect(transports).toHaveLength(2);
-    currentTransport().emitMessage(snapshotFor(CLIENT_ID));
+    // Like the real hub, the snapshot already holds the record the client sent on admission.
+    currentTransport().emitMessage(
+      envelope('hub', {
+        kind: 'snapshot',
+        to: CLIENT_ID,
+        elements: [],
+        layers: [
+          {
+            id: 'layer-x',
+            version: 1,
+            editor: CLIENT_ID,
+            definition: layerDef({ name: 'edited offline' }),
+          },
+        ],
+      } as SyncOp),
+    );
 
     expect(sentLayerOps(currentTransport())).toEqual([
       {

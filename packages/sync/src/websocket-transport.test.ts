@@ -283,21 +283,26 @@ describe('WebSocketTransport reconnect', () => {
     expect(second.sent).toEqual(['b', 'c']);
   });
 
-  it('fires onReconnect only on re-open, after the buffer is flushed', () => {
+  it('fires onReconnect only on re-open, before the buffer is flushed', () => {
     vi.useFakeTimers();
     const transport = makeTransport();
-    const sentAtReconnect: number[] = [];
-    transport.onReconnect(() => sentAtReconnect.push(lastInstance().sent.length));
+    let reconnects = 0;
+    transport.onReconnect(() => {
+      reconnects++;
+      transport.send('hello');
+    });
 
     lastInstance().triggerOpen();
-    expect(sentAtReconnect).toEqual([]);
+    expect(reconnects).toBe(0);
+    expect(lastInstance().sent).toEqual([]);
 
     drop();
     transport.send('x');
     vi.advanceTimersByTime(75);
     lastInstance().triggerOpen();
 
-    expect(sentAtReconnect).toEqual([1]);
+    expect(reconnects).toBe(1);
+    expect(lastInstance().sent).toEqual(['hello', 'x']);
   });
 
   it('does not reconnect after an intentional close()', () => {

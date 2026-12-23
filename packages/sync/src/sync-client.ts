@@ -112,8 +112,8 @@ export interface LayerSyncOptions {
    */
   applyLayer: (update: RemoteLayerUpdate) => void;
   /**
-   * Versioned record state shared across successive clients over one store
-   * (e.g. managed-connection rebuilds). Defaults to a fresh ledger.
+   * Versioned record state shared across successive clients over one store.
+   * Defaults to a fresh ledger.
    */
   ledger?: LayerLedger;
 }
@@ -134,9 +134,8 @@ export interface SyncClientOptions {
   resolveLocalOnly?: ResolveLocalOnly;
   /**
    * Ids the hub is known to have seen. The client mutates the set as it
-   * learns; pass one shared set to successive clients over the same store
-   * (e.g. across managed-connection rebuilds) to keep `hubKnown`
-   * classification accurate.
+   * learns; pass one shared set to successive clients over the same store to
+   * keep `hubKnown` classification accurate.
    */
   hubKnownIds?: Set<string>;
   /**
@@ -152,7 +151,10 @@ export interface SyncClientOptions {
   plugins?: readonly ClientSyncPlugin[];
   /** Registry for the store; omit to keep the store's own (the viewport's). */
   elementRegistry?: ElementRegistry;
-  /** Maximum number of durable outbound messages retained during negotiation. */
+  /**
+   * Maximum number of held outbound ops until the hub admits the client, excluding element ops,
+   * `clear` and `request-snapshot`; past it the oldest is dropped and reported.
+   */
   capabilityQueueLimit?: number;
   /** Minimum gap between outgoing element-op flushes; 0 sends every op synchronously. Default 50. */
   flushIntervalMs?: number;
@@ -241,6 +243,12 @@ export class SyncClient {
   private flushing = false;
   /** Set when the hub settles the current handshake advertising opBatching. */
   private batchingPeer = false;
+  /** Durable ops awaiting admission, insertion-ordered; a newer op for the same key takes the last place. */
+  private readonly held = new Map<string | SyncOp, SyncOp>();
+  /** Held ops counted against capabilityQueueLimit. */
+  private heldCounted = 0;
+  /** Between a reported close and the next admission. */
+  private offline = false;
 
   constructor(options: SyncClientOptions) {
     this.store = options.store;
@@ -313,8 +321,7 @@ export class SyncClient {
       this.unsubscribers.push(this.transport.onReconnect(() => this.onReconnect()));
     }
     if (this.transport.onClose) {
-      // Frames buffered while down may reach a hub without opBatching; send them singly.
-      this.unsubscribers.push(this.transport.onClose(() => (this.batchingPeer = false)));
+      this.unsubscribers.push(this.transport.onClose(() => this.onTransportClosed()));
     }
     try {
       for (const plugin of this.pluginRegistry.plugins) {
@@ -333,6 +340,14 @@ export class SyncClient {
     // onMessage receive handler above must already be wired before we request.
     this.beginCapabilityHandshake();
     this.sendOp({ kind: 'request-snapshot' });
+  }
+
+  /** Ops sent on a dead socket would reach the hub before capabilities, so hold them until admission. */
+  private onTransportClosed(): void {
+    this.batchingPeer = false;
+    this.acknowledgedPeers.clear();
+    this.handshake = new CapabilityHandshake<SyncOp>(this.capabilityQueueLimit);
+    this.offline = true;
   }
 
   private onReconnect(): void {
@@ -358,7 +373,8 @@ export class SyncClient {
     this.pluginCleanups = [];
     this.unsubscribers.forEach((u) => u());
     this.unsubscribers = [];
-    this.handshake.dispose();
+    this.clearHeld();
+    this.offline = false;
   }
 
   dispose(): void {
@@ -586,29 +602,49 @@ export class SyncClient {
   private sendQueued(op: SyncOp): void {
     if (!this.handshake.complete) {
       if (op.kind === 'presence' || op.kind === 'presence-leave') return;
-      this.handshake.queue(op);
+      this.hold(op);
       return;
     }
     this.sendNegotiated(op);
   }
 
+  private hold(op: SyncOp): void {
+    let key: string | SyncOp = op;
+    if (op.kind === 'upsert') key = `element:${op.element.id}`;
+    else if (op.kind === 'remove') key = `element:${op.id}`;
+    else if (op.kind === 'request-snapshot') key = op.kind;
+    this.held.delete(key);
+    this.held.set(key, op);
+    if (key !== op || op.kind === 'clear') return;
+    this.heldCounted++;
+    if (this.heldCounted <= this.capabilityQueueLimit) return;
+    for (const [oldKey, oldOp] of this.held) {
+      if (oldKey !== oldOp || oldOp.kind === 'clear') continue;
+      this.held.delete(oldKey);
+      this.heldCounted--;
+      globalThis.reportError?.(
+        new Error(
+          `Dropped a held ${oldOp.kind} op: more than ${String(this.capabilityQueueLimit)} awaiting admission`,
+        ),
+      );
+      return;
+    }
+  }
+
+  private clearHeld(): void {
+    this.held.clear();
+    this.heldCounted = 0;
+  }
+
   private beginCapabilityHandshake(): void {
-    // Ops still held by an unfinished handshake were never sent; carry them
-    // into the successor instead of discarding them.
-    const carried = this.handshake.takePending();
-    this.handshake.dispose();
     this.handshake = new CapabilityHandshake<SyncOp>(this.capabilityQueueLimit);
     this.batchingPeer = false;
     this.acknowledgedPeers.clear();
-    for (const op of carried) {
-      this.handshake.queue(op);
-      // The hub has not seen these yet, so shield them from the reconcile
-      // snapshot that precedes their delivery — the same treatment as local
-      // edits made during the resync window.
-      if (this.resyncPending) {
+    // The hub has not seen held edits yet, so shield them from the reconcile snapshot that precedes them.
+    if (this.resyncPending) {
+      for (const op of this.held.values()) {
         if (op.kind === 'upsert') this.touchedDuringResync.add(op.element.id);
         else if (op.kind === 'remove') this.touchedDuringResync.add(op.id);
-        else if (op.kind === 'clear') this.clearedBeforeSnapshot = true;
       }
     }
     this.transport.send(
@@ -631,7 +667,13 @@ export class SyncClient {
       }
       batch.length = 0;
     };
-    for (const op of pending) {
+    // A close during the release resets the handshake; hold the unsent ops for the next admission.
+    const closed = (index: number): boolean => {
+      if (this.handshake.complete) return false;
+      for (const op of [...batch, ...pending.slice(index)]) this.hold(op);
+      return true;
+    };
+    for (const [index, op] of pending.entries()) {
       if (this.batchingPeer && op.kind === 'upsert') {
         batch.push(op);
         continue;
@@ -645,14 +687,16 @@ export class SyncClient {
         batch.push({ kind: 'remove', id: op.id, version: op.version, editor: op.editor });
         continue;
       }
+      if (closed(index)) return;
       flushBatch();
+      if (closed(index)) return;
       try {
         this.sendNegotiated(op);
       } catch {
         // Lossy for this peer; the remaining queue still ships.
       }
     }
-    flushBatch();
+    if (!closed(pending.length)) flushBatch();
   }
 
   private sendNegotiated(op: SyncOp): void {
@@ -677,6 +721,13 @@ export class SyncClient {
     this.liveVersions.clear();
     for (const [id] of live) this.hubKnownIds.delete(id);
     if (isExternal(origin)) return;
+    // A clear sent after a gap would also delete peer elements this client never saw.
+    if (this.offline) {
+      for (const [id, version] of live) {
+        this.onLocal({ kind: 'remove', id, version: version + 1, editor: this.clientId }, origin);
+      }
+      return;
+    }
     const tombstones = live.map(([id, version]) => {
       const tombstone = { id, version: version + 1, editor: this.clientId };
       this.recordTombstone(tombstone);
@@ -770,10 +821,14 @@ export class SyncClient {
     }
     if (env.op.kind === 'capabilities') {
       if (env.from === HUB_FROM) this.peerIsHub = true;
+      let pending: SyncOp[] = [];
       if (!this.handshake.complete) {
         this.batchingPeer = env.from === HUB_FROM && env.op.capabilities.opBatching === 1;
+        this.offline = false;
+        pending = [...this.held.values()];
+        this.clearHeld();
       }
-      const pending = this.handshake.receive(env.op.capabilities);
+      this.handshake.receive(env.op.capabilities);
       // Answer each peer once per handshake: a late joiner on a shared bus
       // still learns our capabilities, while a reply to our own reply stops.
       if (!this.acknowledgedPeers.has(env.from)) {

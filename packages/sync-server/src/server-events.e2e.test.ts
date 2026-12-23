@@ -184,8 +184,7 @@ describe('sync-server events (end-to-end)', () => {
 
     const legacy = open(port, 'room=R', 'player-legacy');
     await legacy.opened;
-    legacy.socket.send(JSON.stringify({ from: 'c', op: { kind: 'presence', data: {} } }));
-    const capabilities = createCurrentCapabilities([]);
+    const capabilities = { ...createCurrentCapabilities([]), protocolVersion: 1 };
     legacy.socket.send(JSON.stringify({ from: 'c', op: { kind: 'capabilities', capabilities } }));
     expect((await legacy.closed).code).toBe(4406);
 

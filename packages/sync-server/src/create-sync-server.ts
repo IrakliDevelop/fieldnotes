@@ -4,7 +4,12 @@ import { SyncHub, type Connection } from './sync-hub';
 import type { HubBackend } from './hub-backend';
 import { MemoryHubBackend } from './memory-hub-backend';
 import type { HubFanout } from './hub-fanout';
-import { parseRequestUrl, readBearerToken, type Authenticate } from './authenticate';
+import {
+  parseRequestUrl,
+  readBearerToken,
+  type Authenticate,
+  type AuthResult,
+} from './authenticate';
 import type {
   AllowImageSrc,
   Authorize,
@@ -394,7 +399,15 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
       return;
     }
     // Caps are taken before auth: the pending-auth window is exactly what a flood targets.
-    const address = clientAddress(req);
+    let address: string | undefined;
+    try {
+      address = clientAddress(req);
+    } catch {
+      // Fail closed: treating a throw as "no address" would skip the per-address cap.
+      emit({ type: 'rejected', stage: 'cap', code: 4429, room });
+      ws.close(4429, 'too many connections');
+      return;
+    }
     const releaseIp = address ? perIp.acquire(address) : () => undefined;
     if (!releaseIp) {
       emit({ type: 'rejected', stage: 'cap', code: 4429, room });
@@ -608,10 +621,13 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
       if (admitted) hub.removeConnection(connId);
     });
 
-    Promise.resolve(
-      options.authenticate
-        ? options.authenticate({ req, room, token: readBearerToken(req) })
-        : { userId: connId },
+    // The executor runs synchronously, so a throwing hook still reaches the catch below.
+    new Promise<AuthResult | null>((resolve) =>
+      resolve(
+        options.authenticate
+          ? options.authenticate({ req, room, token: readBearerToken(req) })
+          : { userId: connId },
+      ),
     )
       .then((result) => {
         if (closed || state === 'rejected' || shuttingDown) return;

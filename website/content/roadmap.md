@@ -51,7 +51,8 @@
 
 ## Next
 
-- I'm working on importing Mermaid diagrams.
+- I'm fixing bugs that lose work: edits made while offline, undo after you add a layer or someone else changes the board, and saved boards that can't be read back.
+- After that, importing Mermaid diagrams.
 
 ## Not built yet
 

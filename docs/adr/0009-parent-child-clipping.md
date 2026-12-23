@@ -94,6 +94,9 @@ capability frame whose normalized content changes receives legacy `unsupported` 
 `authority:1` `upgrade-required` before close code 4406. Legacy receives the same five-second
 admission bound already used by authority. Disconnect clears that bound.
 
+Since sync-server 0.35.1 a legacy room drops a substantive frame sent before capabilities and can still
+admit the connection. Refusing it locked out clients that had edited while offline.
+
 Relation data never enters presence. Authorization remains element by element. An independently
 forbidden child is absent from bytes. An independently allowed child whose parent is filtered may
 still be sent, then fails closed in the recipient projection. Authorization does not gain a

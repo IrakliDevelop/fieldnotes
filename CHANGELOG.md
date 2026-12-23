@@ -8,6 +8,52 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### Sync 0.34.1 — edits made while disconnected
+
+**Fixed**
+
+- An edit made while the socket was down was sent before the capability handshake on the next
+  connection, so the hub refused the client with `4406`, a managed connection settled `'unsupported'`
+  for good, and the edit was lost. `SyncClient` now holds edits until the hub admits it again and
+  drops presence sent in the meantime.
+- Edits made while `createManagedSyncConnection` replaced a closed connection (after `4401`, `4408` or
+  another 4xxx close) were reverted by the next snapshot. The manager now keeps one `SyncClient` and
+  replaces only the transport, so those edits are held and sent too.
+- More than 1,000 element edits before the first admission threw, and the rest never reached the room.
+  Element edits are now held per element without a limit.
+
+**Changed**
+
+- An element edited while a managed connection is being replaced is sent like any other edit and no
+  longer appears in the `localOnly` list of `resolveLocalOnly`.
+- Clearing the store or loading a board while disconnected removes the elements this client knew
+  about. It no longer clears the room, so elements other people added in the meantime stay.
+- Past `capabilityQueueLimit`, `SyncClient` drops the oldest held op that is not an element edit, a
+  clear or a snapshot request, and reports it through `reportError`. Before, it threw.
+- `WebSocketTransport` calls its `onReconnect` handlers before it sends messages buffered while down.
+- Plugins of a managed connection get `onReconnect` after `start` when a connection is replaced.
+
+Held edits leave in one burst when the client is admitted. A backlog over the hub's op, message or
+byte limits still closes the connection, and the edits the hub did not accept are lost.
+
+### Sync server 0.35.1 — throwing hooks and early frames
+
+**Security**
+
+- An `authenticate` hook that threw synchronously, as many JWT libraries do on a bad token, stopped the
+  relay process, so anyone who could open a socket could stop the relay. The connection now closes with
+  `4401`. On an older version, make the hook `async`. A `clientAddress` hook that throws had the same
+  effect and now closes the connection with `4429`.
+
+**Fixed**
+
+- A frame sent before `capabilities` in a legacy room is dropped. Before, the hub refused the whole
+  connection with `4406`. Refusing old or missing capabilities is unchanged.
+
+Upgrade clients to `@fieldnotes/sync` 0.34.1 before or together with the hub. An older client that
+edits while offline now stays connected, but an element it added offline is dropped and then removed
+from its own board.
+
 ### Sync server 0.35.0 — read filtering needs write rules
 
 **Security**

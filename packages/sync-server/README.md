@@ -54,9 +54,9 @@ never opens every room to anyone by accident. The samples below pass `authentica
 ## Capability admission
 
 Legacy rooms require protocol 3 and `elementHierarchy: 1` before any snapshot, mutation, or
-presence traffic. A substantive frame before capabilities, a missing or old marker, or a repeated
-capability frame whose normalized content changes receives a best-effort `unsupported` response and
-then closes with `4406`. Authority admission sends an `authority:1` `upgrade-required` frame before
+presence traffic. A substantive frame before capabilities is dropped. A missing or old marker, or a
+repeated capability frame whose normalized content changes, receives a best-effort `unsupported`
+response and then closes with `4406`. Authority admission sends an `authority:1` `upgrade-required` frame before
 the same close. Admission expires after 5 seconds. Authority capabilities use revision 2 with the
 same hierarchy marker; native authority frames continue to use `authority:1`.
 
@@ -455,10 +455,11 @@ buckets: `messageBurst` / `byteBurst` are the short spike allowances and `messag
 `bytesPerSecond` the refill rates, so relay amplification is bounded in bytes, not just frames.
 `snapshotsPerSecond` / `snapshotBurst` count `request-snapshot` and `clear` ops, which each read the
 whole room. `SyncClient` asks for a snapshot on each connection and sends a `clear` when a board is
-loaded into its store; the VTT fog client asks for one after each fog definition the hub corrects.
+loaded into its store while connected; the VTT fog client asks for one after each fog definition the hub corrects.
 Connection caps are taken at the upgrade, before `authenticate` runs, and count pending-auth
 sockets; behind a trusted proxy supply `clientAddress` to read the forwarded address, and return
-`undefined` to exempt a connection from the per-address cap. Rate and burst values must be positive
+`undefined` to exempt a connection from the per-address cap. If `clientAddress` throws, the connection
+closes with `4429`. Rate and burst values must be positive
 finite numbers; connection caps must be positive safe integers, or `Infinity` to disable a cap.
 Invalid values throw during `createSyncServer` construction.
 

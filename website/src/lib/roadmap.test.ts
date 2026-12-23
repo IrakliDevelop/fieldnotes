@@ -120,7 +120,10 @@ describe('parseRoadmap', () => {
       ),
     );
     expect(roadmap.built).toHaveLength(new Set(roadmap.built).size);
-    expect(roadmap.next).toEqual(["I'm working on importing Mermaid diagrams."]);
+    expect(roadmap.next).toEqual([
+      "I'm fixing bugs that lose work: edits made while offline, undo after you add a layer or someone else changes the board, and saved boards that can't be read back.",
+      'After that, importing Mermaid diagrams.',
+    ]);
     expect(roadmap.notBuilt).toEqual([
       'Animated effects for tabletop tokens, starting with a teleport effect',
     ]);
