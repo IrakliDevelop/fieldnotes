@@ -1,10 +1,18 @@
+import { rotatePoint } from '../core/geometry';
 import type { Bounds, Point } from '../core/types';
+import type { ArrowEndBounds } from './arrow-geometry';
 import type { ArrowFixedSegment } from './types';
 
 export const ELBOW_ROUTE_MARGIN = 256;
 const ELBOW_ROUTE_CLEARANCE = 12;
 const MAX_AXES = 140;
 const MAX_EXPANDED_STATES = 20_000;
+const DIAMOND_SIDES = [
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+] as const;
 
 interface ElbowArrowData {
   readonly from: Point;
@@ -143,8 +151,8 @@ export function buildAuthoredElbowPath(arrow: ElbowArrowData): ElbowRoute {
 
 export function routeElbowArrow(
   arrow: ElbowArrowData,
-  fromBounds: Bounds | null,
-  toBounds: Bounds | null,
+  fromBounds: ArrowEndBounds | null,
+  toBounds: ArrowEndBounds | null,
   obstacles: readonly Bounds[],
 ): ElbowRoute {
   const authored = buildAuthoredElbowPath(arrow);
@@ -192,56 +200,87 @@ export function routeElbowArrow(
 /** Builds the persisted-data path used for elbow labels without obstacle routing. */
 export function getAuthoredElbowRoute(
   arrow: ElbowArrowData,
-  fromBounds: Bounds | null,
-  toBounds: Bounds | null,
+  fromBounds: ArrowEndBounds | null,
+  toBounds: ArrowEndBounds | null,
 ): ElbowRoute {
   return trimRoute(buildAuthoredElbowPath(arrow), fromBounds, toBounds);
 }
 
-function trimRoute(
-  route: ElbowRoute,
-  fromBounds: Bounds | null,
-  toBounds: Bounds | null,
-): ElbowRoute {
-  let points = route.points.map((point) => ({ ...point }));
-  let segments = route.segments;
-  // Cut where the route last crosses each border, so a turn inside the shape is dropped.
-  if (fromBounds) {
-    const exit = points.findIndex((point) => !containsPoint(fromBounds, point));
-    const inside = points[exit - 1];
-    const outside = points[exit];
-    if (inside && outside) {
-      points = [trimEndpoint(inside, outside, fromBounds), ...points.slice(exit)];
-      segments = segments.slice(exit - 1);
-    } else if (exit === -1 && points[0] && points[1]) {
-      points[0] = trimEndpoint(points[0], points[1], fromBounds);
-    }
-  }
-  if (toBounds) {
-    let entry = points.length - 1;
-    while (entry >= 0 && containsPoint(toBounds, points[entry])) entry -= 1;
-    const outside = points[entry];
-    const inside = points[entry + 1];
-    const last = points[points.length - 1];
-    const penultimate = points[points.length - 2];
-    if (outside && inside) {
-      points = [...points.slice(0, entry + 1), trimEndpoint(inside, outside, toBounds)];
-      segments = segments.slice(0, entry + 1);
-    } else if (entry === -1 && last && penultimate) {
-      points[points.length - 1] = trimEndpoint(last, penultimate, toBounds);
-    }
-  }
-  return dedupeRoute({ points, segments });
+interface Cut {
+  readonly index: number;
+  readonly point: Point;
+  readonly cut: boolean;
 }
 
-function containsPoint(bounds: Bounds, point: Point | undefined): boolean {
+function trimRoute(
+  route: ElbowRoute,
+  fromBounds: ArrowEndBounds | null,
+  toBounds: ArrowEndBounds | null,
+): ElbowRoute {
+  const points = route.points.map((point) => ({ ...point }));
+  const first = points[0];
+  const second = points[1];
+  if (!first || !second) return dedupeRoute({ points, segments: route.segments });
+  const start = cutStart(points, fromBounds);
+  const reversed = cutStart([...points].reverse(), toBounds);
+  const end = { ...reversed, index: points.length - 2 - reversed.index };
+  const from = points[start.index];
+  const to = points[start.index + 1];
+  const forward =
+    from &&
+    to &&
+    (end.point.x - start.point.x) * (to.x - from.x) +
+      (end.point.y - start.point.y) * (to.y - from.y) >
+      0;
+  // Overlapping shapes can put one cut inside the other shape; those keep the end-segment trim.
+  if (
+    (!start.cut || !toBounds || !containsPoint(toBounds, start.point)) &&
+    (!end.cut || !fromBounds || !containsPoint(fromBounds, end.point)) &&
+    (end.index > start.index || (end.index === start.index && forward))
+  ) {
+    return dedupeRoute({
+      points: [start.point, ...points.slice(start.index + 1, end.index + 1), end.point],
+      segments: route.segments.slice(start.index, end.index + 1),
+    });
+  }
+  if (fromBounds) points[0] = trimEndpoint(first, second, fromBounds);
+  const last = points[points.length - 1];
+  const penultimate = points[points.length - 2];
+  if (toBounds && last && penultimate)
+    points[points.length - 1] = trimEndpoint(last, penultimate, toBounds);
+  return dedupeRoute({ points, segments: route.segments });
+}
+
+/** Cuts where the route first leaves bounds; a route wholly inside keeps its first-segment cut. */
+function cutStart(points: readonly Point[], bounds: ArrowEndBounds | null): Cut {
+  const first = points[0] ?? { x: 0, y: 0 };
+  if (!bounds || !containsPoint(bounds, first)) return { index: 0, point: first, cut: false };
+  const exit = points.findIndex((point) => !containsPoint(bounds, point));
+  const inside = points[exit - 1];
+  const outside = points[exit];
+  if (inside && outside)
+    return { index: exit - 1, point: trimEndpoint(inside, outside, bounds), cut: true };
+  return { index: 0, point: trimEndpoint(first, points[1] ?? first, bounds), cut: true };
+}
+
+function containsPoint(bounds: ArrowEndBounds, point: Point): boolean {
+  if (bounds.diamond) {
+    const local = diamondLocal(point, bounds, bounds.diamond.rotation);
+    return Math.abs(local.x) + Math.abs(local.y) <= 1;
+  }
   return (
-    point !== undefined &&
     point.x >= bounds.x &&
     point.x <= bounds.x + bounds.w &&
     point.y >= bounds.y &&
     point.y <= bounds.y + bounds.h
   );
+}
+
+/** Coordinates about the diamond's centre, unrotated and scaled so its outline is |x| + |y| = 1. */
+function diamondLocal(point: Point, bounds: Bounds, rotation: number): Point {
+  const center = { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 };
+  const local = rotatePoint(point, center, -rotation);
+  return { x: (local.x - center.x) / (bounds.w / 2), y: (local.y - center.y) / (bounds.h / 2) };
 }
 
 function dedupeRoute(route: ElbowRoute): ElbowRoute {
@@ -257,11 +296,22 @@ function dedupeRoute(route: ElbowRoute): ElbowRoute {
   return { points, segments };
 }
 
-function trimEndpoint(endpoint: Point, join: Point, bounds: Bounds): Point {
+function trimEndpoint(endpoint: Point, join: Point, bounds: ArrowEndBounds): Point {
   if (!containsPoint(bounds, endpoint)) return endpoint;
   const dx = join.x - endpoint.x;
   const dy = join.y - endpoint.y;
   if (dx === 0 && dy === 0) return endpoint;
+  if (bounds.diamond) {
+    // The diamond is four half-planes ±x ±y <= 1 in local space; leave through the nearest.
+    const from = diamondLocal(endpoint, bounds, bounds.diamond.rotation);
+    const to = diamondLocal(join, bounds, bounds.diamond.rotation);
+    let t = 1;
+    for (const [sx, sy] of DIAMOND_SIDES) {
+      const rate = sx * (to.x - from.x) + sy * (to.y - from.y);
+      if (rate > 0) t = Math.min(t, (1 - sx * from.x - sy * from.y) / rate);
+    }
+    return { x: endpoint.x + dx * t, y: endpoint.y + dy * t };
+  }
   let horizontal = Infinity;
   if (dx > 0) horizontal = (bounds.x + bounds.w - endpoint.x) / dx;
   if (dx < 0) horizontal = (bounds.x - endpoint.x) / dx;

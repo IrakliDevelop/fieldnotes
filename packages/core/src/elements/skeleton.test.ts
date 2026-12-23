@@ -625,6 +625,33 @@ describe('buildElements arrows and frames', () => {
       'Skeleton 0: fixedSegments value must be a finite number',
     ],
     [
+      'fixed segments that are not an array',
+      [
+        { type: 'note', x: 0, y: 0 },
+        {
+          type: 'arrow',
+          from: { x: 0, y: 0 },
+          to: { x: 1, y: 1 },
+          routing: 'elbow',
+          fixedSegments: { axis: 'x', value: 0 },
+        },
+      ],
+      'Skeleton 1: fixedSegments must be an array',
+    ],
+    [
+      'a fixed segment that is not an object',
+      [
+        {
+          type: 'arrow',
+          from: { x: 0, y: 0 },
+          to: { x: 1, y: 1 },
+          routing: 'elbow',
+          fixedSegments: [null],
+        },
+      ],
+      'Skeleton 0: fixedSegments entries must be objects',
+    ],
+    [
       'too many fixed segments',
       [
         {

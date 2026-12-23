@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Bounds, Point } from '../core/types';
 import { buildAuthoredElbowPath, routeElbowArrow } from './elbow-routing';
 
 describe('routeElbowArrow', () => {
@@ -191,6 +192,158 @@ describe('routeElbowArrow', () => {
       ).toEqual({ points, segments });
     },
   );
+
+  it.each([
+    {
+      name: 'a source corner inside the target',
+      arrow: { from: { x: 0, y: 0 }, to: { x: 60, y: 40 } },
+      fromBounds: { x: -50, y: -50, w: 100, h: 100 },
+      toBounds: { x: 20, y: 0, w: 80, h: 80 },
+      points: [
+        { x: 30, y: 0 },
+        { x: 30, y: 40 },
+      ],
+    },
+    {
+      name: 'stacked boxes',
+      arrow: { from: { x: 50, y: 30 }, to: { x: 80, y: 80 } },
+      fromBounds: { x: 0, y: 0, w: 100, h: 60 },
+      toBounds: { x: 30, y: 50, w: 100, h: 60 },
+      points: [
+        { x: 50, y: 55 },
+        { x: 80, y: 55 },
+      ],
+    },
+    {
+      name: 'a 30 by 40 overlap',
+      arrow: { from: { x: 50, y: 50 }, to: { x: 120, y: 110 } },
+      fromBounds: { x: 0, y: 0, w: 100, h: 100 },
+      toBounds: { x: 70, y: 60, w: 100, h: 100 },
+      points: [
+        { x: 85, y: 50 },
+        { x: 85, y: 110 },
+      ],
+    },
+    {
+      name: 'a 10 px diagonal overlap',
+      arrow: { from: { x: 50, y: 50 }, to: { x: 140, y: 140 } },
+      fromBounds: { x: 0, y: 0, w: 100, h: 100 },
+      toBounds: { x: 90, y: 90, w: 100, h: 100 },
+      points: [
+        { x: 95, y: 50 },
+        { x: 95, y: 140 },
+      ],
+    },
+  ])('trims only the end segments between overlapping shapes: $name', (example) => {
+    expect(routeElbowArrow(example.arrow, example.fromBounds, example.toBounds, [])).toEqual({
+      points: example.points,
+      segments: [{}],
+    });
+  });
+
+  it('is never shorter than the end-segment trim unless an end left the inside of its shape', () => {
+    let seed = 0x5eed;
+    const random = (): number => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    const box = (): Bounds => ({
+      x: random() * 300,
+      y: random() * 300,
+      w: 10 + random() * 200,
+      h: 10 + random() * 200,
+    });
+    const centre = (b: Bounds): Point => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+    const strictlyInside = (b: Bounds, p: Point): boolean =>
+      p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h;
+    const length = (points: readonly Point[]): number =>
+      points.reduce((sum, point, index) => {
+        const previous = points[index - 1];
+        return previous ? sum + Math.hypot(point.x - previous.x, point.y - previous.y) : sum;
+      }, 0);
+    // The trim before polyline cuts: clip only the first and the last segment at the box.
+    const clip = (end: Point, join: Point, b: Bounds): Point => {
+      if (!(end.x >= b.x && end.x <= b.x + b.w && end.y >= b.y && end.y <= b.y + b.h)) return end;
+      const dx = join.x - end.x;
+      const dy = join.y - end.y;
+      let tx = Infinity;
+      if (dx !== 0) tx = ((dx > 0 ? b.x + b.w : b.x) - end.x) / dx;
+      let ty = Infinity;
+      if (dy !== 0) ty = ((dy > 0 ? b.y + b.h : b.y) - end.y) / dy;
+      const t = Math.min(1, tx, ty);
+      return { x: end.x + dx * t, y: end.y + dy * t };
+    };
+    let overlapping = 0;
+    for (let run = 0; run < 2000; run += 1) {
+      const fromBounds = box();
+      const toBounds = box();
+      const arrow = { from: centre(fromBounds), to: centre(toBounds) };
+      const authored = buildAuthoredElbowPath(arrow).points;
+      const first = authored[0];
+      const second = authored[1];
+      if (!first || !second) continue;
+      const old = [...authored];
+      old[0] = clip(first, second, fromBounds);
+      const last = old.at(-1);
+      const penultimate = old.at(-2);
+      if (!last || !penultimate) continue;
+      old[old.length - 1] = clip(last, penultimate, toBounds);
+      if (
+        fromBounds.x < toBounds.x + toBounds.w &&
+        toBounds.x < fromBounds.x + fromBounds.w &&
+        fromBounds.y < toBounds.y + toBounds.h &&
+        toBounds.y < fromBounds.y + fromBounds.h
+      )
+        overlapping += 1;
+
+      const route = routeElbowArrow(arrow, fromBounds, toBounds, []).points;
+      const start = route[0];
+      const end = route.at(-1);
+      const oldStart = old[0];
+      const oldEnd = old.at(-1);
+      if (!start || !end || !oldStart || !oldEnd) throw new Error('expected route ends');
+      if (length(route) >= length(old) - 1e-9) continue;
+      const inShape = (p: Point): boolean =>
+        strictlyInside(fromBounds, p) || strictlyInside(toBounds, p);
+      const left =
+        (strictlyInside(fromBounds, oldStart) || strictlyInside(toBounds, oldEnd)) &&
+        !inShape(start) &&
+        !inShape(end);
+      expect({ run, left }).toEqual({ run, left: true });
+    }
+    expect(overlapping).toBeGreaterThan(200);
+    expect(overlapping).toBeLessThan(1800);
+  });
+
+  it.each([
+    { name: 'unrotated', rotation: 0, end: { x: 0, y: 100 - 55 / 3 } },
+    { name: 'a quarter turn', rotation: Math.PI / 2, end: { x: 0, y: 100 - 60 * (1 - 40 / 55) } },
+  ])('ends a route on the outline of a $name diamond target', ({ rotation, end }) => {
+    const route = routeElbowArrow(
+      { from: { x: 0, y: 0 }, to: { x: 40, y: 100 }, fixedSegments: [{ axis: 'x', value: 0 }] },
+      null,
+      { x: -20, y: 45, w: 120, h: 110, diamond: { rotation } },
+      [],
+    );
+    expect(route.points).toHaveLength(2);
+    expect(route.points[0]).toEqual({ x: 0, y: 0 });
+    expect(route.points[1]?.x).toBeCloseTo(end.x, 9);
+    expect(route.points[1]?.y).toBeCloseTo(end.y, 9);
+    expect(route.segments).toEqual([{ fixedIndex: 0 }]);
+  });
+
+  it('ends a centre-line arrival on the diamond corner', () => {
+    const route = routeElbowArrow(
+      { from: { x: -100, y: 100 }, to: { x: 40, y: 100 } },
+      null,
+      { x: -20, y: 45, w: 120, h: 110, diamond: { rotation: 0 } },
+      [],
+    );
+    expect(route.points).toHaveLength(2);
+    expect(route.points[0]).toEqual({ x: -100, y: 100 });
+    expect(route.points[1]?.x).toBeCloseTo(-20, 9);
+    expect(route.points[1]?.y).toBe(100);
+  });
 
   it('keeps a truly coincident route empty', () => {
     expect(routeElbowArrow({ from: { x: -3, y: 4 }, to: { x: -3, y: 4 } }, null, null, [])).toEqual(
