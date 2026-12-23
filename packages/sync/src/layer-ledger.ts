@@ -1,6 +1,9 @@
 import type { Layer } from '@fieldnotes/core';
 import { isNewerLayerRecord, type LayerRecord } from './protocol';
 
+/** The relay's own editor id: a record it authored answers an id it has no record of. */
+const HUB_EDITOR = 'hub';
+
 /**
  * Versioned layer-definition state for one canvas: the latest known
  * `LayerRecord` per layer id, including tombstones so a removal is never
@@ -13,6 +16,9 @@ import { isNewerLayerRecord, type LayerRecord } from './protocol';
  */
 export class LayerLedger {
   private readonly byId = new Map<string, LayerRecord>();
+  private readonly relayIds = new Set<string>();
+  private readonly removedAt = new Map<string, number>();
+  private lastRelayContact: number | undefined;
 
   get(id: string): LayerRecord | undefined {
     return this.byId.get(id);
@@ -30,7 +36,7 @@ export class LayerLedger {
   applyRemote(record: LayerRecord): boolean {
     const current = this.byId.get(record.id);
     if (current && !isNewerLayerRecord(record, current)) return false;
-    this.byId.set(record.id, record);
+    this.set(record);
     return true;
   }
 
@@ -39,7 +45,7 @@ export class LayerLedger {
    * corrections, which must win even against a locally-newer version.
    */
   applyAuthoritative(record: LayerRecord): void {
-    this.byId.set(record.id, record);
+    this.set(record);
   }
 
   /** Stamps and stores the next local edit of a definition. */
@@ -50,15 +56,65 @@ export class LayerLedger {
       editor,
       definition,
     };
-    this.byId.set(record.id, record);
+    this.set(record);
     return record;
   }
 
   /** Stamps and stores a local removal tombstone. */
   recordRemove(id: string, editor: string): LayerRecord {
     const record: LayerRecord = { id, version: this.nextVersion(id), editor };
-    this.byId.set(id, record);
+    this.set(record);
     return record;
+  }
+
+  /** Notes that the relay has the record's id; a hub-authored record means it has none. */
+  markRelayRecord(record: LayerRecord): void {
+    if (record.editor === HUB_EDITOR) this.relayIds.delete(record.id);
+    else this.relayIds.add(record.id);
+  }
+
+  /** Whether the relay has had this id. */
+  relayHad(id: string): boolean {
+    return this.relayIds.has(id);
+  }
+
+  /** Notes that the relay was heard from now. */
+  noteRelayContact(): void {
+    this.lastRelayContact = Date.now();
+  }
+
+  /**
+   * Forgets removals older than the retention and, after an absence of at least 0.9 of it, live
+   * records the relay had and the snapshot lacks, which the relay removed; returns those.
+   */
+  forgetRemovedWhileAway(snapshotIds: ReadonlySet<string>, retentionMs: number): LayerRecord[] {
+    if (this.lastRelayContact === undefined) return [];
+    const now = Date.now();
+    for (const [id, at] of this.removedAt) {
+      if (now - at > retentionMs) this.forget(id);
+    }
+    if (now - this.lastRelayContact < 0.9 * retentionMs) return [];
+    const forgotten: LayerRecord[] = [];
+    for (const record of this.byId.values()) {
+      if (!record.definition || !this.relayIds.has(record.id) || snapshotIds.has(record.id)) {
+        continue;
+      }
+      forgotten.push(record);
+      this.forget(record.id);
+    }
+    return forgotten;
+  }
+
+  private set(record: LayerRecord): void {
+    this.byId.set(record.id, record);
+    if (record.definition) this.removedAt.delete(record.id);
+    else this.removedAt.set(record.id, Date.now());
+  }
+
+  private forget(id: string): void {
+    this.byId.delete(id);
+    this.relayIds.delete(id);
+    this.removedAt.delete(id);
   }
 
   private nextVersion(id: string): number {

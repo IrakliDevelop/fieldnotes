@@ -450,6 +450,7 @@ export class SyncClient {
       op.kind === 'layer-upsert'
         ? { id: op.layer.id, version: op.version, editor: op.editor, definition: op.layer }
         : { id: op.id, version: op.version, editor: op.editor };
+    if (this.peerIsHub) this.layerLedger.markRelayRecord(record);
     if (from === HUB_FROM) {
       // Hub correction (stale or denied edit): authoritative, beats the ledger.
       this.layerLedger.applyAuthoritative(record);
@@ -464,8 +465,25 @@ export class SyncClient {
     for (const raw of layers as readonly unknown[]) {
       // isValidEnvelope checks the array shape only; validate per record here.
       if (!isValidLayerRecord(raw)) continue;
+      if (this.peerIsHub) this.layerLedger.markRelayRecord(raw);
       if (this.layerLedger.applyRemote(raw))
         this.safeApplyLayer({ record: raw, source: 'snapshot' });
+    }
+  }
+
+  /** Forgets layers the hub removed while this client was away longer than its retention. */
+  private forgetLayersRemovedWhileAway(op: Extract<SyncOp, { kind: 'snapshot' }>): void {
+    const retention = this.handshake.capabilities?.tombstoneRetentionMs;
+    if (!this.layerLedger || !this.peerIsHub) return;
+    if (typeof retention !== 'number' || !Number.isFinite(retention) || retention <= 0) return;
+    const layers = (op.layers ?? []) as readonly unknown[];
+    // A completely empty snapshot means the relay lost its store, so everything is re-pushed.
+    if (op.elements.length === 0 && layers.length === 0 && (op.tombstones ?? []).length === 0) {
+      return;
+    }
+    const ids = new Set(layers.filter(isValidLayerRecord).map((record) => record.id));
+    for (const { id, version, editor } of this.layerLedger.forgetRemovedWhileAway(ids, retention)) {
+      this.safeApplyLayer({ record: { id, version, editor }, source: 'snapshot' });
     }
   }
 
@@ -600,6 +618,10 @@ export class SyncClient {
   }
 
   private sendQueued(op: SyncOp): void {
+    const layer = layerOpRecord(op);
+    const awaitingSnapshot = !this.handshake.complete || this.resyncPending || !this.joined;
+    // The ledger push after the snapshot sends it, unless the relay removed it while this client was away.
+    if (layer && awaitingSnapshot && this.layerLedger?.relayHad(layer.id)) return;
     if (!this.handshake.complete) {
       if (op.kind === 'presence' || op.kind === 'presence-leave') return;
       this.hold(op);
@@ -704,6 +726,10 @@ export class SyncClient {
     if (!capabilities) throw new Error('Capability handshake completed without peer capabilities');
     const wire = translateOpForPeer(op, capabilities);
     this.transport.send(JSON.stringify({ from: this.clientId, op: wire }));
+    const layer = layerOpRecord(op);
+    if (layer && this.peerIsHub && this.joined && !this.resyncPending) {
+      this.layerLedger?.markRelayRecord(layer);
+    }
   }
 
   private stampAudience(element: SyncElement): SyncElement {
@@ -809,6 +835,7 @@ export class SyncClient {
     // relay echoes back after a reconnect (the reconnected socket is a NEW hub connection, so the hub's
     // connId echo-suppression does not cover them). Do NOT key this guard off the connection.
     if (!env || env.from === this.clientId) return; // malformed/invalid + own echo
+    if (this.peerIsHub && this.joined && !this.resyncPending) this.layerLedger?.noteRelayContact();
     const hubRefused = env.op.kind === 'unsupported' && env.from === HUB_FROM;
     if (
       hubRefused ||
@@ -870,6 +897,7 @@ export class SyncClient {
     } else if (op.kind === 'snapshot') {
       if (op.to !== this.clientId) return; // not addressed to us
       this.pruneTombstones();
+      this.forgetLayersRemovedWhileAway(op);
       // Layers merge BEFORE elements so an element referencing a just-synced
       // layer arrives after the host has created that layer.
       this.mergeSnapshotLayers(op.layers);
@@ -905,6 +933,7 @@ export class SyncClient {
       // lacks (or carries only older versions of) are re-pushed so the sender
       // learns them — the layer analogue of preserved-element re-push.
       this.pushNewerLayerRecords(op.layers);
+      if (this.peerIsHub) this.layerLedger?.noteRelayContact();
     } else if (op.kind === 'layer-upsert' || op.kind === 'layer-remove') {
       this.onRemoteLayerOp(env.from, op);
     } else if (op.kind === 'extension') {
@@ -1122,6 +1151,14 @@ export class SyncClient {
     }
     return { preserve, discard };
   }
+}
+
+function layerOpRecord(op: SyncOp): LayerRecord | undefined {
+  if (op.kind === 'layer-upsert') {
+    return { id: op.layer.id, version: op.version, editor: op.editor, definition: op.layer };
+  }
+  if (op.kind === 'layer-remove') return { id: op.id, version: op.version, editor: op.editor };
+  return undefined;
 }
 
 const UNLIMITED: ElementLimits = {

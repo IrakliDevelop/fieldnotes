@@ -7,9 +7,11 @@ import {
   templateElementTypeDefinition,
 } from '@fieldnotes/vtt';
 import { SyncClient } from './sync-client';
+import type { LayerSyncOptions, RemoteLayerUpdate } from './sync-client';
+import { LayerLedger } from './layer-ledger';
 import { createCurrentCapabilities } from './capabilities';
 import { SYNC_LIMITS, hasJsonDepthAtMost } from './limits';
-import type { SyncOp } from './protocol';
+import type { LayerRecord, SyncOp } from './protocol';
 import type { SyncTransport } from './sync-transport';
 
 const REMOTE = { origin: 'remote' };
@@ -38,7 +40,8 @@ function setup(
     registry?: ElementRegistry;
     echo?: boolean;
     capabilityQueueLimit?: number;
-    layers?: boolean;
+    layers?: boolean | LayerSyncOptions;
+    firstSnapshot?: 'merge' | 'reconcile';
   } = {},
 ) {
   const store = new ElementStore();
@@ -80,7 +83,8 @@ function setup(
     flushIntervalMs: options.flushIntervalMs,
     elementRegistry: options.registry,
     capabilityQueueLimit: options.capabilityQueueLimit,
-    layers: options.layers ? { applyLayer: () => undefined } : undefined,
+    layers: options.layers === true ? { applyLayer: () => undefined } : options.layers || undefined,
+    firstSnapshot: options.firstSnapshot,
   });
   client.start();
   const deliver = (from: string, op: SyncOp | Record<string, unknown>): void =>
@@ -899,5 +903,272 @@ describe('SyncClient offline hold', () => {
     const sent = sentOps(frames.slice(before));
     expect(sent).toContain('clear');
     expect(sent).not.toContain('remove:k');
+  });
+});
+
+describe('SyncClient layers removed while away', () => {
+  const R = 1000;
+  const def = (id: string, name = id): Layer => ({
+    id,
+    name,
+    visible: true,
+    locked: false,
+    order: 100,
+    opacity: 1,
+  });
+  const live = (id: string, version = 1, editor = 'B'): LayerRecord => ({
+    id,
+    version,
+    editor,
+    definition: def(id),
+  });
+
+  function layerSetup(
+    options: {
+      caps?: Record<string, unknown>;
+      from?: string;
+      ledger?: LayerLedger;
+      firstSnapshot?: 'reconcile';
+    } = {},
+  ) {
+    const ledger = options.ledger ?? new LayerLedger();
+    const updates: RemoteLayerUpdate[] = [];
+    const t = setup({
+      layers: { applyLayer: (u) => updates.push(u), ledger },
+      firstSnapshot: options.firstSnapshot,
+    });
+    const from = options.from ?? 'hub';
+    const caps = options.caps ?? { tombstoneRetentionMs: R };
+    const admit = (): void =>
+      t.deliver(from, {
+        kind: 'capabilities',
+        capabilities: { ...createCurrentCapabilities([]), ...caps },
+      });
+    const snapshot = (layers: LayerRecord[], elements = [shape('e')]): void =>
+      t.deliver(from, { kind: 'snapshot', to: 'A', elements, layers });
+    const leave = (ms: number): void => {
+      t.socketClosed();
+      vi.advanceTimersByTime(ms);
+    };
+    const rejoin = (): void => {
+      t.reconnect();
+      admit();
+    };
+    const layerOps = (start = 0): string[] =>
+      t.frames.slice(start).flatMap(({ op }) => {
+        if (op.kind === 'layer-upsert') return [`upsert:${op.layer.id}@${String(op.version)}`];
+        if (op.kind === 'layer-remove') return [`remove:${op.id}@${String(op.version)}`];
+        return [];
+      });
+    return { ...t, ledger, updates, admit, snapshot, leave, rejoin, layerOps };
+  }
+
+  it.each([
+    ['from the relay', 'B', (c: ReturnType<typeof layerSetup>) => c.snapshot([live('L')])],
+    [
+      'published by this client',
+      'A',
+      (c: ReturnType<typeof layerSetup>) => {
+        c.snapshot([]);
+        c.client.publishLayerUpsert(def('L'));
+      },
+    ],
+  ])('forgets a layer %s that a snapshot after an absence of R lacks', (_, editor, hold) => {
+    const c = layerSetup();
+    c.admit();
+    hold(c);
+    const before = c.frames.length;
+
+    c.leave(R);
+    c.rejoin();
+    c.snapshot([]);
+
+    expect(c.layerOps(before)).toEqual([]);
+    expect(c.ledger.get('L')).toBeUndefined();
+    expect(c.updates.at(-1)).toEqual({
+      record: { id: 'L', version: 1, editor },
+      source: 'snapshot',
+    });
+  });
+
+  it('sends nothing for a layer edited offline before or after a snapshot that lacks it', () => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')]);
+    const before = c.frames.length;
+
+    c.leave(R);
+    c.client.publishLayerUpsert(def('L', 'offline'));
+    c.rejoin();
+    expect(c.layerOps(before)).toEqual([]);
+    c.snapshot([]);
+
+    expect(c.layerOps(before)).toEqual([]);
+    expect(c.ledger.get('L')).toBeUndefined();
+  });
+
+  it('sends a layer created while away after the snapshot', () => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')]);
+
+    c.leave(R);
+    c.client.publishLayerUpsert(def('N'));
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([live('L')]);
+
+    expect(c.layerOps(atSnapshot)).toEqual(['upsert:N@1']);
+  });
+
+  it.each([
+    ['after an absence shorter than 0.9 R', { tombstoneRetentionMs: R }, 0.9 * R - 1],
+    ['after any absence from a relay without retention', {}, 100 * R],
+  ])('re-pushes a layer the snapshot lacks %s', (_, caps, away) => {
+    const c = layerSetup({ caps });
+    c.admit();
+    c.snapshot([live('L')]);
+
+    c.leave(away);
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([]);
+
+    expect(c.layerOps(atSnapshot)).toEqual(['upsert:L@1']);
+    expect(c.ledger.get('L')).toEqual(live('L'));
+  });
+
+  it('sends a layer edited offline once, after a snapshot holding the old version', () => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')]);
+    const before = c.frames.length;
+
+    c.leave(R);
+    c.client.publishLayerUpsert(def('L', 'offline'));
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([live('L')]);
+
+    expect(c.layerOps(before)).toEqual(['upsert:L@2']);
+    expect(c.layerOps(atSnapshot)).toEqual(['upsert:L@2']);
+  });
+
+  it('applies a version-1 upsert of a forgotten layer from another client', () => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')]);
+    c.leave(R);
+    c.rejoin();
+    c.snapshot([]);
+
+    c.deliver('C', { kind: 'layer-upsert', layer: def('L'), version: 1, editor: 'C' });
+
+    expect(c.ledger.get('L')).toEqual(live('L', 1, 'C'));
+    expect(c.updates.at(-1)).toEqual({ record: live('L', 1, 'C'), source: 'op' });
+  });
+
+  it('drops its removal older than R and re-pushes a younger one once', () => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('old'), live('young')]);
+    c.client.publishLayerRemove('old');
+    vi.advanceTimersByTime(R / 2);
+    c.client.publishLayerRemove('young');
+    vi.advanceTimersByTime(R / 2 - 1);
+    c.deliver('B', { kind: 'presence', data: null });
+    const before = c.frames.length;
+
+    c.leave(2);
+    c.rejoin();
+    c.snapshot([]);
+    expect(c.layerOps(before)).toEqual(['remove:young@2']);
+    expect(c.ledger.get('old')).toBeUndefined();
+
+    c.deliver('hub', { kind: 'layer-remove', id: 'young', version: 2, editor: 'hub' });
+    const afterAnswer = c.frames.length;
+    c.leave(1);
+    c.rejoin();
+    c.snapshot([]);
+    expect(c.layerOps(afterAnswer)).toEqual([]);
+  });
+
+  it('counts frames while joined as contact, but not frames before the reconcile snapshot', () => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L'), live('M')]);
+    vi.advanceTimersByTime(R / 2);
+    c.deliver('B', { kind: 'presence', data: null });
+
+    c.leave(R / 2);
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([live('M')]);
+    expect(c.layerOps(atSnapshot)).toEqual(['upsert:L@1']);
+
+    c.leave(R);
+    c.rejoin();
+    c.deliver('B', { kind: 'presence', data: null });
+    c.snapshot([]);
+    expect(c.ledger.get('L')).toBeUndefined();
+    expect(c.ledger.get('M')).toBeUndefined();
+  });
+
+  it('keeps what the relay had across a successor client sharing the ledger', () => {
+    const first = layerSetup();
+    first.admit();
+    first.snapshot([live('L')]);
+    first.client.stop();
+    vi.advanceTimersByTime(R);
+
+    const next = layerSetup({ ledger: first.ledger, firstSnapshot: 'reconcile' });
+    next.admit();
+    next.snapshot([]);
+
+    expect(next.layerOps()).toEqual([]);
+    expect(first.ledger.get('L')).toBeUndefined();
+  });
+
+  it('sends layers created before admission and before the snapshot of a return after R', () => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')]);
+
+    c.leave(R);
+    c.client.publishLayerUpsert(def('P'));
+    c.rejoin();
+    c.client.publishLayerUpsert(def('Q'));
+    const atSnapshot = c.frames.length;
+    c.snapshot([]);
+
+    expect(c.layerOps(atSnapshot)).toEqual(['upsert:P@1', 'upsert:Q@1']);
+    expect(c.ledger.get('L')).toBeUndefined();
+  });
+
+  it('re-pushes everything to a completely empty snapshot after an absence of R', () => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')]);
+
+    c.leave(R);
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([], []);
+
+    expect(c.layerOps(atSnapshot)).toEqual(['upsert:L@1']);
+    expect(c.ledger.get('L')).toEqual(live('L'));
+  });
+
+  it('re-pushes a layer the snapshot of a non-hub peer lacks after any absence', () => {
+    const c = layerSetup({ from: 'peer' });
+    c.admit();
+    c.snapshot([live('L')]);
+
+    c.leave(R);
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([]);
+
+    expect(c.layerOps(atSnapshot)).toEqual(['upsert:L@1']);
   });
 });
