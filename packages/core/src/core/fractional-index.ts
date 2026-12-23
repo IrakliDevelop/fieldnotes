@@ -100,7 +100,7 @@ export function generateKeyBetween(a: string | null, b: string | null): string {
   throw new RangeError('Index key exceeds 128 characters');
 }
 
-/** Returns `n` increasing order keys between `a` and `b`; above a maximum `a` they all equal `a`. */
+/** Returns `n` increasing order keys between `a` and `b`; with `b` null they stop increasing once they reach the maximum key. */
 export function generateNKeysBetween(a: string | null, b: string | null, n: number): string[] {
   if (!Number.isSafeInteger(n) || n < 0) throw new RangeError(`Invalid key count: ${n}`);
   if (n === 0) return [];
