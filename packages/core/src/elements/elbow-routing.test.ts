@@ -332,6 +332,20 @@ describe('routeElbowArrow', () => {
     expect(route.segments).toEqual([{ fixedIndex: 0 }]);
   });
 
+  it('cuts a zero-height diamond as its box', () => {
+    expect(
+      routeElbowArrow(
+        { from: { x: 50, y: 0 }, to: { x: 200, y: 0 } },
+        { x: 0, y: 0, w: 100, h: 0, diamond: { rotation: 0.3 } },
+        null,
+        [],
+      ).points,
+    ).toEqual([
+      { x: 100, y: 0 },
+      { x: 200, y: 0 },
+    ]);
+  });
+
   it('ends a centre-line arrival on the diamond corner', () => {
     const route = routeElbowArrow(
       { from: { x: -100, y: 100 }, to: { x: 40, y: 100 } },

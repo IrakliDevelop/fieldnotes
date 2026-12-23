@@ -12,7 +12,7 @@ import {
 import { getElbowRoute } from '../elements/elbow-cache';
 import { ElementStore } from '../elements/element-store';
 import { getArrowMidpoint } from '../elements/arrow-geometry';
-import { createNote, createArrow } from '../elements/element-factory';
+import { createNote, createArrow, createShape } from '../elements/element-factory';
 import type { ToolContext } from './types';
 import { Camera } from '../canvas/camera';
 import { resolveTheme } from '../canvas/theme';
@@ -180,6 +180,80 @@ describe('applyArrowHandleDrag binding', () => {
       { x: 300, y: 300 },
     ]);
   });
+
+  it.each([
+    {
+      name: 'after fixed segments hidden inside the source',
+      source: { x: -50, y: -50 },
+      target: { x: 400, y: -20, w: 40, h: 40 },
+      fixedSegments: [
+        { axis: 'y', value: 10 },
+        { axis: 'x', value: 20 },
+      ],
+      points: [
+        { x: 20, y: -50 },
+        { x: 20, y: -73 },
+        { x: 420, y: -73 },
+        { x: 420, y: -20 },
+      ],
+      expected: [
+        { axis: 'y', value: 10 },
+        { axis: 'x', value: 20 },
+        { axis: 'y', value: -73 },
+      ],
+    },
+    {
+      name: 'before fixed segments hidden inside the target',
+      source: null,
+      target: { x: 370, y: -50, w: 100, h: 100 },
+      fixedSegments: [
+        { axis: 'x', value: 400 },
+        { axis: 'y', value: 10 },
+      ],
+      points: [
+        { x: 0, y: 0 },
+        { x: 0, y: -73 },
+        { x: 400, y: -73 },
+        { x: 400, y: -50 },
+      ],
+      expected: [
+        { axis: 'y', value: -73 },
+        { axis: 'x', value: 400 },
+        { axis: 'y', value: 10 },
+      ],
+    },
+  ] as const)(
+    'inserts a dragged segment $name without moving the drawn route',
+    ({ source, target, fixedSegments, points, expected }) => {
+      const store = new ElementStore();
+      const from = source ? createNote({ position: source, size: { w: 100, h: 100 } }) : undefined;
+      const to = createNote({ position: { x: target.x, y: target.y }, size: target });
+      if (from) store.add(from);
+      store.add(to);
+      store.add(
+        createShape({ position: { x: 150, y: -60 }, size: { w: 40, h: 120 }, strokeWidth: 0 }),
+      );
+      const arrow = createArrow({
+        from: { x: 0, y: 0 },
+        to: { x: target.x + target.w / 2, y: 0 },
+        routing: 'elbow',
+        fromBinding: from ? { elementId: from.id } : undefined,
+        toBinding: { elementId: to.id },
+        fixedSegments,
+      });
+      store.add(arrow);
+      const ctx = makeCtx(store);
+      expect(getElbowRoute(store, storedArrow(store, arrow.id))?.points).toEqual(points);
+      const drag = captureArrowHandleDrag('segment:1', arrow.id, ctx);
+      if (!drag) throw new Error('expected segment drag');
+
+      applyArrowHandleDrag('segment:1', arrow.id, { x: 200, y: -73 }, ctx, drag);
+
+      const stored = storedArrow(store, arrow.id);
+      expect(stored.fixedSegments).toEqual(expected);
+      expect(getElbowRoute(store, stored)?.points).toEqual(points);
+    },
+  );
 
   it('does not create a seventeenth pin or edit protected arrows', () => {
     const pins: { axis: 'x'; value: number }[] = Array.from({ length: 16 }, (_, index) => ({

@@ -222,7 +222,7 @@ export function captureArrowHandleDrag(
     lastWritten: {},
     fixedIndex,
     axis: from.x === to.x ? 'x' : 'y',
-    insertIndex: earlier === undefined ? (later ?? 0) : earlier + 1,
+    insertIndex: earlier === undefined ? (later ?? route.hiddenFixedBefore ?? 0) : earlier + 1,
   };
 }
 

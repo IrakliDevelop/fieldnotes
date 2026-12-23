@@ -24,6 +24,8 @@ interface ElbowArrowData {
 export interface ElbowRoute {
   points: Point[];
   segments: { fixedIndex?: number }[];
+  /** Fixed segments the start cut hid inside the source; set only when some were. */
+  hiddenFixedBefore?: number;
 }
 
 export function getElbowRouteBounds(arrow: ElbowArrowData): Bounds {
@@ -238,10 +240,14 @@ function trimRoute(
     (!end.cut || !fromBounds || !containsPoint(fromBounds, end.point)) &&
     (end.index > start.index || (end.index === start.index && forward))
   ) {
-    return dedupeRoute({
+    const trimmed = dedupeRoute({
       points: [start.point, ...points.slice(start.index + 1, end.index + 1), end.point],
       segments: route.segments.slice(start.index, end.index + 1),
     });
+    const hidden = route.segments
+      .slice(0, start.index)
+      .reduce((count, segment) => Math.max(count, (segment.fixedIndex ?? -1) + 1), 0);
+    return hidden > 0 ? { ...trimmed, hiddenFixedBefore: hidden } : trimmed;
   }
   if (fromBounds) points[0] = trimEndpoint(first, second, fromBounds);
   const last = points[points.length - 1];
@@ -264,8 +270,9 @@ function cutStart(points: readonly Point[], bounds: ArrowEndBounds | null): Cut 
 }
 
 function containsPoint(bounds: ArrowEndBounds, point: Point): boolean {
-  if (bounds.diamond) {
-    const local = diamondLocal(point, bounds, bounds.diamond.rotation);
+  const rotation = diamondRotation(bounds);
+  if (rotation !== undefined) {
+    const local = diamondLocal(point, bounds, rotation);
     return Math.abs(local.x) + Math.abs(local.y) <= 1;
   }
   return (
@@ -274,6 +281,11 @@ function containsPoint(bounds: ArrowEndBounds, point: Point): boolean {
     point.y >= bounds.y &&
     point.y <= bounds.y + bounds.h
   );
+}
+
+// A diamond with no width or height has no outline to scale by, so it is cut as its box.
+function diamondRotation(bounds: ArrowEndBounds): number | undefined {
+  return bounds.w > 0 && bounds.h > 0 ? bounds.diamond?.rotation : undefined;
 }
 
 /** Coordinates about the diamond's centre, unrotated and scaled so its outline is |x| + |y| = 1. */
@@ -301,10 +313,11 @@ function trimEndpoint(endpoint: Point, join: Point, bounds: ArrowEndBounds): Poi
   const dx = join.x - endpoint.x;
   const dy = join.y - endpoint.y;
   if (dx === 0 && dy === 0) return endpoint;
-  if (bounds.diamond) {
+  const rotation = diamondRotation(bounds);
+  if (rotation !== undefined) {
     // The diamond is four half-planes ±x ±y <= 1 in local space; leave through the nearest.
-    const from = diamondLocal(endpoint, bounds, bounds.diamond.rotation);
-    const to = diamondLocal(join, bounds, bounds.diamond.rotation);
+    const from = diamondLocal(endpoint, bounds, rotation);
+    const to = diamondLocal(join, bounds, rotation);
     let t = 1;
     for (const [sx, sy] of DIAMOND_SIDES) {
       const rate = sx * (to.x - from.x) + sy * (to.y - from.y);
