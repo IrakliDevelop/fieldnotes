@@ -95,7 +95,10 @@ describe('parseFlowchart nodes', () => {
     ['A["#quot;q#quot; #amp; #lt;b#gt;"]', '"q" & <b>'],
     ['A[#35;1 #9829;]', '#1 ♥'],
     ['A[#unknown; #0; #;]', '#unknown; #0; #;'],
-    ['A[<b>bold</b>]', '<b>bold</b>'],
+    ['A[#lt;b#gt;x]', '<b>x'],
+    ['A[&lt;b&gt;]', '&lt;b&gt;'],
+    ['A[a < b]', 'a < b'],
+    ['A[<bogus>x</bogus>]', '<bogus>x</bogus>'],
     ['A[<img src=x onerror=alert(1)>]', '<img src=x onerror=alert(1)>'],
   ])('decodes the label of %j as plain text', (text, label) => {
     expect(parse(text).nodes[0]?.label).toBe(label);
@@ -463,5 +466,176 @@ describe('parseFlowchart limits', () => {
         expect(performance.now() - start).toBeLessThan(500);
       }
     }
+  });
+});
+
+const HALF_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const TAGS = { what: 'formatting tags', drawnAs: 'plain text' };
+
+describe('parseFlowchart statements next to quotes, keywords and comments', () => {
+  it.each([
+    ['A\nclassDef warn content:"a;b"', 'classDef'],
+    ['A\nstyle A font-family:"x;y"', 'style'],
+    ['A\nclick A callback "tip;more"', 'click callback'],
+    ['A\nclick A "https://example.com" "tip;more"', 'click tooltip or target'],
+  ])('reads a ";" inside quotes as text in %j', (text, what) => {
+    const chart = parse(text);
+    expect(chart.nodes.map((n) => n.id)).toEqual(['A']);
+    expect(chart.ignored).toEqual([{ line: 3, what }]);
+  });
+
+  it('reads a ";" inside quotes as text in a subgraph title', () => {
+    expect(parse('subgraph a "b;c"\nA\nend').groups[0]?.title).toBe('a "b;c"');
+  });
+
+  it.each([
+    ['title --> B', [['title', 'B']]],
+    ['style --> B', [['style', 'B']]],
+    ['classDef --> B', [['classDef', 'B']]],
+    ['linkStyle -.-> B', [['linkStyle', 'B']]],
+    ['click ==> B', [['click', 'B']]],
+    ['direction --> B', [['direction', 'B']]],
+    [
+      'class & B --> C',
+      [
+        ['class', 'C'],
+        ['B', 'C'],
+      ],
+    ],
+    ['subgraph s\ntitle --> B\nend', [['title', 'B']]],
+  ])('reads a keyword before a link or & as a node in %j', (text, pairs) => {
+    const chart = parse(text);
+    expect(chart.edges.map((e) => [e.from.id, e.to.id])).toEqual(pairs);
+    expect(chart.ignored).toEqual([]);
+  });
+
+  it.each([
+    ['A["first\n   second "]', 'first\nsecond', 2],
+    ['A["a\n  b\n  c"] --> B', 'a\nb\nc', 4],
+  ])('joins the lines of the quoted text in %j', (text, label, edgeLine) => {
+    const chart = parse(text);
+    expect(chart.nodes[0]?.label).toBe(label);
+    expect(chart.edges.every((e) => e.line === edgeLine)).toBe(true);
+  });
+
+  it.each([
+    ['A -->|"a\n  b"| B', 'a\nb'],
+    ['A -- "a\n b" --> B', 'a\nb'],
+  ])('joins the lines of the quoted link text in %j', (text, label) => {
+    expect(parse(text).edges).toEqual([
+      { from: node('A'), to: node('B'), label, stroke: 'solid', width: 'normal', line: 2 },
+    ]);
+  });
+
+  it('joins the lines of a quoted subgraph title', () => {
+    expect(parse('subgraph "a\n b"\nA\nend').groups[0]?.title).toBe('a\nb');
+  });
+
+  it.each([
+    ['flowchart\nX\nA["abc\nB\nC', 3, 3, '"'],
+    ['flowchart\nsubgraph S\nA\nend\nS["x\ny"]', 5, 1, 'S'],
+    ['flowchart\nsubgraph S\nA\nend\nS["x\ny"] --> A', 5, 1, 'S'],
+    ['flowchart\nA["x\ny"] -> B', 3, 5, '->'],
+  ])('reports %j at the line where the item starts', (text, line, column, found) => {
+    expect(rejection(text)).toMatchObject({ line, column, found });
+  });
+
+  it.each(['A["', 'A -- "', 'A -->|"', 'click A "', 'classDef a "'])(
+    'finishes 2,000 lines that each open a quote with %j under 500 ms',
+    (opener) => {
+      const text = `flowchart\n${`${opener}x\n`.repeat(2_000)}`;
+      const start = performance.now();
+      try {
+        parseFlowchart(text);
+      } catch (error) {
+        expect(error).toBeInstanceOf(MermaidError);
+      }
+      expect(performance.now() - start).toBeLessThan(500);
+    },
+  );
+
+  it.each([
+    ['A[<b>bold</b> and <i class="x">it</i>]', 'bold and it'],
+    ['A[<span style="color:red">x</span>]', 'x'],
+    ['A[<B>x</B><EM>y</EM>]', 'xy'],
+    ['A[<strong>a</strong><u>b</u><s>c</s><small>d</small><big>e</big>]', 'abcde'],
+    ['A[<sub>a</sub><sup>b</sup><code>c</code><font color=red>d</font>]', 'abcd'],
+    ['A[<center><p><div>x</div></p></center>]', 'x'],
+    ['A["<b>#lt;b#gt;</b>"]', '<b>'],
+  ])('removes formatting tags from %j and lists them once', (text, label) => {
+    const chart = parse(text);
+    expect(chart.nodes[0]?.label).toBe(label);
+    expect(chart.approximated).toEqual([{ line: 2, ...TAGS }]);
+  });
+
+  it.each([
+    'A[a <img src=x onerror=alert(1)> b]',
+    'A["&lt;b&gt;"]',
+    'A["#lt;b#gt;x"]',
+    'A[a < b]',
+    'A[<bogus>x</bogus>]',
+  ])('keeps %j as text without listing it', (text) => {
+    expect(parse(text).approximated).toEqual([]);
+  });
+
+  it('removes formatting tags from a link label', () => {
+    const chart = parse('A -->|<b>x</b>| B');
+    expect(chart.edges[0]?.label).toBe('x');
+    expect(chart.approximated).toEqual([{ line: 2, ...TAGS }]);
+  });
+
+  it.each([
+    ['flowchart\nA 😀', 2, 3],
+    [`flowchart\nA${'😀'.repeat(1_000)}`, 2, 2_001],
+    ['flowchart\nA -->|y| 😀', 2, 10],
+    ['flowchart\nA -- 😀 B', 2, 3],
+  ])('never splits a surrogate pair in what case %# reports', (text, line, column) => {
+    const error = rejection(text);
+    expect(error).toMatchObject({ line, column });
+    expect(error.found).not.toMatch(HALF_SURROGATE);
+    expect(error.message).not.toMatch(HALF_SURROGATE);
+  });
+
+  it.each([
+    ['flowchart\nsubgraph s\nA\nend %% done', 4, 5],
+    ['flowchart\nA --> B %% note', 2, 9],
+  ])('says a comment needs its own line in %j', (text, line, column) => {
+    const error = rejection(text);
+    expect(error).toMatchObject({ line, column, found: '%%' });
+    expect(error.message).toContain('own line');
+  });
+
+  it('skips a directive over several lines after the header', () => {
+    const chart = parse('A\n%%{init: {\n"theme": "dark"}}%%\nB');
+    expect(chart.nodes.map((n) => n.id)).toEqual(['A', 'B']);
+    expect(chart.ignored).toEqual([{ line: 3, what: 'directive' }]);
+  });
+
+  it('rejects an unclosed directive after the header at its start', () => {
+    expect(rejection('flowchart\nA\n  %%{init: {\nB')).toMatchObject({
+      line: 3,
+      column: 3,
+      found: '%%{',
+    });
+  });
+
+  it('accepts flowchart-elk and lists the renderer as ignored', () => {
+    const chart = parseFlowchart('flowchart-elk LR\nA');
+    expect(chart.direction).toBe('LR');
+    expect(chart.ignored).toEqual([{ line: 1, what: 'flowchart-elk renderer' }]);
+  });
+
+  it('rejects an edge id', () => {
+    expect(rejection('flowchart\nA e1@--> B')).toEqual({
+      message: 'Edge ids are not supported; remove e1@',
+      line: 2,
+      column: 3,
+      found: 'e1@',
+    });
+  });
+
+  it('still rejects a link to an outer subgraph', () => {
+    const text = 'flowchart\nsubgraph O\nsubgraph I\nA\nend\nend\nB --> O';
+    expect(rejection(text)).toMatchObject({ line: 7, column: 7, found: 'O' });
   });
 });

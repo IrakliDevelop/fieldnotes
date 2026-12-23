@@ -39,10 +39,8 @@ interface Subgraph {
 }
 
 interface PendingEdge {
-  from: string;
-  to: string;
-  fromColumn: number;
-  toColumn: number;
+  from: NodeRef;
+  to: NodeRef;
   line: number;
   label?: string;
   stroke: FlowEdge['stroke'];
@@ -79,7 +77,7 @@ export interface MermaidHeader {
   ignored: MermaidNotice[];
 }
 
-const DIAGRAMS = new Set(['graph', 'flowchart', 'sequenceDiagram']);
+const DIAGRAMS = new Set(['graph', 'flowchart', 'flowchart-elk', 'sequenceDiagram']);
 const DIRECTIONS = new Map<string, FlowDirection>([
   ['TB', 'TB'],
   ['TD', 'TB'],
@@ -128,9 +126,40 @@ const CLOSE_HINTS = new Map([
 ]);
 const ID_CHAR = /[\p{L}\p{M}\p{N}_]/u;
 const ONE_HEAD = 'one-headed arrow';
+const FORMAT_TAGS = new Set([
+  'b',
+  'strong',
+  'i',
+  'em',
+  'u',
+  's',
+  'small',
+  'big',
+  'sub',
+  'sup',
+  'code',
+  'span',
+  'font',
+  'center',
+  'p',
+  'div',
+]);
+const LINK_STARTS = ['&', '--', '-.', '==', '<-', '<=', '~~', 'o--', 'x--', 'o==', 'x=='];
 
-function fail(c: Cursor, message: string, found = c.s[c.i] ?? '', at = c.i): never {
-  throw new MermaidError(message, c.index + 1, at + 1, found);
+/** The whole character at `i`, so a report never holds half a surrogate pair. */
+function charAt(s: string, i: number): string {
+  const code = s.codePointAt(i);
+  if (code === undefined) return '';
+  const previous = code >= 0xdc00 && code <= 0xdfff ? s.codePointAt(i - 1) : undefined;
+  return String.fromCodePoint(previous !== undefined && previous > 0xffff ? previous : code);
+}
+
+function failAt(line: number, column: number, message: string, found: string): never {
+  throw new MermaidError(message, line, column, found);
+}
+
+function fail(c: Cursor, message: string, found = charAt(c.s, c.i), at = c.i): never {
+  return failAt(c.index + 1, at + 1, message, found);
 }
 
 function skipSpaces(c: Cursor): void {
@@ -142,8 +171,10 @@ function atStatementEnd(c: Cursor): boolean {
 }
 
 function skipToStatementEnd(c: Cursor): void {
-  const semicolon = c.s.indexOf(';', c.i);
-  c.i = semicolon < 0 ? c.s.length : semicolon;
+  while (!atStatementEnd(c)) {
+    if (c.s[c.i] === '"') readQuoted(c);
+    else c.i++;
+  }
 }
 
 function nextLine(c: Cursor): boolean {
@@ -180,12 +211,19 @@ function readId(c: Cursor): string {
   }
 }
 
+/** Reads a quoted text, which may span lines; each continuation line is trimmed. */
 function readQuoted(c: Cursor): string {
+  const line = c.index + 1;
   const open = c.i;
-  const close = c.s.indexOf('"', open + 1);
-  if (close < 0) fail(c, 'The quote is not closed; add a closing ".', '"', open);
+  let close = c.s.indexOf('"', open + 1);
+  let text = c.s.slice(open + 1, close < 0 ? c.s.length : close);
+  while (close < 0) {
+    if (!nextLine(c)) failAt(line, open + 1, 'The quote is not closed; add a closing ".', '"');
+    close = c.s.indexOf('"');
+    text += `\n${c.s.slice(0, close < 0 ? c.s.length : close).trim()}`;
+  }
   c.i = close + 1;
-  return c.s.slice(open + 1, close);
+  return text;
 }
 
 function breakLength(raw: string, i: number): number {
@@ -201,6 +239,30 @@ function entity(name: string): string | undefined {
   const code = Number(name);
   const printable = code >= 0x20 && code !== 0x7f && code <= 0x10ffff;
   return printable && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : undefined;
+}
+
+function formatTagEnd(raw: string, open: number): number {
+  let i = open + 1;
+  if (raw[i] === '/') i++;
+  const nameStart = i;
+  while (/[a-z]/i.test(raw.charAt(i))) i++;
+  if (!FORMAT_TAGS.has(raw.slice(nameStart, i).toLowerCase())) return 0;
+  if (!/[\s/>]/.test(raw.charAt(i))) return 0;
+  const close = raw.indexOf('>', i);
+  return close < 0 ? 0 : close + 1;
+}
+
+function stripFormatTags(raw: string): string {
+  let out = '';
+  let i = 0;
+  for (let open = raw.indexOf('<'); open >= 0; open = raw.indexOf('<', open + 1)) {
+    const end = formatTagEnd(raw, open);
+    if (!end) continue;
+    out += raw.slice(i, open);
+    i = end;
+    open = end - 1;
+  }
+  return out + raw.slice(i);
 }
 
 function decodeLabel(raw: string): string {
@@ -233,16 +295,20 @@ function decodeLabel(raw: string): string {
   return out;
 }
 
-function labelText(c: Cursor, st: State, raw: string, quoted: boolean, at: number): string {
+function labelText(st: State, raw: string, quoted: boolean, line: number, column: number): string {
   if (raw.length > MAX_LABEL_LENGTH) {
-    fail(c, `A label is longer than ${MAX_LABEL_LENGTH} characters; shorten it.`, raw, at);
+    failAt(line, column, `A label is longer than ${MAX_LABEL_LENGTH} characters; shorten it.`, raw);
   }
   let text = raw;
   if (quoted && text.length >= 2 && text.startsWith('`') && text.endsWith('`')) {
     text = text.slice(1, -1);
-    st.approximated.push({ line: c.index + 1, what: 'markdown label', drawnAs: 'plain text' });
+    st.approximated.push({ line, what: 'markdown label', drawnAs: 'plain text' });
   }
-  return decodeLabel(text);
+  // Tags go before entities, so an encoded "#lt;b#gt;" stays text.
+  const stripped = stripFormatTags(text);
+  if (stripped !== text)
+    st.approximated.push({ line, what: 'formatting tags', drawnAs: 'plain text' });
+  return decodeLabel(stripped);
 }
 
 /** Reads `open` text `close` at the cursor, where a quoted text may hold any closer. */
@@ -257,13 +323,14 @@ function readBracketed<T>(
   const textStart = c.i;
   skipSpaces(c);
   if (c.s[c.i] === '"') {
+    const line = c.index + 1;
     const quoteAt = c.i;
     const raw = readQuoted(c);
     skipSpaces(c);
     for (const [close, value] of closers) {
       if (!c.s.startsWith(close, c.i)) continue;
       c.i += close.length;
-      return { label: labelText(c, st, raw, true, quoteAt + 1), value };
+      return { label: labelText(st, raw, true, line, quoteAt + 2), value };
     }
     fail(c, `Expected "${[...closers.keys()].join('" or "')}" after the quoted text.`);
   }
@@ -274,7 +341,8 @@ function readBracketed<T>(
   }
   if (!best)
     fail(c, `"${open}" is not closed; add "${[...closers.keys()].join('" or "')}".`, open, openAt);
-  const label = labelText(c, st, c.s.slice(textStart, best.at).trim(), false, textStart);
+  const raw = c.s.slice(textStart, best.at).trim();
+  const label = labelText(st, raw, false, c.index + 1, textStart + 1);
   c.i = best.at + best.close.length;
   return { label, value: best.value };
 }
@@ -293,7 +361,7 @@ export function readHeader(text: string): MermaidHeader {
   lines.forEach((line, index) => {
     if (line.length <= MAX_LINE_LENGTH) return;
     const message = `Line ${index + 1} is longer than ${MAX_LINE_LENGTH} characters; split it.`;
-    throw new MermaidError(message, index + 1, MAX_LINE_LENGTH + 1, line.charAt(MAX_LINE_LENGTH));
+    failAt(index + 1, MAX_LINE_LENGTH + 1, message, charAt(line, MAX_LINE_LENGTH));
   });
   const ignored: MermaidNotice[] = [];
   let index = 0;
@@ -367,6 +435,9 @@ export function parseFlowchart(text: string): Flowchart {
     fail(c, 'Expected a flowchart, found a sequence diagram.', header.keyword);
   }
   c.i += header.keyword.length;
+  if (header.keyword === 'flowchart-elk') {
+    header.ignored.push({ line: c.index + 1, what: 'flowchart-elk renderer' });
+  }
   const direction = readDirection(c);
   const st: State = {
     nodes: new Map(),
@@ -400,8 +471,27 @@ function readDirection(c: Cursor): FlowDirection {
 function endStatement(c: Cursor): void {
   skipSpaces(c);
   if (!atStatementEnd(c)) {
-    fail(c, `Unexpected "${c.s[c.i]}"; put each statement on its own line or end it with ";".`);
+    if (c.s.startsWith('%%', c.i)) failComment(c);
+    const found = charAt(c.s, c.i);
+    fail(c, `Unexpected "${found}"; put each statement on its own line or end it with ";".`, found);
   }
+}
+
+function failComment(c: Cursor): never {
+  return fail(c, 'A comment needs its own line; move "%%" and what follows to a new line.', '%%');
+}
+
+function skipDirective(c: Cursor, st: State): void {
+  const line = c.index + 1;
+  const open = c.i;
+  st.ignored.push({ line, what: 'directive' });
+  let from = open + 3;
+  while (!c.s.includes('}%%', from)) {
+    if (!nextLine(c))
+      failAt(line, open + 1, 'The directive is not closed; end it with "}%%".', '%%{');
+    from = 0;
+  }
+  c.i = c.s.length;
 }
 
 function readStatements(c: Cursor, st: State): void {
@@ -419,8 +509,9 @@ function readStatements(c: Cursor, st: State): void {
 
 function statement(c: Cursor, st: State): void {
   const line = c.index + 1;
+  if (c.s.startsWith('%%{', c.i)) return skipDirective(c, st);
   if (c.s.startsWith('%%', c.i)) {
-    st.ignored.push({ line, what: c.s.startsWith('%%{', c.i) ? 'directive' : 'comment' });
+    st.ignored.push({ line, what: 'comment' });
     c.i = c.s.length;
     return;
   }
@@ -429,13 +520,15 @@ function statement(c: Cursor, st: State): void {
   const next = c.s[c.i];
   const spaced = next === undefined || next === ' ' || next === '\t' || next === ';';
   skipSpaces(c);
-  if (spaced) {
+  if (spaced && word === 'subgraph') return openSubgraph(c, st, start);
+  // A keyword before a link or "&" names a node, so the link is kept.
+  const linked = LINK_STARTS.some((prefix) => c.s.startsWith(prefix, c.i));
+  if (spaced && !linked) {
     switch (word) {
       case 'end':
         if (atStatementEnd(c)) return closeSubgraph(c, st, start);
+        if (c.s.startsWith('%%', c.i)) failComment(c);
         break;
-      case 'subgraph':
-        return openSubgraph(c, st, start);
       case 'click':
         return click(c, st);
       case 'style':
@@ -469,14 +562,8 @@ function skipBraces(c: Cursor, st: State): void {
   st.ignored.push({ line: openLine + 1, what: 'accDescr' });
   let close = c.s.indexOf('}', open);
   while (close < 0) {
-    if (!nextLine(c)) {
-      throw new MermaidError(
-        '"accDescr {" is not closed; end it with "}".',
-        openLine + 1,
-        open + 1,
-        '{',
-      );
-    }
+    if (!nextLine(c))
+      failAt(openLine + 1, open + 1, '"accDescr {" is not closed; end it with "}".', '{');
     close = c.s.indexOf('}');
   }
   c.i = close + 1;
@@ -491,11 +578,12 @@ function openSubgraph(c: Cursor, st: State, start: number): void {
       start,
     );
   }
+  const line = c.index + 1;
   const titleStart = c.i;
   let id: string | undefined;
   let title: string;
   if (c.s[c.i] === '"') {
-    title = labelText(c, st, readQuoted(c), true, titleStart + 1);
+    title = labelText(st, readQuoted(c), true, line, titleStart + 2);
   } else {
     const word = readId(c);
     skipSpaces(c);
@@ -508,7 +596,11 @@ function openSubgraph(c: Cursor, st: State, start: number): void {
     } else {
       c.i = titleStart;
       skipToStatementEnd(c);
-      title = labelText(c, st, c.s.slice(titleStart, c.i).trim(), false, titleStart);
+      if (c.index + 1 !== line) {
+        const message = 'A title with a quote that spans lines needs quotes around all of it.';
+        failAt(line, titleStart + 1, message, charAt(c.lines[line - 1] ?? '', titleStart));
+      }
+      title = labelText(st, c.s.slice(titleStart, c.i).trim(), false, line, titleStart + 1);
     }
   }
   if (!title) fail(c, 'Name the subgraph, such as "subgraph Payments".', 'subgraph', start);
@@ -519,7 +611,7 @@ function openSubgraph(c: Cursor, st: State, start: number): void {
     // ":" never occurs in an id, so a generated id cannot meet a node or subgraph id.
     id: id ?? `subgraph:${st.subgraphs.length + 1}`,
     title,
-    line: c.index + 1,
+    line,
     column: start + 1,
     mentions: new Set(),
     nodeIds: [],
@@ -568,6 +660,7 @@ function click(c: Cursor, st: State): void {
 
 interface NodeRef {
   id: string;
+  line: number;
   column: number;
 }
 
@@ -575,46 +668,42 @@ function nodeStatement(c: Cursor, st: State): void {
   let left = nodeList(c, st);
   for (;;) {
     skipSpaces(c);
+    const line = c.index + 1;
+    const s = c.s;
     const at = c.i;
+    const edgeId = readId(c);
+    if (edgeId && c.s[c.i] === '@') {
+      fail(c, `Edge ids are not supported; remove ${edgeId}@`, `${edgeId}@`, at);
+    }
+    c.i = at;
     const link = readLink(c, st);
     if (!link) return;
-    const linkText = c.s.slice(at, c.i);
+    const linkText = s.slice(at, c.index + 1 === line ? c.i : s.length);
     skipSpaces(c);
     if (atStatementEnd(c)) fail(c, 'Expected a node after the link; add one, such as A --> B.');
     const right = nodeList(c, st);
-    const line = c.index + 1;
     if (link.invisible) st.ignored.push({ line, what: 'invisible link ~~~' });
-    else addEdges(c, st, left, right, link, linkText, at);
+    else addEdges(st, left, right, link, line, at, linkText);
     left = right;
   }
 }
 
 function addEdges(
-  c: Cursor,
   st: State,
   left: NodeRef[],
   right: NodeRef[],
   link: Link,
-  linkText: string,
+  line: number,
   at: number,
+  linkText: string,
 ): void {
   if (st.edges.length + left.length * right.length > MAX_EDGES) {
-    fail(c, `The diagram has more than ${MAX_EDGES} links; split it.`, linkText, at);
+    failAt(line, at + 1, `The diagram has more than ${MAX_EDGES} links; split it.`, linkText);
   }
-  const line = c.index + 1;
   for (const from of left) {
     for (const to of right) {
       const { stroke, width, label } = link;
-      st.edges.push({
-        from: from.id,
-        to: to.id,
-        fromColumn: from.column,
-        toColumn: to.column,
-        line,
-        label,
-        stroke,
-        width,
-      });
+      st.edges.push({ from, to, line, label, stroke, width });
       if (link.note) st.approximated.push({ line, what: link.note, drawnAs: ONE_HEAD });
     }
   }
@@ -632,12 +721,13 @@ function nodeList(c: Cursor, st: State): NodeRef[] {
 }
 
 function readNode(c: Cursor, st: State): NodeRef {
+  const line = c.index + 1;
   const start = c.i;
   if (c.s[c.i] === '"') {
     fail(c, 'A node id cannot be quoted; put the text in brackets, such as A["text"].');
   }
   const id = readId(c);
-  if (!id) fail(c, `Expected a node id such as A or A[text], found "${c.s[c.i] ?? ''}".`);
+  if (!id) fail(c, `Expected a node id such as A or A[text], found "${charAt(c.s, c.i)}".`);
   if (id === 'end') {
     fail(
       c,
@@ -656,15 +746,16 @@ function readNode(c: Cursor, st: State): NodeRef {
   const shaped = opener && readBracketed(c, st, opener[0], opener[1]);
   let node = st.nodes.get(id);
   if (!node) {
-    if (st.nodes.size >= MAX_NODES)
-      fail(c, `The diagram has more than ${MAX_NODES} nodes; split it.`, id, start);
+    if (st.nodes.size >= MAX_NODES) {
+      failAt(line, start + 1, `The diagram has more than ${MAX_NODES} nodes; split it.`, id);
+    }
     node = { id, label: id, shape: 'rect' };
     st.nodes.set(id, node);
   }
   if (shaped) {
     node.label = shaped.label;
     node.shape = shaped.value;
-    st.defined.set(id, [c.index + 1, start + 1]);
+    st.defined.set(id, [line, start + 1]);
   }
   if (c.s.startsWith(':::', c.i)) {
     c.i += 3;
@@ -672,7 +763,7 @@ function readNode(c: Cursor, st: State): NodeRef {
     st.ignored.push({ line: c.index + 1, what: ':::' });
   }
   st.stack.at(-1)?.mentions.add(id);
-  return { id, column: start + 1 };
+  return { id, line, column: start + 1 };
 }
 
 function isHead(char: string | undefined): boolean {
@@ -689,13 +780,14 @@ function headNote(start: string, end: string): string | undefined {
 /** Reads a link at the cursor, or returns `undefined` when none starts there. */
 function readLink(c: Cursor, st: State): Link | undefined {
   const s = c.s;
+  const line = c.index + 1;
   const at = c.i;
   let i = at;
   const unknown = (): never => {
     let end = at;
     while (end < s.length && '-=.<>~'.includes(s.charAt(end))) end++;
     const found = s.slice(at, end);
-    return fail(c, `Unknown link "${found}"; use -->, ---, -.->, ==> or ~~~.`, found, at);
+    return failAt(line, at + 1, `Unknown link "${found}"; use -->, ---, -.->, ==> or ~~~.`, found);
   };
   let start = '';
   const marker = s[i] === 'o' || s[i] === 'x';
@@ -730,7 +822,7 @@ function readLink(c: Cursor, st: State): Link | undefined {
   let label: string | undefined;
   if (textKind) {
     c.i = i;
-    [end, label] = readLinkText(c, st, at, textKind);
+    [end, label] = readLinkText(c, st, line, at, textKind);
     i = c.i;
   } else {
     if (isHead(s[i])) end = s.charAt(i++);
@@ -752,14 +844,16 @@ function readLink(c: Cursor, st: State): Link | undefined {
 function readLinkText(
   c: Cursor,
   st: State,
+  line: number,
   at: number,
   kind: string,
 ): [string, string | undefined] {
-  const s = c.s;
   const textStart = c.i;
+  const opener = c.s.slice(at, textStart);
   skipSpaces(c);
-  let quoted: string | undefined;
-  if (s[c.i] === '"') quoted = readQuoted(c);
+  const quoteAt = c.i;
+  const quoted = c.s[c.i] === '"' ? readQuoted(c) : undefined;
+  const s = c.s;
   const from = c.i;
   let close = -1;
   let after = -1;
@@ -784,19 +878,23 @@ function readLinkText(
     }
   }
   if (close < 0) {
-    const opener = s.slice(at, textStart);
-    fail(c, `The link text has no end; close it with "${CLOSE_HINTS.get(kind)}".`, opener, at);
+    const message = `The link text has no end; close it with "${CLOSE_HINTS.get(kind)}".`;
+    failAt(line, at + 1, message, opener);
   }
   if (quoted !== undefined && s.slice(from, close).trim()) {
-    fail(c, 'Unexpected text after the quoted link text.', s.charAt(from), from);
+    fail(c, 'Unexpected text after the quoted link text.', charAt(s, from), from);
   }
   const end = isHead(s[after]) ? s.charAt(after++) : '';
   c.i = after;
-  const raw = quoted ?? s.slice(textStart, close).trim();
-  return [end, labelText(c, st, raw, quoted !== undefined, textStart) || undefined];
+  const label =
+    quoted === undefined
+      ? labelText(st, s.slice(textStart, close).trim(), false, line, textStart + 1)
+      : labelText(st, quoted, true, line, quoteAt + 2);
+  return [end, label || undefined];
 }
 
 function readPipe(c: Cursor, st: State): string | undefined {
+  const line = c.index + 1;
   const open = c.i;
   c.i++;
   skipSpaces(c);
@@ -814,42 +912,37 @@ function readPipe(c: Cursor, st: State): string | undefined {
     c.i = close;
   }
   c.i++;
-  return labelText(c, st, raw, quoted, textStart) || undefined;
+  return labelText(st, raw, quoted, line, textStart + 1) || undefined;
 }
 
 function finish(st: State, direction: FlowDirection): Flowchart {
   const open = st.stack.at(-1);
   if (open) {
     const message = `Subgraph "${open.title}" is not closed; add "end" after its last line.`;
-    throw new MermaidError(message, open.line, open.column, 'subgraph');
+    failAt(open.line, open.column, message, 'subgraph');
   }
   for (const [id, [line, column]] of st.defined) {
     if (st.byId.has(id)) {
-      throw new MermaidError(
-        `"${id}" is both a node and a subgraph; rename one of them.`,
-        line,
-        column,
-        id,
-      );
+      failAt(line, column, `"${id}" is both a node and a subgraph; rename one of them.`, id);
     }
   }
-  const groupEnd = (id: string, line: number, column: number): Subgraph | undefined => {
+  const groupEnd = ({ id, line, column }: NodeRef): Subgraph | undefined => {
     const sub = st.byId.get(id);
     if (!sub?.children.length) return sub;
     const message = `Subgraph "${sub.title}" holds other subgraphs, so a link cannot end on it; link to a node or subgraph inside it.`;
-    throw new MermaidError(message, line, column, id);
+    return failAt(line, column, message, id);
   };
   const edges = st.edges.map((e): FlowEdge => {
-    const fromSub = groupEnd(e.from, e.line, e.fromColumn);
-    const toSub = groupEnd(e.to, e.line, e.toColumn);
-    for (const [sub, other, column] of [
-      [fromSub, e.to, e.fromColumn],
-      [toSub, e.from, e.toColumn],
+    const fromSub = groupEnd(e.from);
+    const toSub = groupEnd(e.to);
+    for (const [sub, end, other] of [
+      [fromSub, e.from, e.to],
+      [toSub, e.to, e.from],
     ] as const) {
       if (!sub) continue;
-      if (sub.nodeIds.includes(other)) {
+      if (sub.nodeIds.includes(other.id)) {
         const message = `A link cannot join subgraph "${sub.title}" to a node inside it; link two nodes instead.`;
-        throw new MermaidError(message, e.line, column, sub.id);
+        failAt(end.line, end.column, message, sub.id);
       }
       st.approximated.push({
         line: e.line,
@@ -858,8 +951,8 @@ function finish(st: State, direction: FlowDirection): Flowchart {
       });
     }
     return {
-      from: { kind: fromSub ? 'group' : 'node', id: e.from },
-      to: { kind: toSub ? 'group' : 'node', id: e.to },
+      from: { kind: fromSub ? 'group' : 'node', id: e.from.id },
+      to: { kind: toSub ? 'group' : 'node', id: e.to.id },
       ...(e.label === undefined ? {} : { label: e.label }),
       stroke: e.stroke,
       width: e.width,
