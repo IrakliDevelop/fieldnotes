@@ -8,7 +8,6 @@ import type {
   FogSyncManager,
   FogSyncControllerOptions,
   FogSyncControllerEvents,
-  FogSyncSessionSnapshot,
   FogSyncOp,
 } from './fog-sync-types';
 import {
@@ -60,14 +59,8 @@ export class FogSyncController {
     this.preserveLocal = options.preserveLocalWhenRemoteMissing ?? false;
     this.ledger = new FogLedger();
 
-    if (options.sessionSnapshot) {
-      const snap = options.sessionSnapshot;
-      this.hubKnown = snap.hubKnown;
-      this.pending = rebuildPending(snap);
-    } else {
-      this.hubKnown = false;
-      this.pending = null;
-    }
+    this.hubKnown = false;
+    this.pending = null;
     this.metaRollback = undefined;
     this.snapshotPending = true;
     this.enabled = false;
@@ -143,10 +136,6 @@ export class FogSyncController {
   }
 
   // ── Public API ──
-
-  isEnabled(): boolean {
-    return this.enabled;
-  }
 
   getLedger(): FogLedger {
     return this.ledger;
@@ -303,26 +292,6 @@ export class FogSyncController {
     }
     pend.state = state;
     this.pending = pend;
-  }
-
-  /** Serialize session state for cross-reconnect persistence. */
-  snapshotSession(): FogSyncSessionSnapshot {
-    const pendingTiles: FogTileRecord[] = [];
-    const mustReplayKeys: string[] = [];
-    if (this.pending) {
-      for (const [key, tile] of this.pending.tiles) {
-        pendingTiles.push(tile);
-        if (this.pending.mustReplayTiles.has(key)) mustReplayKeys.push(key);
-      }
-    }
-    return {
-      hubKnown: this.hubKnown,
-      ...(this.pending?.meta ? { pendingMeta: this.pending.meta } : {}),
-      pendingTiles,
-      metaMustReplay: this.pending?.metaMustReplay ?? false,
-      mustReplayTileKeys: mustReplayKeys,
-      pendingState: this.pending?.state ?? null,
-    };
   }
 
   // ── Local fog change handler ──
@@ -675,20 +644,4 @@ export class FogSyncController {
 
 function isExternal(origin: string | undefined): boolean {
   return origin !== undefined && origin !== 'local';
-}
-
-function rebuildPending(snap: FogSyncSessionSnapshot): PendingFogEdits | null {
-  if (!snap.pendingMeta && snap.pendingTiles.length === 0) return null;
-  const tiles = new Map<string, FogTileRecord>();
-  for (const tile of snap.pendingTiles) {
-    tiles.set(`${tile.x},${tile.y}`, tile);
-  }
-  const mustReplayTiles = new Set(snap.mustReplayTileKeys);
-  return {
-    ...(snap.pendingMeta ? { meta: snap.pendingMeta } : {}),
-    tiles,
-    metaMustReplay: snap.metaMustReplay,
-    mustReplayTiles,
-    state: snap.pendingState,
-  };
 }

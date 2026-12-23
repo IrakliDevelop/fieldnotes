@@ -99,8 +99,3 @@ export function resolveFogStyle(
 
   return { kind: 'solid', color: legacyColor ?? defaultColor };
 }
-
-export function fogStyleCacheKey(style: ResolvedFogStyle): string {
-  if (style.kind === 'solid') return `s\0${style.color}`;
-  return `p\0${style.backdrop}\0${style.tint}\0${style.opacity}\0${style.scale}\0${style.seed}\0${style.detail}`;
-}

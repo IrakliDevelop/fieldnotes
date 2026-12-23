@@ -31,13 +31,11 @@ export type { DiagonalRule, GridMetric, PathDistance } from './grid/grid-metric'
 export {
   renderSquareGrid,
   renderHexGrid,
-  renderHexGridTiled,
-  createHexGridTile,
   getSquareGridLines,
   getHexVertices,
   getHexCenters,
 } from './grid/grid-renderer';
-export type { VisibleBounds, SquareGridLines, HexVertex, HexGridTile } from './grid/grid-renderer';
+export type { VisibleBounds, SquareGridLines, HexVertex } from './grid/grid-renderer';
 export {
   getHexDistance,
   getHexCellsInRadius,
@@ -202,6 +200,5 @@ export type {
   FogSyncManager,
   FogSyncControllerOptions,
   FogSyncControllerEvents,
-  FogSyncSessionSnapshot,
   FogSyncOp,
 } from './fog/fog-sync-types';
