@@ -37,8 +37,9 @@ import { SYNC_LIMITS, SyncLimitError, hasJsonDepthAtMost } from './limits';
  *
  * - `bootstrap` — the client's first snapshot. Local elements absent from it
  *   are kept (non-destructive merge) unless the host discards them.
- * - `reconcile` — a later resync snapshot. Local elements absent from it are
- *   removed (deleted-while-away) unless the host preserves them.
+ * - `reconcile` — a later resync snapshot. Local elements absent from the
+ *   relay's snapshot are removed (deleted-while-away) unless the host preserves
+ *   them; a peer's snapshot keeps and re-sends them unless the host discards them.
  */
 export type AuthoritativeSnapshotPhase = 'bootstrap' | 'reconcile';
 
@@ -292,8 +293,8 @@ export class SyncClient {
     // A reconcile-first client resumes an already-synced store, so its first
     // snapshot IS a resync: shield local ops made before it arrives.
     if (this.joined) this.resyncPending = true;
-    this.touchedDuringResync.clear();
-    this.clearedBeforeSnapshot = false;
+    // A peer never saw a clear dropped by stop(), so it must not hide that peer's snapshot.
+    if (!this.peerIsHub) this.clearedBeforeSnapshot = false;
     this.liveVersions.clear();
     for (const element of this.store.getAll()) this.trackLive(element);
     this.unsubscribers = [
@@ -867,8 +868,7 @@ export class SyncClient {
         this.clearHeld();
       }
       this.handshake.receive(env.op.capabilities);
-      // Answer each peer handshake once per own handshake: a late joiner or a restart under the
-      // same id still learns our capabilities, while a reply to our own reply stops.
+      // Once per (sender, session) and own handshake: restarts get an answer, replies to replies stop.
       const pair = JSON.stringify([env.from, env.op.session]);
       if (!this.acknowledgedPeers.has(pair)) {
         this.acknowledgedPeers.add(pair);

@@ -394,3 +394,72 @@ describe('a released peer without sessions', () => {
     expect(a.ids()).toEqual(['a0', 'r0']);
   });
 });
+
+/** A relay connection the test drives: frames from `hub` and reconnects. */
+function hubTransport() {
+  const handlers = new Set<(message: string) => void>();
+  const reconnectHandlers = new Set<() => void>();
+  const sent: Frame[] = [];
+  return {
+    sent,
+    send(message: string): void {
+      sent.push(JSON.parse(message) as Frame);
+    },
+    onMessage(handler: (message: string) => void): () => void {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+    onReconnect(handler: () => void): () => void {
+      reconnectHandlers.add(handler);
+      return () => reconnectHandlers.delete(handler);
+    },
+    close(): void {
+      handlers.clear();
+    },
+    deliver(op: object): void {
+      for (const handler of [...handlers]) handler(JSON.stringify({ from: 'hub', op }));
+    },
+    reconnect(): void {
+      for (const handler of [...reconnectHandlers]) handler();
+    },
+  };
+}
+
+describe('restart rules that depend on the sender', () => {
+  const capabilities = { kind: 'capabilities', capabilities: createCurrentCapabilities([]) };
+
+  it('a relay client restarted while reconnecting keeps an add the hub never admitted', () => {
+    const hub = hubTransport();
+    const store = new ElementStore();
+    const client = new SyncClient({ store, transport: hub, clientId: 'B', flushIntervalMs: 0 });
+    client.start();
+    hub.deliver(capabilities);
+    hub.deliver({ kind: 'snapshot', to: 'B', elements: [] });
+    hub.reconnect();
+    store.add(shape('x'));
+    client.stop();
+    client.start();
+    hub.deliver(capabilities);
+    hub.deliver({ kind: 'snapshot', to: 'B', elements: [] });
+
+    expect(store.getById('x')).toBeDefined();
+  });
+
+  it('a peer snapshot removes what the host discards and sends what it preserves', () => {
+    const bus = createBus();
+    const a = peer(bus, 'A');
+    const b = peer(bus, 'B', [], {
+      resolveLocalOnly: () => ({ discard: ['x'], preserve: ['y'] }),
+    });
+    startAll(bus, [a, b]);
+    b.client.stop();
+    b.store.add(shape('x'));
+    b.store.add(shape('y'));
+    b.client.start();
+    bus.drain();
+
+    expect(b.ids()).toEqual(['y']);
+    expect(a.ids()).toEqual(['y']);
+    expect(bus.frames.some((f) => JSON.stringify(f).includes('"id":"x"'))).toBe(false);
+  });
+});
