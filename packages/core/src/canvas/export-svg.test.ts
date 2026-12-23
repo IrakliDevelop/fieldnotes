@@ -590,6 +590,44 @@ describe('exportSvg', () => {
     }
   });
 
+  it.each([
+    ['horizontal', { x: 40, y: 80 }, { x: 160, y: 80 }],
+    ['vertical', { x: 100, y: 40 }, { x: 100, y: 140 }],
+  ])('emits a %s line shape inside a frame', async (_axis, from, to) => {
+    const store = new ElementStore();
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 } });
+    store.add(frame);
+    store.add(
+      createShape({
+        shape: 'line',
+        position: from,
+        size: { w: to.x - from.x, h: to.y - from.y },
+        strokeColor: '#123456',
+        parentId: frame.id,
+      }),
+    );
+
+    expect(await exportSvg(store)).toContain('#123456');
+  });
+
+  it('omits a flat stroke in a frame that lies wholly outside the frame clip', async () => {
+    const store = new ElementStore();
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 } });
+    store.add(frame);
+    store.add(
+      createStroke({
+        points: [
+          { x: 40, y: 200, pressure: 1 },
+          { x: 160, y: 200, pressure: 1 },
+        ],
+        color: '#123456',
+        parentId: frame.id,
+      }),
+    );
+
+    expect(await exportSvg(store)).not.toContain('#123456');
+  });
+
   it('emits exact scene-order clips without masking clipping parents', async () => {
     const registry = new ElementRegistry();
     registry.register({

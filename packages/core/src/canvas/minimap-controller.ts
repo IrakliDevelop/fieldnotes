@@ -1,4 +1,5 @@
 import type { Bounds, Point } from '../core/types';
+import { intersectBounds } from '../core/geometry';
 import type { CanvasElement } from '../elements/types';
 import type { Viewport } from './viewport';
 import type { HtmlPainterRegistry } from './html-painter-registry';
@@ -373,16 +374,7 @@ export class MinimapController {
       if (clip === undefined) continue;
       if (clip && (clip.w <= 0 || clip.h <= 0)) continue;
       const visualBounds = getElementVisualBounds(el, this.viewport.elementRegistry);
-      if (
-        clip &&
-        visualBounds &&
-        (visualBounds.x >= clip.x + clip.w ||
-          visualBounds.x + visualBounds.w <= clip.x ||
-          visualBounds.y >= clip.y + clip.h ||
-          visualBounds.y + visualBounds.h <= clip.y)
-      ) {
-        continue;
-      }
+      if (clip && visualBounds && !intersectBounds(visualBounds, clip)) continue;
       // note/text always fall back; 'html' only falls back when the shared
       // renderer's routing resolves it to 'dom' (no canvas painter claims
       // it) — the SAME routing decision the main renderer and export make,

@@ -1831,6 +1831,60 @@ describe('ElementStore', () => {
         'far-away',
       ]);
     });
+
+    describe.each([
+      ['horizontal', { x: 40, y: 80 }, { x: 160, y: 80 }, { x: 100, y: 80 }],
+      ['vertical', { x: 100, y: 40 }, { x: 100, y: 140 }, { x: 100, y: 90 }],
+    ])('a %s flat element inside a frame', (_axis, from, to, probe) => {
+      it.each([
+        [
+          'stroke',
+          (parentId: string) =>
+            createStroke({
+              points: [
+                { ...from, pressure: 1 },
+                { ...to, pressure: 1 },
+              ],
+              parentId,
+            }),
+        ],
+        ['arrow', (parentId: string) => createArrow({ from, to, parentId })],
+        [
+          'line shape',
+          (parentId: string) =>
+            createShape({
+              shape: 'line',
+              position: from,
+              size: { w: to.x - from.x, h: to.y - from.y },
+              parentId,
+            }),
+        ],
+      ])('is returned for a point on the %s', (_kind, make) => {
+        const store = new ElementStore();
+        const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 } });
+        store.add(frame);
+        const element = make(frame.id);
+        store.add(element);
+
+        expect(store.queryPoint(probe).map((el) => el.id)).toContain(element.id);
+      });
+    });
+
+    it('omits a flat stroke in a frame that lies wholly outside the frame clip', () => {
+      const store = new ElementStore();
+      const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 } });
+      store.add(frame);
+      const stroke = createStroke({
+        points: [
+          { x: 40, y: 200, pressure: 1 },
+          { x: 160, y: 200, pressure: 1 },
+        ],
+        parentId: frame.id,
+      });
+      store.add(stroke);
+
+      expect(store.queryPoint({ x: 100, y: 200 })).toEqual([]);
+    });
   });
 
   describe('queryRect', () => {

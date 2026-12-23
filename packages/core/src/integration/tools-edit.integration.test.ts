@@ -4,6 +4,10 @@ import type { ViewportHarness } from '../test-helpers/viewport-harness';
 import { createViewportHarness } from '../test-helpers/viewport-harness';
 import { drag, tap } from '../test-helpers/pointer-helpers';
 import type { SelectTool } from '../tools/select-tool';
+import { createArrow, createShape, createStroke } from '../elements/element-factory';
+import { createFrame } from '../elements/frame-element';
+import type { CanvasElement } from '../elements/types';
+import type { Point } from '../core/types';
 
 describe('Integration: editing tools', () => {
   let h: ViewportHarness;
@@ -131,6 +135,54 @@ describe('Integration: editing tools', () => {
       const selectTool = h.viewport.toolManager.getTool<SelectTool>('select');
       expect(selectTool?.selectedIds).not.toContain(id);
       expect(selectTool?.selectedIds).toHaveLength(0);
+    });
+
+    describe.each([
+      ['horizontal', { x: 40, y: 80 }, { x: 160, y: 80 }, { x: 100, y: 80 }],
+      ['vertical', { x: 100, y: 40 }, { x: 100, y: 140 }, { x: 100, y: 90 }],
+    ])('a %s flat element inside a frame', (_axis, from: Point, to: Point, probe: Point) => {
+      it.each([
+        [
+          'stroke',
+          (parentId: string, layerId: string): CanvasElement =>
+            createStroke({
+              points: [
+                { ...from, pressure: 1 },
+                { ...to, pressure: 1 },
+              ],
+              parentId,
+              layerId,
+            }),
+        ],
+        [
+          'arrow',
+          (parentId: string, layerId: string): CanvasElement =>
+            createArrow({ from, to, parentId, layerId }),
+        ],
+        [
+          'line shape',
+          (parentId: string, layerId: string): CanvasElement =>
+            createShape({
+              shape: 'line',
+              position: from,
+              size: { w: to.x - from.x, h: to.y - from.y },
+              parentId,
+              layerId,
+            }),
+        ],
+      ])('selects the %s on click', (_kind, make) => {
+        const layerId = h.viewport.layerManager.activeLayerId;
+        const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 }, layerId });
+        h.viewport.store.add(frame);
+        const element = make(frame.id, layerId);
+        h.viewport.store.add(element);
+
+        h.viewport.toolManager.setTool('select', h.viewport.toolContext);
+        tap(h.wrapper, probe.x, probe.y);
+
+        const selectTool = h.viewport.toolManager.getTool<SelectTool>('select');
+        expect(selectTool?.selectedIds).toEqual([element.id]);
+      });
     });
   });
 

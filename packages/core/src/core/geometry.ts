@@ -44,6 +44,15 @@ export function pointsBounds(points: readonly Point[]): Bounds {
   return { x: minX, y: minY, w: Math.max(...xs) - minX, h: Math.max(...ys) - minY };
 }
 
+/** Inclusive overlap of two rects: touching edges give a zero-size rect, apart gives null. */
+export function intersectBounds(a: Bounds, b: Bounds): Bounds | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.w, b.x + b.w);
+  const bottom = Math.min(a.y + a.h, b.y + b.h);
+  return x <= right && y <= bottom ? { x, y, w: right - x, h: bottom - y } : null;
+}
+
 export function rotatedAABB(bounds: Bounds, angle: number): Bounds {
   return angle === 0 ? bounds : pointsBounds(rotatedCorners(bounds, angle));
 }

@@ -20,6 +20,7 @@ import {
   createText,
 } from '../elements/element-factory';
 import { createBoundText } from '../elements/bound-text';
+import { createFrame } from '../elements/frame-element';
 import type { CanvasElement } from '../elements/types';
 import type { Bounds } from '../core/types';
 import type { ExtensionElementEnvelope } from '../elements/types';
@@ -1150,6 +1151,50 @@ describe('MinimapController', () => {
     const controller = makeController(viewport, document.createElement('canvas'), makeFrameQueue());
 
     expect(rendererSpy).not.toHaveBeenCalled();
+
+    controller.dispose();
+    viewport.destroy();
+  });
+
+  it.each([
+    [
+      'draws a flat stroke strictly inside the frame clip',
+      { x: 40, y: 80 },
+      { x: 160, y: 80 },
+      true,
+    ],
+    ['draws a flat stroke on the frame clip top edge', { x: 40, y: 24 }, { x: 160, y: 24 }, true],
+    [
+      'draws a flat stroke on the frame clip right edge',
+      { x: 200, y: 40 },
+      { x: 200, y: 140 },
+      true,
+    ],
+    [
+      'skips a flat stroke wholly outside the frame clip',
+      { x: 40, y: 200 },
+      { x: 160, y: 200 },
+      false,
+    ],
+  ])('%s', (_name, from, to, drawn) => {
+    const { viewport } = makeViewportHarness();
+    const layerId = viewport.layerManager.activeLayerId;
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 }, layerId });
+    const stroke = createStroke({
+      points: [
+        { ...from, pressure: 1 },
+        { ...to, pressure: 1 },
+      ],
+      layerId,
+      parentId: frame.id,
+    });
+    viewport.store.add(frame);
+    viewport.store.add(stroke);
+    const controller = makeController(viewport, document.createElement('canvas'), makeFrameQueue());
+
+    expect(
+      rendererSpy.mock.calls.map(([, element]: [unknown, CanvasElement]) => element.id),
+    ).toEqual(drawn ? [frame.id, stroke.id] : [frame.id]);
 
     controller.dispose();
     viewport.destroy();

@@ -4,6 +4,7 @@ import { ElementRenderer } from '../elements/element-renderer';
 import { getElementBounds } from '../elements/element-bounds';
 import { withRotation } from '../elements/rotate-canvas';
 import { reportFailure } from '../core/report-failure';
+import { intersectBounds } from '../core/geometry';
 import type { LayerManager } from '../layers/layer-manager';
 import { renderNoteOnCanvas } from './note-canvas-renderer';
 import { renderTextOnCanvas } from './text-canvas-renderer';
@@ -419,12 +420,7 @@ export function prepareExport(
     if (clip === undefined || (clip && (clip.w <= 0 || clip.h <= 0))) continue;
     if (clip) {
       const rect = getElementRect(el, registry);
-      if (
-        !rect ||
-        Math.max(rect.x, clip.x) >= Math.min(rect.x + rect.w, clip.x + clip.w) ||
-        Math.max(rect.y, clip.y) >= Math.min(rect.y + rect.h, clip.y + clip.h)
-      )
-        continue;
+      if (!rect || !intersectBounds(rect, clip)) continue;
       effectiveClips.set(el.id, clip);
     } else {
       effectiveClips.set(el.id, null);

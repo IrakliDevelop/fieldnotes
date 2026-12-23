@@ -2,6 +2,7 @@ import { EventBus, isExternalChange } from '../core/event-bus';
 import { generateKeyBetween } from '../core/fractional-index';
 import type { Bounds, Point } from '../core/types';
 import { Quadtree } from '../core/quadtree';
+import { intersectBounds } from '../core/geometry';
 import {
   boundsIntersect,
   getArrowEndBounds,
@@ -970,13 +971,8 @@ export class ElementStore {
       if (clip) {
         const bounds = getElementVisualBounds(el, this.registry);
         if (bounds) {
-          const left = Math.max(bounds.x, clip.x);
-          const top = Math.max(bounds.y, clip.y);
-          const right = Math.min(bounds.x + bounds.w, clip.x + clip.w);
-          const bottom = Math.min(bounds.y + bounds.h, clip.y + clip.h);
-          if (left >= right || top >= bottom) continue;
-          if (!boundsIntersect(rect, { x: left, y: top, w: right - left, h: bottom - top }))
-            continue;
+          const visible = intersectBounds(bounds, clip);
+          if (!visible || !boundsIntersect(rect, visible)) continue;
         } else if (!boundsIntersect(rect, clip)) {
           continue;
         }
