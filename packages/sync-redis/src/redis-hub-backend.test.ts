@@ -909,6 +909,28 @@ describe('RedisHubBackend unreadable stored records', () => {
     expect(fake.store.get(roomKey)?.get('bad')).toBe(newer);
   });
 
+  it('refuses the digest clear when the hash changed after the first run', async () => {
+    const fake = new FakeRedis();
+    const newer = JSON.stringify(shape('good', 9));
+    trackWrites(fake, (run) => {
+      if (run === 1) fake.store.get(roomKey)?.set('good', newer);
+    });
+    const backend = new RedisHubBackend(fake);
+    await fake.hSet(roomKey, 'good', JSON.stringify(shape('good', 1)));
+    await fake.hSet(roomKey, 'bad', '{}');
+    const write = {
+      kind: 'clear' as const,
+      tombstones: [tomb('good', 2)],
+      expected: new Map([['good', { version: 1 }]]),
+    };
+    expect(await backend.applyElement('R', write, null)).toEqual({
+      ok: false,
+      current: { kind: 'element', element: shape('good', 9) },
+    });
+    expect(fake.store.get(roomKey)?.get('good')).toBe(newer);
+    expect(fake.store.has('fieldnotes:room:R:tombstones')).toBe(false);
+  });
+
   it('clears a room where two fields hold one element id', async () => {
     const fake = new FakeRedis();
     const backend = new RedisHubBackend(fake);

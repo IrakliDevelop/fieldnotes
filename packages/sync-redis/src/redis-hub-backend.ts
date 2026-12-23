@@ -168,8 +168,7 @@ export class RedisHubBackend implements HubBackend {
       await this.touch(room);
       return { ok: true };
     }
-    // Lua compares only records cjson decodes; when ours decode to the expected state, write
-    // again guarded by the digest of the state we judged.
+    // Lua cannot judge records cjson rejects; retry guarded by the digest when ours match.
     const conflict = readConflict(write, expected, first.state);
     if (!conflict.matches) return { ok: false, current: conflict.current };
     const second = await run(first.digest);

@@ -77,10 +77,10 @@ end
 local id = ARGV[2]
 local element = redis.call('HGET', KEYS[1], id)
 local tombstone = redis.call('HGET', KEYS[2], id)
-local state = digest({element, tombstone}, 2)
-local conflict = {0, state, element, tombstone}
+local function conflict() return {0, digest({element, tombstone}, 2), element, tombstone} end
 if ARGV[5] then
-  if ARGV[5] ~= state then return conflict end
+  local reply = conflict()
+  if ARGV[5] ~= reply[2] then return reply end
 else
   local raw = element or tombstone
   local expected = nil
@@ -88,10 +88,10 @@ else
   if raw then
     local current = decode(raw)
     if not current or not expected or current.version ~= expected.version or current.editor ~= expected.editor then
-      return conflict
+      return conflict()
     end
   elseif expected then
-    return conflict
+    return conflict()
   end
 end
 if ARGV[1] == 'upsert' then
