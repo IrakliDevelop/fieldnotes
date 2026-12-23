@@ -138,3 +138,13 @@ for i = 1, #ARGV, 2 do
 end
 return 1
 `;
+
+/** Rewrites fields of KEYS[1]; ARGV holds id, read value and new value triples, written only if unchanged. */
+export const FIELD_REPLACE_SCRIPT = `
+for i = 1, #ARGV, 3 do
+  if redis.call('HGET', KEYS[1], ARGV[i]) == ARGV[i + 1] then
+    redis.call('HSET', KEYS[1], ARGV[i], ARGV[i + 2])
+  end
+end
+return 1
+`;

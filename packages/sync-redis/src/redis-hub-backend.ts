@@ -14,6 +14,7 @@ import {
   ELEMENT_MIGRATE_SCRIPT,
   ELEMENT_SNAPSHOT_SCRIPT,
   ELEMENT_WRITE_SCRIPT,
+  FIELD_REPLACE_SCRIPT,
   TOMBSTONE_EXPIRE_SCRIPT,
 } from './element-scripts';
 import { createScriptRunner, type ScriptRunner } from './script-runner';
@@ -39,7 +40,7 @@ export class RedisHubBackend implements HubBackend {
   private readonly expire: ((key: string) => Promise<unknown>) | undefined;
   private readonly pluginRoomKeys: ((roomKey: string) => readonly string[])[] = [];
   private readonly runScript: ScriptRunner;
-  private readonly tombstoneRetentionMs: number;
+  readonly tombstoneRetentionMs: number;
   private readonly migrations = new Map<string, Promise<void>>();
 
   constructor(client: RedisHashClient, options: RedisHubBackendOptions = {}) {
@@ -216,33 +217,54 @@ export class RedisHubBackend implements HubBackend {
   }
 
   async layerRecords(room: string): Promise<LayerRecord[]> {
-    const map = await this.client.hGetAll(this.layersKey(room));
-    const out: LayerRecord[] = [];
-    for (const value of Object.values(map)) {
-      try {
-        const parsed: unknown = JSON.parse(value);
-        if (isValidLayerRecord(parsed)) out.push(parsed);
-      } catch {
-        // Corrupt fields are isolated from the rest of the layer ledger.
+    const key = this.layersKey(room);
+    const map = await this.client.hGetAll(key);
+    const now = Date.now();
+    const cutoff = now - this.tombstoneRetentionMs;
+    const records: LayerRecord[] = [];
+    const expired: string[] = [];
+    const stamps: string[] = [];
+    for (const [id, raw] of Object.entries(map)) {
+      const stored = decode(raw, isValidLayerRecord);
+      if (!stored) continue;
+      const { removedAt, record } = splitRemovedAt(stored);
+      if (!record.definition) {
+        // Removals stored before stamping existed start their retention now.
+        if (removedAt === undefined) {
+          stamps.push(id, raw, JSON.stringify({ ...record, removedAt: now }));
+        } else if (removedAt < cutoff) {
+          expired.push(id, raw);
+          continue;
+        }
       }
+      records.push(record);
     }
-    return out;
+    await Promise.all([
+      expired.length > 0 &&
+        this.runScript(TOMBSTONE_EXPIRE_SCRIPT, { keys: [key], arguments: expired }),
+      stamps.length > 0 && this.runScript(FIELD_REPLACE_SCRIPT, { keys: [key], arguments: stamps }),
+    ]);
+    return records;
   }
 
   async getLayerRecord(room: string, id: string): Promise<LayerRecord | undefined> {
-    const value = await this.client.hGet(this.layersKey(room), id);
-    if (value == null) return undefined;
-    try {
-      const parsed: unknown = JSON.parse(value);
-      return isValidLayerRecord(parsed) ? parsed : undefined;
-    } catch {
-      return undefined;
-    }
+    const stored = decode(await this.client.hGet(this.layersKey(room), id), isValidLayerRecord);
+    return stored && splitRemovedAt(stored).record;
   }
 
   async applyLayerRecord(room: string, record: LayerRecord): Promise<void> {
-    await this.client.hSet(this.layersKey(room), record.id, JSON.stringify(record));
+    const stored = record.definition ? record : { ...record, removedAt: Date.now() };
+    await this.client.hSet(this.layersKey(room), record.id, JSON.stringify(stored));
     await this.touch(room);
+  }
+
+  async countLayerRecords(room: string): Promise<number> {
+    const count = await this.runScript(ELEMENT_COUNT_SCRIPT, {
+      keys: [this.layersKey(room)],
+      arguments: [],
+    });
+    if (typeof count !== 'number') throw new Error('Redis returned an invalid layer count');
+    return count;
   }
 
   dispose(): void {
@@ -310,6 +332,16 @@ function decode<T>(raw: unknown, guard: (value: unknown) => value is T) {
     // A corrupt field reads as absent, isolated from the rest of the room.
     return undefined;
   }
+}
+
+/** A stored layer record without its `removedAt`, and that stamp when it is a finite number. */
+function splitRemovedAt(stored: LayerRecord & { removedAt?: unknown }): {
+  removedAt: number | undefined;
+  record: LayerRecord;
+} {
+  const { removedAt, ...record } = stored;
+  const stamp = typeof removedAt === 'number' && Number.isFinite(removedAt) ? removedAt : undefined;
+  return { removedAt: stamp, record };
 }
 
 /** A flat HGETALL reply from a script, `[field, value, ...]`, as a record. */

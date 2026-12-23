@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createClient } from 'redis';
 import { createNote, createShape, ElementStore } from '@fieldnotes/core';
 import {
@@ -17,6 +17,7 @@ import {
   createCurrentCapabilities,
   type FogMetaRecord,
   type FogTileRecord,
+  type LayerRecord,
   type SyncElement,
 } from '@fieldnotes/sync';
 import { RedisHubBackend, RedisHubFanout, type RedisHashClient } from './index';
@@ -609,6 +610,111 @@ describe.skipIf(!redisUrl)('RedisHubBackend elements against a real Redis', () =
     const ttl = await client().ttl(`${keyPrefix}R:tombstones`);
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(120);
+  });
+
+  describe('layer records', () => {
+    const live = (id: string, version: number): LayerRecord => ({
+      id,
+      version,
+      editor: 'gm',
+      definition: { id, name: id, visible: true, locked: false, order: 0, opacity: 1 },
+    });
+    const removal = (id: string, version: number): LayerRecord => ({ id, version, editor: 'gm' });
+    const layersKey = () => `${keyPrefix}R:layers`;
+    const retained = () =>
+      new RedisHubBackend(hashClient(client()), { keyPrefix, tombstoneRetentionMs: 1_000 });
+    const byId = (records: LayerRecord[]) => [...records].sort((x, y) => (x.id < y.id ? -1 : 1));
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: 10_000 });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('drops removals older than the retention in Lua and keeps fresh ones and live layers', async () => {
+      const hub = retained();
+      await hub.applyLayerRecord('R', removal('old', 2));
+      await hub.applyLayerRecord('R', live('live', 1));
+      vi.setSystemTime(10_900);
+      await hub.applyLayerRecord('R', removal('fresh', 2));
+      vi.setSystemTime(11_001);
+
+      expect(byId(await hub.layerRecords('R'))).toEqual([removal('fresh', 2), live('live', 1)]);
+      expect(Object.keys(await client().hGetAll(layersKey())).sort()).toEqual(['fresh', 'live']);
+      expect(await hub.getLayerRecord('R', 'fresh')).toEqual(removal('fresh', 2));
+    });
+
+    it('stamps a stored removal without removedAt on first read; it expires one retention later', async () => {
+      const hub = retained();
+      const old = live('live', 1);
+      const legacy = { ...old, note: 'x', definition: { ...old.definition, extra: 1 } };
+      await client().hSet(layersKey(), 'gone', JSON.stringify(removal('gone', 3)));
+      await client().hSet(layersKey(), 'live', JSON.stringify(legacy));
+      vi.setSystemTime(50_000);
+
+      expect(byId(await hub.layerRecords('R'))).toEqual([removal('gone', 3), legacy]);
+      expect(JSON.parse((await client().hGet(layersKey(), 'gone')) ?? '')).toEqual({
+        ...removal('gone', 3),
+        removedAt: 50_000,
+      });
+      vi.setSystemTime(51_000);
+      expect(byId(await hub.layerRecords('R'))).toEqual([removal('gone', 3), legacy]);
+      vi.setSystemTime(51_001);
+      expect(await hub.layerRecords('R')).toEqual([legacy]);
+      expect(Object.keys(await client().hGetAll(layersKey()))).toEqual(['live']);
+    });
+
+    it.each([
+      ['an expired removal', { ...removal('L', 2), removedAt: 0 }],
+      ['an unstamped removal', removal('L', 2)],
+    ])('keeps a layer re-created over %s after layerRecords read it', async (_name, stored) => {
+      await client().hSet(layersKey(), 'L', JSON.stringify(stored));
+      const recreated = JSON.stringify(live('L', 3));
+      const inner = hashClient(client());
+      const racing: RedisHashClient = {
+        ...inner,
+        hGetAll: async (key) => {
+          const result = await inner.hGetAll(key);
+          await client().hSet(layersKey(), 'L', recreated);
+          return result;
+        },
+      };
+
+      await new RedisHubBackend(racing, { keyPrefix, tombstoneRetentionMs: 1_000 }).layerRecords(
+        'R',
+      );
+
+      expect(await client().hGet(layersKey(), 'L')).toBe(recreated);
+    });
+
+    it('countLayerRecords counts live layers and kept removals until a removal expires', async () => {
+      const hub = retained();
+      expect(await hub.countLayerRecords('R')).toBe(0);
+      await hub.applyLayerRecord('R', live('live', 1));
+      await hub.applyLayerRecord('R', removal('gone', 2));
+      expect(await hub.countLayerRecords('R')).toBe(2);
+      vi.setSystemTime(11_001);
+      await hub.layerRecords('R');
+      expect(await hub.countLayerRecords('R')).toBe(1);
+    });
+
+    it('SyncHub with maxLayersPerRoom 1 keeps one record through create/remove churn', async () => {
+      vi.useRealTimers();
+      const hub = new SyncHub({ backend: backend(), maxLayersPerRoom: 1 });
+      const a: RecordingConnection = { id: 'A', room: 'R', sent: [], send: () => undefined };
+      hub.addConnection(a);
+      await admit(hub, a);
+      const send = (op: unknown) => hub.handleMessage('A', JSON.stringify({ from: 'A', op }));
+      for (let i = 0; i < 50; i++) {
+        const { definition } = live(`n${i}`, 1);
+        await send({ kind: 'layer-upsert', layer: definition, version: 1, editor: 'A' });
+        await send({ kind: 'layer-remove', id: `n${i}`, version: 2, editor: 'A' });
+      }
+
+      expect(Object.keys(await client().hGetAll(layersKey()))).toEqual(['n0']);
+      hub.close();
+    });
   });
 
   describe('two SyncHub instances with RedisHubFanout', () => {

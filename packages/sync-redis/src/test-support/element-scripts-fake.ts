@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import {
+  ELEMENT_COUNT_SCRIPT,
   ELEMENT_MIGRATE_SCRIPT,
   ELEMENT_SNAPSHOT_SCRIPT,
   ELEMENT_WRITE_SCRIPT,
+  FIELD_REPLACE_SCRIPT,
   TOMBSTONE_EXPIRE_SCRIPT,
 } from '../element-scripts';
 
@@ -125,11 +127,20 @@ export function emulateElementScript(
   if (script === ELEMENT_SNAPSHOT_SCRIPT) {
     return options.keys.map((key) => [...(store.get(key) ?? [])].flat());
   }
+  if (script === ELEMENT_COUNT_SCRIPT) return store.get(options.keys[0] ?? '')?.size ?? 0;
   if (script === TOMBSTONE_EXPIRE_SCRIPT) {
     const tombstones = store.get(options.keys[0] ?? '');
     const argv = options.arguments;
     for (let i = 0; i < argv.length; i += 2) {
       if (tombstones?.get(argv[i] ?? '') === argv[i + 1]) tombstones?.delete(argv[i] ?? '');
+    }
+    return 1;
+  }
+  if (script === FIELD_REPLACE_SCRIPT) {
+    const fields = store.get(options.keys[0] ?? '');
+    const argv = options.arguments;
+    for (let i = 0; i < argv.length; i += 3) {
+      if (fields?.get(argv[i] ?? '') === argv[i + 1]) fields?.set(argv[i] ?? '', argv[i + 2] ?? '');
     }
     return 1;
   }
