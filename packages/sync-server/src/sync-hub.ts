@@ -1317,8 +1317,11 @@ export class SyncHub {
       this.sendToConnection(conn, HUB_FROM, correction());
       return;
     }
-    // Like an element remove: a removal of an unknown id would only renew or fill the cap.
-    if (!current && !record.definition) return;
+    // Not stored, as it would only renew or fill the cap; answered as a hidden id is.
+    if (!current && !record.definition) {
+      this.sendToConnection(conn, HUB_FROM, correction());
+      return;
+    }
     if (current && !isNewerLayerRecord(record, current)) {
       // Stale under (version, editor): converge the sender, do not broadcast.
       this.sendToConnection(conn, HUB_FROM, correction());
@@ -1393,7 +1396,8 @@ export class SyncHub {
       store.countLayerRecords &&
       Date.now() - sweptAt >= LAYER_SWEEP_INTERVAL_MS
     ) {
-      this.layerSweptAt.set(room, Date.now());
+      // Only member rooms: the entry is dropped when the last member leaves or the room evicts.
+      if (this.rooms.has(room)) this.layerSweptAt.set(room, Date.now());
       count = (await store.layerRecords(room)).length;
     }
     return count >= max ? count : undefined;

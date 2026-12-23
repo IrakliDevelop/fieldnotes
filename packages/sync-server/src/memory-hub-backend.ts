@@ -25,15 +25,6 @@ export class MemoryHubBackend implements HubBackend {
     return r;
   }
 
-  private layers(room: string): Map<string, { record: LayerRecord; removedAt?: number }> {
-    let r = this.roomLayers.get(room);
-    if (!r) {
-      r = new Map();
-      this.roomLayers.set(room, r);
-    }
-    return r;
-  }
-
   async snapshot(
     room: string,
   ): Promise<{ elements: SyncElement[]; tombstones: StoredTombstone[] }> {
@@ -95,7 +86,8 @@ export class MemoryHubBackend implements HubBackend {
   }
 
   async layerRecords(room: string): Promise<LayerRecord[]> {
-    const layers = this.layers(room);
+    const layers = this.roomLayers.get(room);
+    if (!layers) return [];
     const cutoff = this.now() - this.tombstoneRetentionMs;
     const records: LayerRecord[] = [];
     for (const [id, { record, removedAt }] of layers) {
@@ -106,18 +98,20 @@ export class MemoryHubBackend implements HubBackend {
   }
 
   async getLayerRecord(room: string, id: string): Promise<LayerRecord | undefined> {
-    return this.layers(room).get(id)?.record;
+    return this.roomLayers.get(room)?.get(id)?.record;
   }
 
   async applyLayerRecord(room: string, record: LayerRecord): Promise<void> {
-    this.layers(room).set(
-      record.id,
-      record.definition ? { record } : { record, removedAt: this.now() },
-    );
+    let layers = this.roomLayers.get(room);
+    if (!layers) {
+      layers = new Map();
+      this.roomLayers.set(room, layers);
+    }
+    layers.set(record.id, record.definition ? { record } : { record, removedAt: this.now() });
   }
 
   async countLayerRecords(room: string): Promise<number> {
-    return this.layers(room).size;
+    return this.roomLayers.get(room)?.size ?? 0;
   }
 
   async evictRoom(room: string): Promise<void> {
