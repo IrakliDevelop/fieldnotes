@@ -21,7 +21,14 @@ import { createFrame } from './frame-element';
 import type { ElementRegistry } from './element-registry';
 import { escapePlainTextHtml, isNoteContentEmpty, sanitizeNoteHtml } from './note-sanitizer';
 import { measureText } from './text-measure';
-import type { ArrowStrokeStyle, BaseElement, CanvasElement, ShapeKind } from './types';
+import { MAX_ARROW_FIXED_SEGMENTS } from './types';
+import type {
+  ArrowFixedSegment,
+  ArrowStrokeStyle,
+  BaseElement,
+  CanvasElement,
+  ShapeKind,
+} from './types';
 
 /** An arrow end: a world point, or `{ id }` naming another skeleton to bind to. */
 export type SkeletonEnd = Point | { readonly id: string };
@@ -96,6 +103,8 @@ export interface ArrowSkeleton extends Omit<SkeletonBase, 'x' | 'y' | 'rotation'
   readonly color?: string;
   readonly width?: number;
   readonly strokeStyle?: ArrowStrokeStyle;
+  /** Used only with routing `'elbow'`. */
+  readonly fixedSegments?: readonly ArrowFixedSegment[];
 }
 
 /** A frame to build. */
@@ -192,6 +201,14 @@ function validate(skeleton: ElementSkeleton, index: number): void {
     }
     check('bend', skeleton.bend, Number.isFinite, FINITE);
     check('width', skeleton.width, isNonNegative, NON_NEGATIVE);
+    const segments = skeleton.fixedSegments ?? [];
+    if (segments.length > MAX_ARROW_FIXED_SEGMENTS)
+      fail(index, `fixedSegments must have at most ${MAX_ARROW_FIXED_SEGMENTS} segments`);
+    for (const segment of segments) {
+      if (segment.axis !== 'x' && segment.axis !== 'y')
+        fail(index, 'fixedSegments axis must be "x" or "y"');
+      finite('fixedSegments value', segment.value);
+    }
     return;
   }
   finite('x', skeleton.x);
@@ -306,6 +323,10 @@ function buildArrow(
       routing: skeleton.routing === 'elbow' ? 'elbow' : undefined,
       fromBinding: from.binding,
       toBinding: to.binding,
+      fixedSegments:
+        skeleton.routing === 'elbow'
+          ? skeleton.fixedSegments?.map(({ axis, value }) => ({ axis, value }))
+          : undefined,
     }),
     ...base,
   };

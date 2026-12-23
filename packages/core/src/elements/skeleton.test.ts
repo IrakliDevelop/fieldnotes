@@ -422,6 +422,31 @@ describe('buildElements arrows and frames', () => {
     expect(arrow).toMatchObject({ routing: 'elbow', bend: 0 });
   });
 
+  it('elbow arrows copy their fixed segments; other arrows ignore them', () => {
+    const fixedSegments = [
+      { axis: 'x', value: 200 },
+      { axis: 'y', value: -40 },
+    ] as const;
+    const elbow = arrowOf(
+      buildElements([
+        ...nodes,
+        { type: 'arrow', from: { id: 'a' }, to: { id: 'b' }, routing: 'elbow', fixedSegments },
+      ]),
+    );
+    expect(elbow?.fixedSegments).toEqual([
+      { axis: 'x', value: 200 },
+      { axis: 'y', value: -40 },
+    ]);
+    expect(elbow?.fixedSegments).not.toBe(fixedSegments);
+    const bezier = arrowOf(
+      buildElements([
+        ...nodes,
+        { type: 'arrow', from: { id: 'a' }, to: { id: 'b' }, fixedSegments },
+      ]),
+    );
+    expect(bezier).not.toHaveProperty('fixedSegments');
+  });
+
   it('free ends, bend, colour, width, dash and a label', () => {
     const [arrow, label] = buildElements([
       {
@@ -571,6 +596,46 @@ describe('buildElements arrows and frames', () => {
       'negative arrow width',
       [{ type: 'arrow', from: { x: 0, y: 0 }, to: { x: 1, y: 0 }, width: -1 }],
       'Skeleton 0: width must be a non-negative number',
+    ],
+    [
+      'unknown fixed segment axis',
+      [
+        { type: 'note', x: 0, y: 0 },
+        {
+          type: 'arrow',
+          from: { x: 0, y: 0 },
+          to: { x: 1, y: 1 },
+          routing: 'elbow',
+          fixedSegments: [{ axis: 'z', value: 0 }],
+        },
+      ],
+      'Skeleton 1: fixedSegments axis must be "x" or "y"',
+    ],
+    [
+      'non-finite fixed segment value',
+      [
+        {
+          type: 'arrow',
+          from: { x: 0, y: 0 },
+          to: { x: 1, y: 1 },
+          routing: 'elbow',
+          fixedSegments: [{ axis: 'x', value: Number.NaN }],
+        },
+      ],
+      'Skeleton 0: fixedSegments value must be a finite number',
+    ],
+    [
+      'too many fixed segments',
+      [
+        {
+          type: 'arrow',
+          from: { x: 0, y: 0 },
+          to: { x: 1, y: 1 },
+          routing: 'elbow',
+          fixedSegments: Array.from({ length: 17 }, (_, value) => ({ axis: 'x', value })),
+        },
+      ],
+      'Skeleton 0: fixedSegments must have at most 16 segments',
     ],
     [
       'frame in a frame',
