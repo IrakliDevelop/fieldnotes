@@ -403,4 +403,48 @@ describe('createLocalLibrary', () => {
     expect(report).toHaveBeenCalledWith(thrown);
     expect(library.items).toEqual([]);
   });
+
+  it('keeps both items when two tabs add one id with different contents', () => {
+    createLocalLibrary(KEY).set([item('x')]);
+    const a = createLocalLibrary(KEY);
+    const b = createLocalLibrary(KEY);
+    b.set([...b.items, item('x', 'fromFileB')]);
+    a.set([...a.items, item('x', 'fromFileA')]);
+    b.set(b.items);
+    const names = (list: readonly { name?: string }[]) =>
+      list.map((entry) => entry.name).filter((name) => name !== undefined);
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? '') as { items: { name?: string }[] };
+    expect(names(stored.items)).toEqual(['fromFileA', 'fromFileB']);
+    expect(names(b.items)).toEqual(['fromFileA', 'fromFileB']);
+    expect(new Set(b.items.map((entry) => entry.id)).size).toBe(b.items.length);
+    a.subscribe(() => undefined);
+    fireStorage();
+    expect(names(a.items)).toEqual(['fromFileA', 'fromFileB']);
+  });
+
+  it('keeps a set made from inside onError', () => {
+    let library = createLocalLibrary(KEY);
+    library = createLocalLibrary(KEY, {
+      onError: () => library.set([...library.items, item('fromErr')]),
+    });
+    library.set([item('x')]);
+    localStorage.setItem(KEY, '{junk');
+    library.set([...library.items, item('two')]);
+    expect(library.items.map((entry) => entry.id)).toEqual(['x', 'two', 'fromErr']);
+    expect(storedIds()).toEqual(['x', 'two', 'fromErr']);
+  });
+
+  it('reports read-failed instead of throwing when storage access throws in a storage event', () => {
+    createLocalLibrary(KEY).set([item('a')]);
+    const onError = vi.fn();
+    const c = createLocalLibrary(KEY, { onError });
+    c.subscribe(() => undefined);
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    expect(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: KEY }));
+    }).not.toThrow();
+    expect(onError).toHaveBeenCalledWith(expect.any(Error), 'read-failed');
+  });
 });

@@ -57,14 +57,23 @@ export function createLocalLibrary(
   let unbacked: string | null = null;
   let base: readonly LibraryItem[] = [];
 
+  const pending: [Error, LocalLibraryErrorReason][] = [];
+
   const report = (reason: LocalLibraryErrorReason, error: Error): void => {
     if (reported.has(reason)) return;
     reported.add(reason);
-    try {
-      onError?.(error, reason);
-    } catch (thrown) {
-      if (typeof reportError === 'function') reportError(thrown);
-      else console.error('[fieldnotes] local library onError', thrown);
+    pending.push([error, reason]);
+  };
+
+  // Runs after items, the save and subscribers settle, so a set made from onError is not overwritten.
+  const flush = (): void => {
+    for (const [error, reason] of pending.splice(0)) {
+      try {
+        onError?.(error, reason);
+      } catch (thrown) {
+        if (typeof reportError === 'function') reportError(thrown);
+        else console.error('[fieldnotes] local library onError', thrown);
+      }
     }
   };
 
@@ -125,16 +134,16 @@ export function createLocalLibrary(
   };
 
   const onStorage = (event: StorageEvent): void => {
-    if ((event.key !== key && event.key !== null) || event.storageArea !== localStorage) return;
+    if (event.key !== key && event.key !== null) return;
     const merged = pull(items, readKey(key, lastText, registry));
     if (
-      !merged ||
-      (merged.length === items.length && merged.every((entry, i) => entry === items[i]))
+      merged &&
+      (merged.length !== items.length || merged.some((entry, i) => entry !== items[i]))
     ) {
-      return;
+      items = merged;
+      for (const listener of [...listeners]) listener(items);
     }
-    items = merged;
-    for (const listener of [...listeners]) listener(items);
+    flush();
   };
 
   const first = readKey(key, null, registry);
@@ -142,6 +151,7 @@ export function createLocalLibrary(
   let items: LibraryItem[] =
     first.kind === 'absent' || first.kind === 'failed' ? [...seed] : (pulled ?? []);
   base = items;
+  flush();
 
   return {
     get items() {
@@ -153,6 +163,7 @@ export function createLocalLibrary(
       items = merged ?? mine;
       if (merged) save(items);
       for (const listener of [...listeners]) listener(items);
+      flush();
     },
     subscribe(listener) {
       if (listeners.size === 0 && typeof window !== 'undefined') {
@@ -230,6 +241,9 @@ function merge(
   const baseById = new Map(base.map((entry) => [entry.id, entry]));
   const theirsById = new Map(theirs.map((entry) => [entry.id, entry]));
   const mineIds = new Set(mine.map((entry) => entry.id));
+  const taken = new Set([...mineIds, ...theirsById.keys()]);
+  // Ids both tabs added with different contents: theirs moves to a free id.
+  const clashes = new Set<string>();
   const result: LibraryItem[] = [];
   for (const entry of mine) {
     const was = baseById.get(entry.id);
@@ -240,11 +254,13 @@ function merge(
     } else if (untouched && !same(now, was)) {
       result.push(now);
     } else {
+      if (was === undefined && !same(entry, now)) clashes.add(entry.id);
       result.push(entry);
     }
   }
   for (const entry of theirs) {
-    if (!mineIds.has(entry.id) && !baseById.has(entry.id)) result.push(entry);
+    if (clashes.has(entry.id)) result.push({ ...entry, id: freeId(entry.id, taken) });
+    else if (!mineIds.has(entry.id) && !baseById.has(entry.id)) result.push(entry);
   }
   return result;
 }
@@ -262,13 +278,19 @@ function uniqueIds(list: readonly LibraryItem[]): LibraryItem[] {
       seen.add(entry.id);
       return entry;
     }
-    let n = 2;
-    while (taken.has(`${entry.id}~${n}`)) n++;
-    const id = `${entry.id}~${n}`;
-    taken.add(id);
+    const id = freeId(entry.id, taken);
     seen.add(id);
     return { ...entry, id };
   });
+}
+
+// The first `<id>~n` (n >= 2) not in `taken`, which it then joins.
+function freeId(id: string, taken: Set<string>): string {
+  let n = 2;
+  while (taken.has(`${id}~${n}`)) n++;
+  const free = `${id}~${n}`;
+  taken.add(free);
+  return free;
 }
 
 function toError(value: unknown): Error {
