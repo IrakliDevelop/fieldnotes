@@ -386,21 +386,9 @@ docs: update architecture wiki
 
 ## Releases
 
-### Version Bumps
-
-**Every shippable PR gets a version bump** (except instruction-only changes).
-
-**Patch release:** Fixes, refactors (no public API changes)
-**Minor release:** New public API
-
-**For core:**
-
-1. Update `packages/core/package.json` version
-2. Update `VERSION` in `packages/core/src/index.ts`
-3. Update assertion in `packages/core/src/index.test.ts`
-4. Update `CHANGELOG.md`
-
-**For wrappers:** Raise peer dependency floors if they require newer core API.
+Pull requests do not change versions. One that changes a published package adds a note in
+[`.changes/`](../../.changes/README.md), and a release pull request ships the collected notes about
+every two to three weeks. See [Public API and releases](../agents/workflow.md#public-api-and-releases).
 
 ### CHANGELOG
 

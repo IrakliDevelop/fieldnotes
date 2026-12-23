@@ -52,13 +52,36 @@ explaining the intended visual change.
 
 ## Public API and releases
 
-Every shippable PR receives a version bump; instruction-only changes are exempt. Patch releases cover
-fixes/refactors; minor releases add public API. For core, synchronize `packages/core/package.json`,
-`VERSION` in `packages/core/src/index.ts`, and its assertion in `packages/core/src/index.test.ts`.
-Update `CHANGELOG.md` for releases. Raise peer dependency floors when wrappers require a newer API.
-Do not hand-edit `dist`; builds produce it. Whoever closes a roadmap item updates
-`website/content/roadmap.md` in the same PR, appending the new Built line at the end: the page
-numbers Built in shipping order. After a manual npm publish, re-run the Pages workflow
+Work merges to `master` in feature PRs and ships together in one release PR, about every two to three
+weeks or when the owner asks.
+
+**Feature PR.** Do not change package versions, peer ranges, `VERSION`, `CHANGELOG.md`,
+`website/content/roadmap.md`, or the tests that pin them. A PR that changes a published package adds
+one change note instead, `.changes/<branch-without-type>.md` (format in `.changes/README.md`). READMEs
+and docs pages describe the version on npm, so their new text goes in the note's Docs section too.
+PRs that change no published package need no note.
+
+**Breaking API changes** are allowed. List each one in the note under Breaking with what to write
+instead, and update every caller in this repository in the same PR. Two contracts stay: a saved board
+from any released version still opens, and a change that needs the client and the relay upgraded in a
+certain order says so in the note.
+
+**Release PR** (`chore/release-<date>`), one at a time, with no feature PR merged while it is open:
+
+1. Bump each package named in the notes once, by the highest level any note asks for. Fixes and
+   refactors are a patch; new API or a breaking change is a minor while the package is below 1.0.
+   For core, synchronize `packages/core/package.json`, `VERSION` in `packages/core/src/index.ts`, and
+   its assertion in `packages/core/src/index.test.ts`. Raise peer dependency floors when a package
+   needs a newer one.
+2. Write the `CHANGELOG.md` entries, breaking changes first, and apply the Docs sections. Built lines
+   go at the end of the list in `website/content/roadmap.md`: the page numbers them in shipping order.
+3. Delete the notes and keep `.changes/README.md`.
+4. Run `pnpm verify:ci`, the e2e suites, and a copy review.
+
+**Urgent fix.** A bug that loses work, stops a relay, or exposes hidden data can ship alone: branch
+from the last published commit, bump only the affected packages, and merge the fix to `master` too.
+
+Do not hand-edit `dist`; builds produce it. After a manual npm publish, re-run the Pages workflow
 (`workflow_dispatch`) so the site shows the new versions. Once every bumped package is on npm,
 the owner runs `git fetch --tags`, then `pnpm release:tag` on the published commit and pushes the
 tags it prints; the script tags whatever the manifests say and does not ask npm. `pnpm bundle:check`

@@ -85,6 +85,11 @@ Report: <path>
 
 ## Worktrees
 
+Up to three lanes run at once, each in its own worktree and split by package so that no two lanes edit
+the same source file. A lane needing a file another lane owns stops and says so in its report.
+Heavy suites (`pnpm verify:ci`, e2e) share one machine and fixed ports: run them one lane at a time,
+under `flock /tmp/fieldnotes-heavy.lock`.
+
 Parallel branches run in sibling git worktrees (`git worktree add ../<repo>-<name> -b <branch>
 master`, then `pnpm install --frozen-lockfile --offline`). Sibling packages resolve through `dist`
 at build and typecheck time, so a fresh worktree needs `pnpm build` (or the dependency packages
