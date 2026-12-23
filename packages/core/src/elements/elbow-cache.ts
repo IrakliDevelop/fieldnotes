@@ -30,8 +30,8 @@ const caches = new WeakMap<ElementStore, StoreCache>();
 const visibleLayers = new WeakMap<ElementStore, (id: string) => boolean>();
 
 interface RouteBoundsOverride {
-  fromBounds?: Bounds | null;
-  toBounds?: Bounds | null;
+  fromBounds?: ArrowEndBounds | null;
+  toBounds?: ArrowEndBounds | null;
 }
 
 /** Installs the viewport's local layer visibility projection. */
