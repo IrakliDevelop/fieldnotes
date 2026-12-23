@@ -177,7 +177,7 @@ export function migrateState(
   return current;
 }
 
-// Deleting a layer could strand ids in a save; reattach them so the board still opens.
+// Undoing "Add layer" could leave a save pointing at a layer that is gone; reattach so it opens.
 function repairLayerIds(state: CanvasState): void {
   const layers = [...(state.layers ?? [])].sort((a, b) => a.order - b.order);
   const layerIds = new Set(layers.map((layer) => layer.id));
@@ -361,7 +361,7 @@ function validateState(
   }
 
   if (obj['activeLayerId'] !== undefined && typeof obj['activeLayerId'] !== 'string') {
-    throw new Error('Invalid state: activeLayerId must reference an existing layer');
+    throw new Error('Invalid state: activeLayerId must be a string');
   }
   repairLayerIds(obj as unknown as CanvasState);
 

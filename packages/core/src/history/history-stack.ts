@@ -99,7 +99,7 @@ export class HistoryStack {
       return true;
     } catch (error) {
       this.notifyChange();
-      console.warn('Field Notes: dropped a history step that could not apply.', error);
+      console.warn('[fieldnotes] dropped a history step that could not apply', error);
       return false;
     }
   }

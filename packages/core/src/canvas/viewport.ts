@@ -1220,8 +1220,10 @@ export class Viewport {
     return this.html.painters.expect(htmlTypes);
   }
 
-  /** The viewport's live html-painter registry, for surfaces such as the minimap that
-   *  read routing state or react to registry changes. */
+  /**
+   * The viewport's live html-painter registry, for surfaces such as the minimap that
+   * read routing state or react to registry changes.
+   */
   getHtmlPainters(): HtmlPainterRegistry {
     return this.html.painters;
   }

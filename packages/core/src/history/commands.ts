@@ -5,8 +5,10 @@ import type { Command } from './types';
 
 // A peer may have deleted or moved the parent since; restore the element as a root then.
 function addDetachedIfOrphaned(store: ElementStore, element: CanvasElement): void {
-  if (element.parentId === undefined) return store.add(element);
-  if (store.getById(element.parentId)?.layerId === element.layerId) return store.add(element);
+  const parentId = element.parentId;
+  if (parentId === undefined || store.getById(parentId)?.layerId === element.layerId) {
+    return store.add(element);
+  }
   const detached = { ...element };
   delete detached.parentId;
   if (detached.type === 'text') delete detached.containerId;
