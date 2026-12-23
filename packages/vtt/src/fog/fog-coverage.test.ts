@@ -8,7 +8,7 @@ import { createMovementRecord, movementRecordTypeDefinition } from '../movement/
 import { templateElementTypeDefinition } from '../template/template-definition';
 import { isCoveredByFog, isElementCoveredByFog } from './fog-coverage';
 import type { FogSnapshot, FogTileRecord } from './fog-sync-types';
-import { createTileBytes, encodeBase64, setBit } from './tile-codec';
+import { createTileBytes, decodeBase64, encodeBase64, getBit, setBit } from './tile-codec';
 import type { FogBase, FogDefinitionV1 } from './types';
 
 function snap(base: FogBase, tiles: readonly FogTileRecord[] = []): FogSnapshot {
@@ -256,6 +256,106 @@ describe('isCoveredByFog against the per-cell rule', () => {
     expect(reads).toBeGreaterThan(0);
     const cells = 2048 * 2048;
     expect(reads).toBeLessThan(cells / 2);
+  });
+});
+
+function tinyCells(base: FogBase, tiles: readonly FogTileRecord[] = []): FogSnapshot {
+  const fog = snap(base, tiles);
+  const definition = fog.meta.definition;
+  if (!definition) throw new Error('snap without definition');
+  return { ...fog, meta: { ...fog.meta, definition: { ...definition, cellSize: 1e-9 } } };
+}
+
+describe('isCoveredByFog with a cellSize of 1e-9', () => {
+  const bounds = { x: 100, y: 100, w: 100, h: 100 };
+  // Bounds start at cell 1e11, tile 781,250,000.
+  const tx = 781_250_000;
+
+  it.each<[string, FogSnapshot, boolean]>([
+    ['base covered, no tiles', tinyCells('covered'), true],
+    ['base revealed, no tiles', tinyCells('revealed'), false],
+    [
+      'base covered, a stored tile revealing a cell in range',
+      tinyCells('covered', [tile(tx, tx, [[0, 0]])]),
+      false,
+    ],
+    [
+      'base revealed, a stored tile revealing a cell in range',
+      tinyCells('revealed', [tile(tx, tx, [[0, 0]])]),
+      false,
+    ],
+    [
+      'base covered, a stored tile revealing a cell out of range',
+      tinyCells('covered', [tile(0, 0, [[0, 0]])]),
+      true,
+    ],
+  ])('%s', (_, snapshot, covered) => {
+    expect(isCoveredByFog(snapshot, bounds)).toBe(covered);
+  });
+});
+
+/** The tile-range loop isCoveredByFog used before it judged by stored tiles. */
+function oldIsCoveredByFog(snapshot: FogSnapshot, bounds: Bounds): boolean {
+  const definition = snapshot.meta.definition;
+  if (!definition) return false;
+  const { bounds: fog, cellSize } = definition;
+  const { x, y, w, h } = bounds;
+  if (!(x >= fog.x && y >= fog.y && x + w <= fog.x + fog.w && y + h <= fog.y + fog.h)) {
+    return false;
+  }
+  const last = (start: number, size: number): number =>
+    size === 0 ? Math.floor(start / cellSize) : Math.ceil((start + size) / cellSize) - 1;
+  const firstX = Math.floor(x / cellSize);
+  const firstY = Math.floor(y / cellSize);
+  const lastX = last(x, w);
+  const lastY = last(y, h);
+  if (lastX < firstX || lastY < firstY) return true;
+  const tiles = new Map<string, Uint8Array>();
+  for (const t of snapshot.tiles) {
+    if (t.data !== undefined) tiles.set(`${t.x},${t.y}`, decodeBase64(t.data));
+  }
+  const baseRevealed = definition.base === 'revealed';
+  for (let ty = Math.floor(firstY / 128); ty <= Math.floor(lastY / 128); ty++) {
+    const top = Math.max(firstY - ty * 128, 0);
+    const bottom = Math.min(lastY - ty * 128, 127) + 1;
+    for (let tx = Math.floor(firstX / 128); tx <= Math.floor(lastX / 128); tx++) {
+      const bytes = tiles.get(`${tx},${ty}`);
+      if (!bytes) {
+        if (baseRevealed) return false;
+        continue;
+      }
+      const left = Math.max(firstX - tx * 128, 0);
+      const right = Math.min(lastX - tx * 128, 127) + 1;
+      // A direct scan stands in for the summed-area table; both count revealed cells in the rect.
+      for (let row = top; row < bottom; row++) {
+        for (let col = left; col < right; col++) if (getBit(bytes, col, row)) return false;
+      }
+    }
+  }
+  return true;
+}
+
+describe('isCoveredByFog against the tile-range loop it replaced', () => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('agrees on random boards from seed %d', (seed) => {
+    const random = prng(seed);
+    const outcomes = new Set<string>();
+    for (let m = 0; m < 20; m++) {
+      const mask = randomMask(random);
+      const def = mask.snapshot.meta.definition;
+      if (!def) throw new Error('mask without definition');
+      const cases = [def.bounds, ...Array.from({ length: 50 }, () => randomBounds(random, mask))];
+      for (const bounds of cases) {
+        const expected = oldIsCoveredByFog(mask.snapshot, bounds);
+        outcomes.add(`${def.base} ${expected}`);
+        expect(isCoveredByFog(mask.snapshot, bounds), JSON.stringify(bounds)).toBe(expected);
+      }
+    }
+    expect([...outcomes].sort()).toEqual([
+      'covered false',
+      'covered true',
+      'revealed false',
+      'revealed true',
+    ]);
   });
 });
 
