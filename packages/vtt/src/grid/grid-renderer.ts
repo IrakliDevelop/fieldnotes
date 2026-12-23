@@ -16,6 +16,10 @@ export interface SquareGridLines {
 const MAX_GRID_LINES = 10_000;
 const MAX_GRID_CELLS = 1_000_000;
 
+// Negative counts pass a bare product check and would leave one loop unbounded.
+const fitsCellCap = (rows: number, cols: number): boolean =>
+  rows > 0 && cols > 0 && rows * cols <= MAX_GRID_CELLS;
+
 export function getSquareGridLines(bounds: VisibleBounds, cellSize: number): SquareGridLines {
   const verticals: number[] = [];
   const horizontals: number[] = [];
@@ -74,7 +78,7 @@ export function getHexCenters(
     const rows = Math.ceil((bounds.maxY + circumradius) / rowH) - startRow + 1;
     const startCol = Math.floor((bounds.minX - hexW) / hexW);
     const cols = Math.ceil((bounds.maxX + hexW) / hexW) - startCol + 1;
-    if (!(rows * cols <= MAX_GRID_CELLS)) return centers;
+    if (!fitsCellCap(rows, cols)) return centers;
 
     for (let i = 0; i < rows; i++) {
       const row = startRow + i;
@@ -96,7 +100,7 @@ export function getHexCenters(
     const cols = Math.ceil((bounds.maxX + circumradius) / colW) - startCol + 1;
     const startRow = Math.floor((bounds.minY - hexH) / hexH);
     const rows = Math.ceil((bounds.maxY + hexH) / hexH) - startRow + 1;
-    if (!(rows * cols <= MAX_GRID_CELLS)) return centers;
+    if (!fitsCellCap(rows, cols)) return centers;
 
     for (let i = 0; i < cols; i++) {
       const col = startCol + i;
@@ -165,10 +169,10 @@ export function renderHexGrid(
   const rows = Math.ceil((bounds.maxY + marginY) / rowH) - startRow + 1;
   const startCol = Math.floor((bounds.minX - marginX) / colW);
   const cols = Math.ceil((bounds.maxX + marginX) / colW) - startCol + 1;
-  if (!(rows * cols <= MAX_GRID_CELLS)) return;
+  if (!fitsCellCap(rows, cols)) return;
 
   // Vertex offsets, computed once rather than per hex
-  const angleOffset = orientation === 'pointy' ? -Math.PI / 2 : 0;
+  const angleOffset = pointy ? -Math.PI / 2 : 0;
   const ox0 = cellSize * Math.cos(angleOffset);
   const oy0 = cellSize * Math.sin(angleOffset);
   const ox1 = cellSize * Math.cos(Math.PI / 3 + angleOffset);
@@ -340,7 +344,7 @@ export function renderHexGridTiled(
   const cols = Math.ceil(bounds.maxX / tileW) + 1 - startCol + 1;
   const startRow = Math.floor(bounds.minY / tileH) - 1;
   const rows = Math.ceil(bounds.maxY / tileH) + 1 - startRow + 1;
-  if (!(rows * cols <= MAX_GRID_CELLS)) return;
+  if (!fitsCellCap(rows, cols)) return;
 
   for (let i = 0; i < rows; i++) {
     const y = (startRow + i) * tileH;

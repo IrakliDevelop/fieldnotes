@@ -8,11 +8,14 @@ import {
 } from '@fieldnotes/core';
 import { SyncClient, createCurrentCapabilities } from '@fieldnotes/sync';
 import type { SyncTransport } from '@fieldnotes/sync';
+import type { GridElement } from './elements/types';
 import { registerVttElementTypes } from './register';
 
 const LAYER = 'default-layer';
 
-function hostileElements(gridType: 'square' | 'hex'): Record<string, unknown>[] {
+type Grid = Pick<GridElement, 'gridType' | 'hexOrientation'>;
+
+function hostileElements(grid: Grid): Record<string, unknown>[] {
   const base = { version: 1, layerId: LAYER, position: { x: 0, y: 0 } };
   return [
     {
@@ -23,8 +26,7 @@ function hostileElements(gridType: 'square' | 'hex'): Record<string, unknown>[] 
       index: 'a0',
       locked: true,
       data: {
-        gridType,
-        hexOrientation: 'pointy',
+        ...grid,
         cellSize: 1e-300,
         strokeColor: '#cccccc',
         strokeWidth: 1,
@@ -70,13 +72,13 @@ function vttRegistry(): ElementRegistry {
   return registry;
 }
 
-async function loadFile(gridType: 'square' | 'hex'): Promise<ElementStore> {
+async function loadFile(grid: Grid): Promise<ElementStore> {
   const registry = vttRegistry();
   const json = JSON.stringify({
     version: CANVAS_STATE_VERSION,
     camera: { position: { x: 0, y: 0 }, zoom: 1 },
     layers: [{ id: LAYER, name: 'Layer 1', visible: true, locked: false, order: 0, opacity: 1 }],
-    elements: hostileElements(gridType),
+    elements: hostileElements(grid),
   });
   // A board file goes through parseState with the given registry.
   const state = await readSceneFile(new Blob([json], { type: 'application/json' }), registry);
@@ -86,7 +88,7 @@ async function loadFile(gridType: 'square' | 'hex'): Promise<ElementStore> {
   return store;
 }
 
-async function loadSnapshot(gridType: 'square' | 'hex'): Promise<ElementStore> {
+async function loadSnapshot(grid: Grid): Promise<ElementStore> {
   const registry = vttRegistry();
   const store = new ElementStore(registry);
   let receive: (message: string) => void = () => undefined;
@@ -116,7 +118,7 @@ async function loadSnapshot(gridType: 'square' | 'hex'): Promise<ElementStore> {
   receive(
     JSON.stringify({
       from: 'hub',
-      op: { kind: 'snapshot', to: 'a', elements: hostileElements(gridType) },
+      op: { kind: 'snapshot', to: 'a', elements: hostileElements(grid) },
     }),
   );
   client.stop();
@@ -157,35 +159,32 @@ describe.each([
   ['a saved file', loadFile],
   ['a remote snapshot', loadSnapshot],
 ] as const)('%s with a 1e-300 cell grid and a 1e308 radius template', (_source, load) => {
-  it.each(['square', 'hex'] as const)(
-    'loads, renders and exports on a %s grid',
-    async (gridType) => {
-      const store = await load(gridType);
+  it.each([
+    ['square', 'pointy'],
+    ['hex', 'pointy'],
+    ['hex', 'flat'],
+  ] as const)('loads, renders and exports on a %s grid (%s)', async (gridType, hexOrientation) => {
+    const store = await load({ gridType, hexOrientation });
 
-      expect(store.getAll().map((el) => el.id)).toEqual(['grid', 'template', 'box']);
-      expect(store.queryRect({ x: 450, y: 450, w: 200, h: 200 }).map((el) => el.id)).toContain(
-        'box',
-      );
+    expect(store.getAll().map((el) => el.id)).toEqual(['grid', 'template', 'box']);
+    expect(store.queryRect({ x: 450, y: 450, w: 200, h: 200 }).map((el) => el.id)).toContain('box');
 
-      const all = store.getAll();
-      for (const el of all) {
-        if (el.type !== 'extension') continue;
-        const adapter = store.elementRegistry.getAdapter(el.extensionType);
-        if (!adapter?.render || !adapter.emitSvg) throw new Error(`no drawing for ${el.id}`);
-        adapter.render(canvasStub(), el, all);
-        adapter.render(canvasStub(), el, all, { minX: 0, minY: 0, maxX: 1920, maxY: 1080 });
-        expect(adapter.emitSvg(el, all, { x: 0, y: 0, w: 1920, h: 1080 })).toMatch(
-          /^<(path|circle)/,
-        );
-      }
-      const elementRegistry = store.elementRegistry;
-      const withoutTemplate = await exportSvg(store, {
-        elementRegistry,
-        filter: (el) => el.id !== 'template',
-      });
-      expect(withoutTemplate).toContain('<svg');
-      // The clamped 2e9 template is still past core's export size limit, which refuses it.
-      await expect(exportSvg(store, { elementRegistry })).rejects.toThrow(/exceed the maximum/);
-    },
-  );
+    const all = store.getAll();
+    for (const el of all) {
+      if (el.type !== 'extension') continue;
+      const adapter = store.elementRegistry.getAdapter(el.extensionType);
+      if (!adapter?.render || !adapter.emitSvg) throw new Error(`no drawing for ${el.id}`);
+      adapter.render(canvasStub(), el, all);
+      adapter.render(canvasStub(), el, all, { minX: 0, minY: 0, maxX: 1920, maxY: 1080 });
+      expect(adapter.emitSvg(el, all, { x: 0, y: 0, w: 1920, h: 1080 })).toMatch(/^<(path|circle)/);
+    }
+    const elementRegistry = store.elementRegistry;
+    const withoutTemplate = await exportSvg(store, {
+      elementRegistry,
+      filter: (el) => el.id !== 'template',
+    });
+    expect(withoutTemplate).toContain('<svg');
+    // The clamped 2e9 template is still past core's export size limit, which refuses it.
+    await expect(exportSvg(store, { elementRegistry })).rejects.toThrow(/exceed the maximum/);
+  });
 });

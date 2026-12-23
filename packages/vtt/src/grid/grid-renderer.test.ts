@@ -194,6 +194,10 @@ function countingContext(): {
 
 const BOARD_2000: VisibleBounds = { minX: 0, minY: 0, maxX: 2000, maxY: 2000 };
 
+function tile(size: number): HexGridTile {
+  return { canvas: {} as HTMLCanvasElement, tileW: size, tileH: size };
+}
+
 describe('grid caps', () => {
   it('getSquareGridLines keeps 10,000 lines per axis and drops 10,001', () => {
     const at = getSquareGridLines({ minX: 0, minY: 0, maxX: 9999, maxY: 9999 }, 1);
@@ -222,22 +226,23 @@ describe('grid caps', () => {
     },
   );
 
-  it('a 20,000 x 20,000 board with cellSize 20 still has its hexes', () => {
-    const board = { minX: 0, minY: 0, maxX: 20_000, maxY: 20_000 };
-    const centers = getHexCenters(board, 20, 'pointy');
-    expect(centers.length).toBe(389_270);
-    expect(centers[0]).toEqual({ x: -SQRT3 * 20 + (SQRT3 * 20) / 2, y: -30 });
-    const { ctx, calls } = countingContext();
-    renderHexGrid(ctx, board, 20, 'pointy', '#000', 1, 1);
-    expect(calls.moveTo).toBe(389_270);
-  });
+  it.each([
+    ['pointy', { x: -10 * SQRT3, y: -30 }],
+    ['flat', { x: -30, y: -10 * SQRT3 }],
+  ] as const)(
+    'a 20,000 x 20,000 board with cellSize 20 still has its %s hexes',
+    (orientation, first) => {
+      const board = { minX: 0, minY: 0, maxX: 20_000, maxY: 20_000 };
+      const centers = getHexCenters(board, 20, orientation);
+      expect(centers.length).toBe(389_270);
+      expect(centers[0]).toEqual(first);
+      const { ctx, calls } = countingContext();
+      renderHexGrid(ctx, board, 20, orientation, '#000', 1, 1);
+      expect(calls.moveTo).toBe(389_270);
+    },
+  );
 
   it('renderHexGridTiled draws every tile under the cap and none over it', () => {
-    const tile = (size: number): HexGridTile => ({
-      canvas: {} as HTMLCanvasElement,
-      tileW: size,
-      tileH: size,
-    });
     const under = countingContext();
     renderHexGridTiled(under.ctx, BOARD_2000, 0, tile(10));
     expect(under.calls.drawImage).toBe(203 * 203);
@@ -269,6 +274,22 @@ describe('grid float extremes', () => {
       expect(calls.moveTo).toBe(centers.length);
     },
   );
+
+  it.each([
+    ['pointy', { minX: 1e300, minY: 0, maxX: 0, maxY: 1e300 }],
+    ['flat', { minX: 0, minY: 1e300, maxX: 1e300, maxY: 0 }],
+  ] as const)('inverted %s bounds with one huge axis give no hexes', (orientation, bounds) => {
+    expect(getHexCenters(bounds, 12, orientation)).toEqual([]);
+    const { ctx, calls } = countingContext();
+    renderHexGrid(ctx, bounds, 12, orientation, '#000', 1, 1);
+    expect(calls.moveTo).toBe(0);
+  });
+
+  it('renderHexGridTiled draws nothing for inverted bounds with one huge axis', () => {
+    const { ctx, calls } = countingContext();
+    renderHexGridTiled(ctx, { minX: 1e300, minY: 0, maxX: 0, maxY: 1e300 }, 0, tile(10));
+    expect(calls.drawImage).toBe(0);
+  });
 
   it.each(['pointy', 'flat'] as const)('a tiny %s cellSize gives no hexes', (orientation) => {
     expect(getHexCenters(BOARD_2000, 1e-13, orientation)).toEqual([]);

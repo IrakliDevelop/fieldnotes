@@ -10,6 +10,7 @@ import { createFogServerPlugin } from '../server';
 import type { FogAuthorizationContext, FogOp, FogServerPluginOptions } from '../server';
 import { FogManager } from './fog-manager';
 import { createTileBytes, decodeBase64, encodeBase64, getBit, setBit } from './tile-codec';
+import type { FogTileRecord } from './fog-sync-types';
 import type { FogChangeEvent, FogRegion } from './types';
 
 const KIND = 'vtt:fog-conceal';
@@ -170,7 +171,11 @@ function peer(room: Room, id: string, options: PeerOptions = {}) {
 type Peer = ReturnType<typeof peer>;
 
 async function setup(
-  options: { server?: FogServerPluginOptions; ids?: [string, string] } = {},
+  options: {
+    server?: FogServerPluginOptions;
+    ids?: [string, string];
+    fog?: Parameters<FogManager['initialize']>[0];
+  } = {},
 ): Promise<{ room: Room; gm1: Peer; gm2: Peer; player: Peer; generation: string }> {
   const room = new Room(createFogServerPlugin(options.server ?? { authorize: gmOnly }));
   const [id1, id2] = options.ids ?? ['gm1', 'gm2'];
@@ -178,7 +183,7 @@ async function setup(
   const gm2 = peer(room, id2);
   const player = peer(room, 'p1', { role: 'player' });
   await room.settle();
-  gm1.manager.initialize({ bounds: BOUNDS, cellSize: 1 });
+  gm1.manager.initialize({ cellSize: 1, ...(options.fog ?? { bounds: BOUNDS }) });
   await room.settle();
   const generation = gm1.manager.getState()?.definition.generation;
   if (!generation) throw new Error('no fog');
@@ -581,6 +586,64 @@ describe('the relay', () => {
     gm1.redo();
 
     expect(gm1.revealed(at.A)).toBe(false);
+  });
+
+  type Region = [number, number, number, number];
+  it.each<[string, Parameters<FogManager['initialize']>[0], FogRegion[], [number, Region][]]>([
+    ['a tile without a stored record', { bounds: BOUNDS }, [], [[1, [10, 10, 20, 20]]]],
+    ['a revealed base', { bounds: BOUNDS, base: 'revealed' }, [A], [[0, [5, 5, 50, 30]]]],
+    [
+      'an edge tile with padding',
+      { bounds: { x: 0, y: 0, w: 200, h: 100 } },
+      [rect(170, 80)],
+      [[1, [30, 70, 100, 110]]],
+    ],
+    [
+      'several tiles',
+      { bounds: BOUNDS },
+      [AB, rect(130, 10)],
+      [
+        [0, [5, 5, 50, 30]],
+        [1, [0, 0, 20, 20]],
+      ],
+    ],
+  ])('judges a hide over %s as a patch of the named cells', async (_, fog, revealed, named) => {
+    const calls: FogAuthorizationContext[] = [];
+    const authorize: FogServerPluginOptions['authorize'] = (context) => {
+      calls.push(context);
+      return true;
+    };
+    const { room, gm1, generation } = await setup({ server: { authorize }, fog });
+    for (const region of revealed) gm1.manager.applyRegion(region, 'reveal');
+    await room.settle();
+    calls.length = 0;
+
+    const tiles = named.map(([x, region]) => ({ x, y: 0, mask: mask(region) }));
+    room.raw('gm2', { kind: 'extension', extensionKind: KIND, payload: { generation, tiles } });
+    await room.settle();
+
+    expect(calls).toHaveLength(1);
+    const call = calls[0];
+    if (call?.op.kind !== 'fog-patch' || !call.current) throw new Error('not judged as a patch');
+    const base = fog.base ?? 'covered';
+    const cell = (records: readonly FogTileRecord[], x: number, col: number, row: number) => {
+      const data = records.find((t) => t.x === x && t.y === 0)?.data;
+      return data ? getBit(decodeBase64(data), col, row) : base === 'revealed';
+    };
+    for (const [x, region] of named) {
+      const [x0, y0, x1, y1] = region;
+      for (let row = 0; row < Math.min(fog.bounds.h, 128); row++) {
+        for (let col = 0; col < Math.min(fog.bounds.w - x * 128, 128); col++) {
+          const was = cell(call.current.tiles, x, col, row);
+          const now = cell(call.op.tiles, x, col, row);
+          if (col >= x0 && col < x1 && row >= y0 && row < y1) {
+            expect([was, now], `${x * 128 + col},${row}`).toEqual([true, false]);
+          } else {
+            expect(now, `${x * 128 + col},${row}`).toBe(was);
+          }
+        }
+      }
+    }
   });
 
   const forGms =

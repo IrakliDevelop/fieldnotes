@@ -92,8 +92,11 @@ export function isCoveredByFog(snapshot: FogSnapshot, bounds: Bounds): boolean {
     const at = (row: number, col: number): number => sums[row * SUMS_SIDE + col] as number;
     return at(bottom, right) - at(top, right) - at(bottom, left) + at(top, left) > 0;
   };
-  // Only stored tiles can reveal a cell on a covered base, so a tiny cellSize costs nothing.
-  if (definition.base !== 'revealed') {
+  const baseRevealed = definition.base === 'revealed';
+  // Walk whichever is smaller, so a tiny cellSize costs no more than the stored tiles.
+  if ((lastTx - firstTx + 1) * (lastTy - firstTy + 1) > tiles.size) {
+    // More tiles in range than stored leaves a gap, which shows a revealed base.
+    if (baseRevealed) return false;
     for (const tile of tiles.values()) {
       const inRange =
         tile.x >= firstTx && tile.x <= lastTx && tile.y >= firstTy && tile.y <= lastTy;
@@ -101,12 +104,10 @@ export function isCoveredByFog(snapshot: FogSnapshot, bounds: Bounds): boolean {
     }
     return true;
   }
-  // On a revealed base every tile in range must be stored; more tiles than stored means a gap.
-  if ((lastTx - firstTx + 1) * (lastTy - firstTy + 1) > tiles.size) return false;
   for (let ty = firstTy; ty <= lastTy; ty++) {
     for (let tx = firstTx; tx <= lastTx; tx++) {
       const tile = tiles.get(`${tx},${ty}`);
-      if (!tile || revealsInRange(tile)) return false;
+      if (tile ? revealsInRange(tile) : baseRevealed) return false;
     }
   }
   return true;

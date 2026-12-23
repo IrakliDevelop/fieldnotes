@@ -210,11 +210,12 @@ export function createFogServerPlugin(options: FogServerPluginOptions = {}): Ser
   };
   // The patch the hide would produce, so `authorize` judges a conceal as the hide it stands for.
   const concealAsPatch = (
-    { generation, tiles }: FogConcealPayload,
+    { tiles }: FogConcealPayload,
     current: FogSnapshot,
+    definition: FogDefinitionV1,
     editor: string,
   ): FogOp => {
-    const base = current.meta.definition?.base ?? 'covered';
+    const { generation, base } = definition;
     return {
       kind: 'fog-patch',
       generation,
@@ -257,7 +258,7 @@ export function createFogServerPlugin(options: FogServerPluginOptions = {}): Ser
     const current = await snapshot(context);
     const definition = current?.meta.definition;
     if (!current || definition?.generation !== payload.generation) return dropped;
-    const op = concealAsPatch(payload, current, context.connectionId);
+    const op = concealAsPatch(payload, current, definition, context.connectionId);
     const { userId, role, room } = context;
     const shown = revealMasked(payload, current, definition);
     if (!(await authorized({ userId, role, room, op, current: shown }))) return dropped;
