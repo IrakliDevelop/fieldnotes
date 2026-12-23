@@ -609,7 +609,7 @@ describe('buildElements arrows and frames', () => {
           fixedSegments: [{ axis: 'z', value: 0 }],
         },
       ],
-      'Skeleton 1: fixedSegments axis must be "x" or "y"',
+      'Skeleton 1: fixedSegments must be at most 16 { axis, value } entries',
     ],
     [
       'non-finite fixed segment value',
@@ -622,7 +622,7 @@ describe('buildElements arrows and frames', () => {
           fixedSegments: [{ axis: 'x', value: Number.NaN }],
         },
       ],
-      'Skeleton 0: fixedSegments value must be a finite number',
+      'Skeleton 0: fixedSegments must be at most 16 { axis, value } entries',
     ],
     [
       'fixed segments that are not an array',
@@ -636,7 +636,7 @@ describe('buildElements arrows and frames', () => {
           fixedSegments: { axis: 'x', value: 0 },
         },
       ],
-      'Skeleton 1: fixedSegments must be an array',
+      'Skeleton 1: fixedSegments must be at most 16 { axis, value } entries',
     ],
     [
       'a fixed segment that is not an object',
@@ -649,7 +649,7 @@ describe('buildElements arrows and frames', () => {
           fixedSegments: [null],
         },
       ],
-      'Skeleton 0: fixedSegments entries must be objects',
+      'Skeleton 0: fixedSegments must be at most 16 { axis, value } entries',
     ],
     [
       'too many fixed segments',
@@ -662,7 +662,7 @@ describe('buildElements arrows and frames', () => {
           fixedSegments: Array.from({ length: 17 }, (_, value) => ({ axis: 'x', value })),
         },
       ],
-      'Skeleton 0: fixedSegments must have at most 16 segments',
+      'Skeleton 0: fixedSegments must be at most 16 { axis, value } entries',
     ],
     [
       'frame in a frame',

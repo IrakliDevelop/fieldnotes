@@ -208,21 +208,15 @@ export function captureArrowHandleDrag(
   const fixedIndex = route.segments[index]?.fixedIndex;
   if (fixedIndex === undefined && (arrow.fixedSegments?.length ?? 0) >= MAX_ARROW_FIXED_SEGMENTS)
     return null;
-  // The trimmed route can drop fixed segments inside a bound shape, so place by neighbours' indexes.
-  const earlier = route.segments
-    .slice(0, index)
-    .reverse()
-    .find((segment) => segment.fixedIndex !== undefined)?.fixedIndex;
-  const later = route.segments
-    .slice(index + 1)
-    .find((segment) => segment.fixedIndex !== undefined)?.fixedIndex;
   return {
     handle,
     owned,
     lastWritten: {},
     fixedIndex,
     axis: from.x === to.x ? 'x' : 'y',
-    insertIndex: earlier === undefined ? (later ?? route.hiddenFixedBefore ?? 0) : earlier + 1,
+    insertIndex:
+      (route.hiddenFixedBefore ?? 0) +
+      route.segments.slice(0, index).filter((segment) => segment.fixedIndex !== undefined).length,
   };
 }
 

@@ -15,6 +15,7 @@ import {
   createShape,
   createStroke,
   createText,
+  isArrowFixedSegments,
 } from './element-factory';
 import { fitFrameRect } from './frame-commands';
 import { createFrame } from './frame-element';
@@ -201,18 +202,11 @@ function validate(skeleton: ElementSkeleton, index: number): void {
     }
     check('bend', skeleton.bend, Number.isFinite, FINITE);
     check('width', skeleton.width, isNonNegative, NON_NEGATIVE);
-    const segments: unknown = skeleton.fixedSegments ?? [];
-    if (!Array.isArray(segments)) fail(index, 'fixedSegments must be an array');
-    const entries: readonly unknown[] = segments;
-    if (entries.length > MAX_ARROW_FIXED_SEGMENTS)
-      fail(index, `fixedSegments must have at most ${MAX_ARROW_FIXED_SEGMENTS} segments`);
-    for (const segment of entries) {
-      if (typeof segment !== 'object' || segment === null)
-        fail(index, 'fixedSegments entries must be objects');
-      const axis = 'axis' in segment ? segment.axis : undefined;
-      if (axis !== 'x' && axis !== 'y') fail(index, 'fixedSegments axis must be "x" or "y"');
-      finite('fixedSegments value', 'value' in segment ? segment.value : undefined);
-    }
+    if (skeleton.fixedSegments !== undefined && !isArrowFixedSegments(skeleton.fixedSegments))
+      fail(
+        index,
+        `fixedSegments must be at most ${MAX_ARROW_FIXED_SEGMENTS} { axis, value } entries`,
+      );
     return;
   }
   finite('x', skeleton.x);
