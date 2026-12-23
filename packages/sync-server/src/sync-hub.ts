@@ -321,7 +321,6 @@ export class SyncHub {
     string,
     { readonly conn: Connection; readonly timer: ReturnType<typeof setTimeout> }
   >();
-  private readonly legacyAdmissionPoisoned = new Set<string>();
   private readonly canRead?: CanRead;
   private readonly canReadLayer?: CanReadLayer;
   private readonly canReadOwnerId?: CanReadOwnerId;
@@ -557,7 +556,6 @@ export class SyncHub {
     }
     this.peerCapabilities.delete(connId);
     this.peerCapabilityHashes.delete(connId);
-    this.legacyAdmissionPoisoned.delete(connId);
     const admission = this.legacyAdmissionTimers.get(connId);
     if (admission) clearTimeout(admission.timer);
     this.legacyAdmissionTimers.delete(connId);
@@ -634,10 +632,8 @@ export class SyncHub {
     if (!hasJsonDepthAtMost(message, this.maxJsonDepth)) return Promise.resolve();
     const env = parseLegacyEnvelope(message);
     if (!env) return Promise.resolve();
-    if (!options && !this.peerCapabilities.has(conn.id) && env.op.kind !== 'capabilities') {
-      this.legacyAdmissionPoisoned.add(conn.id);
+    if (!options && !this.peerCapabilities.has(conn.id) && env.op.kind !== 'capabilities')
       return Promise.resolve();
-    }
     // Both read the whole room, and a denied clear is answered with a snapshot. Charged on arrival,
     // since a budget taken from the queue would refill while each slow snapshot runs.
     const readsRoom = env.op.kind === 'request-snapshot' || env.op.kind === 'clear';
@@ -657,16 +653,9 @@ export class SyncHub {
           return;
       }
       if (!this.peerCapabilities.has(conn.id)) {
-        if (env.op.kind !== 'capabilities') {
-          this.legacyAdmissionPoisoned.add(conn.id);
-          return;
-        }
+        if (env.op.kind !== 'capabilities') return;
         const hash = this.capabilityHash(env.op.capabilities);
-        if (
-          this.legacyAdmissionPoisoned.has(conn.id) ||
-          !supportsLegacyHierarchy(env.op.capabilities) ||
-          hash === undefined
-        ) {
+        if (!supportsLegacyHierarchy(env.op.capabilities) || hash === undefined) {
           await this.refuseProtocol(conn);
           return;
         }

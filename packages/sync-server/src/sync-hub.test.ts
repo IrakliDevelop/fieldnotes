@@ -106,7 +106,7 @@ describe('SyncHub', () => {
     expect(A.sent).toEqual([]);
   });
 
-  it('poisons an unawaited pre-capability operation before a later capability can admit it', async () => {
+  it('drops a pre-capability operation and still admits the later capabilities', async () => {
     const backend = new MemoryHubBackend();
     const pendingHub = new SyncHub({ backend });
     const pending = makeConn('pending', 'R');
@@ -119,17 +119,29 @@ describe('SyncHub', () => {
       pending.id,
       envelope(pending.id, { kind: 'upsert', element }),
     );
+    const snapshot = pendingHub.handleMessage(
+      pending.id,
+      envelope(pending.id, { kind: 'request-snapshot' }),
+    );
     await pendingHub.handleMessage(
       pending.id,
       envelope(pending.id, { kind: 'capabilities', capabilities: createCurrentCapabilities([]) }),
     );
     await dropped;
+    await snapshot;
 
-    expect(close).toHaveBeenCalledWith(4406);
+    expect(close).not.toHaveBeenCalled();
     expect(await storedElement(backend, 'R', element.id)).toBeUndefined();
     expect(
       pending.sent.map((message) => JSON.parse(message) as { op: SyncOp }).map(({ op }) => op.kind),
-    ).toEqual(['unsupported']);
+    ).toEqual(['capabilities']);
+
+    const admitted = sampleEl();
+    await pendingHub.handleMessage(
+      pending.id,
+      envelope(pending.id, { kind: 'upsert', element: admitted }),
+    );
+    expect(await storedElement(backend, 'R', admitted.id)).toBeDefined();
   });
 
   it('normalizes direct connection claims before plugins receive them', async () => {
@@ -4083,6 +4095,38 @@ describe('legacy hierarchy admission', () => {
       },
     );
     expect((JSON.parse(peer.sent[0] ?? '') as { op: SyncOp }).op.kind).toBe('capabilities');
+  });
+
+  it('drops a pre-capability operation through the policy path and still admits the later capabilities', async () => {
+    const backend = new MemoryHubBackend();
+    const hub = new SyncHub({ backend });
+    const peer = { ...makeConn('peer', 'R'), close: vi.fn() };
+    hub.addConnection(peer);
+    const signal = new AbortController().signal;
+    const allowed = () => ({ deadlineAt: Date.now() + 1_000, signal, beforeProcess: () => true });
+    const element = sampleEl();
+
+    await hub.handleMessage(peer.id, envelope(peer.id, { kind: 'upsert', element }), allowed());
+    await hub.handleMessage(peer.id, envelope(peer.id, { kind: 'request-snapshot' }), allowed());
+    await hub.handleMessage(
+      peer.id,
+      envelope(peer.id, { kind: 'capabilities', capabilities: createCurrentCapabilities([]) }),
+      allowed(),
+    );
+
+    expect(peer.close).not.toHaveBeenCalled();
+    expect(await storedElement(backend, 'R', element.id)).toBeUndefined();
+    expect(
+      peer.sent.map((message) => JSON.parse(message) as { op: SyncOp }).map(({ op }) => op.kind),
+    ).toEqual(['capabilities']);
+
+    const admitted = sampleEl();
+    await hub.handleMessage(
+      peer.id,
+      envelope(peer.id, { kind: 'upsert', element: admitted }),
+      allowed(),
+    );
+    expect(await storedElement(backend, 'R', admitted.id)).toBeDefined();
   });
 });
 

@@ -386,6 +386,45 @@ describe('sync-server authentication (end-to-end)', () => {
     expect(gotMessage).toBe(false);
   }, 10000);
 
+  function settle(port: number, headers: Record<string, string> = {}): Promise<number> {
+    const socket = new WsClient(`ws://127.0.0.1:${port}?room=R`, { headers });
+    rawSockets.push(socket);
+    // A rejected socket upgrades before it closes, so staying open for a beat means admitted.
+    return new Promise<number>((resolve) => {
+      socket.once('open', () => setTimeout(() => resolve(0), 150));
+      socket.once('close', (code) => resolve(code));
+      socket.once('error', () => undefined);
+    });
+  }
+
+  it('rejects a connection whose authenticate throws synchronously and keeps serving', async () => {
+    const { port } = startServer(({ token }) => {
+      if (token !== 'good') throw new Error('bad token');
+      return { userId: 'u1' };
+    });
+
+    expect(await settle(port, { authorization: 'Bearer bad' })).toBe(4401);
+    expect(await settle(port, { authorization: 'Bearer good' })).toBe(0);
+  });
+
+  it('rejects at the cap without authenticating when clientAddress throws, and keeps serving', async () => {
+    const authenticate = vi.fn<Authenticate>(() => ({ userId: 'u1' }));
+    const { port } = startServer(authenticate, {
+      maxConnectionsPerIp: 1,
+      maxConnectionsPerRoom: 1,
+      clientAddress: (req) => {
+        const forwarded = req.headers['x-forwarded-for'];
+        if (forwarded === 'malformed') throw new Error('malformed header');
+        return String(forwarded);
+      },
+    });
+
+    expect(await settle(port, { 'x-forwarded-for': 'malformed' })).toBe(4429);
+    expect(authenticate).not.toHaveBeenCalled();
+    expect(await settle(port, { 'x-forwarded-for': '10.0.0.1' })).toBe(0);
+    expect(authenticate).toHaveBeenCalledTimes(1);
+  });
+
   describe('bearer token outside the URL (S3)', () => {
     function openWith(
       port: number,
