@@ -4,7 +4,7 @@ import type { SyncTransport } from './sync-transport';
 import { WebSocketTransport } from './websocket-transport';
 import { parseEnvelope, isValidLayerDefinition } from './protocol';
 import { LayerLedger } from './layer-ledger';
-import type { ClientSyncPlugin } from './sync-plugin';
+import type { ClientSyncPlugin, ClientSyncPluginContext } from './sync-plugin';
 import { supportsLegacyHierarchy } from './capabilities';
 
 /**
@@ -58,18 +58,17 @@ export interface ManagedSyncConnectionOptions {
     string | ManagedSyncEndpoint | null | Promise<string | ManagedSyncEndpoint | null>;
   resolveAudience?: (element: CanvasElement) => string | undefined;
   /**
-   * Authoritative bootstrap/reconcile hook, forwarded to every `SyncClient`
-   * the manager creates. The manager keeps one hub-knowledge set for its
-   * whole lifetime and starts rebuilt clients in reconcile mode, so
-   * `hubKnown` classification and deleted-while-away semantics stay correct
-   * across credential rebuilds.
+   * Authoritative bootstrap/reconcile hook, forwarded to the manager's one
+   * `SyncClient`. The client outlives credential rebuilds, so the first
+   * snapshot after a rebuild is a reconcile, and edits made during the gap are
+   * sent on admission instead of appearing in `localOnly`.
    */
   resolveLocalOnly?: ResolveLocalOnly;
   /**
    * Enables versioned layer-definition sync. The manager owns one
-   * `LayerLedger` for its whole lifetime and passes it to every client it
-   * builds, so version counters and tombstones survive credential rebuilds
-   * and locally-newer records are re-pushed after each reconnect snapshot.
+   * `LayerLedger` for its whole lifetime, so version counters and tombstones
+   * survive credential rebuilds and locally-newer records are re-pushed after
+   * each reconnect snapshot.
    */
   layers?: {
     applyLayer: (update: RemoteLayerUpdate) => void;
@@ -84,7 +83,7 @@ export interface ManagedSyncConnectionOptions {
   onTransportMessage?: (raw: string) => void;
   /**
    * Close codes the transport will NOT reconnect from itself; the manager
-   * rebuilds the transport and client with freshly resolved credentials.
+   * rebuilds the transport with freshly resolved credentials.
    * Default: application close codes 4000-4999, matching
    * `WebSocketTransport`'s default `shouldReconnect`.
    */
@@ -129,8 +128,7 @@ export interface ManagedSyncConnection {
   /**
    * Observes room presence frames. `from` is the relay's server-owned sender
    * id for the originating connection — an opaque per-sender key, not the
-   * remote clientId. Handlers survive credential rebuilds: they are attached
-   * to every client the manager creates. Returns unsubscribe.
+   * remote clientId. Handlers survive credential rebuilds. Returns unsubscribe.
    */
   onPresence(handler: (from: string, data: unknown) => void): () => void;
   /**
@@ -139,10 +137,11 @@ export interface ManagedSyncConnection {
    */
   onPresenceLeave(handler: (from: string) => void): () => void;
   /**
-   * Publishes a local layer definition edit. While no client is connected
-   * (between rebuilds) the edit is recorded in the manager's ledger and
-   * delivered by the re-push that follows the next authoritative snapshot.
-   * Throws when the `layers` option was not configured.
+   * Publishes a local layer definition edit. Between rebuilds the client
+   * holds it until the hub admits it again; before the first connection the
+   * edit is recorded in the manager's ledger and delivered by the re-push that
+   * follows the first authoritative snapshot. Throws when the `layers` option
+   * was not configured.
    */
   publishLayerUpsert(definition: Layer): void;
   /** Publishes a local layer removal; same offline semantics as upsert. */
@@ -158,9 +157,9 @@ const BACKOFF_EXPONENT_CAP = 10;
  * There is exactly one retry owner per failure class: the transport reconnects
  * transient closes with its own backoff and frozen URL, while the manager
  * handles everything the transport cannot survive — credential minting
- * failures and terminal closes — by tearing the connection down and rebuilding
- * it with a freshly resolved URL. The manager never schedules a retry for a
- * close the transport will reconnect itself.
+ * failures and terminal closes — by replacing the transport under one
+ * long-lived `SyncClient` with a freshly resolved URL. The manager never
+ * schedules a retry for a close the transport will reconnect itself.
  */
 export function createManagedSyncConnection(
   options: ManagedSyncConnectionOptions,
@@ -188,24 +187,19 @@ export function createManagedSyncConnection(
 
   let stopped = false;
   let denied = false;
-  // Hub knowledge and joined-ness outlive individual connect cycles: a rebuilt
-  // client resumes the same store, so its first snapshot is a reconcile (with
-  // deleted-while-away semantics), not a fresh non-destructive bootstrap.
-  const hubKnownIds = new Set<string>();
   const layerLedger = options.layers ? new LayerLedger() : null;
-  // Presence handlers live on the manager so they outlive credential
-  // rebuilds; each client gets one forwarder that iterates the live sets.
   const presenceHandlers = new Set<(from: string, data: unknown) => void>();
   const presenceLeaveHandlers = new Set<(from: string) => void>();
-  let everJoined = false;
+  const facade = createTransportFacade();
+  const plugins = (options.plugins ?? []).map(createPluginDelegate);
   // Incremented on stop() and each connect cycle so late async results
   // (resolveUrl, stale transport events) from an older cycle are discarded.
   let generation = 0;
   let attempt = 0; // consecutive failed connect cycles, reset by an authoritative snapshot
   let authFailures = 0; // consecutive auth closes, reset by an authoritative snapshot
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  // Created at the first successful connect and kept across rebuilds, so gap edits stay queued.
   let client: SyncClient | null = null;
-  let transport: ManagedSyncTransport | null = null;
   let subscriptions: (() => void)[] = [];
   let currentStatus: ManagedSyncStatus | null = null;
   let unsupportedReason: string | undefined;
@@ -217,14 +211,18 @@ export function createManagedSyncConnection(
     onStatus?.(next);
   };
 
-  const teardownConnection = (): void => {
+  const detachTransport = (): void => {
     const active = subscriptions;
     subscriptions = [];
     for (const unsubscribe of active) unsubscribe();
+    for (const plugin of [...plugins].reverse()) plugin.detach();
+    facade.detach();
+  };
+
+  const teardownConnection = (): void => {
     client?.stop();
     client = null;
-    transport?.close();
-    transport = null;
+    detachTransport();
   };
 
   const settleUnsupported = (reason?: string): void => {
@@ -274,7 +272,6 @@ export function createManagedSyncConnection(
     // healthy, so both retry budgets reset.
     attempt = 0;
     authFailures = 0;
-    everJoined = true;
     setStatus('live');
   };
 
@@ -292,11 +289,12 @@ export function createManagedSyncConnection(
     }
     // Terminal close: the transport has permanently stopped. Rebuild with
     // freshly resolved credentials, unless auth failures exhaust the bound.
-    teardownConnection();
+    detachTransport();
     if (isAuthClose(code)) {
       authFailures += 1;
       if (authFailures >= maxAuthFailures) {
         denied = true;
+        teardownConnection();
         setStatus('denied');
         return;
       }
@@ -321,7 +319,6 @@ export function createManagedSyncConnection(
       typeof endpoint === 'string'
         ? transportFactory(endpoint, undefined)
         : transportFactory(endpoint.url, endpoint.protocols);
-    transport = activeTransport;
     if (onTransportMessage) {
       subscriptions.push(activeTransport.onMessage(onTransportMessage));
     }
@@ -336,31 +333,31 @@ export function createManagedSyncConnection(
       }),
     );
     subscriptions.push(activeTransport.onClose((code) => handleClose(cycleGeneration, code)));
+    if (client) for (const plugin of plugins) plugin.attach();
     // Subscribed last so host observers and the snapshot watcher above see
     // every frame before the client applies it to the store.
+    facade.attach(activeTransport);
+    if (client) return;
     client = new SyncClient({
       store,
-      transport: activeTransport,
+      transport: facade,
       clientId,
       resolveAudience,
       resolveLocalOnly,
       elementRegistry: options.elementRegistry,
-      hubKnownIds,
-      firstSnapshot: everJoined ? 'reconcile' : 'merge',
+      firstSnapshot: 'merge',
       ...(options.layers && layerLedger
         ? { layers: { applyLayer: options.layers.applyLayer, ledger: layerLedger } }
         : {}),
-      plugins: options.plugins,
+      plugins: plugins.map((entry) => entry.plugin),
+    });
+    client.onPresence((from, data) => {
+      for (const handler of presenceHandlers) handler(from, data);
+    });
+    client.onPresenceLeave((from) => {
+      for (const handler of presenceLeaveHandlers) handler(from);
     });
     client.start();
-    subscriptions.push(
-      client.onPresence((from, data) => {
-        for (const handler of presenceHandlers) handler(from, data);
-      }),
-      client.onPresenceLeave((from) => {
-        for (const handler of presenceLeaveHandlers) handler(from);
-      }),
-    );
   };
 
   const beginCycle = (): void => {
@@ -430,5 +427,117 @@ export function createManagedSyncConnection(
       }
       layerLedger.recordRemove(id, clientId);
     },
+  };
+}
+
+interface TransportFacade extends SyncTransport {
+  onReconnect(handler: () => void): () => void;
+  onClose(handler: () => void): () => void;
+  attach(inner: ManagedSyncTransport): void;
+  detach(): void;
+}
+
+/** Stands in for the current transport so one `SyncClient` survives rebuilds. */
+function createTransportFacade(): TransportFacade {
+  const messageHandlers = new Set<(message: string) => void>();
+  const reconnectHandlers = new Set<() => void>();
+  const closeHandlers = new Set<() => void>();
+  let inner: ManagedSyncTransport | null = null;
+  let attachedBefore = false;
+  let subscriptions: (() => void)[] = [];
+  const subscribe = <T>(handlers: Set<T>, handler: T): (() => void) => {
+    handlers.add(handler);
+    return () => handlers.delete(handler);
+  };
+  return {
+    send(message) {
+      inner?.send(message);
+    },
+    onMessage: (handler) => subscribe(messageHandlers, handler),
+    onReconnect: (handler) => subscribe(reconnectHandlers, handler),
+    onClose: (handler) => subscribe(closeHandlers, handler),
+    close() {
+      inner?.close();
+    },
+    attach(next) {
+      inner = next;
+      // A late event from a detached transport must not reach the client.
+      subscriptions = [
+        next.onMessage((message) => {
+          if (inner === next) for (const handler of [...messageHandlers]) handler(message);
+        }),
+        next.onClose(() => {
+          if (inner === next) for (const handler of [...closeHandlers]) handler();
+        }),
+        next.onReconnect(() => {
+          if (inner === next) for (const handler of [...reconnectHandlers]) handler();
+        }),
+      ];
+      if (attachedBefore) for (const handler of [...reconnectHandlers]) handler();
+      attachedBefore = true;
+    },
+    detach() {
+      const current = inner;
+      if (!current) return;
+      inner = null;
+      for (const unsubscribe of subscriptions) unsubscribe();
+      subscriptions = [];
+      current.close();
+      for (const handler of [...closeHandlers]) handler();
+    },
+  };
+}
+
+interface PluginDelegate {
+  readonly plugin: ClientSyncPlugin;
+  attach(): void;
+  detach(): void;
+}
+
+/** Lets the manager stop and restart a plugin around a rebuild without restarting the client. */
+function createPluginDelegate(original: ClientSyncPlugin): PluginDelegate {
+  let context: ClientSyncPluginContext | null = null;
+  let running = false;
+  let cleanup: (() => void) | undefined;
+  const start = (next: ClientSyncPluginContext): (() => void) => {
+    context = next;
+    running = true;
+    cleanup = original.start?.(next);
+    return detach;
+  };
+  const detach = (): void => {
+    if (!running) return;
+    running = false;
+    const done = cleanup;
+    cleanup = undefined;
+    done?.();
+  };
+  const plugin: ClientSyncPlugin = {
+    name: original.name,
+    ...(original.ownedLegacyKinds && { ownedLegacyKinds: original.ownedLegacyKinds }),
+    ...(original.snapshotVersion !== undefined && { snapshotVersion: original.snapshotVersion }),
+    ...(original.validateClientId && {
+      validateClientId: original.validateClientId.bind(original),
+    }),
+    ...(original.start && { start }),
+    ...(original.onReconnect && { onReconnect: original.onReconnect.bind(original) }),
+    ...(original.createSnapshot && { createSnapshot: original.createSnapshot.bind(original) }),
+    ...(original.handleOp && { handleOp: original.handleOp.bind(original) }),
+    ...(original.applySnapshot && { applySnapshot: original.applySnapshot.bind(original) }),
+    ...(original.validateSnapshot && {
+      validateSnapshot: original.validateSnapshot.bind(original),
+    }),
+    ...(original.migrateSnapshot && { migrateSnapshot: original.migrateSnapshot.bind(original) }),
+    ...(original.registerExtensionKinds && {
+      registerExtensionKinds: original.registerExtensionKinds.bind(original),
+    }),
+    ...(original.dispose && { dispose: original.dispose.bind(original) }),
+  };
+  return {
+    plugin,
+    attach() {
+      if (context && !running) start(context);
+    },
+    detach,
   };
 }

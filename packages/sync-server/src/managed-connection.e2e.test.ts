@@ -302,6 +302,60 @@ describe('managed sync connection (end-to-end)', () => {
     expect(peer.store.getById('seed-2')).toBeUndefined();
   }, 10000);
 
+  it('delivers a delete and an add made after a 4401 close before the new token is minted', async () => {
+    const valid = new Set<string>(['peer-token']);
+    const backend = new MemoryHubBackend();
+    const { server, port } = startServer(tokenAuthenticate(valid), { backend });
+    const peer = connectPeer(port, 'u-peer', 'peer-token');
+    peer.store.add({
+      ...createShape({ position: { x: 1, y: 1 }, size: { w: 2, h: 2 } }),
+      id: 'seed-1',
+    });
+    await waitFor(async () => (await backend.getRecord('R', 'seed-1'))?.kind === 'element');
+
+    const store = new ElementStore();
+    let allowMint = true;
+    let mintAttempts = 0;
+    let mints = 0;
+    const managed = startManaged({
+      port,
+      userId: 'u1',
+      store,
+      mint: () => {
+        mintAttempts += 1;
+        if (!allowMint) return null;
+        mints += 1;
+        const token = `t-${mints}`;
+        valid.add(token);
+        return token;
+      },
+      statuses: [],
+    });
+    await waitFor(() => managed.getStatus() === 'live');
+    await waitFor(() => store.getById('seed-1') !== undefined);
+
+    allowMint = false;
+    valid.delete('t-1');
+    const attemptsBefore = mintAttempts;
+    for (const ws of server.wss.clients) ws.terminate();
+    await waitFor(() => mintAttempts > attemptsBefore);
+
+    store.remove('seed-1');
+    store.add({
+      ...createShape({ position: { x: 9, y: 9 }, size: { w: 4, h: 4 } }),
+      id: 'gap-add',
+    });
+    allowMint = true;
+    await waitFor(() => managed.getStatus() === 'live');
+
+    await waitFor(async () => (await backend.getRecord('R', 'gap-add'))?.kind === 'element');
+    await waitFor(async () => (await backend.getRecord('R', 'seed-1'))?.kind !== 'element');
+    await waitFor(() => peer.store.getById('gap-add') !== undefined);
+    await waitFor(() => peer.store.getById('seed-1') === undefined);
+    expect(store.getById('gap-add')).toBeDefined();
+    expect(store.getById('seed-1')).toBeUndefined();
+  }, 10000);
+
   it('settles on denied after bounded consecutive authentication failures', async () => {
     let mints = 0;
     const { port } = startServer(() => null);
