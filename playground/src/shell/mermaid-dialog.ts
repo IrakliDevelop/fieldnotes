@@ -36,6 +36,7 @@ export function openMermaidDialog(
   text.spellcheck = false;
   text.placeholder = 'flowchart TD\n  A[Start] --> B{Ready?}';
   const error = document.createElement('p');
+  error.id = 'mermaid-dialog-error';
   error.className = 'mermaid-error';
   error.setAttribute('role', 'alert');
   const cancel = button('Cancel', 'button');
@@ -51,12 +52,26 @@ export function openMermaidDialog(
     dialog.remove();
     returnFocus?.focus();
   });
+  const clearError = (): void => {
+    error.textContent = '';
+    text.removeAttribute('aria-invalid');
+    text.removeAttribute('aria-describedby');
+  };
+  // Set on the next frame, so a repeated message is a new change that screen readers announce.
+  const showError = (message: string): void => {
+    text.setAttribute('aria-invalid', 'true');
+    text.setAttribute('aria-describedby', error.id);
+    requestAnimationFrame(() => {
+      error.textContent = message;
+    });
+  };
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    clearError();
     void importMermaid(viewport, text.value).then(
       ({ ids, ignored, approximated }) => {
         if (ids.length === 0) {
-          error.textContent = BUSY;
+          showError(BUSY);
           return;
         }
         const { store } = viewport;
@@ -77,10 +92,11 @@ export function openMermaidDialog(
         toast(notes.length ? `Diagram imported. ${notes.join(', ')}.` : 'Diagram imported');
       },
       (cause: unknown) => {
-        error.textContent =
+        showError(
           cause instanceof MermaidError
             ? `Line ${cause.line}, column ${cause.column}: ${cause.message}`
-            : `The diagram could not be drawn: ${String(cause)}`;
+            : `The diagram could not be drawn: ${String(cause)}`,
+        );
       },
     );
   });

@@ -20,6 +20,8 @@ const MIN_ARROW_LABEL = 24;
 const PARALLEL_BEND = 60;
 const LOOP_BEND = 30;
 const LOOP_REACH = 40;
+// Later parallel links and loops reuse the widest bend instead of growing without end.
+const MAX_BEND_STEPS = 5;
 
 const ESCAPES = new Map([
   ['&', '&amp;'],
@@ -69,7 +71,6 @@ export function flowchartSkeletons(
   chart: Flowchart,
   fontSize: number,
 ): { skeletons: ElementSkeleton[]; approximated: MermaidApproximation[] } {
-  const kinds = new Map(chart.nodes.map((n) => [n.id, kindOf(n.shape)]));
   const nodes = chart.nodes.map((n) => ({
     id: n.id,
     ...shapeSize(kindOf(n.shape), n.label, fontSize),
@@ -130,7 +131,7 @@ export function flowchartSkeletons(
     skeletons.push({
       type: 'shape',
       id: n.id,
-      shape: kinds.get(n.id),
+      shape: kindOf(n.shape),
       x: b.x,
       y: b.y,
       width: b.w,
@@ -171,7 +172,7 @@ export function flowchartSkeletons(
         type: 'arrow',
         from,
         to: { id: e.to.id },
-        bend: LOOP_BEND * (k + 1),
+        bend: LOOP_BEND * Math.min(k + 1, MAX_BEND_STEPS),
         ...style,
       });
       approximated.push({
@@ -193,7 +194,7 @@ export function flowchartSkeletons(
       type: 'arrow',
       from,
       to,
-      bend: side * PARALLEL_BEND * Math.ceil(k / 2),
+      bend: side * PARALLEL_BEND * Math.min(Math.ceil(k / 2), MAX_BEND_STEPS),
       ...style,
     });
     approximated.push({

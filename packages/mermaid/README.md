@@ -21,8 +21,8 @@ try {
 `importMermaid` parses and lays out the whole text before it touches the board, then inserts it
 with `viewport.createElements` as one undo step. Without `at` it centres the diagram on the current
 view; it does not move the camera. It also takes `select` from `InsertElementsOptions`, and
-`fontSize` for labels (16 by default). `ids` is empty when a gesture or transaction is open on the
-board.
+`fontSize` for labels: 16 by default, from 4 to 200, else it throws a `RangeError`. `ids` is
+empty when a gesture or transaction is open on the board.
 
 `parseMermaid(text, options)` returns the same result without a board:
 `{ kind, skeletons, ignored, approximated }`. Pass `skeletons` to `buildElements` or
@@ -39,8 +39,16 @@ board.
 
 ## What is listed instead of drawn as written
 
-`ignored` lists styling that was left out (`style`, `classDef`, `class`, `:::`, `linkStyle`,
-comments, directives, front matter, `accTitle`, `accDescr`, `title`).
+`ignored` lists what was left out, each with its line:
+
+- styling: `style`, `classDef`, `class`, `:::` and `linkStyle`
+- `%%` comments, `%%{...}%%` directives and front matter
+- `title`, `accTitle` and `accDescr`
+- `direction` inside a subgraph
+- invisible links (`~~~`); their nodes are kept
+- `click` callbacks, tooltips and targets, links that are not http, https or mailto, and clicks on
+  a node the diagram does not have
+- the `flowchart-elk` renderer name
 
 `approximated` lists what is drawn differently, each with its line:
 
@@ -54,4 +62,5 @@ comments, directives, front matter, `accTitle`, `accDescr`, `title`).
 ## Limits
 
 50,000 characters, 2,000 per line, 500 nodes, 1,000 links, 500 characters per label, 128 per id,
-subgraphs 8 deep. Text past a limit throws `MermaidError`.
+subgraphs 8 deep, and 20,000 bend points for links that span several ranks. Text past a limit
+throws `MermaidError`, as does a diagram with no nodes.

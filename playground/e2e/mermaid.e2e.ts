@@ -57,3 +57,37 @@ test('the open dialog has no axe violations', async ({ page }) => {
   await expect(dialog.getByRole('alert')).not.toBeEmpty();
   await expectNoAxeViolations(page, { include: ['.mermaid-dialog'] });
 });
+
+test('announces the same error again and marks the text invalid while it shows', async ({
+  page,
+}) => {
+  await gotoBlank(page);
+  const dialog = await openDialog(page);
+  const text = dialog.getByLabel('Flowchart text');
+  const alert = dialog.getByRole('alert');
+  await expect(text).not.toHaveAttribute('aria-invalid');
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { alertTexts: seen });
+    const target = document.querySelector('.mermaid-dialog [role="alert"]');
+    if (!target) throw new Error('no alert');
+    new MutationObserver(() => seen.push(target.textContent ?? '')).observe(target, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+  const message = 'Line 2, column 3: Unknown link "->"; use -->, ---, -.->, ==> or ~~~.';
+
+  await text.fill('flowchart TD\nA -> B');
+  await dialog.getByRole('button', { name: 'Import' }).click();
+  await expect(alert).toHaveText(message);
+  await dialog.getByRole('button', { name: 'Import' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { alertTexts: string[] }).alertTexts))
+    .toEqual([message, '', message]);
+  await expect(text).toHaveAttribute('aria-invalid', 'true');
+  const id = await alert.getAttribute('id');
+  expect(id).toBeTruthy();
+  await expect(text).toHaveAttribute('aria-describedby', id ?? '');
+});

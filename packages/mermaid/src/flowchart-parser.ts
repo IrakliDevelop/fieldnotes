@@ -171,7 +171,12 @@ export function parseFlowchart(text: string): Flowchart {
   };
   do readStatements(c, st.ignored, (c) => statement(c, st));
   while (nextLine(c));
-  return finish(st, direction);
+  const chart = finish(st, direction);
+  if (chart.nodes.length === 0) {
+    const message = 'The diagram has no nodes; add one, such as A --> B.';
+    failAt(header.index + 1, header.start + 1, message, header.keyword);
+  }
+  return chart;
 }
 
 function readDirection(c: Cursor): FlowDirection {
@@ -193,9 +198,12 @@ function statement(c: Cursor, st: State): void {
   const next = c.s[c.i];
   const spaced = next === undefined || next === ' ' || next === '\t' || next === ';';
   skipSpaces(c);
-  if (spaced && word === 'subgraph') return openSubgraph(c, st, start);
   // A keyword before a link or "&" names a node, so the link is kept.
   const linked = LINK_STARTS.some((prefix) => c.s.startsWith(prefix, c.i));
+  if (word === 'subgraph' && linked) {
+    fail(c, 'subgraph needs a name; it is a keyword and cannot be a node id.', word, start);
+  }
+  if (spaced && word === 'subgraph') return openSubgraph(c, st, start);
   if (spaced && !linked) {
     switch (word) {
       case 'end':

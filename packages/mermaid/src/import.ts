@@ -6,7 +6,7 @@ import type { MermaidApproximation, MermaidNotice } from './types';
 
 /** Options for `parseMermaid` and `importMermaid`. */
 export interface MermaidOptions {
-  /** Label font size in px; default 16. */
+  /** Label font size in px, from 4 to 200; default 16. */
   readonly fontSize?: number;
 }
 
@@ -25,15 +25,19 @@ export interface MermaidImport {
   readonly approximated: MermaidApproximation[];
 }
 
-/** Parses Mermaid text into laid-out skeletons; throws `MermaidError` for text it cannot keep. */
+/** Parses Mermaid text into laid-out skeletons; throws `RangeError` for a bad `fontSize` and `MermaidError` for text it cannot keep. */
 export function parseMermaid(text: string, options: MermaidOptions = {}): MermaidDiagram {
+  const fontSize = options.fontSize ?? 16;
+  if (!(Number.isFinite(fontSize) && fontSize >= 4 && fontSize <= 200)) {
+    throw new RangeError('fontSize must be a finite number from 4 to 200.');
+  }
   const header = readHeader(text);
   if (header.keyword === 'sequenceDiagram') {
     const message = 'Sequence diagrams are not supported yet; import a flowchart.';
     failAt(header.index + 1, header.start + 1, message, header.keyword);
   }
   const chart = parseFlowchart(text);
-  const { skeletons, approximated } = flowchartSkeletons(chart, options.fontSize ?? 16);
+  const { skeletons, approximated } = flowchartSkeletons(chart, fontSize);
   return { kind: 'flowchart', skeletons, ignored: chart.ignored, approximated };
 }
 

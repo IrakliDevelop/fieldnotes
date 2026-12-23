@@ -280,7 +280,7 @@ describe('parseFlowchart subgraphs', () => {
       { id: 's1', title: 'My [title]', framed: true, nodeIds: ['A'] },
     ],
     ['subgraph s; A; end; B', { id: 's', title: 's', framed: true, nodeIds: ['A'] }],
-    ['subgraph s\nend', { id: 's', title: 's', framed: true, nodeIds: [] }],
+    ['subgraph s\nend\nB', { id: 's', title: 's', framed: true, nodeIds: [] }],
   ])('reads %j', (text, expected) => {
     expect(parse(text).groups).toEqual([expected]);
   });
@@ -434,6 +434,13 @@ describe('parseFlowchart rejections', () => {
     ['%%{init: {}\nflowchart', 1, 1, '%%{'],
     ['flowchart\nclick A href x', 2, 14, 'x'],
     ['flowchart\nclick', 2, 6, ''],
+    ['flowchart TD', 1, 1, 'flowchart'],
+    ['%% c\n  graph LR\nsubgraph S\nend', 2, 3, 'graph'],
+    ['flowchart\nsubgraph S\nend\nsubgraph T\nend\nS --> T', 1, 1, 'flowchart'],
+    ['flowchart\nstyle A fill:#f00', 1, 1, 'flowchart'],
+    ['flowchart\nsubgraph --> B', 2, 1, 'subgraph'],
+    ['flowchart\nsubgraph-->B', 2, 1, 'subgraph'],
+    ['flowchart\nA --> B\nsubgraph & C', 3, 1, 'subgraph'],
   ])('rejects %j at line %i, column %i', (text, line, column, found) => {
     expect(rejection(text)).toMatchObject({ line, column, found });
   });
@@ -444,6 +451,8 @@ describe('parseFlowchart rejections', () => {
     ['flowchart\nA --> end', 'End'],
     ['flowchart\nA -> B', '-->'],
     ['flowchart\nsubgraph s\nA', 'end'],
+    ['flowchart TD', 'The diagram has no nodes; add one, such as A --> B.'],
+    ['flowchart\nsubgraph --> B', 'subgraph needs a name; it is a keyword and cannot be a node id'],
   ])('says what to do for %j', (text, part) => {
     expect(rejection(text).message).toContain(part);
   });

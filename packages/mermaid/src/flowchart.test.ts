@@ -148,6 +148,17 @@ describe('flowchart edges', () => {
     );
   });
 
+  it('stops growing the bends of parallel edges and self-loops after 5 steps', () => {
+    const links = Array.from({ length: 14 }, () => 'A --> B\nA --> A').join('\n');
+    const bends = arrows(build(links).elements).map((a) => a.bend);
+    expect(bends.filter((_, i) => i % 2 === 0)).toEqual([
+      0, 60, -60, 120, -120, 180, -180, 240, -240, 300, -300, 300, -300, 300,
+    ]);
+    expect(bends.filter((_, i) => i % 2 === 1)).toEqual([
+      30, 60, 90, 120, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150,
+    ]);
+  });
+
   it.each([
     ['TD', 1],
     ['LR', 0],
@@ -215,6 +226,19 @@ describe('flowchart groups', () => {
 });
 
 describe('parseMermaid', () => {
+  it.each([0, -1, NaN, Infinity, 1e6, 3.9, 200.1])(
+    'rejects font size %d with a RangeError before reading the text',
+    (fontSize) => {
+      expect(() => parseMermaid('pie', { fontSize })).toThrow(
+        new RangeError('fontSize must be a finite number from 4 to 200.'),
+      );
+    },
+  );
+
+  it.each([4, 200])('accepts font size %d', (fontSize) => {
+    expect(parseMermaid('flowchart\nA', { fontSize }).kind).toBe('flowchart');
+  });
+
   it('rejects a sequence diagram for now with its position', () => {
     const error = (() => {
       try {
