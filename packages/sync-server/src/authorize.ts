@@ -11,6 +11,7 @@ export interface AuthorizeContext {
   currentElement?: OwnedElement;
 }
 
+/** Authorizes element writes; a throw denies that op, corrects the sender and is reported as an `error` event. */
 export type Authorize = (ctx: AuthorizeContext) => boolean | Promise<boolean>;
 
 export interface AuthorizeLayerContext {
@@ -26,7 +27,8 @@ export interface AuthorizeLayerContext {
  * Authorizes layer-definition edits. Without a hook every room member may
  * edit the layer definitions `canReadLayer` lets it read. A denied edit is answered with an authoritative
  * hub correction to the sender only, so the sender's local ledger converges
- * back to the room state.
+ * back to the room state. A throw denies that op, corrects the sender and is reported as an
+ * `error` event.
  */
 export type AuthorizeLayer = (ctx: AuthorizeLayerContext) => boolean | Promise<boolean>;
 
@@ -92,7 +94,8 @@ export interface ResolveAudienceContext {
  * Decides the authoritative `audience` of an upserted element. The returned
  * value replaces whatever the client asserted (`undefined` clears the field)
  * before `authorize`, storage and relay, so a client can neither hide content
- * by tagging it nor reveal content by retagging it. Required with `canRead`;
- * a returned promise or other non-string rejects the op.
+ * by tagging it nor reveal content by retagging it. Required with `canRead`.
+ * A throw, a returned promise or other non-string denies that op, corrects the
+ * sender and is reported as an `error` event.
  */
 export type ResolveAudience = (ctx: ResolveAudienceContext) => string | undefined;

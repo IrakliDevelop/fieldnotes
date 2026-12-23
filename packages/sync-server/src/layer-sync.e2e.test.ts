@@ -145,6 +145,24 @@ describe('layer-definition sync (end-to-end)', () => {
     }
   }, 10000);
 
+  it('a layer past maxLayersPerRoom is refused and removed from the sender only', async () => {
+    const backend = new MemoryHubBackend();
+    const { port } = startServer({ backend, maxLayersPerRoom: 2 });
+    const dm = connectPeer(port, 'dm');
+    const peer = connectPeer(port, 'p1');
+    await waitFor(() => dm.received.some((m) => m.includes('"kind":"snapshot"')));
+
+    dm.client.publishLayerUpsert(layerDef('L1'));
+    dm.client.publishLayerUpsert(layerDef('L2'));
+    dm.client.publishLayerUpsert(layerDef('L3'));
+
+    await waitFor(() => dm.applied.has('L3'));
+    expect(dm.applied.get('L3')?.record).toEqual({ id: 'L3', version: 1, editor: 'hub' });
+    await waitFor(() => peer.applied.has('L2'));
+    expect(peer.applied.has('L3')).toBe(false);
+    expect(await backend.getLayerRecord('R', 'L3')).toBeUndefined();
+  }, 10000);
+
   it('a client that never opted in keeps element sync working amid layer traffic', async () => {
     const { port } = startServer();
 

@@ -266,6 +266,50 @@ describe('MemoryHubBackend', () => {
     expect(await backend.countElements('R')).toBe(0);
   });
 
+  describe('layer removals', () => {
+    const def = { id: 'L1', name: 'L', visible: true, locked: false, order: 1, opacity: 1 };
+    const live = (version: number) => ({ id: 'L1', version, editor: 'c', definition: def });
+    const removal = (version: number) => ({ id: 'L1', version, editor: 'c' });
+
+    it('keeps a removal until the retention passes, then drops it and stops counting it', async () => {
+      let now = 10_000;
+      const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1_000, now: () => now });
+      await backend.applyLayerRecord('R', removal(2));
+      now = 11_000;
+      expect(await backend.layerRecords('R')).toEqual([removal(2)]);
+      expect(await backend.countLayerRecords('R')).toBe(1);
+      now = 11_001;
+      expect(await backend.layerRecords('R')).toEqual([]);
+      expect(await backend.countLayerRecords('R')).toBe(0);
+    });
+
+    it('never expires a live layer', async () => {
+      let now = 0;
+      const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1_000, now: () => now });
+      await backend.applyLayerRecord('R', live(1));
+      now = 1_000_000;
+      expect(await backend.layerRecords('R')).toEqual([live(1)]);
+      expect(await backend.countLayerRecords('R')).toBe(1);
+    });
+
+    it('drops the removal stamp when the layer is re-created', async () => {
+      let now = 0;
+      const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1_000, now: () => now });
+      await backend.applyLayerRecord('R', removal(2));
+      await backend.applyLayerRecord('R', live(3));
+      now = 5_000;
+      expect(await backend.layerRecords('R')).toEqual([live(3)]);
+      expect(await backend.getLayerRecord('R', 'L1')).toEqual(live(3));
+    });
+
+    it('exposes the retention it applies', () => {
+      expect(new MemoryHubBackend({ tombstoneRetentionMs: 1_234 }).tombstoneRetentionMs).toBe(
+        1_234,
+      );
+      expect(new MemoryHubBackend().tombstoneRetentionMs).toBe(604_800_000);
+    });
+  });
+
   it.each([0, Number.NaN, -1, Infinity])('rejects tombstoneRetentionMs %s', (value) => {
     expect(() => new MemoryHubBackend({ tombstoneRetentionMs: value })).toThrow(
       new RangeError('tombstoneRetentionMs must be a positive finite number'),

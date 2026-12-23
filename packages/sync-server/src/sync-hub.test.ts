@@ -9,6 +9,7 @@ import {
   LEGACY_SYNC_PROTOCOL_VERSION,
   parseLegacyEnvelope,
   type BatchOp,
+  type LayerRecord,
   type SyncCapabilities,
   type SyncElement,
   type SyncOp,
@@ -3778,7 +3779,11 @@ describe('legacy hierarchy admission', () => {
         from: 'hub',
         op: {
           kind: 'capabilities',
-          capabilities: { ...createCurrentCapabilities([]), opBatching: 1 },
+          capabilities: {
+            ...createCurrentCapabilities([]),
+            opBatching: 1,
+            tombstoneRetentionMs: 604_800_000,
+          },
         },
       },
     ]);
@@ -4876,6 +4881,7 @@ describe('versioned element pipeline (D5)', () => {
 
 describe('element op batches', () => {
   const batching = { ...createCurrentCapabilities([]), opBatching: 1 as const };
+  const hubBatching = { ...batching, tombstoneRetentionMs: 604_800_000 };
   const shape = (id: string, version = 1, audience?: string): SyncElement => ({
     ...v2Shape({ position: { x: version, y: 0 }, size: { w: 1, h: 1 } }),
     id,
@@ -4904,7 +4910,7 @@ describe('element op batches', () => {
     const conn = makeConn('A', 'R');
     admit(hub, conn, batching, false);
     expect(frames(conn)).toEqual([
-      { from: 'hub', op: { kind: 'capabilities', capabilities: batching } },
+      { from: 'hub', op: { kind: 'capabilities', capabilities: hubBatching } },
     ]);
   });
 
@@ -4917,7 +4923,13 @@ describe('element op batches', () => {
     const conn = makeConn('A', 'R');
     admit(hub, conn, batching, false);
     expect(frames(conn)).toEqual([
-      { from: 'hub', op: { kind: 'capabilities', capabilities: createCurrentCapabilities([]) } },
+      {
+        from: 'hub',
+        op: {
+          kind: 'capabilities',
+          capabilities: { ...createCurrentCapabilities([]), tombstoneRetentionMs: 604_800_000 },
+        },
+      },
     ]);
   });
 
@@ -4930,7 +4942,7 @@ describe('element op batches', () => {
     const conn = makeConn('A', 'R');
     admit(hub, conn, batching, false);
     expect(frames(conn)).toEqual([
-      { from: 'hub', op: { kind: 'capabilities', capabilities: batching } },
+      { from: 'hub', op: { kind: 'capabilities', capabilities: hubBatching } },
     ]);
   });
 
@@ -6750,5 +6762,380 @@ describe('a throwing write hook denies its op', () => {
     ]);
     error.mockRestore();
     hub.close();
+  });
+});
+
+describe('layer record limits', () => {
+  const def = (id: string, name = id): Layer => ({
+    id,
+    name,
+    visible: true,
+    locked: false,
+    order: 0,
+    opacity: 1,
+  });
+  const create = (id: string, version = 1, name = id): SyncOp => ({
+    kind: 'layer-upsert',
+    layer: def(id, name),
+    version,
+    editor: 'ca',
+  });
+  const drop = (id: string, version: number): SyncOp => ({
+    kind: 'layer-remove',
+    id,
+    version,
+    editor: 'ca',
+  });
+  const elementOp: SyncOp = { kind: 'upsert', element: sampleEl() };
+  const frames = (conn: FakeConn) =>
+    conn.sent.map((m) => JSON.parse(m) as { from: string; op: SyncOp });
+
+  function room(options: SyncHubOptions = {}, backend = new MemoryHubBackend()) {
+    const published: string[] = [];
+    const bus = new InMemoryHubFanout();
+    const fanout: HubFanout = {
+      publish: (payload) => {
+        published.push(payload);
+        bus.publish(payload);
+      },
+      subscribe: (handler) => bus.subscribe(handler),
+    };
+    const events: unknown[] = [];
+    const hub = new SyncHub({
+      backend,
+      fanout,
+      instanceId: 'self',
+      onEvent: (event) => events.push(event),
+      ...options,
+    });
+    const a = admit(hub, makeConn('A', 'R'));
+    const b = admit(hub, makeConn('B', 'R'));
+    const send = (op: SyncOp) => hub.handleMessage('A', envelope('ca', op));
+    const fromFanout = (op: unknown) =>
+      bus.publish(JSON.stringify({ o: 'other', room: 'R', from: 'x', op }));
+    const quotas = () =>
+      events.filter((event) => (event as { type: string }).type === 'layer-quota');
+    return { hub, backend, a, b, send, fromFanout, published, events, quotas };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['two layer upserts', create('L1'), create('L2')],
+    ['two layer removes', drop('L1', 2), drop('L2', 2)],
+    ['a layer op after an element op', elementOp, create('L1')],
+    ['an element op after a layer op', create('L1'), elementOp],
+  ])('charges layer ops against the op budget: %s', async (_name, first, second) => {
+    vi.useFakeTimers();
+    const events: unknown[] = [];
+    const hub = new SyncHub({ opsPerSecond: 1, opBurst: 1, onEvent: (e) => events.push(e) });
+    const close = vi.fn();
+    admit(hub, { ...makeConn('A', 'R'), close });
+
+    await hub.handleMessage('A', envelope('ca', first));
+    expect(close).not.toHaveBeenCalled();
+    await hub.handleMessage('A', envelope('ca', second));
+
+    expect(close).toHaveBeenCalledWith(4408);
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'limit', kind: 'op-rate', connectionId: 'A', room: 'R' }),
+    );
+    hub.close();
+  });
+
+  it('refuses a new layer id past maxLayersPerRoom to the sender only', async () => {
+    const { hub, backend, a, b, send, published, quotas } = room({ maxLayersPerRoom: 2 });
+    await send(create('L1'));
+    await send(create('L2'));
+    a.sent.length = 0;
+    b.sent.length = 0;
+    published.length = 0;
+
+    await send(create('L3'));
+
+    expect(await backend.getLayerRecord('R', 'L3')).toBeUndefined();
+    expect(b.sent).toEqual([]);
+    expect(published).toEqual([]);
+    expect(frames(a)).toEqual([
+      { from: 'hub', op: { kind: 'layer-remove', id: 'L3', version: 1, editor: 'hub' } },
+    ]);
+    expect(quotas()).toEqual([
+      { type: 'layer-quota', connectionId: 'A', room: 'R', count: 2, at: expect.any(Number) },
+    ]);
+    hub.close();
+  });
+
+  it('updates, removes and re-creates stored ids at the cap', async () => {
+    const { hub, backend, b, send, quotas } = room({ maxLayersPerRoom: 2 });
+    await send(create('L1'));
+    await send(create('L2'));
+    b.sent.length = 0;
+
+    await send(create('L1', 2, 'renamed'));
+    await send(drop('L2', 2));
+    await send(create('L2', 3, 'back'));
+
+    expect(frames(b).map((f) => f.op)).toEqual([
+      create('L1', 2, 'renamed'),
+      drop('L2', 2),
+      create('L2', 3, 'back'),
+    ]);
+    expect(await backend.layerRecords('R')).toEqual([
+      { id: 'L1', version: 2, editor: 'ca', definition: def('L1', 'renamed') },
+      { id: 'L2', version: 3, editor: 'ca', definition: def('L2', 'back') },
+    ]);
+    expect(quotas()).toEqual([]);
+    hub.close();
+  });
+
+  it('bounds create/remove churn over new ids by the cap', async () => {
+    const { hub, backend, send } = room({ maxLayersPerRoom: 2 });
+    for (let i = 0; i < 10; i++) {
+      await send(create(`n${i}`));
+      await send(drop(`n${i}`, 2));
+    }
+    expect(await backend.layerRecords('R')).toEqual([
+      { id: 'n0', version: 2, editor: 'ca' },
+      { id: 'n1', version: 2, editor: 'ca' },
+    ]);
+    hub.close();
+  });
+
+  it.each([
+    ['below the cap', []],
+    ['at the cap', ['L1', 'L2']],
+  ])('ignores a layer-remove of an id with no record %s', async (_name, stored) => {
+    const { hub, backend, a, b, send, published, events } = room({ maxLayersPerRoom: 2 });
+    for (const id of stored) await send(create(id));
+    a.sent.length = 0;
+    b.sent.length = 0;
+    published.length = 0;
+    events.length = 0;
+
+    await send(drop('ghost', 7));
+
+    expect(await backend.getLayerRecord('R', 'ghost')).toBeUndefined();
+    expect(a.sent).toEqual([]);
+    expect(b.sent).toEqual([]);
+    expect(published).toEqual([]);
+    expect(events).toEqual([]);
+    hub.close();
+  });
+
+  it('stores a fanout removal of an unknown id below the cap only, and relays both', async () => {
+    const { hub, backend, b, send, fromFanout } = room({ maxLayersPerRoom: 2 });
+    await send(create('L1'));
+    b.sent.length = 0;
+
+    fromFanout(drop('Z1', 3));
+    await vi.waitFor(async () => expect(await backend.getLayerRecord('R', 'Z1')).toBeDefined());
+    fromFanout(drop('Z2', 3));
+    fromFanout(create('Z3'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(await backend.layerRecords('R')).toEqual([
+      { id: 'L1', version: 1, editor: 'ca', definition: def('L1') },
+      { id: 'Z1', version: 3, editor: 'ca' },
+    ]);
+    expect(frames(b).map((f) => f.op)).toEqual([drop('Z1', 3), drop('Z2', 3), create('Z3')]);
+    hub.close();
+  });
+
+  it('accepts a create at the cap once a stored removal has expired, without a snapshot', async () => {
+    let now = 0;
+    const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1000, now: () => now });
+    const { hub, b, send, quotas } = room({ maxLayersPerRoom: 2 }, backend);
+    await send(create('L1'));
+    await send(create('L2'));
+    await send(drop('L2', 2));
+    now = 1001;
+    b.sent.length = 0;
+
+    await send(create('L3'));
+
+    expect(frames(b).map((f) => f.op)).toEqual([create('L3')]);
+    expect(await backend.getLayerRecord('R', 'L3')).toBeDefined();
+    expect(quotas()).toEqual([]);
+    hub.close();
+  });
+
+  it('reads all layer records at most once per 10 s per room while refusing creates', async () => {
+    vi.useFakeTimers();
+    const backend = new MemoryHubBackend();
+    const { hub, send, quotas } = room({ maxLayersPerRoom: 2 }, backend);
+    await send(create('L1'));
+    await send(create('L2'));
+    const reads = vi.spyOn(backend, 'layerRecords');
+
+    for (let i = 0; i < 5; i++) await send(create(`x${i}`));
+    expect(reads).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(9_999);
+    await send(create('y'));
+    expect(reads).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    await send(create('z'));
+    expect(reads).toHaveBeenCalledTimes(2);
+
+    hub.removeConnection('A');
+    hub.removeConnection('B');
+    admit(hub, makeConn('A', 'R'));
+    await send(create('w'));
+    expect(reads).toHaveBeenCalledTimes(3);
+    expect(quotas()).toHaveLength(8);
+    hub.close();
+  });
+
+  it('refuses layer record 1001 by default', async () => {
+    const { hub, backend, send, quotas } = room();
+    for (let i = 0; i < 1001; i++) await send(create(`L${i}`));
+    expect(await backend.getLayerRecord('R', 'L999')).toBeDefined();
+    expect(await backend.getLayerRecord('R', 'L1000')).toBeUndefined();
+    expect(quotas()).toHaveLength(1);
+    hub.close();
+  });
+
+  it('accepts maxLayersPerRoom Infinity', async () => {
+    const { hub, backend, send, quotas } = room({ maxLayersPerRoom: Infinity });
+    for (let i = 0; i < 1001; i++) await send(create(`L${i}`));
+    expect(await backend.getLayerRecord('R', 'L1000')).toBeDefined();
+    expect(quotas()).toEqual([]);
+    hub.close();
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])('rejects maxLayersPerRoom %s', (value) => {
+    expect(() => new SyncHub({ maxLayersPerRoom: value })).toThrow(RangeError);
+  });
+
+  it('caps layers with a backend that has no layer methods', async () => {
+    const inner = new MemoryHubBackend();
+    const backend: HubBackend = {
+      snapshot: (r) => inner.snapshot(r),
+      getRecord: (r, id) => inner.getRecord(r, id),
+      applyElement: (r, write, expected) => inner.applyElement(r, write, expected),
+    };
+    const { hub, a, b, send, quotas } = room({ backend, maxLayersPerRoom: 2 });
+    await send(create('L1'));
+    await send(drop('L1', 2));
+    await send(create('L2'));
+    a.sent.length = 0;
+    b.sent.length = 0;
+
+    await send(create('L3'));
+
+    expect(b.sent).toEqual([]);
+    expect(frames(a)).toEqual([
+      { from: 'hub', op: { kind: 'layer-remove', id: 'L3', version: 1, editor: 'hub' } },
+    ]);
+    expect(quotas()).toHaveLength(1);
+    hub.close();
+  });
+
+  describe('unknown fields', () => {
+    const junk = 'j'.repeat(500_000);
+    const padded = {
+      kind: 'layer-upsert',
+      layer: { ...def('L1'), junk },
+      version: 1,
+      editor: 'ca',
+      junk,
+    };
+
+    it('drops them from the stored record, the relay, the fanout payload and snapshots', async () => {
+      const { hub, backend, a, b, published } = room();
+      await hub.handleMessage('A', JSON.stringify({ from: 'ca', op: padded }));
+      await hub.handleMessage('A', envelope('ca', { kind: 'request-snapshot' }));
+
+      expect(await backend.getLayerRecord('R', 'L1')).toEqual({
+        id: 'L1',
+        version: 1,
+        editor: 'ca',
+        definition: def('L1'),
+      });
+      expect(frames(b)).toEqual([{ from: 'A', op: create('L1') }]);
+      expect(published.join('')).not.toContain('jjj');
+      expect(published).toHaveLength(1);
+      expect(a.sent.join('')).not.toContain('jjj');
+      expect(a.sent.join('')).toContain('"layers"');
+      hub.close();
+    });
+
+    it('drops them from records already in the backend', async () => {
+      const backend = new MemoryHubBackend();
+      const definition = { ...def('L1'), junk };
+      const stored: LayerRecord = { id: 'L1', version: 5, editor: 'old', definition };
+      const stamped = { ...stored, removedAt: 3 };
+      await backend.applyLayerRecord('R', stamped);
+      const { hub, a, send } = room({}, backend);
+
+      await send(create('L1', 2));
+      await hub.handleMessage('A', envelope('ca', { kind: 'request-snapshot' }));
+
+      expect(frames(a).map((f) => f.op)).toEqual([
+        { kind: 'layer-upsert', layer: def('L1'), version: 5, editor: 'old' },
+        {
+          kind: 'snapshot',
+          to: 'ca',
+          elements: [],
+          layers: [{ id: 'L1', version: 5, editor: 'old', definition: def('L1') }],
+        },
+      ]);
+      hub.close();
+    });
+
+    it('stores a fanout op trimmed, and not at all for a new id at the cap', async () => {
+      const { hub, backend, b, send, fromFanout } = room({ maxLayersPerRoom: 2 });
+      await send(create('L0'));
+      b.sent.length = 0;
+      fromFanout(padded);
+      await vi.waitFor(async () => expect(await backend.getLayerRecord('R', 'L1')).toBeDefined());
+      fromFanout({ ...padded, layer: { ...def('L2'), junk } });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(await backend.layerRecords('R')).toEqual([
+        { id: 'L0', version: 1, editor: 'ca', definition: def('L0') },
+        { id: 'L1', version: 1, editor: 'ca', definition: def('L1') },
+      ]);
+      expect(b.sent.join('')).not.toContain('jjj');
+      expect(frames(b).map((f) => f.op)).toEqual([create('L1'), create('L2')]);
+      hub.close();
+    });
+  });
+
+  describe('capability frame', () => {
+    const capabilityReply = (backend?: HubBackend) => {
+      const hub = new SyncHub(backend ? { backend } : {});
+      const conn = admit(hub, makeConn('A', 'R'), createCurrentCapabilities([]), false);
+      hub.close();
+      return (JSON.parse(conn.sent[0] ?? '') as { op: { capabilities: SyncCapabilities } }).op
+        .capabilities;
+    };
+    const inner = new MemoryHubBackend();
+    const elementsOnly: HubBackend = {
+      snapshot: (r) => inner.snapshot(r),
+      getRecord: (r, id) => inner.getRecord(r, id),
+      applyElement: (r, write, expected) => inner.applyElement(r, write, expected),
+    };
+
+    it.each([
+      ['the default backend', undefined, 604_800_000],
+      ['a memory backend', new MemoryHubBackend({ tombstoneRetentionMs: 1234 }), 1234],
+      ['a backend without layer methods', elementsOnly, 604_800_000],
+      [
+        'a backend with layer methods but no retention',
+        {
+          ...elementsOnly,
+          layerRecords: (r: string) => inner.layerRecords(r),
+          getLayerRecord: (r: string, id: string) => inner.getLayerRecord(r, id),
+          applyLayerRecord: (r: string, record: LayerRecord) => inner.applyLayerRecord(r, record),
+        },
+        undefined,
+      ],
+    ])('advertises tombstoneRetentionMs from %s', (_name, backend, expected) => {
+      const capabilities = capabilityReply(backend);
+      expect(capabilities.tombstoneRetentionMs).toBe(expected);
+      expect('tombstoneRetentionMs' in capabilities).toBe(expected !== undefined);
+    });
   });
 });

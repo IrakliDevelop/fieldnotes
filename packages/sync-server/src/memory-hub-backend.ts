@@ -3,8 +3,8 @@ import type { ElementWrite, HubBackend, HubRecord, StoredTombstone } from './hub
 
 export class MemoryHubBackend implements HubBackend {
   private rooms = new Map<string, Map<string, HubRecord>>();
-  private roomLayers = new Map<string, Map<string, LayerRecord>>();
-  private readonly tombstoneRetentionMs: number;
+  private roomLayers = new Map<string, Map<string, { record: LayerRecord; removedAt?: number }>>();
+  readonly tombstoneRetentionMs: number;
   private readonly now: () => number;
 
   constructor(options: { tombstoneRetentionMs?: number; now?: () => number } = {}) {
@@ -25,7 +25,7 @@ export class MemoryHubBackend implements HubBackend {
     return r;
   }
 
-  private layers(room: string): Map<string, LayerRecord> {
+  private layers(room: string): Map<string, { record: LayerRecord; removedAt?: number }> {
     let r = this.roomLayers.get(room);
     if (!r) {
       r = new Map();
@@ -95,15 +95,29 @@ export class MemoryHubBackend implements HubBackend {
   }
 
   async layerRecords(room: string): Promise<LayerRecord[]> {
-    return [...this.layers(room).values()];
+    const layers = this.layers(room);
+    const cutoff = this.now() - this.tombstoneRetentionMs;
+    const records: LayerRecord[] = [];
+    for (const [id, { record, removedAt }] of layers) {
+      if (removedAt !== undefined && removedAt < cutoff) layers.delete(id);
+      else records.push(record);
+    }
+    return records;
   }
 
   async getLayerRecord(room: string, id: string): Promise<LayerRecord | undefined> {
-    return this.layers(room).get(id);
+    return this.layers(room).get(id)?.record;
   }
 
   async applyLayerRecord(room: string, record: LayerRecord): Promise<void> {
-    this.layers(room).set(record.id, record);
+    this.layers(room).set(
+      record.id,
+      record.definition ? { record } : { record, removedAt: this.now() },
+    );
+  }
+
+  async countLayerRecords(room: string): Promise<number> {
+    return this.layers(room).size;
   }
 
   async evictRoom(room: string): Promise<void> {

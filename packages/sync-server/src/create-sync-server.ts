@@ -30,6 +30,7 @@ import {
   DEFAULT_MAX_CONNECTIONS_PER_IP,
   DEFAULT_MAX_CONNECTIONS_PER_ROOM,
   DEFAULT_MAX_JSON_DEPTH,
+  DEFAULT_MAX_LAYERS_PER_ROOM,
   DEFAULT_MAX_MESSAGE_BYTES,
   DEFAULT_MAX_PENDING_AUTH_BYTES,
   DEFAULT_MAX_PENDING_AUTH_MESSAGES,
@@ -97,7 +98,7 @@ export interface CreateSyncServerOptions {
   bytesPerSecond?: number;
   /** Inbound byte spike allowance per connection; a frame larger than this is never admitted. */
   byteBurst?: number;
-  /** Sustained element ops per second per connection, each op of a batch counted; over budget closes 4408. */
+  /** Sustained element and layer ops per second per connection, each op of a batch counted; over budget closes 4408. */
   opsPerSecond?: number;
   /** Element op spike allowance per connection. */
   opBurst?: number;
@@ -130,6 +131,12 @@ export interface CreateSyncServerOptions {
    * (off). Approximate across server instances: two can both accept the last create.
    */
   maxElementsPerRoom?: number;
+  /**
+   * Layer records a room may hold, counting removed layers until their removal expires; a new
+   * layer past it is refused to its sender. Default 1000. Approximate across server instances,
+   * like `maxElementsPerRoom`.
+   */
+  maxLayersPerRoom?: number;
   shutdownGraceMs?: number;
   /** `port` mode only: answers `GET <healthPath>` with `stats()` as JSON, 503 while shutting down. */
   healthPath?: string;
@@ -233,6 +240,10 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     'maxElementsPerRoom',
     options.maxElementsPerRoom ?? Infinity,
   );
+  const maxLayersPerRoom = requirePositiveIntegerOrInfinity(
+    'maxLayersPerRoom',
+    options.maxLayersPerRoom ?? DEFAULT_MAX_LAYERS_PER_ROOM,
+  );
   if (options.authorize && !options.authenticate) {
     // Ownership authorization needs a stable userId; the anonymous default is
     // the per-socket connId, which changes on every reconnect.
@@ -283,6 +294,7 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     snapshotBurst: options.snapshotBurst,
     roomIdleTimeoutMs: options.roomIdleTimeoutMs,
     maxElementsPerRoom,
+    maxLayersPerRoom,
     onEvent: options.onEvent,
   });
   const emit = createEmitter(options.onEvent);
