@@ -216,3 +216,123 @@ describe('vtt:fog capability with a real viewport', () => {
     expect(viewport.renderHooks.minimap.isFailClosed()).toBe(true);
   });
 });
+
+describe('fog export hooks', () => {
+  const bounds = { x: 0, y: 0, w: 128, h: 128 };
+  // Default solid styles: player fog is opaque, editor fog lets the DM see through.
+  const fogColor = { player: '#0b1020', editor: 'rgba(30, 40, 60, 0.45)' };
+
+  afterEach(() => vi.restoreAllMocks());
+
+  function recordingContext() {
+    const fills: { style: unknown; rect: number[] }[] = [];
+    const ctx = {
+      fillStyle: '' as unknown,
+      save: vi.fn(),
+      restore: vi.fn(),
+      setTransform: vi.fn(),
+      scale: vi.fn(),
+      translate: vi.fn(),
+      fillRect(...rect: number[]) {
+        fills.push({ style: this.fillStyle, rect });
+      },
+    };
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, fills, raw: ctx };
+  }
+
+  function hooks(mode?: 'off' | 'editor' | 'player') {
+    const plugin = createFogPlugin();
+    const configured = configureContext();
+    const started = startContext();
+    plugin.configure?.(configured.context);
+    plugin.start?.(started.context);
+    if (mode) {
+      plugin.manager.initialize({ bounds, cellSize: 1 });
+      plugin.manager.setViewMode(mode);
+    }
+    const hook = (register: typeof configured.registrations.minimap) =>
+      register.mock.calls[0]?.[0]?.afterElements as (mapping: unknown) => void;
+    const { minimap, imageExport, svgExport } = configured.registrations;
+    return { minimap: hook(minimap), image: hook(imageExport), svg: hook(svgExport) };
+  }
+
+  function exportSvg(draw: (mapping: unknown) => void) {
+    const target = recordingContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(target.ctx);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AA');
+    const fragments: string[] = [];
+    const viewBox = { x: -10, y: -20, w: 300, h: 200 };
+    draw({ appendSvg: (fragment: string) => fragments.push(fragment), viewBox, rasterScale: 0.5 });
+    return { fills: target.fills, fragments, raw: target.raw };
+  }
+
+  it.each(['player', 'editor'] as const)(
+    'covers the hidden area with %s fog on the minimap, image and SVG',
+    (mode) => {
+      const drawn = hooks(mode);
+      const covered = [{ style: fogColor[mode], rect: [0, 0, 128, 128] }];
+
+      const minimap = recordingContext();
+      drawn.minimap({ ctx: minimap.ctx, scale: 0.25, offsetX: 3, offsetY: 4 });
+      expect(minimap.fills).toEqual(covered);
+      const dpr = devicePixelRatio;
+      expect(minimap.raw.setTransform).toHaveBeenCalledWith(
+        dpr * 0.25,
+        0,
+        0,
+        dpr * 0.25,
+        dpr * 3,
+        dpr * 4,
+      );
+      expect(minimap.raw.restore).toHaveBeenCalledOnce();
+
+      const image = recordingContext();
+      drawn.image({ ctx: image.ctx });
+      expect(image.fills).toEqual(covered);
+
+      const svg = exportSvg(drawn.svg);
+      expect(svg.fills).toEqual(covered);
+      expect(svg.raw.scale).toHaveBeenCalledWith(0.5, 0.5);
+      expect(svg.raw.translate).toHaveBeenCalledWith(10, 20);
+      expect(svg.fragments).toEqual([
+        '<image href="data:image/png;base64,AA" x="-10" y="-20" width="300" height="200" />',
+      ]);
+    },
+  );
+
+  it.each([
+    ['fog is off', 'off' as const],
+    ['no fog exists', undefined],
+  ])('draws nothing when %s', (_name, mode) => {
+    const drawn = hooks(mode);
+    const minimap = recordingContext();
+    drawn.minimap({ ctx: minimap.ctx, scale: 1, offsetX: 0, offsetY: 0 });
+    const image = recordingContext();
+    drawn.image({ ctx: image.ctx });
+    const svg = exportSvg(drawn.svg);
+    expect([minimap.fills, image.fills, svg.fills, svg.fragments]).toEqual([[], [], [], []]);
+  });
+
+  it.each([
+    [
+      'throws',
+      () =>
+        vi.fn(() => {
+          throw new Error('tainted');
+        }),
+    ],
+    // A non-data href would let the export load or run something other than the raster.
+    ['returns a non-data URL', () => vi.fn(() => 'javascript:alert(1)')],
+  ])('leaves the SVG without fog, and does not throw, when the canvas %s', (_name, make) => {
+    const drawn = hooks('player');
+    const fragments: string[] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(recordingContext().ctx);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(make());
+    drawn.svg({
+      appendSvg: (fragment: string) => fragments.push(fragment),
+      viewBox: { x: 0, y: 0, w: 1, h: 1 },
+      rasterScale: 1,
+    });
+    expect(fragments).toEqual([]);
+  });
+});

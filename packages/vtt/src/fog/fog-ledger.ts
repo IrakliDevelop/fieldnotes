@@ -14,11 +14,6 @@ export class FogLedger {
     return this.meta;
   }
 
-  getTile(x: number, y: number): FogTileRecord | undefined {
-    const record = this.tiles.get(tileKey(x, y));
-    return record?.data !== undefined ? record : undefined;
-  }
-
   getRecord(x: number, y: number): FogTileRecord | undefined {
     return this.tiles.get(tileKey(x, y));
   }
@@ -117,10 +112,6 @@ export class FogLedger {
       this.tiles.get(tileKey(record.x, record.y)) ??
       tombstone(record, this.meta.definition.generation)
     );
-  }
-
-  applyMetaAuthoritative(record: FogMetaRecord): void {
-    this.setMeta(record);
   }
 
   applyAuthoritative(record: FogTileRecord): boolean {

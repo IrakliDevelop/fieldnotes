@@ -4,10 +4,9 @@ import {
   getHexCenters,
   getSquareGridLines,
   renderHexGrid,
-  renderHexGridTiled,
   renderSquareGrid,
 } from './grid-renderer';
-import type { HexGridTile, VisibleBounds } from './grid-renderer';
+import type { VisibleBounds } from './grid-renderer';
 
 const CELL = 40;
 const SQRT3 = Math.sqrt(3);
@@ -171,9 +170,9 @@ describe('renderHexGrid', () => {
 
 function countingContext(): {
   ctx: CanvasRenderingContext2D;
-  calls: { moveTo: number; drawImage: number };
+  calls: { moveTo: number };
 } {
-  const calls = { moveTo: 0, drawImage: 0 };
+  const calls = { moveTo: 0 };
   const noop = (): void => undefined;
   const ctx = {
     save: noop,
@@ -184,19 +183,12 @@ function countingContext(): {
     moveTo: () => {
       calls.moveTo++;
     },
-    drawImage: () => {
-      calls.drawImage++;
-    },
     globalAlpha: 1,
   } as unknown as CanvasRenderingContext2D;
   return { ctx, calls };
 }
 
 const BOARD_2000: VisibleBounds = { minX: 0, minY: 0, maxX: 2000, maxY: 2000 };
-
-function tile(size: number): HexGridTile {
-  return { canvas: {} as HTMLCanvasElement, tileW: size, tileH: size };
-}
 
 describe('grid caps', () => {
   it('getSquareGridLines keeps 10,000 lines per axis and drops 10,001', () => {
@@ -241,16 +233,6 @@ describe('grid caps', () => {
       expect(calls.moveTo).toBe(389_270);
     },
   );
-
-  it('renderHexGridTiled draws every tile under the cap and none over it', () => {
-    const under = countingContext();
-    renderHexGridTiled(under.ctx, BOARD_2000, 0, tile(10));
-    expect(under.calls.drawImage).toBe(203 * 203);
-
-    const over = countingContext();
-    renderHexGridTiled(over.ctx, BOARD_2000, 0, tile(1));
-    expect(over.calls.drawImage).toBe(0);
-  });
 });
 
 // Each of these loops forever on the unbounded loops, so they only run against the counted ones.
@@ -283,12 +265,6 @@ describe('grid float extremes', () => {
     const { ctx, calls } = countingContext();
     renderHexGrid(ctx, bounds, 12, orientation, '#000', 1, 1);
     expect(calls.moveTo).toBe(0);
-  });
-
-  it('renderHexGridTiled draws nothing for inverted bounds with one huge axis', () => {
-    const { ctx, calls } = countingContext();
-    renderHexGridTiled(ctx, { minX: 1e300, minY: 0, maxX: 0, maxY: 1e300 }, 0, tile(10));
-    expect(calls.drawImage).toBe(0);
   });
 
   it.each(['pointy', 'flat'] as const)('a tiny %s cellSize gives no hexes', (orientation) => {

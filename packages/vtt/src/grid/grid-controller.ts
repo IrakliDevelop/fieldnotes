@@ -28,8 +28,10 @@ export interface GridControllerDeps {
   recorder: HistoryRecorderLike;
   requestRender: () => void;
   getActiveLayerId: () => string;
-  toolContext: ToolContext;
-  defaultGridSize: number;
+  /** @deprecated Never read. */
+  toolContext?: ToolContext;
+  /** @deprecated Never read. */
+  defaultGridSize?: number;
   elementRegistry: ElementRegistry;
   constraintService?: ConstraintServiceProxy;
 }
@@ -37,10 +39,13 @@ export interface GridControllerDeps {
 export class GridController {
   private readonly listeners = new Set<(info: GridInfo | null) => void>();
   private readonly constraintService: GridConstraintService;
+  private mutating = false;
+  private lastSent: GridInfo | null;
 
   constructor(private readonly deps: GridControllerDeps) {
     this.constraintService = new GridConstraintService(() => this.getInfo());
     deps.constraintService?.setImplementation(this.constraintService);
+    this.lastSent = this.getInfo();
   }
 
   add(input: {
@@ -51,19 +56,14 @@ export class GridController {
     strokeWidth?: number;
     opacity?: number;
   }): string {
-    const existing = this.getGridEnvelope();
-    this.deps.recorder.begin();
-    if (existing) {
-      this.deps.store.remove(existing.id);
-    }
-    const grid = createGrid({ ...input, layerId: this.deps.getActiveLayerId() });
     const adapter = this.deps.elementRegistry.getAdapter('vtt:grid');
     if (!adapter) throw new Error('GridController requires the vtt:grid element definition');
-    const envelope = adapter.wrap(grid);
-    this.deps.store.add(envelope);
-    this.deps.recorder.commit();
-    this.deps.requestRender();
-    this.syncContext();
+    const existing = this.getGridEnvelope();
+    const grid = createGrid({ ...input, layerId: this.deps.getActiveLayerId() });
+    this.mutate(() => {
+      if (existing) this.deps.store.remove(existing.id);
+      this.deps.store.add(adapter.wrap(grid));
+    });
     return grid.id;
   }
 
@@ -84,21 +84,13 @@ export class GridController {
     if (!adapter) throw new Error('GridController requires the vtt:grid element definition');
     const wrapped = adapter.wrap(updated);
     const newEnvelope = { ...wrapped, data: { ...envelope.data, ...wrapped.data } };
-    this.deps.recorder.begin();
-    this.deps.store.update(envelope.id, newEnvelope);
-    this.deps.recorder.commit();
-    this.deps.requestRender();
-    this.syncContext();
+    this.mutate(() => this.deps.store.update(envelope.id, newEnvelope));
   }
 
   remove(): void {
     const envelope = this.getGridEnvelope();
     if (!envelope) return;
-    this.deps.recorder.begin();
-    this.deps.store.remove(envelope.id);
-    this.deps.recorder.commit();
-    this.deps.requestRender();
-    this.syncContext();
+    this.mutate(() => this.deps.store.remove(envelope.id));
   }
 
   getInfo(): GridInfo | null {
@@ -125,6 +117,27 @@ export class GridController {
     this.notify();
   }
 
+  /** @internal Notifies only when the grid info differs from the last one sent; ignored during add, update and remove. */
+  syncIfChanged(): void {
+    if (this.mutating) return;
+    const info = this.getInfo();
+    if (!sameInfo(info, this.lastSent)) this.send(info);
+  }
+
+  private mutate(change: () => void): void {
+    this.deps.recorder.begin();
+    this.mutating = true;
+    try {
+      change();
+    } finally {
+      // A throwing change still leaves no open step, and listeners hear what did apply.
+      this.deps.recorder.commit();
+      this.mutating = false;
+      this.deps.requestRender();
+      this.notify();
+    }
+  }
+
   private getGridEnvelope(): ExtensionElementEnvelope | null {
     const extensionElements = this.deps.store.getElementsByType('extension');
     return (
@@ -143,9 +156,23 @@ export class GridController {
     return gridElementTypeDefinition.unwrap(envelope);
   }
   private notify(): void {
-    const info = this.getInfo();
+    this.send(this.getInfo());
+  }
+
+  private send(info: GridInfo | null): void {
+    this.lastSent = info;
     for (const listener of this.listeners) {
       listener(info);
     }
   }
+}
+
+function sameInfo(a: GridInfo | null, b: GridInfo | null): boolean {
+  if (a === null || b === null) return a === b;
+  return (
+    a.gridType === b.gridType &&
+    a.hexOrientation === b.hexOrientation &&
+    a.cellSize === b.cellSize &&
+    a.cellRadius === b.cellRadius
+  );
 }

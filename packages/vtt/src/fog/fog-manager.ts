@@ -124,11 +124,6 @@ export class FogManager {
     });
   }
 
-  /** Restores a historical visual state without reusing its causal generation id. */
-  restoreHistoryState(state: FogStateV1 | null): void {
-    this.loadState(this.withFreshGeneration(state));
-  }
-
   /** @internal Replays a reset command's state unless another change came after the command. */
   replayState(serial: number, to: FogStateV1 | null): void {
     if (serial <= Math.max(this.barrier, this.lastForeign)) {
@@ -293,18 +288,6 @@ export class FogManager {
       kind: 'tiles',
       tiles: patch.tiles.map((t) => ({ x: t.x, y: t.y })),
       origin: meta?.origin,
-    });
-  }
-
-  applyTilesDirect(tiles: readonly FogTileV1[]): void {
-    if (!this.state) return;
-
-    const before = this.state;
-    this.state = applyRasterResult(before, { changed: tiles, noop: false });
-    this.noteForeign(before, this.state);
-    this.notifyChange({
-      kind: 'tiles',
-      tiles: tiles.map((t) => ({ x: t.x, y: t.y })),
     });
   }
 

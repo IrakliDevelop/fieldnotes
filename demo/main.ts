@@ -51,8 +51,9 @@ import {
   registerVttElementTypes,
   createFogPlugin,
   FogTool,
+  createGridPlugin,
+  GridControllerKey,
   TemplateTool,
-  GridController,
   createGrid,
   gridElementTypeDefinition,
   MovementTracker,
@@ -112,23 +113,17 @@ const fogPlugin = createFogPlugin({
 const viewport = new Viewport(container, {
   background: { pattern: 'dots', spacing: 24 },
   theme: queryTheme ?? { base: 'light', tokens: { pattern: '#c0c0c0' } },
-  plugins: [fogPlugin, ...defaultFeatures(), minimapFeature()],
+  plugins: [fogPlugin, createGridPlugin(), ...defaultFeatures(), minimapFeature()],
   onImageError: ({ src }) => {
     console.warn('Image failed to load:', src);
     showToast('image-error-toast', 'Image failed to load');
   },
 });
 
-const gridController = new GridController({
-  store: viewport.store,
-  recorder: viewport.historyRecorder,
-  requestRender: () => viewport.requestRender(),
-  getActiveLayerId: () => viewport.layerManager.activeLayerId,
-  toolContext: viewport.toolContext,
-  defaultGridSize: 24,
-  elementRegistry: viewport.elementRegistry,
-  constraintService: viewport.constraintProxy,
-});
+const gridService = viewport.getService(GridControllerKey);
+if (!gridService) throw new Error('Missing grid plugin');
+// A separate const keeps the narrowed type inside hoisted functions.
+const gridController = gridService;
 
 const searchParams = new URLSearchParams(location.search);
 const sampleParam = searchParams.has('sample');

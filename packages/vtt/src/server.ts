@@ -114,7 +114,8 @@ export interface FogAuthorizationContext {
 export interface FogServerPluginOptions {
   /**
    * Decides whether a member may write fog. A conceal request is judged as a fog-patch hiding the
-   * named cells, with `current` showing them revealed.
+   * named cells, with `current` showing them revealed. `current` is undefined for a room without
+   * fog and for stored fog that cannot be read.
    */
   authorize?(context: FogAuthorizationContext): boolean | Promise<boolean>;
   /** Lets every room member write fog. Cannot be combined with `authorize`. */
@@ -125,7 +126,11 @@ export interface FogServerPluginOptions {
    * fog-patch whose tile data is the mask; the viewer receives it only if returned unchanged.
    */
   filterOp?(op: FogOp, viewer: FogViewer): FogOp | null;
-  /** Turns on withholding elements fully under fog; true lets `viewer` receive `element` anyway. */
+  /**
+   * Turns on withholding elements fully under fog; true lets `viewer` receive `element` anyway.
+   * When the fog backend has `read` and the stored fog cannot be read, only viewers it exempts
+   * receive elements; a backend that wraps another one must pass `read` on.
+   */
   seesUnderFog?(viewer: FogViewer, element: SyncElement): boolean;
 }
 
@@ -177,12 +182,19 @@ export function createFogServerPlugin(options: FogServerPluginOptions = {}): Ser
     backendPlugin: (key) => backend.getService?.(key),
   });
   const gates = new Map<string, { key: string; gate: ElementReadGate }>();
+  const readFog = async (room: string, backend: HubBackend) => {
+    const service = backend.getService?.(FogBackendServiceKey);
+    if (!service) return ledger(room).snapshot();
+    return service.read ? service.read(room) : service.snapshot(room);
+  };
   const elementReadGate = async (room: string, backend: HubBackend): Promise<ElementReadGate> => {
-    const data = await snapshot(snapshotContext(room, backend));
-    const tiles = [...(data?.tiles ?? [])]
+    const data = await readFog(room, backend);
+    const unreadable = data === 'unreadable';
+    const fog = unreadable ? undefined : data;
+    const tiles = [...(fog?.tiles ?? [])]
       .sort((a, b) => a.x - b.x || a.y - b.y)
       .map((tile) => [tile.x, tile.y, tile.version, tile.editor]);
-    const key = JSON.stringify([data?.meta.version, data?.meta.editor, tiles]);
+    const key = JSON.stringify([unreadable, fog?.meta.version, fog?.meta.editor, tiles]);
     const cached = gates.get(room);
     if (cached?.key === key) return cached.gate;
     const gate: ElementReadGate = (element, viewer) => {
@@ -191,7 +203,9 @@ export function createFogServerPlugin(options: FogServerPluginOptions = {}): Ser
       } catch {
         // A throwing host hook exempts nobody.
       }
-      return !data || !isElementCoveredByFog(data, element);
+      // Fog that cannot be read might hide anything, so it hides everything.
+      if (unreadable) return false;
+      return !fog || !isElementCoveredByFog(fog, element);
     };
     gates.set(room, { key, gate });
     return gate;

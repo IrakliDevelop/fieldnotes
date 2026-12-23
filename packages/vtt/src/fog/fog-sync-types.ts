@@ -173,18 +173,6 @@ export interface FogSyncControllerOptions {
   clientId: string;
   manager: FogSyncManager;
   preserveLocalWhenRemoteMissing?: boolean;
-  /** Restore session state from a previous controller (across reconnects). */
-  sessionSnapshot?: FogSyncSessionSnapshot;
-}
-
-/** Serializable session state for cross-reconnect persistence. */
-export interface FogSyncSessionSnapshot {
-  readonly hubKnown: boolean;
-  readonly pendingMeta?: FogMetaRecord;
-  readonly pendingTiles: readonly FogTileRecord[];
-  readonly metaMustReplay: boolean;
-  readonly mustReplayTileKeys: readonly string[];
-  readonly pendingState: FogStateV1 | null;
 }
 
 /** Fog op shapes emitted by the controller via the `sendOp` event. */

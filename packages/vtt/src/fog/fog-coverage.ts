@@ -2,7 +2,7 @@ import { getElementBounds } from '@fieldnotes/core';
 import type { Bounds } from '@fieldnotes/core';
 import type { SyncElement } from '@fieldnotes/sync';
 import { movementRecordTypeDefinition } from '../movement/movement-record';
-import { templateElementTypeDefinition } from '../template/template-definition';
+import { getTemplateBounds, unwrapTemplate, validateTemplateData } from '../template/template-data';
 import type { FogSnapshot } from './fog-sync-types';
 import { decodeBase64, isTileAllValue } from './tile-codec';
 import { FOG_TILE_CELLS } from './types';
@@ -125,10 +125,8 @@ export function isElementCoveredByFog(snapshot: FogSnapshot, element: SyncElemen
     return bounds !== null && isCoveredByFog(snapshot, bounds);
   }
   if (element.extensionType === 'vtt:template') {
-    const template = templateElementTypeDefinition;
-    if (!template.validateData(element.data)) return false;
-    const bounds = template.bounds(template.unwrap(element));
-    return bounds !== null && isCoveredByFog(snapshot, bounds);
+    if (!validateTemplateData(element.data)) return false;
+    return isCoveredByFog(snapshot, getTemplateBounds(unwrapTemplate(element)));
   }
   if (element.extensionType === 'vtt:movement') {
     if (!movementRecordTypeDefinition.validateData(element.data)) return false;

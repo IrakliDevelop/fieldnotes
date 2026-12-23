@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FogProceduralStyle, FogSolidStyle } from './fog-style';
-import { fogStyleCacheKey, resolveFogStyle } from './fog-style';
+import { resolveFogStyle } from './fog-style';
 
 describe('resolveFogStyle', () => {
   const DEFAULT = '#111111';
@@ -163,43 +163,5 @@ describe('resolveFogStyle', () => {
       DEFAULT,
     );
     expect(result.kind === 'procedural' && result.tint).toBe('#ffffff');
-  });
-});
-
-describe('fogStyleCacheKey', () => {
-  it('produces different keys for solid vs procedural', () => {
-    const solid = fogStyleCacheKey({ kind: 'solid', color: '#000' });
-    const proc = fogStyleCacheKey({
-      kind: 'procedural',
-      backdrop: '#000',
-      tint: '#000',
-      opacity: 0.6,
-      scale: 256,
-      seed: 0,
-      detail: 2,
-    });
-    expect(solid).not.toBe(proc);
-  });
-
-  it('produces different keys for different seeds', () => {
-    const a = fogStyleCacheKey({
-      kind: 'procedural',
-      backdrop: '#000',
-      tint: '#000',
-      opacity: 0.6,
-      scale: 256,
-      seed: 0,
-      detail: 2,
-    });
-    const b = fogStyleCacheKey({
-      kind: 'procedural',
-      backdrop: '#000',
-      tint: '#000',
-      opacity: 0.6,
-      scale: 256,
-      seed: 1,
-      detail: 2,
-    });
-    expect(a).not.toBe(b);
   });
 });

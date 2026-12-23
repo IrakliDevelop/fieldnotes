@@ -3,7 +3,6 @@ import {
   encodeBase64,
   decodeBase64,
   createTileBytes,
-  getBit,
   setBit,
   isTileAllValue,
   isTileBase,
@@ -17,6 +16,7 @@ import {
 } from './tile-codec';
 import type { FogDefinitionV1, FogStateV1, FogTileV1 } from './types';
 import { FOG_TILE_CELLS, FOG_MAX_TILES } from './types';
+import { getBit } from '../test-support/get-bit';
 
 function makeDef(overrides: Partial<FogDefinitionV1> = {}): FogDefinitionV1 {
   return {

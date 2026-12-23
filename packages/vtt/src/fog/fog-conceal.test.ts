@@ -9,9 +9,10 @@ import { createFogClientPlugin } from '../sync';
 import { createFogServerPlugin } from '../server';
 import type { FogAuthorizationContext, FogOp, FogServerPluginOptions } from '../server';
 import { FogManager } from './fog-manager';
-import { createTileBytes, decodeBase64, encodeBase64, getBit, setBit } from './tile-codec';
+import { createTileBytes, decodeBase64, encodeBase64, setBit } from './tile-codec';
 import type { FogTileRecord } from './fog-sync-types';
 import type { FogChangeEvent, FogRegion } from './types';
+import { getBit } from '../test-support/get-bit';
 
 const KIND = 'vtt:fog-conceal';
 const BOUNDS = { x: 0, y: 0, w: 256, h: 128 };
