@@ -84,14 +84,14 @@ export class LayerLedger {
   }
 
   /**
-   * Forgets removals older than the retention and, after an absence of at least 0.9 of it, live
-   * records the relay had and the snapshot lacks, which the relay removed; returns those.
+   * Forgets removals older than the retention that the snapshot lacks and, after an absence of at
+   * least 0.9 of it, live records the relay had and the snapshot lacks; returns the live ones.
    */
   forgetRemovedWhileAway(snapshotIds: ReadonlySet<string>, retentionMs: number): LayerRecord[] {
     if (this.lastRelayContact === undefined) return [];
     const now = Date.now();
     for (const [id, at] of this.removedAt) {
-      if (now - at > retentionMs) this.forget(id);
+      if (now - at > retentionMs && !snapshotIds.has(id)) this.forget(id);
     }
     if (now - this.lastRelayContact < 0.9 * retentionMs) return [];
     const forgotten: LayerRecord[] = [];

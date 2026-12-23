@@ -170,9 +170,19 @@ describe('LayerLedger relay memory', () => {
     ledger.applyRemote({ id: 'young', version: 2, editor: 'B' });
     vi.setSystemTime(1001);
 
-    expect(ledger.forgetRemovedWhileAway(new Set(['old', 'young']), R)).toEqual([]);
+    expect(ledger.forgetRemovedWhileAway(new Set(), R)).toEqual([]);
     expect(ledger.get('old')).toBeUndefined();
     expect(ledger.get('young')).toEqual({ id: 'young', version: 2, editor: 'B' });
+  });
+
+  it('keeps a removal older than the retention while the snapshot carries its id', () => {
+    const ledger = new LayerLedger();
+    ledger.noteRelayContact();
+    ledger.recordRemove('old', 'A');
+    vi.setSystemTime(1001);
+
+    expect(ledger.forgetRemovedWhileAway(new Set(['old']), R)).toEqual([]);
+    expect(ledger.get('old')).toEqual({ id: 'old', version: 1, editor: 'A' });
   });
 
   it('keeps a create the relay refused and that was re-created while away', () => {

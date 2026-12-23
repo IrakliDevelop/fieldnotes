@@ -928,7 +928,7 @@ describe('SyncClient layers removed while away', () => {
       caps?: Record<string, unknown>;
       from?: string;
       ledger?: LayerLedger;
-      firstSnapshot?: 'reconcile';
+      firstSnapshot?: 'merge';
     } = {},
   ) {
     const ledger = options.ledger ?? new LayerLedger();
@@ -1093,6 +1093,24 @@ describe('SyncClient layers removed while away', () => {
     expect(c.layerOps(afterAnswer)).toEqual([]);
   });
 
+  it('sends an offline removal older than R when the snapshot still carries the layer', () => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')]);
+    c.leave(0);
+    c.client.publishLayerRemove('L');
+    const sinceRemove = c.updates.length;
+
+    vi.advanceTimersByTime(R + 1);
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([live('L')]);
+
+    expect(c.layerOps(atSnapshot)).toEqual(['remove:L@2']);
+    expect(c.ledger.get('L')).toEqual({ id: 'L', version: 2, editor: 'A' });
+    expect(c.updates.slice(sinceRemove).filter(({ record }) => record.definition)).toEqual([]);
+  });
+
   it('counts frames while joined as contact, but not frames before the reconcile snapshot', () => {
     const c = layerSetup();
     c.admit();
@@ -1121,7 +1139,7 @@ describe('SyncClient layers removed while away', () => {
     first.client.stop();
     vi.advanceTimersByTime(R);
 
-    const next = layerSetup({ ledger: first.ledger, firstSnapshot: 'reconcile' });
+    const next = layerSetup({ ledger: first.ledger, firstSnapshot: 'merge' });
     next.admit();
     next.snapshot([]);
 

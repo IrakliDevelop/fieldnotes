@@ -446,10 +446,7 @@ export class SyncClient {
     op: Extract<SyncOp, { kind: 'layer-upsert' | 'layer-remove' }>,
   ): void {
     if (!this.layerLedger) return; // not opted in — new traffic is ignored entirely
-    const record: LayerRecord =
-      op.kind === 'layer-upsert'
-        ? { id: op.layer.id, version: op.version, editor: op.editor, definition: op.layer }
-        : { id: op.id, version: op.version, editor: op.editor };
+    const record = layerOpRecord(op);
     if (this.peerIsHub) this.layerLedger.markRelayRecord(record);
     if (from === HUB_FROM) {
       // Hub correction (stale or denied edit): authoritative, beats the ledger.
@@ -1153,6 +1150,8 @@ export class SyncClient {
   }
 }
 
+function layerOpRecord(op: Extract<SyncOp, { kind: 'layer-upsert' | 'layer-remove' }>): LayerRecord;
+function layerOpRecord(op: SyncOp): LayerRecord | undefined;
 function layerOpRecord(op: SyncOp): LayerRecord | undefined {
   if (op.kind === 'layer-upsert') {
     return { id: op.layer.id, version: op.version, editor: op.editor, definition: op.layer };
