@@ -8,14 +8,14 @@ Roadmap: M1
 Nothing in this repository used these names.
 
 - `@fieldnotes/vtt`: `createHexGridTile`, `renderHexGridTiled` and the type `HexGridTile` are gone. Use `renderHexGrid`.
-- `@fieldnotes/vtt`: `FogManager.applyTilesDirect` and `FogManager.restoreHistoryState` are gone. Use `applyPatchDirect` and `loadState`.
+- `@fieldnotes/vtt`: `FogManager.applyTilesDirect` and `FogManager.restoreHistoryState` are gone. Use `applyPatchDirect({ tiles })`, and `loadState(state)` with a new `definition.generation`: `restoreHistoryState` made a new one each time.
 - `@fieldnotes/vtt`: the option `FogSyncControllerOptions.sessionSnapshot` and the type `FogSyncSessionSnapshot` are gone, with `FogSyncController.isEnabled` and `FogSyncController.snapshotSession` in `@fieldnotes/vtt/sync`. Keep one `createFogClientPlugin` for as long as the client id lives instead: it remembers edits made while disconnected.
 - `@fieldnotes/vtt/server`: `FogLedger.getTile` and `FogLedger.applyMetaAuthoritative` are gone, also on the ledger that `FogSyncController.getLedger()` returns. Read tiles from `snapshot()`.
 
 ## Added
 
-- `createGridPlugin()` builds the `GridController` of a viewport. Get it with `viewport.getService(GridControllerKey)`. Its `onChange` listeners also hear about a grid that changed through undo, a loaded board or another member. `new GridController({...})` still works, so no host has to move.
-- `FogBackendService` may have a `read(room)` method that answers `'unreadable'` when the relay cannot tell from the stored fog what is hidden. Without it, a custom backend works as before.
+- `createGridPlugin()` builds the `GridController` of a viewport. Get it with `viewport.getService(GridControllerKey)`. Its `onChange` listeners also hear about a grid that changed through undo, a loaded board or another member. Undoing a replaced grid calls them twice: with `null`, then with the old grid. `new GridController({...})` still works, so no host has to move.
+- `FogBackendService` may have a `read(room)` method that answers `'unreadable'` when the relay cannot tell from the stored fog what is hidden. The type is in `@fieldnotes/vtt/redis`. A backend without `read` works as before, so it does not get the two damaged-fog fixes below.
 
 ## Changed
 
@@ -32,6 +32,13 @@ Nothing in this repository used these names.
 - A grid change that threw left its undo step open, so the next edit was undone together with it.
 
 ## Upgrade order
+
+- The fog fixes work in each relay on its own. With several relays on one Redis, players on a relay that still runs the old version can receive hidden elements, so upgrade all of them.
+- A host that wraps the Redis `FogBackendService` in an object of its own, as Rollkeeper's relay does, has to pass `read` on. Without it, damaged fog still shows players hidden elements once the host sets `seesUnderFog`:
+
+  ```ts
+  read: (room) => (inner.read ? inner.read(room) : inner.snapshot(room)),
+  ```
 
 - Only for relays that load vtt with `require` and keep fog in Redis: restart all relay instances together, then have the game master set the fog up again. Redis holds no fog for those rooms yet, or old fog from an earlier setup, and until the fog is set up again `seesUnderFog` withholds nothing.
 
