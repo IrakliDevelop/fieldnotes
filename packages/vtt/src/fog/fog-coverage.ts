@@ -93,8 +93,12 @@ export function isCoveredByFog(snapshot: FogSnapshot, bounds: Bounds): boolean {
     return at(bottom, right) - at(top, right) - at(bottom, left) + at(top, left) > 0;
   };
   const baseRevealed = definition.base === 'revealed';
-  // Walk whichever is smaller, so a tiny cellSize costs no more than the stored tiles.
-  if ((lastTx - firstTx + 1) * (lastTy - firstTy + 1) > tiles.size) {
+  // Walk whichever is smaller, so a tiny cellSize costs no more than the stored tiles;
+  // past 2^53 or at NaN, `tx++` stops advancing, so such a range is never walked.
+  const walkRange =
+    [firstTx, firstTy, lastTx, lastTy].every(Number.isSafeInteger) &&
+    (lastTx - firstTx + 1) * (lastTy - firstTy + 1) <= tiles.size;
+  if (!walkRange) {
     // More tiles in range than stored leaves a gap, which shows a revealed base.
     if (baseRevealed) return false;
     for (const tile of tiles.values()) {

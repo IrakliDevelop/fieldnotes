@@ -631,6 +631,10 @@ describe('the relay', () => {
       return data ? getBit(decodeBase64(data), col, row) : base === 'revealed';
     };
     for (const [x, region] of named) {
+      expect(
+        call.op.tiles.find((t) => t.x === x && t.y === 0),
+        `tile ${x}`,
+      ).toBeDefined();
       const [x0, y0, x1, y1] = region;
       for (let row = 0; row < Math.min(fog.bounds.h, 128); row++) {
         for (let col = 0; col < Math.min(fog.bounds.w - x * 128, 128); col++) {

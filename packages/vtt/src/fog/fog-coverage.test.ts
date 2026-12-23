@@ -294,6 +294,51 @@ describe('isCoveredByFog with a cellSize of 1e-9', () => {
   });
 });
 
+function oddFog(
+  base: FogBase,
+  cellSize: number,
+  bounds: Bounds,
+  tiles: readonly FogTileRecord[] = [],
+): FogSnapshot {
+  const definition: FogDefinitionV1 = {
+    version: 1,
+    generation: 'g1',
+    bounds,
+    cellSize,
+    tileCells: 128,
+    base,
+  };
+  return { meta: { version: 1, editor: 'gm', definition }, tiles };
+}
+
+describe('isCoveredByFog with tile indices that floats cannot count', () => {
+  const small = { x: 0, y: 0, w: 2000, h: 2000 };
+  const wide = { x: 0, y: 0, w: 1e300, h: 2000 };
+  const tall = { x: 0, y: 0, w: 2000, h: 1e300 };
+  const negative = { x: -1e300, y: -1e300, w: 1e300, h: 1e300 };
+  const point = (x: number, y: number): Bounds => ({ x, y, w: 0, h: 0 });
+  const cases: [string, number, Bounds, Bounds, FogTileRecord[]][] = [
+    ['a cellSize of 5e-324, no tiles', 5e-324, small, { x: 1, y: 1, w: 1, h: 1 }, []],
+    ['a cellSize of 1e-300, one stored tile', 1e-300, small, point(1, 1), [tile(0, 0)]],
+    ['a huge x only, one stored tile', 10, wide, point(1e299, 5), [tile(0, 0)]],
+    ['a huge y only, one stored tile', 10, tall, point(5, 1e299), [tile(0, 0)]],
+    ['huge negative x and y, one stored tile', 10, negative, point(-1e299, -1e299), [tile(0, 0)]],
+  ];
+
+  it.each(cases)('%s on base covered is covered', (_, cellSize, fog, bounds, tiles) => {
+    expect(isCoveredByFog(oddFog('covered', cellSize, fog, tiles), bounds)).toBe(true);
+  });
+
+  it.each(cases)('%s on base revealed is not covered', (_, cellSize, fog, bounds, tiles) => {
+    expect(isCoveredByFog(oddFog('revealed', cellSize, fog, tiles), bounds)).toBe(false);
+  });
+
+  it('judges a point element at (1, 1) with a cellSize of 1e-300', () => {
+    const fog = oddFog('covered', 1e-300, small, [tile(0, 0)]);
+    expect(isElementCoveredByFog(fog, movement([[{ x: 1, y: 1 }]]))).toBe(true);
+  });
+});
+
 /** The tile-range loop isCoveredByFog used before it judged by stored tiles. */
 function oldIsCoveredByFog(snapshot: FogSnapshot, bounds: Bounds): boolean {
   const definition = snapshot.meta.definition;
