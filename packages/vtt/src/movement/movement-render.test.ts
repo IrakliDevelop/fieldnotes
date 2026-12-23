@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Point } from '@fieldnotes/core';
 import type { GridMetric } from '../grid/grid-metric';
+import type { Footprint } from '../grid/snap';
 import {
   buildMovementModel,
   drawMovement,
@@ -18,7 +19,10 @@ const BANDS = [
 ];
 const SQUARE: GridMetric = { gridSize: 40, gridType: 'square', diagonalRule: 'chebyshev' };
 
-function build(path: Point[], opts: { grid?: GridMetric; feet?: number; footprint?: number } = {}) {
+function build(
+  path: Point[],
+  opts: { grid?: GridMetric; feet?: number; footprint?: Footprint } = {},
+) {
   return buildMovementModel({
     path,
     trail: [],
@@ -136,6 +140,48 @@ describe('buildMovementModel', () => {
     expect(model.segmentColors).toEqual([G, Y, R]);
     expect(model.label).toBe('75 ft');
     expect(model.over).toBe(true);
+  });
+
+  it('tints no cells past 10,000 footprint steps; path, colors and label still drawn', () => {
+    const path = [
+      { x: 0, y: 0 },
+      { x: 2000, y: 0 },
+    ];
+    const grid: GridMetric = { gridSize: 0.1, gridType: 'square', diagonalRule: 'chebyshev' };
+    const model = build(path, { grid, footprint: { w: 1000, h: 1000 } });
+
+    expect(model.cells).toEqual([]);
+    expect(model.path).toEqual(path);
+    expect(model.segmentColors).toEqual([R]);
+    expect(model.label).toBe(formatMovementLabel(100000, BANDS));
+  });
+
+  it('keeps every cell at exactly 10,000 footprint steps', () => {
+    const grid: GridMetric = { gridSize: 1, gridType: 'square', diagonalRule: 'chebyshev' };
+    const model = build(
+      [
+        { x: 0.5, y: 0.5 },
+        { x: 10000.5, y: 0.5 },
+      ],
+      { grid },
+    );
+
+    expect(model.cells).toHaveLength(10000);
+  });
+
+  it.each<[string, GridMetric]>([
+    ['square', { gridSize: 0, gridType: 'square', diagonalRule: 'chebyshev' }],
+    ['hex', { gridSize: 0, gridType: 'hex', hexOrientation: 'pointy' }],
+  ])('a %s grid with cellSize 0 tints no cells', (_name, grid) => {
+    const model = build(
+      [
+        { x: 0, y: 0 },
+        { x: 40, y: 0 },
+      ],
+      { grid },
+    );
+
+    expect(model.cells).toEqual([]);
   });
 });
 
