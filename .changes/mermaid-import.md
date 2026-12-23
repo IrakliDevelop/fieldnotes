@@ -18,7 +18,9 @@ Core:
 
 Core, in how saved boards are drawn:
 
-- An elbow arrow bound to a diamond ends on the diamond's outline. It ended on the box around it.
+- An elbow arrow bound to a diamond ends on the diamond's outline. It ended on the box around it. Labels sit half way along the arrow, so labels on such arrows move a little, on the board and in exports.
+- A fixed segment that lies wholly inside a shape the arrow is bound to is no longer drawn and has no handle until the shape moves. It stays in the saved data.
+- In a room, a client with an older core draws these arrows the old way. The shared data is the same for both.
 
 ## Fixed
 
@@ -36,7 +38,7 @@ Core:
 
 ## Upgrade order
 
-- `@fieldnotes/mermaid` needs the core version that ships this note, for `fixedSegments`. The release pull request sets its first version and raises its core peer floor from `>=0.116.2` to that version, in `package.json` and in its README.
+- `@fieldnotes/mermaid` needs the core version that ships this note, for `fixedSegments`. The release pull request sets its first version and raises its core peer floor from `>=0.116.2` to that version, in `package.json` and in its README. The first publish of the package needs `--access public`.
 
 ## Docs
 
