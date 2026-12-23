@@ -1,4 +1,5 @@
 import type { FogStateV1 } from './types';
+import type { FogConcealPayload } from './fog-conceal';
 import { FogLedger } from './fog-ledger';
 import type {
   FogMetaRecord,
@@ -42,12 +43,15 @@ export class FogSyncController {
   private snapshotPending: boolean;
   private enabled: boolean;
   private disposed: boolean;
+  // Sticky: once another editor acted, a snapshot may hide edits this client never saw.
+  private sawOtherEditor = false;
 
   private readonly listeners = new Map<
     keyof FogSyncControllerEvents,
     Set<FogSyncControllerEvents[keyof FogSyncControllerEvents]>
   >();
   private managerUnsub: (() => void) | undefined;
+  private concealUnsub: (() => void) | undefined;
 
   constructor(options: FogSyncControllerOptions) {
     assertValidFogClientId(options.clientId);
@@ -70,6 +74,9 @@ export class FogSyncController {
     this.disposed = false;
 
     this.managerUnsub = this.manager.on('change', (event) => this.onManagerChange(event));
+    this.concealUnsub = this.manager.onConceal?.((payload) => {
+      if (this.enabled && !this.disposed) this.emit('conceal', payload);
+    });
   }
 
   // ── Event emitter ──
@@ -130,6 +137,8 @@ export class FogSyncController {
     this.enabled = false;
     this.managerUnsub?.();
     this.managerUnsub = undefined;
+    this.concealUnsub?.();
+    this.concealUnsub = undefined;
     this.listeners.clear();
   }
 
@@ -167,6 +176,12 @@ export class FogSyncController {
     }
   }
 
+  /** @internal Records cells another game master hid; changes no fog and sends nothing. */
+  handleRemoteConceal(from: string, payload: FogConcealPayload): void {
+    this.noteEditor(from);
+    this.manager.noteConcealed?.(payload.generation, payload.tiles);
+  }
+
   /**
    * Merge fog data from an authoritative snapshot. Handles pending edits,
    * rollback, and replay of unresolved local edits.
@@ -174,6 +189,14 @@ export class FogSyncController {
   mergeSnapshot(raw: unknown): void {
     const pending = this.pending;
     this.snapshotPending = false;
+    const snapshot = isValidFogSnapshot(raw) ? raw : undefined;
+    for (const record of [snapshot, this.ledger.snapshot()].flatMap((s) =>
+      s ? [s.meta, ...s.tiles] : [],
+    )) {
+      this.noteEditor(record.editor);
+    }
+    // Hides missed meanwhile left no trace here, so no command may reveal again.
+    if (this.sawOtherEditor) this.manager.sealReveals?.();
 
     if (raw === undefined || raw === null) {
       this.metaRollback = undefined;
@@ -192,17 +215,17 @@ export class FogSyncController {
       return;
     }
 
-    if (!isValidFogSnapshot(raw)) {
+    if (!snapshot) {
       this.pending = null;
       if (pending) this.replayPending(pending);
       return;
     }
 
-    const unresolved = pending ? this.unresolvedPending(pending, raw) : null;
+    const unresolved = pending ? this.unresolvedPending(pending, snapshot) : null;
     this.pending = null;
     this.metaRollback = undefined;
     this.hubKnown = true;
-    this.ledger.loadSnapshot(raw);
+    this.ledger.loadSnapshot(snapshot);
 
     if (unresolved) {
       this.replayPending(unresolved);
@@ -369,6 +392,7 @@ export class FogSyncController {
     if (!isValidFogMetaRecord(record)) return;
 
     if (from === HUB_FROM) {
+      this.noteEditor(record.editor);
       const wasSnapshotPending = this.snapshotPending;
       const rollback = this.metaRollback;
       const tiles =
@@ -385,6 +409,7 @@ export class FogSyncController {
     }
 
     if (!this.ledger.applyMeta(record).accepted) return;
+    this.noteEditor(from, record.editor);
 
     if (this.snapshotPending) this.protectAfterMeta(record);
     else this.retireAfterMeta(record);
@@ -399,6 +424,7 @@ export class FogSyncController {
       if (from === HUB_FROM) {
         const accepted = this.ledger.applyAuthoritative(tile);
         if (accepted) {
+          this.noteEditor(tile.editor);
           if (this.snapshotPending) this.protectTile(tile);
           else this.retireTile(tile, true);
         }
@@ -406,6 +432,7 @@ export class FogSyncController {
       } else {
         const accepted = this.ledger.applyTile(tile).accepted;
         if (accepted) {
+          this.noteEditor(from, tile.editor);
           if (this.snapshotPending) this.protectTile(tile);
           else this.retireTile(tile, false);
         }
@@ -585,6 +612,10 @@ export class FogSyncController {
   }
 
   // ── Helpers ──
+
+  private noteEditor(...ids: string[]): void {
+    if (ids.some((id) => id !== this.clientId && id !== HUB_FROM)) this.sawOtherEditor = true;
+  }
 
   private changedTiles(state: FogStateV1): FogTileRecord[] {
     const { generation } = state.definition;

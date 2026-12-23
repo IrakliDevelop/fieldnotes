@@ -37,8 +37,9 @@ import { SYNC_LIMITS, SyncLimitError, hasJsonDepthAtMost } from './limits';
  *
  * - `bootstrap` — the client's first snapshot. Local elements absent from it
  *   are kept (non-destructive merge) unless the host discards them.
- * - `reconcile` — a later resync snapshot. Local elements absent from it are
- *   removed (deleted-while-away) unless the host preserves them.
+ * - `reconcile` — a later resync snapshot. Local elements absent from the
+ *   relay's snapshot are removed (deleted-while-away) unless the host preserves
+ *   them; a peer's snapshot keeps and re-sends them unless the host discards them.
  */
 export type AuthoritativeSnapshotPhase = 'bootstrap' | 'reconcile';
 
@@ -69,7 +70,8 @@ export interface AuthoritativeSnapshotContext {
 /**
  * Host decision for `localOnly` elements. Ids outside `localOnly` are
  * ignored; an id listed in both sets is preserved. Unlisted elements keep the
- * phase default: kept on `bootstrap`, removed on `reconcile`.
+ * phase default: kept on `bootstrap`, removed on a relay `reconcile`, kept and re-sent on a
+ * peer `reconcile`, since a peer's snapshot holds only its own board.
  */
 export interface LocalOnlyResolution {
   /**
@@ -129,7 +131,8 @@ export interface SyncClientOptions {
    * client, before the merge/reconcile mutates the store, so hosts own
    * bootstrap/reconcile semantics without observing raw frames or deferring
    * work to timers. A throwing hook falls back to the phase defaults and
-   * never wedges the resync state machine.
+   * never wedges the resync state machine. By default a `reconcile` snapshot
+   * from a peer rather than the relay keeps and re-sends local-only elements.
    */
   resolveLocalOnly?: ResolveLocalOnly;
   /**
@@ -214,8 +217,10 @@ export class SyncClient {
   private readonly localCapabilities: SyncCapabilities;
   private readonly capabilityQueueLimit: number;
   private handshake: CapabilityHandshake<SyncOp>;
-  /** Peers already answered with our capabilities during the current handshake. */
+  /** (sender, session) pairs already answered with our capabilities during the current handshake. */
   private readonly acknowledgedPeers = new Set<string>();
+  /** Tells peers this handshake apart from an earlier one under the same clientId. */
+  private session = '';
   private pluginCleanups: (() => void)[] = [];
   private unsubscribers: (() => void)[] = [];
   private started = false;
@@ -288,6 +293,8 @@ export class SyncClient {
     // A reconcile-first client resumes an already-synced store, so its first
     // snapshot IS a resync: shield local ops made before it arrives.
     if (this.joined) this.resyncPending = true;
+    // A peer never saw a clear dropped by stop(), so it must not hide that peer's snapshot.
+    if (!this.peerIsHub) this.clearedBeforeSnapshot = false;
     this.liveVersions.clear();
     for (const element of this.store.getAll()) this.trackLive(element);
     this.unsubscribers = [
@@ -471,13 +478,20 @@ export class SyncClient {
   /** Forgets layers the hub removed while this client was away longer than its retention. */
   private forgetLayersRemovedWhileAway(op: Extract<SyncOp, { kind: 'snapshot' }>): void {
     if (!this.layerLedger || !this.peerIsHub) return;
+    const rawStoreId: unknown = op.layerStoreId;
+    const storeId =
+      typeof rawStoreId === 'string' && rawStoreId.length > 0 && rawStoreId.length <= 128
+        ? rawStoreId
+        : undefined;
+    // A store id that differs from the last one may mean a lost store: keep everything.
+    if (this.layerLedger.swapLayerStoreId(storeId) !== storeId) return;
     const retention = this.handshake.capabilities?.tombstoneRetentionMs;
     if (typeof retention !== 'number' || !Number.isFinite(retention) || retention <= 0) return;
     const layers = (op.layers ?? []) as readonly unknown[];
-    // A completely empty snapshot means the relay lost its store, so everything is re-pushed.
-    if (op.elements.length === 0 && layers.length === 0 && (op.tombstones ?? []).length === 0) {
-      return;
-    }
+    // Without store ids, a completely empty snapshot means the relay lost its store.
+    const empty =
+      op.elements.length === 0 && layers.length === 0 && (op.tombstones ?? []).length === 0;
+    if (storeId === undefined && empty) return;
     const ids = new Set(layers.filter(isValidLayerRecord).map((record) => record.id));
     for (const { id, version, editor } of this.layerLedger.forgetRemovedWhileAway(ids, retention)) {
       this.safeApplyLayer({ record: { id, version, editor }, source: 'snapshot' });
@@ -659,6 +673,7 @@ export class SyncClient {
     this.handshake = new CapabilityHandshake<SyncOp>(this.capabilityQueueLimit);
     this.batchingPeer = false;
     this.acknowledgedPeers.clear();
+    this.session = randomId();
     // The hub has not seen held edits yet, so shield them from the reconcile snapshot that precedes them.
     if (this.resyncPending) {
       for (const op of this.held.values()) {
@@ -669,7 +684,7 @@ export class SyncClient {
     this.transport.send(
       JSON.stringify({
         from: this.clientId,
-        op: { kind: 'capabilities', capabilities: this.localCapabilities },
+        op: { kind: 'capabilities', capabilities: this.localCapabilities, session: this.session },
       }),
     );
   }
@@ -853,14 +868,18 @@ export class SyncClient {
         this.clearHeld();
       }
       this.handshake.receive(env.op.capabilities);
-      // Answer each peer once per handshake: a late joiner on a shared bus
-      // still learns our capabilities, while a reply to our own reply stops.
-      if (!this.acknowledgedPeers.has(env.from)) {
-        this.acknowledgedPeers.add(env.from);
+      // Once per (sender, session) and own handshake: restarts get an answer, replies to replies stop.
+      const pair = JSON.stringify([env.from, env.op.session]);
+      if (!this.acknowledgedPeers.has(pair)) {
+        this.acknowledgedPeers.add(pair);
         this.transport.send(
           JSON.stringify({
             from: this.clientId,
-            op: { kind: 'capabilities', capabilities: this.localCapabilities },
+            op: {
+              kind: 'capabilities',
+              capabilities: this.localCapabilities,
+              session: this.session,
+            },
           }),
         );
       }
@@ -912,6 +931,7 @@ export class SyncClient {
         phase,
         runtimeElements,
         roomTombstones,
+        env.from === HUB_FROM,
       );
       this.joined = true;
       this.resyncPending = false; // TD-1: finalize after ANY snapshot (merge OR reconcile)
@@ -1057,6 +1077,7 @@ export class SyncClient {
     phase: AuthoritativeSnapshotPhase,
     snapshot: CanvasElement[],
     roomTombstones: ReadonlyMap<string, Tombstone>,
+    fromHub: boolean,
   ): { pushed: string[]; unseenRemoves: Tombstone[] } {
     const snapshotIds = new Set(snapshot.map((e) => e.id));
     const localOnly: LocalOnlyElement[] = [];
@@ -1088,6 +1109,11 @@ export class SyncClient {
     for (const entry of localOnly) {
       const id = entry.element.id;
       if (preserve.has(id)) continue;
+      // A peer's snapshot holds only its own board, so lacking an element is no deletion.
+      if (phase === 'reconcile' && !fromHub && !discard.has(id)) {
+        preserve.add(id);
+        continue;
+      }
       if (phase === 'reconcile' || discard.has(id)) {
         // deleted-while-away (reconcile default) or host-discarded — no re-broadcast
         this.store.remove(id, { origin: REMOTE_ORIGIN });

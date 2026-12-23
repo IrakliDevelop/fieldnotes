@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { isNewerLayerRecord, type LayerRecord, type SyncElement } from '@fieldnotes/sync';
 import type { ElementWrite, HubBackend, HubRecord, StoredTombstone } from './hub-backend';
 
 export class MemoryHubBackend implements HubBackend {
   private rooms = new Map<string, Map<string, HubRecord>>();
   private roomLayers = new Map<string, Map<string, { record: LayerRecord; removedAt?: number }>>();
+  private layerStoreIds = new Map<string, string>();
   readonly tombstoneRetentionMs: number;
   private readonly now: () => number;
 
@@ -117,8 +119,15 @@ export class MemoryHubBackend implements HubBackend {
     return this.roomLayers.get(room)?.size ?? 0;
   }
 
+  async layerStoreId(room: string): Promise<string> {
+    const id = this.layerStoreIds.get(room) ?? randomUUID();
+    this.layerStoreIds.set(room, id);
+    return id;
+  }
+
   async evictRoom(room: string): Promise<void> {
     this.rooms.delete(room);
     this.roomLayers.delete(room);
+    this.layerStoreIds.delete(room);
   }
 }

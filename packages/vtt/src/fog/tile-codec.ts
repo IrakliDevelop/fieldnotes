@@ -8,6 +8,7 @@ import type {
   FogOperation,
 } from './types';
 import { FOG_TILE_CELLS, FOG_MAX_TILES } from './types';
+import type { FogConcealTile } from './fog-conceal';
 
 const TILE_BYTES = (FOG_TILE_CELLS * FOG_TILE_CELLS) / 8; // 2048
 const CANONICAL_B64_LENGTH = Math.ceil(TILE_BYTES / 3) * 4; // 2732
@@ -134,13 +135,18 @@ export function canonicalizeFogTile(tile: FogTileV1, def: FogDefinitionV1): FogT
   return { x: tile.x, y: tile.y, data: encodeBase64(bytes) };
 }
 
-/** Writes `to` into `current` where `from` and `to` differ and the cell's stamp is below `serial`. */
+/**
+ * Writes `to` into `current` where `from` and `to` differ and the cell's stamp is below `serial`.
+ * A cell is not revealed when `coverOnly` is set or its `concealed` serial is at least `serial`.
+ */
 export function mergeFogTileCells(
   current: string,
   from: string,
   to: string,
   serial: number,
   stamps?: Uint32Array,
+  concealed?: Uint32Array,
+  coverOnly = false,
 ): string {
   const out = decodeBase64(current);
   const before = decodeBase64(from);
@@ -149,12 +155,27 @@ export function mergeFogTileCells(
     const target = after[i] as number;
     let diff = (before[i] as number) ^ target;
     if (diff === 0) continue;
-    for (let bit = 0; stamps && bit < 8; bit++) {
-      if ((stamps[i * 8 + bit] ?? 0) >= serial) diff &= ~(0x80 >> bit);
+    if (coverOnly) diff &= ~target;
+    for (let bit = 0; (stamps || concealed) && bit < 8; bit++) {
+      const cell = 0x80 >> bit;
+      if ((stamps?.[i * 8 + bit] ?? 0) >= serial) diff &= ~cell;
+      if (target & cell && (concealed?.[i * 8 + bit] ?? 0) >= serial) diff &= ~cell;
     }
     out[i] = ((out[i] as number) & ~diff) | (target & diff);
   }
   return encodeBase64(out);
+}
+
+/** The cells revealed in `from` and covered in `to`, as a mask tile; null when there are none. */
+export function coveredMask(from: string, to: string): string | null {
+  const before = decodeBase64(from);
+  const after = decodeBase64(to);
+  let any = false;
+  for (let i = 0; i < before.length; i++) {
+    before[i] = (before[i] as number) & ~(after[i] as number);
+    if (before[i] !== 0) any = true;
+  }
+  return any ? encodeBase64(before) : null;
 }
 
 // ── Validation ──
@@ -190,7 +211,7 @@ function isFiniteBounds(b: unknown): b is Bounds {
   );
 }
 
-function tileIntersectsBounds(x: number, y: number, def: FogDefinitionV1): boolean {
+export function tileIntersectsBounds(x: number, y: number, def: FogDefinitionV1): boolean {
   const tileWorldX = x * FOG_TILE_CELLS * def.cellSize;
   const tileWorldY = y * FOG_TILE_CELLS * def.cellSize;
   const tileWorldW = FOG_TILE_CELLS * def.cellSize;
@@ -332,6 +353,8 @@ function worldToCell(
 export interface RasterResult {
   readonly changed: readonly FogTileV1[];
   readonly noop: boolean;
+  /** For a conceal, every cell the region asked to hide, changed or not. */
+  readonly masks?: readonly FogConcealTile[];
 }
 
 export function rasterizeRegion(
@@ -349,6 +372,7 @@ export function rasterizeRegion(
 
   const baseFill = isBaseValue(definition.base);
   const affectedTiles = new Set<string>();
+  const maskBytes = new Map<string, Uint8Array>();
 
   const setCellIfInBounds = (worldX: number, worldY: number): void => {
     if (
@@ -373,6 +397,13 @@ export function rasterizeRegion(
     }
     affectedTiles.add(key);
     setBit(bytes, col, row, bitValue);
+    if (bitValue) return;
+    let mask = maskBytes.get(key);
+    if (!mask) {
+      mask = createTileBytes(false);
+      maskBytes.set(key, mask);
+    }
+    setBit(mask, col, row, true);
   };
 
   switch (region.kind) {
@@ -388,6 +419,10 @@ export function rasterizeRegion(
   }
 
   if (affectedTiles.size === 0) return { changed: [], noop: true };
+  const masks = [...maskBytes].map(([key, mask]) => {
+    const [x, y] = key.split(',').map(Number);
+    return { x: x as number, y: y as number, mask: encodeBase64(mask) };
+  });
 
   const changedTiles: FogTileV1[] = [];
   let hasChange = false;
@@ -414,9 +449,9 @@ export function rasterizeRegion(
     }
   }
 
-  if (!hasChange) return { changed: [], noop: true };
+  if (!hasChange) return { changed: [], noop: true, masks };
 
-  return { changed: changedTiles, noop: false };
+  return { changed: changedTiles, noop: false, masks };
 }
 
 export function applyRasterResult(state: FogStateV1, result: RasterResult): FogStateV1 {

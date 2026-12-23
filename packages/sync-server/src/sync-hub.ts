@@ -249,7 +249,7 @@ function trimLayerRecord({ id, version, editor, definition }: LayerRecord): Laye
 type LayerStore = Required<
   Pick<HubBackend, 'layerRecords' | 'getLayerRecord' | 'applyLayerRecord'>
 > &
-  Pick<HubBackend, 'countLayerRecords' | 'tombstoneRetentionMs'>;
+  Pick<HubBackend, 'countLayerRecords' | 'tombstoneRetentionMs' | 'layerStoreId'>;
 
 function isLayerStore(backend: HubBackend): backend is HubBackend & LayerStore {
   return (
@@ -1982,8 +1982,11 @@ export class SyncHub {
     const layers = (await this.getLayerRecords(conn.room)).filter(
       (r) => !r.definition || this.mayReadLayer(conn, r.definition),
     );
+    // Read after the layers: a store lost in between then pairs the new id with the lost records.
+    const layerStoreId = await this.layerStore.layerStoreId?.(conn.room);
     const snapshotOp: Record<string, unknown> = { kind: 'snapshot', to, elements };
     if (layers.length > 0) snapshotOp['layers'] = layers;
+    if (layerStoreId !== undefined) snapshotOp['layerStoreId'] = layerStoreId;
     if (tombstones.length > 0) snapshotOp['tombstones'] = tombstones;
     const extensions: Record<string, PluginSnapshot> = {};
     for (const plugin of this.pluginRegistry.plugins) {

@@ -332,7 +332,10 @@ describe('SyncHub', () => {
       op: { kind: 'upsert', element: el },
     });
     const reply = JSON.parse(B.sent[1] ?? '');
-    expect(reply).toEqual({ from: 'hub', op: { kind: 'snapshot', to: 'clientB', elements: [el] } });
+    expect(reply).toEqual({
+      from: 'hub',
+      op: { kind: 'snapshot', to: 'clientB', elements: [el], layerStoreId: expect.any(String) },
+    });
   });
 
   it('answers request-snapshot only to the requester, addressed via to', async () => {
@@ -1311,7 +1314,12 @@ describe('SyncHub', () => {
 
         expect(lastCorrection(p)).toEqual({
           from: 'hub',
-          op: { kind: 'snapshot', to: 'cp-clr', elements: canonical.map(publicView) },
+          op: {
+            kind: 'snapshot',
+            to: 'cp-clr',
+            elements: canonical.map(publicView),
+            layerStoreId: expect.any(String),
+          },
         });
         expect((await backend.snapshot('R')).elements).toEqual(canonical);
       });
@@ -2187,7 +2195,12 @@ describe('read filtering (canRead)', () => {
       { from: 'hub', op: { kind: 'remove', id: secret.id, version: 1, editor: 'hub' } },
       {
         from: 'hub',
-        op: { kind: 'snapshot', to: 'player-clear', elements: [publicView(shared)] },
+        op: {
+          kind: 'snapshot',
+          to: 'player-clear',
+          elements: [publicView(shared)],
+          layerStoreId: expect.any(String),
+        },
       },
     ]);
     expect(player.sent.join('')).not.toContain('"audience":"dm"');
@@ -3150,6 +3163,7 @@ describe('layer-definition sync', () => {
       to: 'clientL',
       elements: [],
       layers: [{ id: 'layer-x', version: 1, editor: 'clientA', definition: layerDef() }],
+      layerStoreId: expect.any(String),
     });
     hub.close();
   });
@@ -3183,6 +3197,7 @@ describe('layer-definition sync', () => {
       to: 'clientL',
       elements: [],
       layers: [{ id: 'layer-x', version: 2, editor: 'clientA' }],
+      layerStoreId: expect.any(String),
     });
     hub.close();
   });
@@ -3566,6 +3581,100 @@ describe('layer-definition sync', () => {
     );
     expect(b.sent).toEqual([]);
     hub.close();
+  });
+});
+
+describe('layer store id', () => {
+  function snapshotOps(conn: FakeConn): Record<string, unknown>[] {
+    return conn.sent
+      .map((m) => (JSON.parse(m) as { op: Record<string, unknown> }).op)
+      .filter((op) => op['kind'] === 'snapshot');
+  }
+
+  function elementsOnly(memory: MemoryHubBackend): HubBackend {
+    return {
+      snapshot: (room) => memory.snapshot(room),
+      getRecord: (room, id) => memory.getRecord(room, id),
+      applyElement: (room, write, expected) => memory.applyElement(room, write, expected),
+    };
+  }
+
+  it('sends the backend id with a requested snapshot and a clear correction', async () => {
+    const backend = new MemoryHubBackend();
+    const hub = new SyncHub({ backend, authorize: ({ op }) => op.kind !== 'clear' });
+    const a = admit(hub, makeConn('A', 'R'));
+
+    await hub.handleMessage('A', envelope('clientA', { kind: 'request-snapshot' }));
+    await hub.handleMessage('A', envelope('clientA', { kind: 'clear' }));
+
+    const id = await backend.layerStoreId('R');
+    expect(snapshotOps(a).map((op) => op['layerStoreId'])).toEqual([id, id]);
+    hub.close();
+  });
+
+  it('reads the id after the layer records', async () => {
+    const memory = new MemoryHubBackend();
+    let losses = 0;
+    const backend: HubBackend = {
+      ...elementsOnly(memory),
+      layerRecords: async (room) => {
+        losses++;
+        return memory.layerRecords(room);
+      },
+      getLayerRecord: (room, id) => memory.getLayerRecord(room, id),
+      applyLayerRecord: (room, record) => memory.applyLayerRecord(room, record),
+      layerStoreId: async () => `store-${losses}`,
+    };
+    const hub = new SyncHub({ backend });
+    const a = admit(hub, makeConn('A', 'R'));
+
+    await hub.handleMessage('A', envelope('clientA', { kind: 'request-snapshot' }));
+
+    expect(snapshotOps(a).map((op) => op['layerStoreId'])).toEqual(['store-1']);
+    hub.close();
+  });
+
+  it('omits the id for a layer-capable backend without layerStoreId', async () => {
+    const memory = new MemoryHubBackend();
+    const hub = new SyncHub({
+      backend: {
+        ...elementsOnly(memory),
+        layerRecords: (room) => memory.layerRecords(room),
+        getLayerRecord: (room, id) => memory.getLayerRecord(room, id),
+        applyLayerRecord: (room, record) => memory.applyLayerRecord(room, record),
+      },
+    });
+    const a = admit(hub, makeConn('A', 'R'));
+
+    await hub.handleMessage('A', envelope('clientA', { kind: 'request-snapshot' }));
+
+    expect(snapshotOps(a).map((op) => 'layerStoreId' in op)).toEqual([false]);
+    hub.close();
+  });
+
+  it('sends the id of its own layer store for a backend without layer methods, new after idle eviction', async () => {
+    vi.useFakeTimers();
+    try {
+      const hub = new SyncHub({
+        backend: elementsOnly(new MemoryHubBackend()),
+        roomIdleTimeoutMs: 1000,
+      });
+      const a = admit(hub, makeConn('A', 'R'));
+      await hub.handleMessage('A', envelope('clientA', { kind: 'request-snapshot' }));
+      hub.removeConnection('A');
+      await vi.advanceTimersByTimeAsync(1000);
+      const b = admit(hub, makeConn('B', 'R'));
+      await hub.handleMessage('B', envelope('clientB', { kind: 'request-snapshot' }));
+
+      const [before] = snapshotOps(a).map((op) => op['layerStoreId']);
+      const [after] = snapshotOps(b).map((op) => op['layerStoreId']);
+      expect(before).toEqual(expect.any(String));
+      expect(after).toEqual(expect.any(String));
+      expect(after).not.toBe(before);
+      hub.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -4863,6 +4972,7 @@ describe('versioned element pipeline (D5)', () => {
       to: 'p1c',
       elements: [],
       tombstones: [{ id: 'open', version: 2, editor: 'gmPeer' }],
+      layerStoreId: expect.any(String),
     });
     expect(p1.sent[0]).not.toContain('secret');
     expect(frames(gm)[0]?.op).toMatchObject({
@@ -5719,7 +5829,10 @@ describe('image source schemes', () => {
     await hub.handleMessage('J', envelope('J', { kind: 'request-snapshot' }));
 
     expect(frames(conn)).toEqual([
-      { from: 'hub', op: { kind: 'snapshot', to: 'J', elements: [good] } },
+      {
+        from: 'hub',
+        op: { kind: 'snapshot', to: 'J', elements: [good], layerStoreId: expect.any(String) },
+      },
     ]);
     expect(allowImageSrc).not.toHaveBeenCalled();
   });
@@ -5732,7 +5845,15 @@ describe('image source schemes', () => {
       await hub.handleMessage('J', envelope('J', { kind: 'request-snapshot' }));
 
       expect(frames(conn)).toEqual([
-        { from: 'hub', op: { kind: 'snapshot', to: 'J', elements: [shape('s')] } },
+        {
+          from: 'hub',
+          op: {
+            kind: 'snapshot',
+            to: 'J',
+            elements: [shape('s')],
+            layerStoreId: expect.any(String),
+          },
+        },
       ]);
       expect(JSON.stringify(conn.sent)).not.toContain('blob:x');
     });
@@ -6883,7 +7004,15 @@ describe('a throwing write hook denies its op', () => {
       expect((await backend.snapshot('R')).elements).toEqual([kept, secret]);
       expect(frames(sender)).toEqual([
         { from: 'hub', op: { kind: 'upsert', element: publicView(kept) } },
-        { from: 'hub', op: { kind: 'snapshot', to: 'S-clear', elements: [publicView(kept)] } },
+        {
+          from: 'hub',
+          op: {
+            kind: 'snapshot',
+            to: 'S-clear',
+            elements: [publicView(kept)],
+            layerStoreId: expect.any(String),
+          },
+        },
       ]);
       expect(peer.sent).toEqual([]);
       expect(published).toEqual([]);
@@ -7374,6 +7503,7 @@ describe('layer record limits', () => {
           to: 'ca',
           elements: [],
           layers: [{ id: 'L1', version: 5, editor: 'old', definition: def('L1') }],
+          layerStoreId: expect.any(String),
         },
       ]);
       hub.close();

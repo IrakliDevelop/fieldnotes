@@ -333,6 +333,43 @@ describe('MemoryHubBackend', () => {
     });
   });
 
+  describe('layerStoreId', () => {
+    it('is stable per room and differs between rooms and instances', async () => {
+      const backend = new MemoryHubBackend();
+      const id = await backend.layerStoreId('R');
+      expect(id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(await backend.layerStoreId('R')).toBe(id);
+      expect(await backend.layerStoreId('R2')).not.toBe(id);
+      expect(await new MemoryHubBackend().layerStoreId('R')).not.toBe(id);
+    });
+
+    it('changes after evictRoom', async () => {
+      const backend = new MemoryHubBackend();
+      const id = await backend.layerStoreId('R');
+      await backend.evictRoom('R');
+      expect(await backend.layerStoreId('R')).not.toBe(id);
+    });
+
+    it('survives removing and expiring every layer', async () => {
+      let now = 0;
+      const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1_000, now: () => now });
+      const definition = {
+        id: 'L1',
+        name: 'L',
+        visible: true,
+        locked: false,
+        order: 1,
+        opacity: 1,
+      };
+      await backend.applyLayerRecord('R', { id: 'L1', version: 1, editor: 'c', definition });
+      const id = await backend.layerStoreId('R');
+      await backend.applyLayerRecord('R', { id: 'L1', version: 2, editor: 'c' });
+      now = 5_000;
+      expect(await backend.layerRecords('R')).toEqual([]);
+      expect(await backend.layerStoreId('R')).toBe(id);
+    });
+  });
+
   it.each([0, Number.NaN, -1, -Infinity])('rejects tombstoneRetentionMs %s', (value) => {
     expect(() => new MemoryHubBackend({ tombstoneRetentionMs: value })).toThrow(
       new RangeError('tombstoneRetentionMs must be a positive number'),

@@ -115,7 +115,7 @@ function readGrid(value: unknown): MovementRenderModel['grid'] | null {
   if (!isRecord(value)) return null;
   const { type, cellSize, orientation } = value;
   if (type !== 'square' && type !== 'hex' && type !== 'none') return null;
-  if (typeof cellSize !== 'number' || !Number.isFinite(cellSize) || cellSize <= 0) return null;
+  if (typeof cellSize !== 'number' || !(cellSize > 0 && cellSize <= 1e6)) return null;
   if (orientation === undefined) return { type, cellSize };
   if (orientation !== 'pointy' && orientation !== 'flat') return null;
   return { type, cellSize, orientation };

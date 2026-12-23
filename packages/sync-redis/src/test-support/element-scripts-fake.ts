@@ -5,6 +5,8 @@ import {
   ELEMENT_SNAPSHOT_SCRIPT,
   ELEMENT_WRITE_SCRIPT,
   FIELD_REPLACE_SCRIPT,
+  LAYER_COUNT_SCRIPT,
+  LAYER_STORE_ID_SCRIPT,
   LAYER_WRITE_SCRIPT,
   TOMBSTONE_EXPIRE_SCRIPT,
 } from '../element-scripts';
@@ -117,12 +119,28 @@ function migrate(store: Store, [elementsKey]: string[], argv: string[]): unknown
   return 1;
 }
 
-/** Runs the TypeScript twin of an element Lua script over a fake store; undefined for other scripts. */
+/**
+ * Runs the TypeScript twin of an element Lua script over a fake store; undefined for other scripts.
+ * `ttls` holds key expiries in seconds; a key without an entry has none.
+ */
 export function emulateElementScript(
   store: Store,
   script: string,
   options: { keys: string[]; arguments: string[] },
+  ttls = new Map<string, number>(),
 ): unknown {
+  if (script === LAYER_STORE_ID_SCRIPT) {
+    const [key = ''] = options.keys;
+    const [field = '', candidate = '', ttl] = options.arguments;
+    const fields = hash(store, key);
+    if (!fields.has(field)) fields.set(field, candidate);
+    if (ttl !== undefined && !ttls.has(key)) ttls.set(key, Number(ttl));
+    return fields.get(field);
+  }
+  if (script === LAYER_COUNT_SCRIPT) {
+    const fields = store.get(options.keys[0] ?? '');
+    return (fields?.size ?? 0) - (fields?.has(options.arguments[0] ?? '') ? 1 : 0);
+  }
   if (script === ELEMENT_WRITE_SCRIPT) return write(store, options.keys, options.arguments);
   if (script === ELEMENT_MIGRATE_SCRIPT) return migrate(store, options.keys, options.arguments);
   if (script === ELEMENT_SNAPSHOT_SCRIPT) {
