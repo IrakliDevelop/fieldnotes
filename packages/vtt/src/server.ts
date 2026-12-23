@@ -16,6 +16,9 @@ import {
   prepareFogAuthorityIntent,
 } from './fog/fog-authority';
 import { isElementCoveredByFog } from './fog/fog-coverage';
+import type { FogConcealPayload } from './fog/fog-conceal';
+import { FOG_CONCEAL_KIND, fogConcealKind } from './fog/fog-conceal';
+import { createTileBytes, decodeBase64, encodeBase64, isTileBase } from './fog/tile-codec';
 import { FogLedger } from './fog/fog-ledger';
 import type { FogMetaRecord, FogSnapshot, FogTileRecord } from './fog/fog-sync-types';
 import { FogBackendServiceKey } from './sync/fog-backend-service';
@@ -190,6 +193,64 @@ export function createFogServerPlugin(options: FogServerPluginOptions = {}): Ser
       ? backend.applyPatch(context.room, records)
       : ledger(context.room).applyPatch(records);
   };
+  // The patch the hide would produce, so `authorize` judges a conceal as the hide it stands for.
+  const concealAsPatch = (
+    { generation, tiles }: FogConcealPayload,
+    current: FogSnapshot,
+    editor: string,
+  ): FogOp => {
+    const base = current.meta.definition?.base ?? 'covered';
+    return {
+      kind: 'fog-patch',
+      generation,
+      tiles: tiles.map(({ x, y, mask }) => {
+        const record = current.tiles.find((tile) => tile.x === x && tile.y === y);
+        const bytes = record?.data
+          ? decodeBase64(record.data)
+          : createTileBytes(base === 'revealed');
+        const hidden = decodeBase64(mask);
+        for (let i = 0; i < bytes.length; i++) {
+          bytes[i] = (bytes[i] as number) & ~(hidden[i] as number);
+        }
+        const tile = { generation, x, y, version: (record?.version ?? 0) + 1, editor };
+        return isTileBase(bytes, base) ? tile : { ...tile, data: encodeBase64(bytes) };
+      }),
+    };
+  };
+  const conceal = async (payload: FogConcealPayload, context: ServerOpContext) => {
+    const dropped: ApplyResult = { accepted: null, corrections: [] };
+    const current = await snapshot(context);
+    if (!current || current.meta.definition?.generation !== payload.generation) return dropped;
+    const op = concealAsPatch(payload, current, context.connectionId);
+    const { userId, role, room } = context;
+    if (!(await authorized({ userId, role, room, op, current }))) return dropped;
+    return {
+      accepted: { kind: 'extension', extensionKind: FOG_CONCEAL_KIND, payload },
+      corrections: [],
+      locality: 'shared',
+    } satisfies ApplyResult;
+  };
+  // A viewer gets a conceal only if the host passes unchanged a patch whose data is the mask.
+  const filterConceal = (
+    filter: NonNullable<FogServerPluginOptions['filterOp']>,
+    op: SyncOp,
+    { generation, tiles }: FogConcealPayload,
+    viewer: FogViewer,
+  ): SyncOp | null => {
+    const probe: FogOp = {
+      kind: 'fog-patch',
+      generation,
+      tiles: tiles.map(({ x, y, mask }) => ({
+        generation,
+        x,
+        y,
+        version: 1,
+        editor: 'hub',
+        data: mask,
+      })),
+    };
+    return JSON.stringify(filter(probe, viewer)) === JSON.stringify(probe) ? op : null;
+  };
   const process = async (op: FogOp, context: ServerOpContext): Promise<ApplyResult> => {
     const current = await snapshot(context);
     if (
@@ -278,7 +339,11 @@ export function createFogServerPlugin(options: FogServerPluginOptions = {}): Ser
       if (op.kind !== 'fog-meta' && op.kind !== 'fog-patch') return next(op, context);
       return process(op, context);
     },
+    registerExtensionKinds(registry) {
+      registry.register(fogConcealKind, (op, context) => conceal(op.payload, context));
+    },
     async applyFanout(op, context) {
+      if (op.kind === 'extension' && op.extensionKind === FOG_CONCEAL_KIND) return op;
       if (op.kind !== 'fog-meta' && op.kind !== 'fog-patch') return null;
       if (context.backend.sharedAcrossInstances && context.backendPlugin(FogBackendServiceKey)) {
         return op;
@@ -298,8 +363,13 @@ export function createFogServerPlugin(options: FogServerPluginOptions = {}): Ser
     },
     filterSnapshot: options.filterSnapshot,
     ...(filterOp && {
-      filterOp: (op: SyncOp, viewer: FogViewer) =>
-        op.kind === 'fog-meta' || op.kind === 'fog-patch' ? filterOp(op, viewer) : op,
+      filterOp: (op: SyncOp, viewer: FogViewer) => {
+        if (op.kind === 'fog-meta' || op.kind === 'fog-patch') return filterOp(op, viewer);
+        if (op.kind === 'extension' && op.extensionKind === FOG_CONCEAL_KIND) {
+          return filterConceal(filterOp, op, op.payload as FogConcealPayload, viewer);
+        }
+        return op;
+      },
     }),
     ...(seesUnderFog && { elementReadGate }),
     evictRoom(room) {

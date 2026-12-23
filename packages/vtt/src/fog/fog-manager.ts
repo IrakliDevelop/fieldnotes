@@ -21,9 +21,11 @@ import {
   createTileBytes,
   canonicalizeFogTile,
   mergeFogTileCells,
+  coveredMask,
 } from './tile-codec';
+import type { FogConcealPayload, FogConcealTile } from './fog-conceal';
 import type { FogStamps } from './fog-provenance';
-import { baseTileData, fogTileKey, stampChangedCells } from './fog-provenance';
+import { baseTileData, fogTileKey, stampChangedCells, stampMaskedCells } from './fog-provenance';
 import { FogRegionCommand, FogResetCommand } from './fog-command';
 import type { Command } from '@fieldnotes/core';
 
@@ -45,6 +47,7 @@ export interface FogManagerOptions {
 type ChangeListener = (event: FogChangeEvent) => void;
 type ViewListener = (event: FogViewEvent) => void;
 type CommandListener = (command: Command) => void;
+type ConcealListener = (payload: FogConcealPayload) => void;
 
 export class FogManager {
   private state: FogStateV1 | null = null;
@@ -54,12 +57,16 @@ export class FogManager {
   private readonly changeListeners = new Set<ChangeListener>();
   private readonly viewListeners = new Set<ViewListener>();
   private readonly commandListeners = new Set<CommandListener>();
+  private readonly concealListeners = new Set<ConcealListener>();
   private readonly heldGenerations = new Set<string>();
   // Provenance: commands with serial <= barrier are dead; stamps mark cells changed by others.
   private serial = 0;
   private barrier = 0;
   private lastForeign = 0;
   private readonly stamps: FogStamps = new Map();
+  // Cells others hid: a command with serial <= the cell's may cover it but not reveal it.
+  private readonly concealed: FogStamps = new Map();
+  private revealBarrier = 0;
   constructor(options: FogManagerOptions = {}) {
     this.idFactory = options.idFactory ?? defaultIdFactory;
     this.onCommand = options.onCommand;
@@ -141,24 +148,52 @@ export class FogManager {
     const current = new Map(state.tiles.map((t) => [fogTileKey(t.x, t.y), t.data]));
     const previous = new Map(from.map((t) => [fogTileKey(t.x, t.y), t.data]));
     const changed: FogTileV1[] = [];
+    const masks: FogConcealTile[] = [];
     for (const tile of to) {
       const key = fogTileKey(tile.x, tile.y);
       const now = current.get(key) ?? base;
+      const before = previous.get(key) ?? base;
       const merged = mergeFogTileCells(
         now,
-        previous.get(key) ?? base,
+        before,
         tile.data,
         serial,
         this.stamps.get(key),
+        this.concealed.get(key),
+        serial <= this.revealBarrier,
       );
       // Canonicalizing clips the tile to the current bounds; a tile wholly outside becomes base.
       const data =
         canonicalizeFogTile({ x: tile.x, y: tile.y, data: merged }, state.definition)?.data ?? base;
       if (data !== now) changed.push({ x: tile.x, y: tile.y, data });
+      const mask = coveredMask(before, tile.data);
+      if (mask) masks.push({ x: tile.x, y: tile.y, mask });
     }
-    if (changed.length === 0) return;
-    this.state = applyRasterResult(state, { changed, noop: false });
-    this.notifyChange({ kind: 'tiles', tiles: changed.map((t) => ({ x: t.x, y: t.y })) });
+    if (changed.length > 0) {
+      this.state = applyRasterResult(state, { changed, noop: false });
+      this.notifyChange({ kind: 'tiles', tiles: changed.map((t) => ({ x: t.x, y: t.y })) });
+    }
+    if (masks.length > 0) this.notifyConceal(state.definition.generation, masks);
+  }
+
+  /** @internal Keeps every command from revealing the masked cells another game master hid. */
+  noteConcealed(generation: string, tiles: readonly FogConcealTile[]): void {
+    const definition = this.state?.definition;
+    if (definition?.generation !== generation) return;
+    this.lastForeign = this.serial;
+    if (!stampMaskedCells(this.concealed, tiles, definition, this.serial)) this.sealReveals();
+  }
+
+  /** @internal Lets every existing command cover cells but never reveal them; resets stop working. */
+  sealReveals(): void {
+    this.revealBarrier = this.serial;
+    this.lastForeign = this.serial;
+  }
+
+  /** @internal Receives the cells each local hide, undo or redo covers or would cover. */
+  onConceal(listener: ConcealListener): () => void {
+    this.concealListeners.add(listener);
+    return () => this.concealListeners.delete(listener);
   }
 
   setBounds(bounds: Bounds): void {
@@ -234,18 +269,18 @@ export class FogManager {
   applyRegion(region: FogRegion, operation: FogOperation): void {
     if (!this.state) return;
 
+    const { generation } = this.state.definition;
     const result = rasterizeRegion(this.state, region, operation);
-    if (result.noop) return;
-
-    const before = this.collectTiles(result.changed);
-    const newState = applyRasterResult(this.state, result);
-    this.state = newState;
-
-    this.record((serial) => new FogRegionCommand(this, serial, before, result.changed));
-    this.notifyChange({
-      kind: 'tiles',
-      tiles: result.changed.map((t) => ({ x: t.x, y: t.y })),
-    });
+    if (!result.noop) {
+      const before = this.collectTiles(result.changed);
+      this.state = applyRasterResult(this.state, result);
+      this.record((serial) => new FogRegionCommand(this, serial, before, result.changed));
+      this.notifyChange({
+        kind: 'tiles',
+        tiles: result.changed.map((t) => ({ x: t.x, y: t.y })),
+      });
+    }
+    if (result.masks?.length) this.notifyConceal(generation, result.masks);
   }
 
   applyPatchDirect(patch: FogPatch, meta?: { origin?: string }): void {
@@ -299,6 +334,7 @@ export class FogManager {
     this.changeListeners.clear();
     this.viewListeners.clear();
     this.commandListeners.clear();
+    this.concealListeners.clear();
   }
 
   private load(state: FogStateV1 | null, origin: string | undefined): void {
@@ -347,6 +383,7 @@ export class FogManager {
     ) {
       this.barrier = this.serial;
       this.stamps.clear();
+      this.concealed.clear();
       return;
     }
     const stamped = stampChangedCells(this.stamps, before, after, this.serial);
@@ -388,6 +425,16 @@ export class FogManager {
     for (const listener of this.changeListeners) {
       try {
         listener(event);
+      } catch {
+        // isolated
+      }
+    }
+  }
+
+  private notifyConceal(generation: string, tiles: readonly FogConcealTile[]): void {
+    for (const listener of this.concealListeners) {
+      try {
+        listener({ generation, tiles });
       } catch {
         // isolated
       }

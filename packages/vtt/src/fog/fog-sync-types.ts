@@ -1,3 +1,4 @@
+import type { FogConcealPayload, FogConcealTile } from './fog-conceal';
 import type { FogDefinitionV1, FogStateV1 } from './types';
 import { FOG_MAX_TILES, FOG_TILE_CELLS } from './types';
 import { validateFogDefinition, validateFogTile } from './tile-codec';
@@ -73,7 +74,7 @@ const FOG_CANONICAL_B64_LENGTH = Math.ceil(FOG_TILE_BYTES / 3) * 4;
 const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const B64_CHARS_RE = /^[A-Za-z0-9+/]+=$/;
 
-function isCanonicalFogTileData(data: string): boolean {
+export function isCanonicalFogTileData(data: string): boolean {
   if (data.length !== FOG_CANONICAL_B64_LENGTH || !B64_CHARS_RE.test(data)) return false;
   const finalSextet = B64_CHARS.indexOf(data[data.length - 2] as string);
   return finalSextet >= 0 && (finalSextet & 0b11) === 0;
@@ -159,6 +160,12 @@ export interface FogSyncManager {
       origin?: string;
     }) => void,
   ): () => void;
+  /** @internal Receives the cells each local hide, undo or redo covers or would cover. */
+  onConceal?(listener: (payload: FogConcealPayload) => void): () => void;
+  /** @internal Keeps commands from revealing cells another game master hid. */
+  noteConcealed?(generation: string, tiles: readonly FogConcealTile[]): void;
+  /** @internal Lets every existing command cover cells but never reveal them. */
+  sealReveals?(): void;
 }
 
 /** Options for constructing a FogSyncController. */
@@ -190,6 +197,8 @@ export type FogSyncOp =
 export interface FogSyncControllerEvents {
   sendOp: (op: FogSyncOp) => void;
   stateChange: () => void;
+  /** @internal Cells a local edit hid, for the `vtt:fog-conceal` message. */
+  conceal: (payload: FogConcealPayload) => void;
 }
 
 /** Validate the clientId used for fog sync ordering. */

@@ -1,9 +1,17 @@
 import type { ClientSyncPlugin, SyncOp } from '@fieldnotes/sync';
 import { FogSyncController } from './fog/fog-sync-controller';
 import type { FogLedger } from './fog/fog-ledger';
+import type { FogConcealPayload } from './fog/fog-conceal';
+import { FOG_CONCEAL_KIND, fogConcealKind } from './fog/fog-conceal';
 import type { FogSyncManager } from './fog/fog-sync-types';
-import { assertValidFogClientId, isValidFogSnapshot } from './fog/fog-sync-types';
+import {
+  FOG_PATCH_MAX_TILES,
+  assertValidFogClientId,
+  isValidFogSnapshot,
+} from './fog/fog-sync-types';
+import { decodeBase64, encodeBase64 } from './fog/tile-codec';
 import type { FogStateV1 } from './fog/types';
+import { FOG_MAX_TILES } from './fog/types';
 
 export { createFogAuthorityClientExtension } from './fog/fog-authority';
 
@@ -23,10 +31,27 @@ export function createFogClientPlugin(options: FogClientPluginOptions): ClientSy
   // yet; buffer and replay them so offline fog is published, not wiped.
   type FogChangeEvent = Parameters<Parameters<FogSyncManager['on']>[1]>[0];
   const preStartEdits: FogChangeEvent[] = [];
+  // Hides made with no active client, merged per tile, go out after the next snapshot.
+  let queuedGeneration: string | undefined;
+  const queuedMasks = new Map<string, { x: number; y: number; bits: Uint8Array }>();
+  let sendConceal: ((payload: FogConcealPayload) => void) | undefined;
   const offlineUnsubscribe = options.manager.on('change', (event) => {
     if (active) return;
+    if (options.manager.getState()?.definition.generation !== queuedGeneration) queuedMasks.clear();
     if (controller) controller.captureOfflineChange(event);
     else preStartEdits.push(event);
+  });
+  const offlineConcealUnsubscribe = options.manager.onConceal?.(({ generation, tiles }) => {
+    if (active) return;
+    if (generation !== queuedGeneration) queuedMasks.clear();
+    queuedGeneration = generation;
+    for (const { x, y, mask } of tiles) {
+      const key = `${x},${y}`;
+      const queued = queuedMasks.get(key);
+      const bits = decodeBase64(mask);
+      if (queued) bits.forEach((byte, i) => (queued.bits[i] = (queued.bits[i] ?? 0) | byte));
+      else if (queuedMasks.size < FOG_MAX_TILES) queuedMasks.set(key, { x, y, bits });
+    }
   });
 
   return {
@@ -53,12 +78,31 @@ export function createFogClientPlugin(options: FogClientPluginOptions): ClientSy
       }
       active = true;
       const unsubscribe = controller.on('sendOp', (op) => context.send(op as SyncOp));
+      const send = ({ generation, tiles }: FogConcealPayload): void => {
+        for (let i = 0; i < tiles.length; i += FOG_PATCH_MAX_TILES) {
+          const payload = { generation, tiles: tiles.slice(i, i + FOG_PATCH_MAX_TILES) };
+          try {
+            context.send({ kind: 'extension', extensionKind: FOG_CONCEAL_KIND, payload });
+          } catch {
+            // A relay without the kind refuses it; fog works as before there.
+          }
+        }
+      };
+      sendConceal = send;
+      const unsubscribeConceal = controller.on('conceal', send);
       controller.setEnabled(true);
       return () => {
         active = false;
+        sendConceal = undefined;
         controller?.setEnabled(false);
         unsubscribe();
+        unsubscribeConceal();
       };
+    },
+    registerExtensionKinds(registry) {
+      registry.register(fogConcealKind, (op, meta) => {
+        controller?.handleRemoteConceal(meta.sender, op.payload);
+      });
     },
     onReconnect() {
       controller?.resetForReconnect();
@@ -74,12 +118,24 @@ export function createFogClientPlugin(options: FogClientPluginOptions): ClientSy
     validateSnapshot: (data) => data === undefined || data === null || isValidFogSnapshot(data),
     applySnapshot(snapshot) {
       controller?.mergeSnapshot(snapshot.data);
+      const generation = queuedGeneration;
+      const tiles = [...queuedMasks.values()].map(({ x, y, bits }) => ({
+        x,
+        y,
+        mask: encodeBase64(bits),
+      }));
+      queuedMasks.clear();
+      if (generation && generation === options.manager.getState()?.definition.generation) {
+        sendConceal?.({ generation, tiles });
+      }
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       active = false;
       offlineUnsubscribe();
+      offlineConcealUnsubscribe?.();
+      queuedMasks.clear();
       controller?.dispose();
       controller = undefined;
     },
