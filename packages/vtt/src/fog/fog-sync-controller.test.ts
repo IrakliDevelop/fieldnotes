@@ -176,3 +176,70 @@ describe('FogSyncController board loads', () => {
     expect(player.manager.getState()).toEqual(board);
   });
 });
+
+describe('FogSyncController: what a player is shown', () => {
+  it('lifts the fog for players when the game master turns it off', () => {
+    const { gm, player } = settled();
+
+    gm.manager.disable();
+    deliver(gm.sent, player);
+
+    expect(gm.sent).toEqual([{ kind: 'fog-meta', record: { version: 2, editor: 'gm' } }]);
+    expect(player.manager.getState()).toBeNull();
+  });
+
+  it('ignores a malformed meta and a malformed tile from a peer, but applies the valid tile', () => {
+    const { player } = settled();
+    const revealed = encodeBase64(new Uint8Array(2048).fill(0xff));
+
+    deliver(
+      [
+        { kind: 'fog-meta', record: { version: 5, editor: '' } },
+        {
+          kind: 'fog-patch',
+          generation: 'g',
+          tiles: [
+            { generation: 'g', x: 0, y: 0, version: 5, editor: '', data: revealed },
+            { generation: 'g', ...C, version: 1, editor: 'gm' },
+          ],
+        },
+      ],
+      player,
+    );
+
+    expect(player.manager.getState()).toEqual({ definition, tiles: [A, B, C] });
+  });
+
+  it('clears a player fog the hub no longer holds after a reconnect', () => {
+    const { player } = settled();
+
+    player.plugin.onReconnect?.();
+    player.plugin.applySnapshot?.(
+      { pluginName: 'fog', version: 1, data: null },
+      { phase: 'initial' },
+    );
+
+    expect(player.manager.getState()).toBeNull();
+  });
+
+  it.each([
+    [false, []],
+    [true, ['fog-meta', 'fog-patch']],
+  ])(
+    'with preserveLocalWhenRemoteMissing %s, a game master republishes a board the hub lost',
+    (preserve, kinds) => {
+      const manager = new FogManager({ idFactory: () => 'gen' });
+      const board: FogStateV1 = { definition, tiles: [A] };
+      // Loaded before the plugin exists, so it is the start state, not an offline edit.
+      manager.loadState(board);
+      const plugin = createFogClientPlugin({ manager, preserveLocalWhenRemoteMissing: preserve });
+      const sent: SyncOp[] = [];
+      plugin.start?.({ clientId: 'gm', send: (op) => sent.push(op) });
+
+      plugin.applySnapshot?.({ pluginName: 'fog', version: 1, data: null }, { phase: 'initial' });
+
+      expect(sent.map((op) => op.kind)).toEqual(kinds);
+      expect(manager.getState()).toEqual(preserve ? board : null);
+    },
+  );
+});

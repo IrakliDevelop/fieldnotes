@@ -2,14 +2,16 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createNote, createShape } from '@fieldnotes/core';
 import type { ServiceKey } from '@fieldnotes/core';
-import type { SyncElement, SyncOp } from '@fieldnotes/sync';
-import { MemoryHubBackend } from '@fieldnotes/sync-server';
-import type { ServerOpContext, ServerSyncPlugin } from '@fieldnotes/sync-server';
-import { describe, expect, it, vi } from 'vitest';
+import { createCurrentCapabilities, type SyncElement, type SyncOp } from '@fieldnotes/sync';
+import { InMemoryHubFanout, MemoryHubBackend, SyncHub } from '@fieldnotes/sync-server';
+import type { Connection, ServerOpContext, ServerSyncPlugin } from '@fieldnotes/sync-server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFogServerPlugin } from './server';
 import type { FogOp, FogServerPluginOptions } from './server';
 import { createTileBytes, encodeBase64, setBit } from './fog/tile-codec';
 import type { FogSnapshot } from './fog/fog-sync-types';
+import { FOG_CONCEAL_KIND } from './fog/fog-conceal';
+import { FogLedger } from './fog/fog-ledger';
 import { FogBackendServiceKey, type FogBackendService } from './sync/fog-backend-service';
 
 const MISSING_WRITER =
@@ -284,5 +286,190 @@ describe('server entry import graph', () => {
 
     expect([...reached].some((path) => path.endsWith('/fog/fog-coverage.ts'))).toBe(true);
     expect([...reached].filter((path) => /(-renderer|measure-render)\.ts$/.test(path))).toEqual([]);
+  });
+});
+
+describe('createFogServerPlugin across relay instances', () => {
+  interface FakeConn extends Connection {
+    readonly sent: string[];
+  }
+  const hubs: SyncHub[] = [];
+  afterEach(() => {
+    for (const hub of hubs.splice(0)) hub.close();
+  });
+
+  const definition = {
+    version: 1 as const,
+    generation: 'g1',
+    bounds: { x: 0, y: 0, w: 2000, h: 2000 },
+    cellSize: 10,
+    tileCells: 128 as const,
+    base: 'covered' as const,
+  };
+  const bits = createTileBytes(false);
+  setBit(bits, 12, 12, true);
+  const data = encodeBase64(bits);
+  const defineFog: FogOp = { kind: 'fog-meta', record: { version: 2, editor: 'gm', definition } };
+  const reveal: FogOp = {
+    kind: 'fog-patch',
+    generation: 'g1',
+    tiles: [{ generation: 'g1', x: 0, y: 0, version: 1, editor: 'gm', data }],
+  };
+  const conceal: SyncOp = {
+    kind: 'extension',
+    extensionKind: FOG_CONCEAL_KIND,
+    payload: { generation: 'g1', tiles: [{ x: 0, y: 0, mask: data }] },
+  };
+
+  class SharedBackend extends MemoryHubBackend {
+    readonly sharedAcrossInstances = true;
+    readonly ledger = new FogLedger();
+    private readonly fog: FogBackendService = {
+      snapshot: async () => this.ledger.snapshot(),
+      applyMeta: async (_room, record) => this.ledger.applyMeta(record),
+      applyTile: async (_room, record) => this.ledger.applyTile(record),
+      applyPatch: async (_room, records) => this.ledger.applyPatch(records),
+    };
+
+    getService<T>(key: ServiceKey<T>): T | undefined {
+      return key.id === FogBackendServiceKey.id ? (this.fog as T) : undefined;
+    }
+  }
+
+  // Players get fog metas but no tile data: no patches and no conceals.
+  function instance(bus: InMemoryHubFanout, instanceId: string, backend = new MemoryHubBackend()) {
+    const hub = new SyncHub({
+      instanceId,
+      fanout: bus,
+      backend,
+      plugins: [
+        createFogServerPlugin({
+          authorize: ({ role }) => role === 'gm',
+          filterSnapshot: (snapshot) => snapshot,
+          filterOp: (op, { role }) => (op.kind === 'fog-meta' || role === 'gm' ? op : null),
+        }),
+      ],
+    });
+    hubs.push(hub);
+    const send = (conn: FakeConn, op: SyncOp) =>
+      hub.handleMessage(conn.id, JSON.stringify({ from: conn.id, op }));
+    const join = async (id: string, role: string): Promise<FakeConn> => {
+      const sent: string[] = [];
+      const conn: FakeConn = { id, room: 'R', userId: id, role, sent, send: (m) => sent.push(m) };
+      hub.addConnection(conn);
+      await send(conn, {
+        kind: 'capabilities',
+        capabilities: createCurrentCapabilities([FOG_CONCEAL_KIND]),
+      });
+      sent.length = 0;
+      return conn;
+    };
+    return { send, join };
+  }
+
+  function seen(conn: FakeConn): string[] {
+    return conn.sent.map((message) => {
+      const { op } = JSON.parse(message) as { op: SyncOp };
+      if (op.kind === 'fog-meta') return `fog-meta v${op.record.version}`;
+      if (op.kind === 'fog-patch') return `fog-patch ${op.tiles.map((t) => `v${t.version}`)}`;
+      if (op.kind === 'extension') return op.extensionKind;
+      return op.kind;
+    });
+  }
+
+  let joined = 0;
+  async function fogSnapshot(b: ReturnType<typeof instance>) {
+    const late = await b.join(`late${(joined += 1)}`, 'gm');
+    await b.send(late, { kind: 'request-snapshot' });
+    const reply = JSON.parse(late.sent.at(-1) ?? '') as {
+      op: { extensions?: { fog?: { data: FogSnapshot } } };
+    };
+    return reply.op.extensions?.fog?.data;
+  }
+
+  async function settle(b: ReturnType<typeof instance>) {
+    await vi.waitFor(async () => expect((await fogSnapshot(b))?.tiles).toHaveLength(1));
+  }
+
+  it('relays fog ops to the other instance, but none the host withholds from players', async () => {
+    const bus = new InMemoryHubFanout();
+    const a = instance(bus, 'A');
+    const b = instance(bus, 'B');
+    const gm = await a.join('gm', 'gm');
+    const gm2 = await b.join('gm2', 'gm');
+    const player = await b.join('player', 'player');
+
+    await a.send(gm, defineFog);
+    await a.send(gm, reveal);
+    await a.send(gm, conceal);
+    await settle(b);
+
+    expect(seen(gm2)).toEqual(['fog-meta v2', 'fog-patch v1', FOG_CONCEAL_KIND]);
+    expect(seen(player)).toEqual(['fog-meta v2']);
+  });
+
+  it('keeps fog it received from another instance for a later joiner, until the room is evicted', async () => {
+    const bus = new InMemoryHubFanout();
+    const plugin = createFogServerPlugin({ allowAnyWriter: true });
+    const a = instance(bus, 'A');
+    const b = instance(bus, 'B');
+    const gm = await a.join('gm', 'gm');
+
+    await a.send(gm, defineFog);
+    await a.send(gm, reveal);
+    await settle(b);
+
+    expect(await fogSnapshot(b)).toEqual({ meta: defineFog.record, tiles: reveal.tiles });
+    expect((await process(plugin, defineFog)).accepted).not.toBeNull();
+    plugin.evictRoom?.('R');
+    expect(await plugin.snapshot?.('R', new MemoryHubBackend())).toBeUndefined();
+  });
+
+  it('drops a stale meta or patch from another instance without relaying it', async () => {
+    const bus = new InMemoryHubFanout();
+    const a = instance(bus, 'A');
+    const b = instance(bus, 'B');
+    const gm = await a.join('gm', 'gm');
+    await a.send(gm, defineFog);
+    await a.send(gm, reveal);
+    await settle(b);
+    const gm2 = await b.join('gm2', 'gm');
+
+    // A forged frame stands in for an instance that missed the newer ops.
+    bus.publish(
+      JSON.stringify({
+        o: 'X',
+        room: 'R',
+        from: 'x',
+        op: { ...defineFog, record: { ...defineFog.record, version: 1 } },
+      }),
+    );
+    bus.publish(JSON.stringify({ o: 'X', room: 'R', from: 'x', op: reveal }));
+    bus.publish(
+      JSON.stringify({
+        o: 'X',
+        room: 'R',
+        from: 'x',
+        op: { ...defineFog, record: { ...defineFog.record, version: 3 } },
+      }),
+    );
+
+    await vi.waitFor(() => expect(seen(gm2)).toEqual(['fog-meta v3']));
+  });
+
+  it('relays without storing again when the instances share a fog backend', async () => {
+    const bus = new InMemoryHubFanout();
+    const backend = new SharedBackend();
+    const a = instance(bus, 'A', backend);
+    const b = instance(bus, 'B', backend);
+    const gm = await a.join('gm', 'gm');
+    const gm2 = await b.join('gm2', 'gm');
+
+    await a.send(gm, defineFog);
+    await a.send(gm, reveal);
+    await settle(b);
+
+    expect(seen(gm2)).toEqual(['fog-meta v2', 'fog-patch v1']);
+    expect(backend.ledger.snapshot()).toEqual({ meta: defineFog.record, tiles: reveal.tiles });
   });
 });

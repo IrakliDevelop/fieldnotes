@@ -100,6 +100,7 @@ function fogStore(meta: string | undefined, tiles: Record<string, string>) {
   ]);
   if (meta !== undefined) hashes.set('R:fog:meta', new Map([['current', meta]]));
   const scripts: string[] = [];
+  const evalArguments: string[][] = [];
   const client: RedisHashClient = {
     hGetAll: async (key) => Object.fromEntries(hashes.get(key) ?? []),
     hGet: async (key, field) => hashes.get(key)?.get(field) ?? null,
@@ -113,6 +114,7 @@ function fogStore(meta: string | undefined, tiles: Record<string, string>) {
     del: async (key) => Number(hashes.delete(key)),
     eval: async (script, options) => {
       scripts.push(script);
+      evalArguments.push(options.arguments);
       if (script !== FOG_META_LWW_SCRIPT) return [0, 0];
       // Accepts every meta write, as the real script does over a missing or corrupt record.
       hashes.set('R:fog:meta', new Map([['current', options.arguments[0] ?? '']]));
@@ -130,7 +132,7 @@ function fogStore(meta: string | undefined, tiles: Record<string, string>) {
     addDisposer: () => undefined,
   });
   if (!service) throw new Error('fog backend did not register');
-  return { service, scripts, hashes };
+  return { service, scripts, hashes, client, evalArguments };
 }
 
 describe('RedisFogBackend snapshot', () => {
@@ -218,6 +220,102 @@ describe('RedisFogBackend applyPatch without a usable definition', () => {
     expect(await service.applyPatch('R', patch)).toEqual({ accepted: [], corrections: [] });
     expect(scripts).toEqual([]);
     expect(hashes.get('R:fog:tiles')?.size).toBe(0);
+  });
+});
+
+describe('RedisFogBackend applyMeta tile rewrite on a same-generation change', () => {
+  const tile = { generation: 'g', x: 0, y: 0, version: 1, editor: 'dm', data: revealed };
+  const current = { version: 1, editor: 'dm', definition };
+  // Tile 0,0 keeps only its left 64 columns; tile 1,0 falls outside.
+  const narrowed = { ...definition, bounds: { x: 0, y: 0, w: 64, h: 128 } };
+  const rightHalf = fogEncodeBase64(new Uint8Array(2048).map((_, i) => (i % 16 < 8 ? 0 : 0xff)));
+
+  async function replacementsFor(tiles: Record<string, string>, next = narrowed) {
+    const { service, evalArguments } = fogStore(JSON.stringify(current), tiles);
+    await service.applyMeta('R', { version: 2, editor: 'dm', definition: next });
+    return JSON.parse(evalArguments[0]?.[1] ?? 'null') as unknown;
+  }
+
+  it.each([
+    ['clipped to the new bounds', JSON.stringify(tile), { ...tile, data: halfRevealed }],
+    [
+      'reset to the base without data',
+      JSON.stringify({ ...tile, data: undefined }),
+      { ...tile, data: undefined },
+    ],
+  ])('re-stores a tile %s', async (_name, raw, expected) => {
+    expect(await replacementsFor({ '0,0': raw })).toEqual([
+      { field: '0,0', expectedRaw: raw, tile: JSON.parse(JSON.stringify(expected)) },
+    ]);
+  });
+
+  it.each([
+    ['not JSON', '0,0', '{"x":'],
+    ['invalid under the current definition', '0,0', JSON.stringify({ ...tile, version: 0 })],
+    ['filed under another coordinate', '1,0', JSON.stringify(tile)],
+    ['outside the new bounds', '1,0', JSON.stringify({ ...tile, x: 1 })],
+    ['equal to the base once clipped', '0,0', JSON.stringify({ ...tile, data: rightHalf })],
+  ])('drops a tile that is %s', async (_name, field, raw) => {
+    expect(await replacementsFor({ [field]: raw })).toEqual([{ field, expectedRaw: raw }]);
+  });
+
+  it('names no tile written after its read, so the script leaves it alone', async () => {
+    const { service, client, hashes, evalArguments } = fogStore(JSON.stringify(current), {
+      '0,0': JSON.stringify(tile),
+    });
+    const hGetAll = client.hGetAll;
+    client.hGetAll = async (key) => {
+      const read = await hGetAll(key);
+      hashes.get('R:fog:tiles')?.set('1,0', JSON.stringify({ ...tile, x: 1 }));
+      return read;
+    };
+    await service.applyMeta('R', { version: 2, editor: 'dm', definition: narrowed });
+    const replacements = JSON.parse(evalArguments[0]?.[1] ?? '[]') as { field: string }[];
+    expect(replacements.map(({ field }) => field)).toEqual(['0,0']);
+  });
+
+  it('sends no rewrite when the generation changes, since the script drops every tile', async () => {
+    const next = { ...narrowed, generation: 'g2' };
+    expect(await replacementsFor({ '0,0': JSON.stringify(tile) }, next)).toEqual([]);
+  });
+});
+
+describe('RedisFogBackend applyPatch with an invalid tile', () => {
+  const meta = { version: 1, editor: 'dm', definition };
+  const stored = { generation: 'g', x: 0, y: 0, version: 3, editor: 'dm', data: halfRevealed };
+  const baseFill = fogEncodeBase64(new Uint8Array(2048));
+  const placeholder = (x: number) => ({ generation: 'g', x, y: 0, version: 1, editor: 'hub' });
+
+  it.each([
+    ['a valid stored record', JSON.stringify(stored), stored],
+    ['nothing stored', undefined, placeholder(0)],
+    ['an unparseable record', '{"x":', placeholder(0)],
+    ['an invalid record', JSON.stringify({ ...stored, data: baseFill }), placeholder(0)],
+    [
+      'a record filed here from another coordinate',
+      JSON.stringify({ ...stored, x: 1 }),
+      placeholder(0),
+    ],
+  ])(
+    'corrects every tile to what is stored, over %s, and runs no script',
+    async (_n, raw, first) => {
+      const { service, scripts } = fogStore(JSON.stringify(meta), raw ? { '0,0': raw } : {});
+      const patch = [
+        { generation: 'g', x: 0, y: 0, version: 4, editor: 'p', data: revealed },
+        { generation: 'g', x: 1, y: 0, version: 1, editor: 'p', data: baseFill },
+      ];
+      expect(await service.applyPatch('R', patch)).toEqual({
+        accepted: [],
+        corrections: [first, placeholder(1)],
+      });
+      expect(scripts).toEqual([]);
+    },
+  );
+
+  it('answers a single invalid tile with the stored record as its correction', async () => {
+    const { service } = fogStore(JSON.stringify(meta), { '0,0': JSON.stringify(stored) });
+    const record = { generation: 'g', x: 0, y: 0, version: 4, editor: 'p', data: baseFill };
+    expect(await service.applyTile('R', record)).toEqual({ accepted: false, correction: stored });
   });
 });
 

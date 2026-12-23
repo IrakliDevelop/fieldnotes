@@ -18,9 +18,9 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       thresholds: {
-        lines: 79,
-        branches: 71,
-        functions: 85,
+        lines: 94,
+        branches: 86,
+        functions: 95,
       },
     },
   },
