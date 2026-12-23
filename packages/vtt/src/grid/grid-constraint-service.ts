@@ -13,7 +13,7 @@ export class GridConstraintService implements PointConstraintService {
 
   readonly constrainPoint = (point: Point, options?: ConstraintOptions): Point => {
     const info = this.getGridInfo();
-    if (!info) return point;
+    if (!info || !(info.cellSize > 0)) return point;
 
     if (info.gridType === 'hex') {
       return snapToHexCenter(point, info.cellSize, info.hexOrientation);

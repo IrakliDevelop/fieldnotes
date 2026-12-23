@@ -28,7 +28,7 @@ function recordingCtx(): { ctx: CanvasRenderingContext2D; paths: Point[][] } {
   return { ctx, paths };
 }
 
-function hexGrid(hexOrientation: HexOrientation): CanvasElement {
+function hexGrid(hexOrientation: HexOrientation, cellSize = 48): CanvasElement {
   return {
     id: 'grid-1',
     type: 'extension',
@@ -41,7 +41,7 @@ function hexGrid(hexOrientation: HexOrientation): CanvasElement {
     data: {
       gridType: 'hex',
       hexOrientation,
-      cellSize: 48,
+      cellSize,
       strokeColor: '#ccc',
       strokeWidth: 1,
       opacity: 0.5,
@@ -225,4 +225,131 @@ describe('template colors', () => {
       );
     },
   );
+});
+
+function callLog(): { ctx: CanvasRenderingContext2D; calls: unknown[][] } {
+  const calls: unknown[][] = [];
+  const record =
+    (name: string) =>
+    (...args: unknown[]): void => {
+      calls.push([name, ...args]);
+    };
+  const ctx = {
+    ...Object.fromEntries(
+      [
+        'beginPath',
+        'moveTo',
+        'lineTo',
+        'closePath',
+        'fill',
+        'stroke',
+        'fillRect',
+        'strokeRect',
+        'save',
+        'restore',
+        'setLineDash',
+        'roundRect',
+        'fillText',
+      ].map((name) => [name, record(name)]),
+    ),
+    arc: (x: number, y: number, r: number, a0: number, a1: number): void => {
+      // Browsers throw an IndexSizeError for a negative radius.
+      if (r < 0) throw new RangeError('negative radius');
+      calls.push(['arc', x, y, r, a0, a1]);
+    },
+    measureText: () => ({ width: 30 }),
+  } as unknown as CanvasRenderingContext2D;
+  return { ctx, calls };
+}
+
+function hexCount(calls: unknown[][]): number {
+  return calls.filter((c) => c[0] === 'moveTo').length;
+}
+
+const SNAP = Math.sqrt(3) * 48;
+const shapes = [
+  ['circle', 201 * SNAP, undefined],
+  ['cone', 201 * SNAP, undefined],
+  ['line', 201 * SNAP, undefined],
+  ['square', 201 * SNAP, undefined],
+  ['rectangle', 190 * SNAP, 24 * SNAP],
+] as const;
+
+describe('hex templates over the cell cap', () => {
+  it.each(shapes)('a %s draws and exports its geometric shape', (templateShape, radius, width) => {
+    const template = createTemplate({
+      position: { x: 100, y: 50 },
+      templateShape,
+      radius,
+      angle: 0.3,
+      ...(width !== undefined ? { width } : {}),
+    });
+    const geometric = callLog();
+    renderTemplate(geometric.ctx, template, []);
+    const onHex = callLog();
+    renderTemplate(onHex.ctx, template, [hexGrid('pointy')]);
+
+    expect(onHex.calls).toEqual(geometric.calls);
+    expect(emitTemplateSvg(template, [hexGrid('flat')])).toBe(emitTemplateSvg(template, []));
+  });
+
+  it('a circle of 199 cells still draws every hex cell', () => {
+    const template = createTemplate({
+      position: { x: 0, y: 0 },
+      templateShape: 'circle',
+      radius: 199 * SNAP,
+    });
+    const { ctx, calls } = callLog();
+    renderTemplate(ctx, template, [hexGrid('pointy')]);
+    // 3n(n+1)+1 cells, drawn for fill and for stroke, plus the center marker.
+    expect(hexCount(calls)).toBe(2 * 119_401 + 1);
+    expect(emitTemplateSvg(template, [hexGrid('pointy')]).split('M').length - 1).toBe(119_401);
+  });
+
+  it('a rectangle of 190 cells plus half of 18 still draws hex cells', () => {
+    const template = createTemplate({
+      position: { x: 0, y: 0 },
+      templateShape: 'rectangle',
+      radius: 190 * SNAP,
+      width: 18 * SNAP,
+    });
+    const { ctx, calls } = callLog();
+    renderTemplate(ctx, template, [hexGrid('pointy')]);
+    expect(hexCount(calls)).toBeGreaterThan(190 * 2);
+    expect(calls.some((c) => c[0] === 'fillRect' || c[0] === 'arc')).toBe(false);
+  });
+});
+
+// The unbounded hex loops never end at cellSize 0, so these only run against the capped ones.
+describe('hex templates on a zero cell size', () => {
+  it.each(shapes)('a %s draws and exports its geometric shape', (templateShape) => {
+    const template = createTemplate({
+      position: { x: 100, y: 50 },
+      templateShape,
+      radius: 96,
+      width: 48,
+      angle: 0.3,
+    });
+    const geometric = callLog();
+    renderTemplate(geometric.ctx, template, []);
+    const onHex = callLog();
+    renderTemplate(onHex.ctx, template, [hexGrid('pointy', 0)]);
+
+    expect(onHex.calls).toEqual(geometric.calls);
+    expect(emitTemplateSvg(template, [hexGrid('pointy', 0)])).toBe(emitTemplateSvg(template, []));
+  });
+});
+
+describe('a negative template radius', () => {
+  it('draws and exports a circle of radius 0 instead of throwing', () => {
+    const template = createTemplate({
+      position: { x: 10, y: 20 },
+      templateShape: 'circle',
+      radius: -10,
+    });
+    const { ctx, calls } = callLog();
+    renderTemplate(ctx, template, []);
+    expect(calls).toContainEqual(['arc', 10, 20, 0, 0, Math.PI * 2]);
+    expect(emitTemplateSvg(template, [])).toContain('r="0"');
+  });
 });

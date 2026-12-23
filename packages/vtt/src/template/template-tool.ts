@@ -9,15 +9,7 @@ import type {
 import { getDefaultElementRegistry } from '@fieldnotes/core';
 import type { TemplateShape, HexOrientation, TemplateRenderStyle } from '../elements/types';
 import { createTemplate } from '../elements/element-factory';
-import {
-  getHexCellsInRadius,
-  getHexCellsInCone,
-  getHexCellsInLine,
-  getHexCellsInSquare,
-  getHexCellsInRectangle,
-  getHexCellCenter,
-  drawHexPath,
-} from '../grid/hex-fill';
+import { getTemplateHexCells, getHexCellCenter, drawHexPath } from '../grid/hex-fill';
 import { renderTemplateFeetLabel } from './template-measure';
 
 /** Default cell size (world units) when the constraint service reports no grid. Matches the demo's default grid size. */
@@ -213,9 +205,9 @@ export class TemplateTool implements Tool {
       this.hexOrientation &&
       this.renderStyle !== 'geometric' &&
       Number.isFinite(this.gridSize) &&
-      this.gridSize > 0
+      this.gridSize > 0 &&
+      this.renderHexOverlay(ctx, radius)
     ) {
-      this.renderHexOverlay(ctx, radius);
       return;
     }
 
@@ -297,42 +289,24 @@ export class TemplateTool implements Tool {
     ctx.restore();
   }
 
-  private renderHexOverlay(ctx: CanvasRenderingContext2D, radius: number): void {
+  /** Draws the hex-cell preview; false when the template is too large for cells. */
+  private renderHexOverlay(ctx: CanvasRenderingContext2D, radius: number): boolean {
     const orientation = this.hexOrientation;
-    if (!orientation) return;
+    if (!orientation) return false;
     const cellSize = this.gridSize;
-    const snapUnit = Math.sqrt(3) * cellSize;
-    const radiusCells = radius / snapUnit;
-    const angle = this.computeAngle();
     const center = getHexCellCenter(this.origin, cellSize, orientation);
-
-    let hexCells: Point[];
-    switch (this.templateShape) {
-      case 'circle':
-        hexCells = getHexCellsInRadius(center, radiusCells, cellSize, orientation);
-        break;
-      case 'cone':
-        hexCells = getHexCellsInCone(center, angle, radiusCells, cellSize, orientation);
-        break;
-      case 'line':
-        hexCells = getHexCellsInLine(center, angle, radiusCells, cellSize, orientation);
-        break;
-      case 'square':
-        hexCells = getHexCellsInSquare(center, radiusCells, cellSize, orientation);
-        break;
-      case 'rectangle': {
-        const widthCells = defaultRectWidth(radius, this.feetScaleUnit) / snapUnit;
-        hexCells = getHexCellsInRectangle(
-          center,
-          angle,
-          radiusCells,
-          widthCells,
-          cellSize,
-          orientation,
-        );
-        break;
-      }
-    }
+    const hexCells = getTemplateHexCells(
+      {
+        templateShape: this.templateShape,
+        angle: this.computeAngle(),
+        radius,
+        width: defaultRectWidth(radius, this.feetScaleUnit),
+      },
+      center,
+      cellSize,
+      orientation,
+    );
+    if (!hexCells) return false;
 
     ctx.save();
     ctx.globalAlpha = 0.4;
@@ -371,6 +345,7 @@ export class TemplateTool implements Tool {
 
     this.drawFeetLabel(ctx, radius, center);
     ctx.restore();
+    return true;
   }
 
   private computeRadius(): number {
