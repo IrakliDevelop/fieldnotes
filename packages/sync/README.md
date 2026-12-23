@@ -50,8 +50,9 @@ required. There is no protocol-2 fallback or wire translation.
 
 All durable outbound operations are held until matching capabilities complete negotiation, and again
 from the moment the transport reports a close until the hub admits the client on the next connection.
-Element ops are held per element, newest state only. Other ops are held up to `capabilityQueueLimit`
-(1,000 by default); past it the oldest is dropped and reported through `reportError`. Clearing the
+Element ops are held per element, newest state only. Other ops, except `clear` and
+`request-snapshot`, are held up to `capabilityQueueLimit` (1,000 by default); past it the oldest is
+dropped and reported through `globalThis.reportError`. Clearing the
 store while disconnected sends a remove for each element the client knew about. Inbound
 substantive frames before matching capabilities are ignored or refused. Presence before admission is
 not queued. Extension operations are sent only to peers that advertise their extension kind; an

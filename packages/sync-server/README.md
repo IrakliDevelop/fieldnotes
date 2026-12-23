@@ -455,7 +455,7 @@ buckets: `messageBurst` / `byteBurst` are the short spike allowances and `messag
 `bytesPerSecond` the refill rates, so relay amplification is bounded in bytes, not just frames.
 `snapshotsPerSecond` / `snapshotBurst` count `request-snapshot` and `clear` ops, which each read the
 whole room. `SyncClient` asks for a snapshot on each connection and sends a `clear` when a board is
-loaded into its store; the VTT fog client asks for one after each fog definition the hub corrects.
+loaded into its store while connected; the VTT fog client asks for one after each fog definition the hub corrects.
 Connection caps are taken at the upgrade, before `authenticate` runs, and count pending-auth
 sockets; behind a trusted proxy supply `clientAddress` to read the forwarded address, and return
 `undefined` to exempt a connection from the per-address cap. If `clientAddress` throws, the connection
