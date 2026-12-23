@@ -271,6 +271,26 @@ describe('updateBoundArrow', () => {
     store.add(arrow);
     expect(updateBoundArrow(arrow, (id) => store.getById(id))).toBeNull();
   });
+
+  it('re-anchors a bindable end and drops the binding of an unbindable one', () => {
+    const note = createNote({ position: { x: 100, y: 100 }, size: { w: 200, h: 100 } });
+    const stroke = createStroke({ points: [{ x: 0, y: 0, pressure: 0.5 }] });
+    const arrow = createArrow({
+      from: { x: 0, y: 0 },
+      to: { x: 300, y: 300 },
+      fromBinding: { elementId: note.id },
+      toBinding: { elementId: stroke.id },
+    });
+    const elements = new Map<string, CanvasElement>([
+      [note.id, note],
+      [stroke.id, stroke],
+    ]);
+    expect(updateBoundArrow(arrow, (id) => elements.get(id))).toStrictEqual({
+      from: { x: 200, y: 150 },
+      position: { x: 200, y: 150 },
+      toBinding: undefined,
+    });
+  });
 });
 
 describe('clearStaleBindings', () => {
@@ -285,6 +305,18 @@ describe('clearStaleBindings', () => {
     const updates = clearStaleBindings(arrow, store);
     expect(updates).not.toBeNull();
     expect(updates?.fromBinding).toBeUndefined();
+  });
+
+  it('clears a binding whose target cannot be bound', () => {
+    const store = new ElementStore();
+    const stroke = createStroke({ points: [{ x: 0, y: 0, pressure: 0.5 }] });
+    const arrow = createArrow({
+      from: { x: 0, y: 0 },
+      to: { x: 100, y: 100 },
+      fromBinding: { elementId: stroke.id },
+    });
+    store.add(stroke);
+    expect(clearStaleBindings(arrow, store)).toStrictEqual({ fromBinding: undefined });
   });
 
   it('returns null when all bindings are valid', () => {
