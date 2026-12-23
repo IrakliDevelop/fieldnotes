@@ -14,7 +14,7 @@ export interface FogPatchApplyResult {
 export interface FogBackendService {
   snapshot(room: string): Promise<FogSnapshot | undefined>;
   /**
-   * Like `snapshot`, but answers 'unreadable' in two cases: stored settings that cannot be read,
+   * Like `snapshot`, but answers 'unreadable' in two cases: any stored fog that cannot be read,
    * where `snapshot` answers undefined, and a damaged tile on a revealed base, where `snapshot`
    * still answers with the readable tiles.
    */

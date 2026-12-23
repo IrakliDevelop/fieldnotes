@@ -3,9 +3,24 @@ import type { RedisHashClient } from '@fieldnotes/sync-redis';
 
 export type RespValue = string | number | Buffer | null | readonly RespValue[];
 
+// An error reply belongs to one caller, so it is parsed as a value, not thrown.
+type RespReply = string | number | Buffer | null | Error | RespReply[];
+
 interface RespParsed {
-  readonly value: RespValue;
+  readonly value: RespReply;
   readonly cursor: number;
+}
+
+/** The reply, or the first error reply in it. */
+function settle(reply: RespReply): RespValue | Error {
+  if (!Array.isArray(reply)) return reply;
+  const values: RespValue[] = [];
+  for (const item of reply) {
+    const value = settle(item);
+    if (value instanceof Error) return value;
+    values.push(value);
+  }
+  return values;
 }
 
 function parseResp(buffer: Buffer, cursor = 0): RespParsed | undefined {
@@ -16,7 +31,7 @@ function parseResp(buffer: Buffer, cursor = 0): RespParsed | undefined {
   const header = buffer.subarray(cursor + 1, end).toString('utf8');
   const body = end + 2;
   if (prefix === '+') return { value: header, cursor: body };
-  if (prefix === '-') throw new Error(header);
+  if (prefix === '-') return { value: new Error(header), cursor: body };
   if (prefix === ':') return { value: Number(header), cursor: body };
   if (prefix === '$') {
     const length = Number(header);
@@ -30,7 +45,7 @@ function parseResp(buffer: Buffer, cursor = 0): RespParsed | undefined {
     const length = Number(header);
     if (length === -1) return { value: null, cursor: body };
     if (!Number.isSafeInteger(length) || length < 0) throw new Error('invalid Redis array');
-    const values: RespValue[] = [];
+    const values: RespReply[] = [];
     let next = body;
     for (let index = 0; index < length; index += 1) {
       const parsed = parseResp(buffer, next);
@@ -114,14 +129,17 @@ export class RespClient {
       try {
         parsed = parseResp(this.buffer);
       } catch (error) {
-        const next = this.pending.shift();
-        next?.reject(error instanceof Error ? error : new Error(String(error)));
+        // Nothing behind an unparseable reply can be framed, so every caller fails.
         this.buffer = Buffer.alloc(0);
-        continue;
+        this.fail(error instanceof Error ? error : new Error(String(error)));
+        return;
       }
       if (!parsed) return;
       this.buffer = this.buffer.subarray(parsed.cursor);
-      this.pending.shift()?.resolve(parsed.value);
+      const value = settle(parsed.value);
+      const next = this.pending.shift();
+      if (value instanceof Error) next?.reject(value);
+      else next?.resolve(value);
     }
   }
 
