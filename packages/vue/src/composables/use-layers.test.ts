@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { enableAutoUnmount } from '@vue/test-utils';
-import { createNote } from '@fieldnotes/core';
+import { createFrame, createNote } from '@fieldnotes/core';
 import { useLayers } from './use-layers';
 import { mountComposable } from '../test-utils/mount-composable';
 import { destroyTestViewports } from '../test-utils/create-test-viewport';
@@ -57,5 +57,46 @@ describe('useLayers', () => {
     viewport.store.add(note);
     result.moveElement(note.id, layer.id);
     expect(viewport.store.getById(note.id)?.layerId).toBe(layer.id);
+  });
+
+  it('removeLayer is one undo step that restores the layer and its elements', () => {
+    const { result, viewport } = mountComposable(() => useLayers());
+    const layer = result.createLayer('Doomed');
+    const notes = [0, 1, 2].map((x) => createNote({ position: { x, y: 0 }, layerId: layer.id }));
+    for (const note of notes) viewport.store.add(note);
+    const before = viewport.history.undoCount;
+    result.removeLayer(layer.id);
+    expect(viewport.history.undoCount).toBe(before + 1);
+    viewport.undo();
+    expect(result.layers.value.map((l) => l.id)).toContain(layer.id);
+    expect(notes.map((n) => viewport.store.getById(n.id)?.layerId)).toEqual([
+      layer.id,
+      layer.id,
+      layer.id,
+    ]);
+  });
+
+  it('moveElement moves a frame and its children in one undo step', () => {
+    const { result, viewport } = mountComposable(() => useLayers());
+    const layer = result.createLayer('Layer 2');
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 400, h: 300 } });
+    viewport.store.add(frame);
+    const children = [0, 1].map((x) => createNote({ position: { x, y: 0 }, parentId: frame.id }));
+    for (const child of children) viewport.store.add(child);
+    const ids = [frame.id, ...children.map((c) => c.id)];
+    const before = viewport.history.undoCount;
+    result.moveElement(frame.id, layer.id);
+    expect(ids.map((id) => viewport.store.getById(id)?.layerId)).toEqual([
+      layer.id,
+      layer.id,
+      layer.id,
+    ]);
+    expect(viewport.history.undoCount).toBe(before + 1);
+    viewport.undo();
+    expect(ids.map((id) => viewport.store.getById(id)?.layerId)).toEqual([
+      frame.layerId,
+      frame.layerId,
+      frame.layerId,
+    ]);
   });
 });

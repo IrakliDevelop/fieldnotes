@@ -2,7 +2,9 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup, act } from '@testing-library/react';
 import { FieldNotesCanvas } from '../field-notes-canvas';
 import { useLayers } from './use-layers';
+import { createFrame, createNote } from '@fieldnotes/core';
 import type { Viewport, Layer } from '@fieldnotes/core';
+import type { UseLayersResult } from './use-layers';
 
 describe('useLayers', () => {
   afterEach(cleanup);
@@ -309,5 +311,93 @@ describe('useLayers', () => {
       if (layer) moveEl?.(elId, layer.id);
     });
     expect(captured.vp?.store.getById(elId)?.layerId).toBe(created.layer?.id);
+  });
+
+  function mountLayers(): { result: () => UseLayersResult; viewport: Viewport } {
+    const captured: { vp: Viewport | null; result: UseLayersResult | null } = {
+      vp: null,
+      result: null,
+    };
+    function Consumer() {
+      captured.result = useLayers();
+      return null;
+    }
+    render(
+      <FieldNotesCanvas
+        onReady={(v) => {
+          captured.vp = v;
+        }}
+      >
+        <Consumer />
+      </FieldNotesCanvas>,
+    );
+    const viewport = captured.vp;
+    if (!viewport) throw new Error('viewport not ready');
+    return {
+      viewport,
+      result: () => {
+        if (!captured.result) throw new Error('hook not rendered');
+        return captured.result;
+      },
+    };
+  }
+
+  it('removeLayer is one undo step that restores the layer and its elements', () => {
+    const { result, viewport } = mountLayers();
+    let layerId = '';
+    act(() => {
+      layerId = result().createLayer('Doomed').id;
+    });
+    const notes = [0, 1, 2].map((x) => createNote({ position: { x, y: 0 }, layerId }));
+    act(() => {
+      for (const note of notes) viewport.store.add(note);
+    });
+    const before = viewport.history.undoCount;
+    act(() => {
+      result().removeLayer(layerId);
+    });
+    expect(viewport.history.undoCount).toBe(before + 1);
+    act(() => {
+      viewport.undo();
+    });
+    expect(result().layers.map((l) => l.id)).toContain(layerId);
+    expect(notes.map((n) => viewport.store.getById(n.id)?.layerId)).toEqual([
+      layerId,
+      layerId,
+      layerId,
+    ]);
+  });
+
+  it('moveElement moves a frame and its children in one undo step', () => {
+    const { result, viewport } = mountLayers();
+    let layerId = '';
+    act(() => {
+      layerId = result().createLayer('Layer 2').id;
+    });
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 400, h: 300 } });
+    const children = [0, 1].map((x) => createNote({ position: { x, y: 0 }, parentId: frame.id }));
+    act(() => {
+      viewport.store.add(frame);
+      for (const child of children) viewport.store.add(child);
+    });
+    const ids = [frame.id, ...children.map((c) => c.id)];
+    const before = viewport.history.undoCount;
+    act(() => {
+      result().moveElement(frame.id, layerId);
+    });
+    expect(ids.map((id) => viewport.store.getById(id)?.layerId)).toEqual([
+      layerId,
+      layerId,
+      layerId,
+    ]);
+    expect(viewport.history.undoCount).toBe(before + 1);
+    act(() => {
+      viewport.undo();
+    });
+    expect(ids.map((id) => viewport.store.getById(id)?.layerId)).toEqual([
+      frame.layerId,
+      frame.layerId,
+      frame.layerId,
+    ]);
   });
 });

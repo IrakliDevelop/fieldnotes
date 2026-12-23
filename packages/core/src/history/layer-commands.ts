@@ -10,11 +10,11 @@ export class CreateLayerCommand implements Command {
   ) {}
 
   execute(_store: ElementStore): void {
-    this.manager.addLayerDirect(this.layer);
+    addIfMissing(this.manager, this.layer);
   }
 
   undo(_store: ElementStore): void {
-    this.manager.removeLayerDirect(this.layer.id);
+    removeIfNotLast(this.manager, this.layer.id);
   }
 }
 
@@ -25,11 +25,11 @@ export class RemoveLayerCommand implements Command {
   ) {}
 
   execute(_store: ElementStore): void {
-    this.manager.removeLayerDirect(this.layer.id);
+    removeIfNotLast(this.manager, this.layer.id);
   }
 
   undo(_store: ElementStore): void {
-    this.manager.addLayerDirect(this.layer);
+    addIfMissing(this.manager, this.layer);
   }
 }
 
@@ -48,4 +48,14 @@ export class UpdateLayerCommand implements Command {
   undo(_store: ElementStore): void {
     this.manager.updateLayerDirect(this.layerId, { ...this.previous });
   }
+}
+
+// removeLayer moves elements other clients added since; the last layer stays so the canvas keeps one.
+function removeIfNotLast(manager: LayerManager, id: string): void {
+  if (manager.getLayer(id) && manager.getLayers().length > 1) manager.removeLayer(id);
+}
+
+// A layer kept as the last one keeps any later edits, and must not be announced twice.
+function addIfMissing(manager: LayerManager, layer: Layer): void {
+  if (!manager.getLayer(layer.id)) manager.addLayerDirect(layer);
 }

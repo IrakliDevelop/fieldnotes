@@ -8,6 +8,7 @@ import type { ToolContext, PointerState } from './types';
 import type { StrokeElement } from '../elements/types';
 import { rotatePoint } from '../core/geometry';
 import { getElementBounds } from '../elements/element-bounds';
+import { createFrame } from '../elements/frame-element';
 
 function makeCtx(overrides: Partial<ToolContext> = {}): ToolContext {
   return {
@@ -471,5 +472,30 @@ describe('EraserTool onOptionsChange', () => {
     unsubscribe();
     tool.setOptions({ radius: 40 });
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EraserTool on flat strokes inside a frame', () => {
+  it.each([
+    ['horizontal', { x: 40, y: 80 }, { x: 160, y: 80 }, { x: 100, y: 80 }],
+    ['vertical', { x: 100, y: 40 }, { x: 100, y: 140 }, { x: 100, y: 90 }],
+  ])('removes a %s stroke', (_axis, from, to, probe) => {
+    const { tool, ctx, store } = makeEraser({ mode: 'stroke', radius: 3 });
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 } });
+    store.add(frame);
+    const stroke = createStroke({
+      points: [
+        { ...from, pressure: 1 },
+        { ...to, pressure: 1 },
+      ],
+      parentId: frame.id,
+    });
+    store.add(stroke);
+
+    tool.onPointerDown(pt(probe.x, probe.y), ctx);
+    tool.onPointerUp(pt(probe.x, probe.y), ctx);
+
+    expect(store.getById(stroke.id)).toBeUndefined();
+    expect(store.getById(frame.id)?.id).toBe(frame.id);
   });
 });

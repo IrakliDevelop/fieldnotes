@@ -6,6 +6,7 @@ import {
   normalizeAngle,
   pointInPolygon,
   segmentsIntersect,
+  intersectBounds,
 } from './geometry';
 
 describe('distSqToSegment', () => {
@@ -111,5 +112,31 @@ describe('segmentsIntersect', () => {
     ],
   ])('%s', (_name, a, b, c, d, expected) => {
     expect(segmentsIntersect(a, b, c, d)).toBe(expected);
+  });
+});
+
+describe('intersectBounds', () => {
+  it.each([
+    [
+      'overlapping rects',
+      { x: 0, y: 0, w: 10, h: 10 },
+      { x: 5, y: 2, w: 10, h: 4 },
+      { x: 5, y: 2, w: 5, h: 4 },
+    ],
+    [
+      'a flat rect inside another',
+      { x: 0, y: 0, w: 10, h: 10 },
+      { x: 2, y: 5, w: 6, h: 0 },
+      { x: 2, y: 5, w: 6, h: 0 },
+    ],
+    [
+      'rects touching at an edge give a zero-size rect',
+      { x: 0, y: 0, w: 10, h: 10 },
+      { x: 10, y: 3, w: 5, h: 4 },
+      { x: 10, y: 3, w: 0, h: 4 },
+    ],
+    ['rects apart give null', { x: 0, y: 0, w: 10, h: 10 }, { x: 11, y: 0, w: 5, h: 5 }, null],
+  ])('%s', (_name, a, b, expected) => {
+    expect(intersectBounds(a, b)).toEqual(expected);
   });
 });

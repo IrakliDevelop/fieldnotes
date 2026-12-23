@@ -427,6 +427,119 @@ describe('LayerManager', () => {
     });
   });
 
+  describe('removeLayerDirect keeps the active layer valid', () => {
+    it('moves the active id to the top visible, unlocked remaining layer before emitting', () => {
+      const { manager } = setup();
+      const bottom = manager.activeLayerId;
+      const middle = manager.createLayer('Middle');
+      const top = manager.createLayer('Top');
+      manager.updateLayerDirect(top.id, { locked: true });
+      manager.setActiveLayer(middle.id);
+      const seen: string[] = [];
+      manager.on('remove', () => seen.push(manager.activeLayerId));
+      manager.on('change', () => seen.push(manager.activeLayerId));
+
+      manager.removeLayerDirect(middle.id);
+
+      expect(manager.activeLayerId).toBe(bottom);
+      expect(seen).toEqual([bottom, bottom]);
+    });
+
+    it('falls back to the top remaining layer when none is visible and unlocked', () => {
+      const { manager } = setup();
+      const bottom = manager.activeLayerId;
+      const middle = manager.createLayer('Middle');
+      const top = manager.createLayer('Top');
+      manager.updateLayerDirect(bottom, { visible: false });
+      manager.updateLayerDirect(top.id, { locked: true });
+      manager.setActiveLayer(middle.id);
+
+      manager.removeLayerDirect(middle.id);
+
+      expect(manager.activeLayerId).toBe(top.id);
+    });
+
+    it('replaces the only layer with a new active default layer, passing meta on create', () => {
+      const { manager } = setup();
+      const only = manager.activeLayerId;
+      const created = vi.fn();
+      const counts: number[] = [];
+      manager.on('create', created);
+      manager.on('change', () => counts.push(manager.getLayers().length));
+
+      manager.removeLayerDirect(only, { origin: 'remote' });
+
+      const layers = manager.getLayers();
+      expect(layers).toHaveLength(1);
+      expect(layers[0]?.id).not.toBe(only);
+      expect(layers[0]?.name).toBe('Layer 1');
+      expect(manager.activeLayerId).toBe(layers[0]?.id);
+      expect(created).toHaveBeenCalledWith(expect.objectContaining({ id: layers[0]?.id }), {
+        origin: 'remote',
+      });
+      expect(counts).not.toContain(0);
+    });
+  });
+
+  describe('updateLayerDirect keeps the active layer usable', () => {
+    it.each([
+      ['hidden', { visible: false }],
+      ['locked', { locked: true }],
+    ])(
+      'moves the active id to the top usable layer when the active layer becomes %s',
+      (_, props) => {
+        const { manager } = setup();
+        const bottom = manager.activeLayerId;
+        const top = manager.createLayer('Top');
+        manager.setActiveLayer(bottom);
+        const seen: string[] = [];
+        manager.on('update', () => seen.push(manager.activeLayerId));
+
+        manager.updateLayerDirect(bottom, props);
+
+        expect(manager.activeLayerId).toBe(top.id);
+        expect(seen).toEqual([top.id]);
+      },
+    );
+
+    it('keeps the active id when no other layer is usable', () => {
+      const { manager } = setup();
+      const only = manager.activeLayerId;
+      manager.updateLayerDirect(only, { visible: false });
+      expect(manager.activeLayerId).toBe(only);
+    });
+
+    it('keeps the active id when other props change', () => {
+      const { manager } = setup();
+      const bottom = manager.activeLayerId;
+      manager.createLayer('Top');
+      manager.setActiveLayer(bottom);
+      manager.updateLayerDirect(bottom, { name: 'Renamed', opacity: 0.5, order: 5 });
+      expect(manager.activeLayerId).toBe(bottom);
+    });
+
+    it('keeps the active id when the active layer was already hidden', () => {
+      const { manager } = setup();
+      const bottom = manager.activeLayerId;
+      manager.updateLayerDirect(bottom, { visible: false });
+      manager.createLayer('Top');
+      manager.setActiveLayer(bottom);
+      manager.updateLayerDirect(bottom, { locked: true });
+      expect(manager.activeLayerId).toBe(bottom);
+    });
+  });
+
+  describe('loadSnapshot of no layers', () => {
+    it('leaves one active default layer', () => {
+      const { manager } = setup();
+      manager.loadSnapshot([]);
+      const layers = manager.getLayers();
+      expect(layers).toHaveLength(1);
+      expect(layers[0]?.name).toBe('Layer 1');
+      expect(manager.activeLayerId).toBe(layers[0]?.id);
+    });
+  });
+
   describe('typed events', () => {
     it('emits create event when a layer is created', () => {
       const { manager } = setup();

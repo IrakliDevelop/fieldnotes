@@ -27,7 +27,7 @@ import { ToolManager } from '../tools/tool-manager';
 import type { ToolContext } from '../tools/types';
 import type { SelectTool } from '../tools/select-tool';
 import { hitTest, selectableIds } from '../tools/select-hit';
-import { HistoryStack } from '../history/history-stack';
+import { HistoryStack, replayHistory } from '../history/history-stack';
 import { HistoryRecorder } from '../history/history-recorder';
 import { InsertQueue } from './insert-queue';
 import { ContentInserter, textToolStyle } from './content-inserter';
@@ -1107,19 +1107,16 @@ export class Viewport {
   }
 
   undo(): boolean {
-    this.inputHandler.flushPendingHistory();
-    this.historyRecorder.pause();
-    const result = this.history.undo(this.store);
-    this.historyRecorder.resume();
-    if (result) this.requestRender();
-    return result;
+    return this.replay('undo');
   }
 
   redo(): boolean {
+    return this.replay('redo');
+  }
+
+  private replay(direction: 'undo' | 'redo'): boolean {
     this.inputHandler.flushPendingHistory();
-    this.historyRecorder.pause();
-    const result = this.history.redo(this.store);
-    this.historyRecorder.resume();
+    const result = replayHistory(direction, this.history, this.store, this.historyRecorder);
     if (result) this.requestRender();
     return result;
   }
@@ -1199,6 +1196,11 @@ export class Viewport {
     this.transaction(() => this.layerManager.removeLayer(id));
   }
 
+  /** Moves an element and its descendants to another layer as one undo step. */
+  moveElementToLayer(elementId: string, layerId: string): void {
+    this.transaction(() => this.layerManager.moveElementToLayer(elementId, layerId));
+  }
+
   registerHtmlRenderer(htmlType: string, factory: (el: HtmlElement) => HTMLElement): void {
     this.html.registerRenderer(htmlType, factory);
   }
@@ -1219,13 +1221,8 @@ export class Viewport {
   }
 
   /**
-   * Direct access to the viewport's live html-painter registry — the same
-   * instance the viewport itself uses to route canvas-backed html elements.
-   * Beyond `register`/`expectCanvasHtmlTypes` (already exposed above), this
-   * hands out `getActivePainter`, `canvasTypes`, `onChange`, and `version`,
-   * so a surface such as the minimap that needs to read routing state or
-   * react to registry changes can do so without the viewport re-deriving or
-   * proxying each capability individually.
+   * The viewport's live html-painter registry, for surfaces such as the minimap that
+   * read routing state or react to registry changes.
    */
   getHtmlPainters(): HtmlPainterRegistry {
     return this.html.painters;

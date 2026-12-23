@@ -1,6 +1,19 @@
 import type { CanvasElement } from '../elements/types';
-import type { ElementStore } from '../elements/element-store';
+import { forkStore, replayWithoutDerivation, type ElementStore } from '../elements/element-store';
+import { jsonEqual } from '../core/json-equal';
 import type { Command } from './types';
+
+// A peer may have deleted or moved the parent since; restore the element as a root then.
+function addDetachedIfOrphaned(store: ElementStore, element: CanvasElement): void {
+  const parentId = element.parentId;
+  if (parentId === undefined || store.getById(parentId)?.layerId === element.layerId) {
+    return store.add(element);
+  }
+  const detached = { ...element };
+  delete detached.parentId;
+  if (detached.type === 'text') delete detached.containerId;
+  store.add(detached);
+}
 
 export class AddElementCommand implements Command {
   private readonly element: CanvasElement;
@@ -10,7 +23,7 @@ export class AddElementCommand implements Command {
   }
 
   execute(store: ElementStore): void {
-    store.add(this.element);
+    addDetachedIfOrphaned(store, this.element);
   }
 
   undo(store: ElementStore): void {
@@ -30,7 +43,7 @@ export class RemoveElementCommand implements Command {
   }
 
   undo(store: ElementStore): void {
-    store.add(this.element);
+    addDetachedIfOrphaned(store, this.element);
   }
 }
 
@@ -80,10 +93,13 @@ export class UpdateElementsCommand implements Command {
   }
 }
 
-// Patch turning `from` into `to`, explicitly setting keys that exist on `from`
-// but not `to` to `undefined` so a merge-based `update` clears them.
+// Only the keys this step changed, so a peer's edit to other keys survives replay;
+// keys missing from `to` become `undefined` so a merge-based `update` clears them.
 function diffPatch(from: CanvasElement, to: CanvasElement): Partial<CanvasElement> {
-  const patch: Record<string, unknown> = { ...to };
+  const patch: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(to)) {
+    if (!jsonEqual(Reflect.get(from, key), value)) patch[key] = value;
+  }
   for (const key of Object.keys(from)) {
     if (!(key in to)) patch[key] = undefined;
   }
@@ -98,14 +114,30 @@ export class BatchCommand implements Command {
   }
 
   execute(store: ElementStore): void {
-    for (const cmd of this.commands) {
-      cmd.execute(store);
-    }
+    this.replay(store, 'execute');
   }
 
   undo(store: ElementStore): void {
-    for (let i = this.commands.length - 1; i >= 0; i--) {
-      this.commands[i]?.undo(store);
-    }
+    this.replay(store, 'undo');
   }
+
+  // Rehearse on a fork so a step that cannot apply throws before touching the store or layers;
+  // only element commands rehearse, as others may mutate state outside the store.
+  private replay(store: ElementStore, direction: 'execute' | 'undo'): void {
+    const ordered = direction === 'execute' ? this.commands : [...this.commands].reverse();
+    const fork = forkStore(store);
+    replayWithoutDerivation(fork, () => {
+      for (const cmd of ordered) if (isElementCommand(cmd)) cmd[direction](fork);
+    });
+    for (const cmd of ordered) cmd[direction](store);
+  }
+}
+
+function isElementCommand(cmd: Command): boolean {
+  return (
+    cmd instanceof AddElementCommand ||
+    cmd instanceof RemoveElementCommand ||
+    cmd instanceof UpdateElementCommand ||
+    cmd instanceof UpdateElementsCommand
+  );
 }

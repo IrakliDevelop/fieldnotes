@@ -12,6 +12,7 @@ import type { ElementStore } from '../elements/element-store';
 import type { LayerManager } from '../layers/layer-manager';
 import { getStrokeRenderData } from '../elements/stroke-cache';
 import { diamondVertices, lineEndpoints } from '../elements/shape-geometry';
+import { intersectBounds } from '../core/geometry';
 import { getArrowCurve, getArrowEndTangent, getArrowLabelAnchor } from '../elements/arrow-geometry';
 import { getArrowDashPattern } from '../elements/renderers/arrow-renderer';
 import { getArrowEndBounds, getElementBounds } from '../elements/element-bounds';
@@ -452,12 +453,7 @@ export async function exportSvg(
     if (clip === undefined || (clip !== null && (clip.w <= 0 || clip.h <= 0))) continue;
     if (clip !== null) {
       const rect = getElementRect(element, registry);
-      if (
-        !rect ||
-        Math.max(rect.x, clip.x) >= Math.min(rect.x + rect.w, clip.x + clip.w) ||
-        Math.max(rect.y, clip.y) >= Math.min(rect.y + rect.h, clip.y + clip.h)
-      )
-        continue;
+      if (!rect || !intersectBounds(rect, clip)) continue;
     }
     ordinaryElements.push({ element, clip: clip && { ...clip } });
   }
