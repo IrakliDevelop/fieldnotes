@@ -156,6 +156,23 @@ describe('buildMovementModel', () => {
     expect(model.label).toBe(formatMovementLabel(100000, BANDS));
   });
 
+  it.each<[string, GridMetric, Point]>([
+    ['pointy', { gridSize: 0.01, gridType: 'hex', hexOrientation: 'pointy' }, { x: 2000, y: 0 }],
+    ['flat', { gridSize: 0.01, gridType: 'hex', hexOrientation: 'flat' }, { x: 0, y: 2000 }],
+  ])(
+    'tints no cells on a %s hex path of ~115,470 steps; path, colors and label still drawn',
+    (_name, grid, end) => {
+      const path = [{ x: 0, y: 0 }, end];
+      const model = build(path, { grid });
+
+      expect(model.cells).toEqual([]);
+      expect(model.path).toEqual(path);
+      expect(model.segmentColors).toEqual([R]);
+      expect(model.label).toBe('577350 ft');
+      expect(model.over).toBe(true);
+    },
+  );
+
   it('keeps every cell at exactly 10,000 footprint steps', () => {
     const grid: GridMetric = { gridSize: 1, gridType: 'square', diagonalRule: 'chebyshev' };
     const model = build(
