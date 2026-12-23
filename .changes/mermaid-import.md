@@ -1,0 +1,45 @@
+# Import Mermaid diagrams, and elbow arrows that end on their shapes
+
+Packages: mermaid minor (new package), core minor
+Roadmap: 3.13
+
+## Added
+
+New package `@fieldnotes/mermaid`:
+
+- `importMermaid(viewport, text, options)` turns a Mermaid flowchart or sequence diagram into editable shapes, frames, notes and arrows, as one undo step. `parseMermaid(text, options)` returns the skeletons without a board.
+- A diagram with syntax the importer does not know, or past its limits, throws `MermaidError` with the line and column, and nothing is inserted. What is left out, such as styling, and what is drawn differently, such as a stadium drawn as a rectangle, is returned in `ignored` and `approximated`.
+
+Core:
+
+- `ArrowSkeleton` takes `fixedSegments`, used with `routing: 'elbow'`.
+
+## Changed
+
+Core, in how saved boards are drawn:
+
+- An elbow arrow bound to a diamond ends on the diamond's outline. It ended on the box around it.
+
+## Fixed
+
+Core:
+
+- An elbow arrow that turned inside a shape it is bound to was drawn with its end, and its arrowhead, inside that shape. It now ends on the shape's edge.
+- Dragging a segment of an elbow arrow could make the arrow jump when an earlier fixed segment was hidden inside its shape.
+- Deleting a diamond leaves the freed end of its elbow arrows on the diamond's outline, where it was drawn.
+
+## Known limits
+
+- In flowcharts, outer links of a large fan cross the inner ones. A diagram of 40 or more nodes with a label on most links can have labels off their lines.
+- 500 links take about 5 seconds to appear, nearly all of it in core's drawing of elbow arrows.
+- Elbow arrows still end on the box around an ellipse or a rotated rectangle.
+
+## Upgrade order
+
+- `@fieldnotes/mermaid` needs the core version that ships this note, for `fixedSegments`. The release pull request sets its first version and raises its core peer floor from `>=0.116.2` to that version, in `package.json` and in its README.
+
+## Docs
+
+- `README.md`, `docs/agents/architecture.md` and `docs/wiki/packages/README.md` already list the package. Add it to the website's package list once it is on npm.
+- `website/content/docs/`, where `createElements` is described: `ArrowSkeleton.fixedSegments` lists up to 16 `{ axis, value }` entries, which hold segments of an elbow arrow at an x or y.
+- `website/content/roadmap.md`, Built: Import Mermaid flowcharts and sequence diagrams as editable shapes and arrows.
