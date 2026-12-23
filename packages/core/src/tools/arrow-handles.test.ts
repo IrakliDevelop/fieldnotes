@@ -134,6 +134,53 @@ describe('applyArrowHandleDrag binding', () => {
     ]);
   });
 
+  it.each([
+    ['its first fixed segment is dropped inside the bound source', true, 'segment:1'],
+    ['no fixed segment is dropped', false, 'segment:3'],
+  ] as const)('inserts a dragged free segment in order when %s', (_name, bound, handle) => {
+    const store = new ElementStore();
+    const source = createNote({ position: { x: -50, y: -50 }, size: { w: 100, h: 100 } });
+    store.add(source);
+    const arrow = createArrow({
+      from: { x: 0, y: 0 },
+      to: { x: 300, y: 300 },
+      routing: 'elbow',
+      fromBinding: bound ? { elementId: source.id } : undefined,
+      fixedSegments: [
+        { axis: 'y', value: 20 },
+        { axis: 'x', value: 30 },
+        { axis: 'x', value: 200 },
+      ],
+    });
+    store.add(arrow);
+    const ctx = makeCtx(store);
+    const drag = captureArrowHandleDrag(handle, arrow.id, ctx);
+    if (!drag) throw new Error('expected segment drag');
+
+    applyArrowHandleDrag(handle, arrow.id, { x: 100, y: 250 }, ctx, drag);
+
+    const stored = storedArrow(store, arrow.id);
+    expect(stored.fixedSegments).toEqual([
+      { axis: 'y', value: 20 },
+      { axis: 'x', value: 30 },
+      { axis: 'y', value: 250 },
+      { axis: 'x', value: 200 },
+    ]);
+    expect(getElbowRoute(store, stored)?.points).toEqual([
+      ...(bound
+        ? [{ x: 30, y: 50 }]
+        : [
+            { x: 0, y: 0 },
+            { x: 0, y: 20 },
+            { x: 30, y: 20 },
+          ]),
+      { x: 30, y: 250 },
+      { x: 200, y: 250 },
+      { x: 200, y: 300 },
+      { x: 300, y: 300 },
+    ]);
+  });
+
   it('does not create a seventeenth pin or edit protected arrows', () => {
     const pins: { axis: 'x'; value: number }[] = Array.from({ length: 16 }, (_, index) => ({
       axis: 'x',
