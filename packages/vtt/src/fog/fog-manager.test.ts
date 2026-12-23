@@ -289,6 +289,7 @@ describe('FogManager', () => {
     expect(() => m.loadState({ definition: { version: 99 } } as unknown as FogStateV1)).toThrow();
     expect(m.getState()).toBeNull();
   });
+
   it.each([
     {
       name: 'smaller bounds',

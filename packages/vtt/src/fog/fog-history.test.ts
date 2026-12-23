@@ -298,6 +298,26 @@ describe('fog edits in the viewport history', () => {
     expect(tile?.data).toBeUndefined();
   });
 
+  it('a patch whose tile differs only in encoding leaves an earlier reset undoable', () => {
+    const { manager, vp, revealed } = setup();
+    manager.applyRegion(Q, 'reveal');
+    manager.reset('covered');
+    manager.applyRegion(P, 'reveal');
+    const tile = requireState(manager).tiles[0];
+    if (!tile) throw new Error('no tile');
+    // The last base64 group carries two ignored bits: same cells, different string.
+    const data = `${tile.data.slice(0, -2)}B=`;
+    expect(data).not.toBe(tile.data);
+    expect(decodeBase64(data)).toEqual(decodeBase64(tile.data));
+
+    manager.applyPatchDirect({ tiles: [{ x: tile.x, y: tile.y, data }] });
+    vp.undo();
+    vp.undo();
+
+    expect(revealed(15, 15)).toBe(false);
+    expect(revealed(45, 15)).toBe(true);
+  });
+
   it('setBounds with the current bounds adds no step and emits no event', () => {
     const { manager, vp } = setup();
     const steps = vp.history.undoCount;

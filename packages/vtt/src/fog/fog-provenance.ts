@@ -29,7 +29,6 @@ export function stampChangedCells(
     const a = old.get(key) ?? base;
     const b = next.get(key) ?? base;
     if (a === b) continue;
-    changed = true;
     const from = decodeBase64(a);
     const to = decodeBase64(b);
     let cells = stamps.get(key);
@@ -39,6 +38,7 @@ export function stampChangedCells(
     }
     for (let i = 0; i < from.length; i++) {
       const diff = (from[i] as number) ^ (to[i] as number);
+      if (diff !== 0) changed = true;
       for (let bit = 0; diff !== 0 && bit < 8; bit++) {
         if (diff & (0x80 >> bit)) cells[i * 8 + bit] = serial;
       }

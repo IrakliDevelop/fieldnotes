@@ -122,7 +122,7 @@ export class FogManager {
     this.loadState(this.withFreshGeneration(state));
   }
 
-  /** Replays a reset command's state unless another change came after the command. */
+  /** @internal Replays a reset command's state unless another change came after the command. */
   replayState(serial: number, to: FogStateV1 | null): void {
     if (serial <= Math.max(this.barrier, this.lastForeign)) {
       // Older commands die too, or they could reveal cells the refused reset covered.
@@ -133,7 +133,7 @@ export class FogManager {
     this.notifyChange({ kind: to === null ? 'disable' : 'definition', origin: undefined });
   }
 
-  /** Replays a region command's cells, skipping cells another change touched since. */
+  /** @internal Replays a region command's cells, skipping cells another change touched since. */
   replayTiles(serial: number, from: readonly FogTileV1[], to: readonly FogTileV1[]): void {
     const state = this.state;
     if (!state || serial <= this.barrier) return;
@@ -164,14 +164,7 @@ export class FogManager {
   setBounds(bounds: Bounds): void {
     if (!this.state) return;
     const def = this.state.definition;
-    if (
-      bounds.x === def.bounds.x &&
-      bounds.y === def.bounds.y &&
-      bounds.w === def.bounds.w &&
-      bounds.h === def.bounds.h
-    ) {
-      return;
-    }
+    if (sameBounds(bounds, def.bounds)) return;
     validateFogState({
       definition: { ...def, bounds: { ...bounds } },
       tiles: [],
@@ -357,10 +350,9 @@ export class FogManager {
       return;
     }
     const stamped = stampChangedCells(this.stamps, before, after, this.serial);
-    const b = before.definition.bounds;
-    const a = after.definition.bounds;
-    const moved = a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h;
-    if (stamped || moved) this.lastForeign = this.serial;
+    if (stamped || !sameBounds(before.definition.bounds, after.definition.bounds)) {
+      this.lastForeign = this.serial;
+    }
   }
 
   private reusesGeneration(next: FogDefinitionV1): boolean {
@@ -411,6 +403,10 @@ export class FogManager {
       }
     }
   }
+}
+
+function sameBounds(a: Bounds, b: Bounds): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
 function containsBounds(outer: Bounds, inner: Bounds): boolean {

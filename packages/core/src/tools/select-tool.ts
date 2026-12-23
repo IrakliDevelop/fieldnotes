@@ -814,7 +814,7 @@ export class SelectTool implements Tool {
   ): boolean {
     const movableIds = ids.filter((id) => {
       const element = ctx.store.getById(id);
-      return element !== undefined && !(ctx.isLayerLocked?.(element.layerId) ?? false);
+      return element !== undefined && !ctx.isLayerLocked?.(element.layerId);
     });
     const move = getHierarchyMove(movableIds, ctx.store);
     if (move.elements.length > 0) {
