@@ -20,7 +20,10 @@ import {
   encodeBase64,
   createTileBytes,
   canonicalizeFogTile,
+  mergeFogTileCells,
 } from './tile-codec';
+import type { FogStamps } from './fog-provenance';
+import { baseTileData, fogTileKey, stampChangedCells } from './fog-provenance';
 import { FogRegionCommand, FogResetCommand } from './fog-command';
 import type { Command } from '@fieldnotes/core';
 
@@ -35,11 +38,13 @@ function defaultIdFactory(): string {
 
 export interface FogManagerOptions {
   idFactory?: FogIdFactory;
+  /** Receives fog commands instead of the viewport's undo history. */
   onCommand?: (command: Command) => void;
 }
 
 type ChangeListener = (event: FogChangeEvent) => void;
 type ViewListener = (event: FogViewEvent) => void;
+type CommandListener = (command: Command) => void;
 
 export class FogManager {
   private state: FogStateV1 | null = null;
@@ -48,7 +53,13 @@ export class FogManager {
   private readonly onCommand: ((command: Command) => void) | undefined;
   private readonly changeListeners = new Set<ChangeListener>();
   private readonly viewListeners = new Set<ViewListener>();
+  private readonly commandListeners = new Set<CommandListener>();
   private readonly heldGenerations = new Set<string>();
+  // Provenance: commands with serial <= barrier are dead; stamps mark cells changed by others.
+  private serial = 0;
+  private barrier = 0;
+  private lastForeign = 0;
+  private readonly stamps: FogStamps = new Map();
   constructor(options: FogManagerOptions = {}) {
     this.idFactory = options.idFactory ?? defaultIdFactory;
     this.onCommand = options.onCommand;
@@ -88,27 +99,18 @@ export class FogManager {
     this.state = newState;
     this.heldGenerations.add(generation);
 
-    const command = new FogResetCommand(this, before, newState);
-    this.onCommand?.(command);
+    // Setting up fog where there was none is not undoable: one undo too many would bare the map.
+    if (before) this.record((serial) => new FogResetCommand(this, serial, before, newState));
+    else this.noteForeign(before, newState);
     this.notifyChange({ kind: 'definition' });
 
     return structuredClone(newState) as FogStateV1;
   }
 
   loadState(state: FogStateV1 | null, meta?: { origin?: string }): void {
-    if (state !== null) {
-      validateFogState(state);
-      const next = structuredClone(state) as FogStateV1;
-      const local = meta?.origin === undefined || meta.origin === 'local';
-      // A local load must not reuse a generation whose peers hold tiles it cannot replace.
-      this.state =
-        local && this.reusesGeneration(next.definition)
-          ? { ...next, definition: { ...next.definition, generation: this.idFactory() } }
-          : next;
-      this.heldGenerations.add(this.state.definition.generation);
-    } else {
-      this.state = null;
-    }
+    const before = this.state;
+    this.load(state, meta?.origin);
+    this.noteForeign(before, this.state);
     this.notifyChange({
       kind: state === null ? 'disable' : 'definition',
       origin: meta?.origin,
@@ -117,19 +119,59 @@ export class FogManager {
 
   /** Restores a historical visual state without reusing its causal generation id. */
   restoreHistoryState(state: FogStateV1 | null): void {
-    if (state === null) {
-      this.loadState(null);
+    this.loadState(this.withFreshGeneration(state));
+  }
+
+  /** Replays a reset command's state unless another change came after the command. */
+  replayState(serial: number, to: FogStateV1 | null): void {
+    if (serial <= Math.max(this.barrier, this.lastForeign)) {
+      // Older commands die too, or they could reveal cells the refused reset covered.
+      this.barrier = Math.max(this.barrier, serial);
       return;
     }
-    this.loadState({
-      definition: { ...state.definition, generation: this.idFactory() },
-      tiles: state.tiles,
-    });
+    this.load(this.withFreshGeneration(to), undefined);
+    this.notifyChange({ kind: to === null ? 'disable' : 'definition', origin: undefined });
+  }
+
+  /** Replays a region command's cells, skipping cells another change touched since. */
+  replayTiles(serial: number, from: readonly FogTileV1[], to: readonly FogTileV1[]): void {
+    const state = this.state;
+    if (!state || serial <= this.barrier) return;
+    const base = baseTileData(state);
+    const current = new Map(state.tiles.map((t) => [fogTileKey(t.x, t.y), t.data]));
+    const previous = new Map(from.map((t) => [fogTileKey(t.x, t.y), t.data]));
+    const changed: FogTileV1[] = [];
+    for (const tile of to) {
+      const key = fogTileKey(tile.x, tile.y);
+      const now = current.get(key) ?? base;
+      const merged = mergeFogTileCells(
+        now,
+        previous.get(key) ?? base,
+        tile.data,
+        serial,
+        this.stamps.get(key),
+      );
+      // Canonicalizing clips the tile to the current bounds; a tile wholly outside becomes base.
+      const data =
+        canonicalizeFogTile({ x: tile.x, y: tile.y, data: merged }, state.definition)?.data ?? base;
+      if (data !== now) changed.push({ x: tile.x, y: tile.y, data });
+    }
+    if (changed.length === 0) return;
+    this.state = applyRasterResult(state, { changed, noop: false });
+    this.notifyChange({ kind: 'tiles', tiles: changed.map((t) => ({ x: t.x, y: t.y })) });
   }
 
   setBounds(bounds: Bounds): void {
     if (!this.state) return;
     const def = this.state.definition;
+    if (
+      bounds.x === def.bounds.x &&
+      bounds.y === def.bounds.y &&
+      bounds.w === def.bounds.w &&
+      bounds.h === def.bounds.h
+    ) {
+      return;
+    }
     validateFogState({
       definition: { ...def, bounds: { ...bounds } },
       tiles: [],
@@ -158,14 +200,11 @@ export class FogManager {
     });
 
     const before = this.state;
-    this.state = {
-      definition: nextDefinition,
-      tiles,
-    };
+    const after = { definition: nextDefinition, tiles };
+    this.state = after;
     this.heldGenerations.add(nextDefinition.generation);
 
-    const command = new FogResetCommand(this, before, this.state);
-    this.onCommand?.(command);
+    this.record((serial) => new FogResetCommand(this, serial, before, after));
     this.notifyChange({ kind: 'definition' });
   }
 
@@ -175,14 +214,11 @@ export class FogManager {
     const before = this.state;
     const generation = this.idFactory();
 
-    this.state = {
-      definition: { ...this.state.definition, base, generation },
-      tiles: [],
-    };
+    const after = { definition: { ...this.state.definition, base, generation }, tiles: [] };
+    this.state = after;
     this.heldGenerations.add(generation);
 
-    const command = new FogResetCommand(this, before, this.state);
-    this.onCommand?.(command);
+    this.record((serial) => new FogResetCommand(this, serial, before, after));
     this.notifyChange({ kind: 'reset' });
   }
 
@@ -192,8 +228,7 @@ export class FogManager {
     const before = this.state;
     this.state = null;
 
-    const command = new FogResetCommand(this, before, null);
-    this.onCommand?.(command);
+    this.record((serial) => new FogResetCommand(this, serial, before, null));
     this.notifyChange({ kind: 'disable' });
   }
 
@@ -213,8 +248,7 @@ export class FogManager {
     const newState = applyRasterResult(this.state, result);
     this.state = newState;
 
-    const command = new FogRegionCommand(this, before, result.changed);
-    this.onCommand?.(command);
+    this.record((serial) => new FogRegionCommand(this, serial, before, result.changed));
     this.notifyChange({
       kind: 'tiles',
       tiles: result.changed.map((t) => ({ x: t.x, y: t.y })),
@@ -224,8 +258,9 @@ export class FogManager {
   applyPatchDirect(patch: FogPatch, meta?: { origin?: string }): void {
     if (!this.state) return;
 
-    const result = applyRasterResult(this.state, { changed: patch.tiles, noop: false });
-    this.state = result;
+    const before = this.state;
+    this.state = applyRasterResult(before, { changed: patch.tiles, noop: false });
+    this.noteForeign(before, this.state);
     this.notifyChange({
       kind: 'tiles',
       tiles: patch.tiles.map((t) => ({ x: t.x, y: t.y })),
@@ -236,8 +271,9 @@ export class FogManager {
   applyTilesDirect(tiles: readonly FogTileV1[]): void {
     if (!this.state) return;
 
-    const result = applyRasterResult(this.state, { changed: tiles, noop: false });
-    this.state = result;
+    const before = this.state;
+    this.state = applyRasterResult(before, { changed: tiles, noop: false });
+    this.noteForeign(before, this.state);
     this.notifyChange({
       kind: 'tiles',
       tiles: tiles.map((t) => ({ x: t.x, y: t.y })),
@@ -246,7 +282,16 @@ export class FogManager {
 
   on(event: 'change', listener: ChangeListener): () => void;
   on(event: 'view', listener: ViewListener): () => void;
-  on(event: 'change' | 'view', listener: ChangeListener | ViewListener): () => void {
+  on(event: 'command', listener: CommandListener): () => void;
+  on(
+    event: 'change' | 'view' | 'command',
+    listener: ChangeListener | ViewListener | CommandListener,
+  ): () => void {
+    if (event === 'command') {
+      const l = listener as CommandListener;
+      this.commandListeners.add(l);
+      return () => this.commandListeners.delete(l);
+    }
     if (event === 'change') {
       const l = listener as ChangeListener;
       this.changeListeners.add(l);
@@ -260,6 +305,62 @@ export class FogManager {
   dispose(): void {
     this.changeListeners.clear();
     this.viewListeners.clear();
+    this.commandListeners.clear();
+  }
+
+  private load(state: FogStateV1 | null, origin: string | undefined): void {
+    if (state === null) {
+      this.state = null;
+      return;
+    }
+    validateFogState(state);
+    const next = structuredClone(state) as FogStateV1;
+    const local = origin === undefined || origin === 'local';
+    // A local load must not reuse a generation whose peers hold tiles it cannot replace.
+    this.state =
+      local && this.reusesGeneration(next.definition)
+        ? { ...next, definition: { ...next.definition, generation: this.idFactory() } }
+        : next;
+    this.heldGenerations.add(this.state.definition.generation);
+  }
+
+  private withFreshGeneration(state: FogStateV1 | null): FogStateV1 | null {
+    if (state === null) return null;
+    return {
+      definition: { ...state.definition, generation: this.idFactory() },
+      tiles: state.tiles,
+    };
+  }
+
+  private record(make: (serial: number) => Command): void {
+    this.serial += 1;
+    const command = make(this.serial);
+    if (this.onCommand) {
+      this.onCommand(command);
+      return;
+    }
+    for (const listener of this.commandListeners) listener(command);
+  }
+
+  // A change no command made: a new geometry kills every command, otherwise its cells are stamped.
+  private noteForeign(before: FogStateV1 | null, after: FogStateV1 | null): void {
+    if (this.serial === 0) return;
+    if (
+      !before ||
+      !after ||
+      before.definition.generation !== after.definition.generation ||
+      before.definition.base !== after.definition.base ||
+      before.definition.cellSize !== after.definition.cellSize
+    ) {
+      this.barrier = this.serial;
+      this.stamps.clear();
+      return;
+    }
+    const stamped = stampChangedCells(this.stamps, before, after, this.serial);
+    const b = before.definition.bounds;
+    const a = after.definition.bounds;
+    const moved = a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h;
+    if (stamped || moved) this.lastForeign = this.serial;
   }
 
   private reusesGeneration(next: FogDefinitionV1): boolean {

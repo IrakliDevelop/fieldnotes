@@ -134,6 +134,29 @@ export function canonicalizeFogTile(tile: FogTileV1, def: FogDefinitionV1): FogT
   return { x: tile.x, y: tile.y, data: encodeBase64(bytes) };
 }
 
+/** Writes `to` into `current` where `from` and `to` differ and the cell's stamp is below `serial`. */
+export function mergeFogTileCells(
+  current: string,
+  from: string,
+  to: string,
+  serial: number,
+  stamps?: Uint32Array,
+): string {
+  const out = decodeBase64(current);
+  const before = decodeBase64(from);
+  const after = decodeBase64(to);
+  for (let i = 0; i < out.length; i++) {
+    const target = after[i] as number;
+    let diff = (before[i] as number) ^ target;
+    if (diff === 0) continue;
+    for (let bit = 0; stamps && bit < 8; bit++) {
+      if ((stamps[i * 8 + bit] ?? 0) >= serial) diff &= ~(0x80 >> bit);
+    }
+    out[i] = ((out[i] as number) & ~diff) | (target & diff);
+  }
+  return encodeBase64(out);
+}
+
 // ── Validation ──
 
 function isCanonicalBase64(str: string): boolean {

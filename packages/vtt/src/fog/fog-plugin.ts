@@ -154,6 +154,7 @@ export function createFogPlugin(options?: CreateFogPluginOptions): FogPlugin {
     };
     context.addDisposer(manager.on('change', update));
     context.addDisposer(manager.on('view', updateView));
+    context.addDisposer(manager.on('command', (command) => context.pushHistory(command)));
     const stateHandle = createFogPluginHandle(manager);
     return {
       ...stateHandle,

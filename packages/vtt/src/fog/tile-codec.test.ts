@@ -13,6 +13,7 @@ import {
   recommendedFogCellSize,
   rasterizeRegion,
   applyRasterResult,
+  mergeFogTileCells,
 } from './tile-codec';
 import type { FogDefinitionV1, FogStateV1, FogTileV1 } from './types';
 import { FOG_TILE_CELLS, FOG_MAX_TILES } from './types';
@@ -650,5 +651,40 @@ describe('mutation gates', () => {
 
   it('changing tile cap inequality rejects exactly 256 tiles', () => {
     expect(FOG_MAX_TILES).toBe(256);
+  });
+});
+
+describe('mergeFogTileCells', () => {
+  const tile = (cells: readonly [number, number][]): string => {
+    const bytes = createTileBytes(false);
+    for (const [col, row] of cells) setBit(bytes, col, row, true);
+    return encodeBase64(bytes);
+  };
+  const cell = (data: string, col: number, row: number): boolean =>
+    getBit(decodeBase64(data), col, row);
+
+  it('writes only the cells where from and to differ', () => {
+    const current = tile([[5, 5]]);
+    const merged = mergeFogTileCells(current, tile([]), tile([[1, 1]]), 3);
+    expect(cell(merged, 1, 1)).toBe(true);
+    expect(cell(merged, 5, 5)).toBe(true);
+  });
+
+  it('skips cells stamped at or after the serial', () => {
+    const stamps = new Uint32Array(FOG_TILE_CELLS * FOG_TILE_CELLS);
+    stamps[1 * FOG_TILE_CELLS + 1] = 3;
+    stamps[2 * FOG_TILE_CELLS + 2] = 2;
+    const merged = mergeFogTileCells(
+      tile([]),
+      tile([]),
+      tile([
+        [1, 1],
+        [2, 2],
+      ]),
+      3,
+      stamps,
+    );
+    expect(cell(merged, 1, 1)).toBe(false);
+    expect(cell(merged, 2, 2)).toBe(true);
   });
 });
