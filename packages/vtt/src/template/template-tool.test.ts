@@ -5,6 +5,7 @@ import {
   ElementRegistry,
   ElementStore,
   SelectTool,
+  Viewport,
   resolveBoardStrings,
 } from '@fieldnotes/core';
 import type { Point, PointerState, ToolContext } from '@fieldnotes/core';
@@ -345,5 +346,79 @@ describe('TemplateTool style', () => {
     tool.onOptionsChange(changes);
     tool.setStyle({ fillColor: 'none', fontSize: 20 });
     expect(changes).not.toHaveBeenCalled();
+  });
+});
+
+describe('TemplateTool on a viewport', () => {
+  function setup() {
+    const registry = new ElementRegistry();
+    registerVttElementTypes(registry);
+    const container = document.createElement('div');
+    const vp = new Viewport(container, {
+      elementRegistry: registry,
+      tools: [new SelectTool(), new TemplateTool()],
+    });
+    vp.setTool('template');
+    const board = container.querySelector('.fieldnotes-board');
+    if (!(board instanceof HTMLElement)) throw new Error('board wrapper missing');
+    const fire = (type: string, init: PointerEventInit): void => {
+      board.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, ...init }));
+    };
+    const drag = (pointerType: string, pointerId: number): void => {
+      fire('pointerdown', { pointerId, pointerType, clientX: 100, clientY: 100 });
+      fire('pointermove', { pointerId, pointerType, clientX: 160, clientY: 100 });
+      fire('pointerup', { pointerId, pointerType, clientX: 160, clientY: 100 });
+    };
+    return { vp, fire, drag };
+  }
+
+  it('places nothing when a second finger lands mid-drag', () => {
+    const { vp, fire, drag } = setup();
+    try {
+      const touch = { pointerType: 'touch' };
+      fire('pointerdown', { ...touch, pointerId: 1, clientX: 100, clientY: 100 });
+      fire('pointermove', { ...touch, pointerId: 1, clientX: 160, clientY: 100 });
+      fire('pointerdown', { ...touch, pointerId: 2, clientX: 300, clientY: 300 });
+      fire('pointerup', { ...touch, pointerId: 2, clientX: 300, clientY: 300 });
+      fire('pointerup', { ...touch, pointerId: 1, clientX: 160, clientY: 100 });
+
+      expect(vp.store.getAll()).toHaveLength(0);
+      expect(vp.history.undoCount).toBe(0);
+      expect(vp.toolManager.activeTool?.name).toBe('template');
+
+      drag('touch', 3);
+      expect(vp.store.getAll()).toHaveLength(1);
+      expect(vp.history.undoCount).toBe(1);
+    } finally {
+      vp.destroy();
+    }
+  });
+
+  it('places nothing when the platform cancels a touch drag', () => {
+    const { vp, fire } = setup();
+    try {
+      const touch = { pointerType: 'touch', pointerId: 1 };
+      fire('pointerdown', { ...touch, clientX: 100, clientY: 100 });
+      fire('pointermove', { ...touch, clientX: 160, clientY: 100 });
+      fire('pointercancel', { ...touch, clientX: 160, clientY: 100 });
+      fire('pointerup', { ...touch, clientX: 160, clientY: 100 });
+
+      expect(vp.store.getAll()).toHaveLength(0);
+      expect(vp.history.undoCount).toBe(0);
+      expect(vp.toolManager.activeTool?.name).toBe('template');
+    } finally {
+      vp.destroy();
+    }
+  });
+
+  it.each(['mouse', 'pen'])('places one template from a %s drag', (pointerType) => {
+    const { vp, drag } = setup();
+    try {
+      drag(pointerType, 1);
+      expect(vp.store.getAll()).toHaveLength(1);
+      expect(vp.history.undoCount).toBe(1);
+    } finally {
+      vp.destroy();
+    }
   });
 });

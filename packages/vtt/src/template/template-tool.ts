@@ -190,6 +190,12 @@ export class TemplateTool implements Tool {
     ctx.switchTool?.('select');
   }
 
+  // A pinch or platform cancel abandons the drag without placing anything.
+  onPointerCancel(_state: PointerState, ctx: ToolContext): void {
+    this.drawing = false;
+    ctx.requestRender();
+  }
+
   onDeactivate(_ctx: ToolContext): void {
     this.drawing = false;
     this.origin = { x: 0, y: 0 };
