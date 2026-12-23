@@ -122,6 +122,31 @@ describe('parseFlowchart nodes', () => {
   });
 
   it.each([
+    ['A(x)', 2, 'round', 'rectangle'],
+    ['A([x])', 2, 'stadium', 'rectangle'],
+    ['A[[x]]', 2, 'subroutine', 'rectangle'],
+    ['A[(x)]', 2, 'cylinder', 'rectangle'],
+    ['A{{x}}', 2, 'hexagon', 'rectangle'],
+    ['A[/x/]', 2, 'lean-right', 'rectangle'],
+    ['A[\\x\\]', 2, 'lean-left', 'rectangle'],
+    ['A[/x\\]', 2, 'trapezoid', 'rectangle'],
+    ['A[\\x/]', 2, 'trapezoid-alt', 'rectangle'],
+    ['A>x]', 2, 'flag', 'rectangle'],
+    ['A(((x)))', 2, 'double-circle', 'ellipse'],
+    ['A[x]\nB --> C\nA(y)', 4, 'round', 'rectangle'],
+    ['A(x)\nA --> B\nA', 2, 'round', 'rectangle'],
+  ])('lists the shape of %j once, at the winning definition', (text, line, shape, drawnAs) => {
+    expect(parse(text).approximated).toEqual([{ line, what: `${shape} node "A"`, drawnAs }]);
+  });
+
+  it.each(['A', 'A[x]', 'A((x))', 'A{x}', 'A(x)\nA[y]', 'A(x)\nA((y))'])(
+    'lists nothing for %j, whose last shape core draws',
+    (text) => {
+      expect(parse(text).approximated).toEqual([]);
+    },
+  );
+
+  it.each([
     ['__proto__ --> constructor', ['__proto__', 'constructor']],
     ['ñandú --> данные --> 数据', ['ñandú', 'данные', '数据']],
     ['a-b.c --> d_e', ['a-b.c', 'd_e']],

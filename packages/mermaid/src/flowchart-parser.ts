@@ -102,6 +102,8 @@ const CLOSE_HINTS = new Map([
   ['.', '.->'],
 ]);
 const ONE_HEAD = 'one-headed arrow';
+// Shapes core draws itself; the others are listed as approximated.
+const DRAWN_AS_IS = new Set<FlowShape>(['rect', 'circle', 'diamond']);
 const LINK_STARTS = ['&', '--', '-.', '==', '<-', '<=', '~~', 'o--', 'x--', 'o==', 'x=='];
 
 /** Reads `open` text `close` at the cursor for one of `rows`; a quoted text may hold any closer. */
@@ -651,9 +653,16 @@ function finish(st: State, direction: FlowDirection): Flowchart {
       drawnAs: 'a title above its nodes',
     });
   }
+  const nodes = [...st.nodes.values()].filter((node) => isNode(node.id));
+  for (const node of nodes) {
+    const defined = st.defined.get(node.id);
+    if (!defined || DRAWN_AS_IS.has(node.shape)) continue;
+    const drawnAs = node.shape === 'double-circle' ? 'ellipse' : 'rectangle';
+    st.approximated.push({ line: defined[0], what: `${node.shape} node "${node.id}"`, drawnAs });
+  }
   return {
     direction,
-    nodes: [...st.nodes.values()].filter((node) => isNode(node.id)),
+    nodes,
     edges,
     groups,
     ignored: st.ignored.sort((a, b) => a.line - b.line),
