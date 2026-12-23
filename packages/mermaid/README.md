@@ -87,7 +87,8 @@ without its `end` or an extra `end`, and `else`, `and` or `option` outside their
 
 ## Limits
 
-50,000 characters, 2,000 per line, 500 nodes, 500 links, 500 characters per label, 128 per id,
-subgraphs 8 deep, and 20,000 bend points for links that span several ranks. A sequence diagram may
-have 500 participants, 500 messages and notes together, and blocks 8 deep. Text past a limit throws
-`MermaidError`, as does a diagram with no nodes or participants.
+50,000 characters, 2,000 per line, 500 nodes and subgraphs together, 500 links, 500 characters per
+label, 128 per id, subgraphs 8 deep, and 20,000 bend points for links that span several ranks. A
+sequence diagram may have 500 participants, 500 rows of messages, notes, blocks and their `else`,
+`and` or `option` together, and blocks 8 deep. Text past a limit throws `MermaidError`, as does a
+diagram with no nodes or participants.

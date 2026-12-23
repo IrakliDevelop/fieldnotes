@@ -5,10 +5,11 @@ import {
   Viewport,
   buildElements,
   getArrowMidpoint,
+  getBoundText,
+  isBoundTextContainer,
   setTextMeasurer,
 } from '@fieldnotes/core';
 import type { CanvasElement, Point } from '@fieldnotes/core';
-import { MermaidError } from './errors';
 import { importMermaid, parseMermaid } from './import';
 
 // Every character is 8 px wide, so sizes below are worked out by hand.
@@ -106,6 +107,24 @@ const RICH = [
   'A->>D: across everything',
   'D->>D: last',
   'A->>A: first',
+].join('\n');
+
+const NESTED = [
+  'participant A',
+  'participant B',
+  'participant C',
+  'participant D',
+  'A->>B: before',
+  'loop every minute',
+  '  B->>C: ping',
+  '  alt ok',
+  '    C->>C: check',
+  '  else not ok',
+  '    C-->>B: fail',
+  '    Note over B: n',
+  '  end',
+  'end',
+  'A->>D: after',
 ].join('\n');
 
 describe('sequence messages', () => {
@@ -237,24 +256,7 @@ describe('sequence layout', () => {
   });
 
   it('encloses exactly the rows and columns of each block, nested ones too', () => {
-    const { elements } = build(
-      [
-        'participant A',
-        'participant B',
-        'participant C',
-        'participant D',
-        'A->>B: before',
-        'loop every minute',
-        '  B->>C: ping',
-        '  alt ok',
-        '    C->>C: check',
-        '  else not ok',
-        '    C-->>B: fail',
-        '  end',
-        'end',
-        'A->>D: after',
-      ].join('\n'),
-    );
+    const { elements } = build(NESTED);
     const xs = lifelines(elements).map((line) => line.x);
     const [a = 0, b = 0, c = 0, d = 0] = xs;
     const rects = blockRects(elements).sort((p, q) => p.y - q.y);
@@ -298,6 +300,28 @@ describe('sequence layout', () => {
     expect(y).toBeLessThanOrEqual(elseText.y);
   });
 
+  it('draws blocks after the lifelines and before their rows, outer blocks first', () => {
+    const { elements } = build(NESTED);
+    const roots = elements.filter((el) => !('containerId' in el && el.containerId));
+    const at = (pick: (el: CanvasElement) => boolean) =>
+      roots.flatMap((el, i) => (pick(el) ? [i] : []));
+    const isShape = (el: CanvasElement, shape: string) => el.type === 'shape' && el.shape === shape;
+    const lifelineAt = at((el) => isShape(el, 'line') && boxOf(el).w === 0);
+    const blockAt = at((el) => isShape(el, 'rectangle') && !labelOf(elements, el.id));
+    const separatorAt = at((el) => isShape(el, 'line') && boxOf(el).h === 0);
+    const rowAt = at((el) => el.type === 'text' || el.type === 'note' || el.type === 'arrow');
+    const [outer, inner] = blockAt.flatMap((i) => {
+      const el = roots[i];
+      return el ? [boxOf(el)] : [];
+    });
+    if (!outer || !inner) throw new Error('two blocks expected');
+    expect(blockAt).toHaveLength(2);
+    expect(inside(inner, outer)).toBe(true);
+    const blockParts = [...blockAt, ...separatorAt];
+    expect(Math.max(...lifelineAt)).toBeLessThan(Math.min(...blockParts));
+    expect(Math.max(...blockParts)).toBeLessThan(Math.min(...rowAt));
+  });
+
   it('puts every element in one group', () => {
     const { elements } = build(RICH);
     const roots = elements.filter((el) => !('containerId' in el && el.containerId));
@@ -314,11 +338,6 @@ describe('sequence layout', () => {
       { line: 4, what: 'message with a cross end', drawnAs: 'arrow' },
       { line: 4, what: 'message from "U" to itself', drawnAs: 'curved arrow beside its lifeline' },
     ]);
-  });
-
-  it('refuses a diagram without participants at the header', () => {
-    expect(() => parseMermaid('%% x\nsequenceDiagram\nautonumber')).toThrow(MermaidError);
-    expect(() => parseMermaid('sequenceDiagram', { fontSize: 0 })).toThrow(RangeError);
   });
 });
 
@@ -373,6 +392,34 @@ describe('importing a sequence diagram', () => {
 
   const rounded = (points: Point[]) =>
     points.map((p) => [Math.round(p.x * 1000) / 1000, Math.round(p.y * 1000) / 1000]);
+
+  it('finds the arrow, note or text under a point inside a block, not the block', async () => {
+    const { viewport } = board();
+    await importMermaid(viewport, `sequenceDiagram\n${NESTED}`, { at: { x: 0, y: 0 } });
+    const all = viewport.store.getAll();
+    const blocks = all.filter(
+      (el) => el.type === 'shape' && el.shape === 'rectangle' && !getBoundText(el, viewport.store),
+    );
+    expect(blocks).toHaveLength(2);
+    const editable = (el: CanvasElement) =>
+      isBoundTextContainer(el, viewport.store.elementRegistry);
+    for (const el of all) {
+      if (el.type === 'shape' || ('containerId' in el && el.containerId)) continue;
+      const point =
+        el.type === 'arrow'
+          ? {
+              x: el.from.x + (el.from.x === el.to.x ? 0 : Math.sign(el.to.x - el.from.x) * 6),
+              y: el.from.y + (el.from.x === el.to.x ? 2 : 0),
+            }
+          : pointOn(el);
+      if (!blocks.some((b) => inside({ ...point, w: 0, h: 0 }, boxOf(b)))) continue;
+      expect(viewport.getElementAt(point)?.id, `${el.type} ${el.id}`).toBe(el.id);
+      if (el.type === 'arrow') {
+        // A double-tap edits the label of the topmost container with bound text there.
+        expect(viewport.getElementAt(point, { match: editable })?.id).toBe(el.id);
+      }
+    }
+  });
 
   it('inserts one undo step, and dragging any part moves the whole diagram', async () => {
     const { viewport, wrapper } = board();

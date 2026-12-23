@@ -593,7 +593,7 @@ describe('rows and lanes', () => {
 describe('cost', () => {
   const label = 'lorem ipsum dolor sit amet consecte';
   const id = (k: number) => k.toString(36);
-  // 500 links with 35-character labels: two ranks, or 500 nodes in 60 groups of 8.
+  // 500 links with 35-character labels: two ranks, or 445 nodes, 440 of them in 55 groups of 8.
   const twoRanks = (d: FlowDirection) =>
     [
       `flowchart ${d}`,
@@ -605,16 +605,16 @@ describe('cost', () => {
   const groups = (d: FlowDirection) => {
     const random = mulberry32(7);
     const lines = [`flowchart ${d}`];
-    for (let g = 0; g < 60; g++) {
+    for (let g = 0; g < 55; g++) {
       lines.push(
         `subgraph g${g}`,
         Array.from({ length: 8 }, (_, k) => id(g * 8 + k)).join('&'),
         'end',
       );
     }
-    for (let k = 480; k < 500; k++) lines.push(id(k));
+    for (let k = 440; k < 445; k++) lines.push(id(k));
     for (let n = 0; n < 500;) {
-      const [a, b] = [Math.floor(random() * 500), Math.floor(random() * 500)];
+      const [a, b] = [Math.floor(random() * 445), Math.floor(random() * 445)];
       if (a === b) continue;
       lines.push(`${id(a)}-->|${label}|${id(b)}`);
       n++;
@@ -629,7 +629,7 @@ describe('cost', () => {
 
   it.each([
     ['two ranks', twoRanks],
-    ['60 groups', groups],
+    ['55 groups', groups],
   ])(
     'imports 500 labelled links in %s in under 4 s per direction',
     async (_, make) => {

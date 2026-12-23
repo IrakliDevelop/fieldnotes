@@ -37,6 +37,7 @@ interface State {
   rows: SequenceRow[];
   count: number;
   stack: Open[];
+  actors: Map<string, number>;
   ignored: MermaidNotice[];
   approximated: MermaidApproximation[];
 }
@@ -58,6 +59,7 @@ const ARROWS: readonly ArrowRow[] = [
   ['-)', false, OPEN_HEAD],
   ['->', false, NO_HEAD],
 ];
+const SPACED = 'A participant name cannot contain spaces; write participant A as Alice Smith.';
 const ARROW_CHARS = '-<>=|\\/)(';
 const BLOCKS = new Set(['loop', 'alt', 'opt', 'par', 'critical', 'break']);
 const SECTIONS = new Map([
@@ -90,6 +92,7 @@ export function parseSequence(text: string): Sequence {
     rows: [],
     count: 0,
     stack: [],
+    actors: new Map(),
     ignored: header.ignored,
     approximated: [],
   };
@@ -103,6 +106,9 @@ export function parseSequence(text: string): Sequence {
   if (!st.participants.size) {
     const message = 'The diagram has no participants or messages; add one, such as A->>B: Hello.';
     failAt(header.index + 1, header.start + 1, message, header.keyword);
+  }
+  for (const [id, line] of st.actors) {
+    st.approximated.push({ line, what: `actor "${id}"`, drawnAs: 'rectangle' });
   }
   return {
     participants: [...st.participants.values()],
@@ -150,6 +156,9 @@ function statement(c: Cursor, st: State): void {
       const block = st.stack.pop();
       if (!block) fail(c, '"end" has no block to close; remove it.', word, start);
       if (block.drawn) st.rows.push({ kind: 'end', line });
+      if (!c.s.startsWith('%%', c.i)) return;
+      st.ignored.push({ line, what: 'comment' });
+      c.i = c.s.length;
       return;
     }
     case 'activate':
@@ -160,6 +169,7 @@ function statement(c: Cursor, st: State): void {
       return ignore(keyword);
   }
   if (BLOCKS.has(keyword)) {
+    count(c, st, start, word);
     open(c, st, { word, keyword, line, column: start + 1, drawn: true });
     st.rows.push({ kind: 'block', keyword, text: readText(c, st), line });
     return;
@@ -169,11 +179,13 @@ function statement(c: Cursor, st: State): void {
     if (st.stack.at(-1)?.keyword !== owner) {
       fail(c, `"${word}" belongs inside "${owner}"; check the "end" lines above it.`, word, start);
     }
+    count(c, st, start, word);
     st.rows.push({ kind: 'section', keyword, text: readText(c, st), line });
     return;
   }
   const unsupported = UNSUPPORTED.get(keyword);
   if (unsupported !== undefined) fail(c, `"${word}" is not supported; ${unsupported}`, word, start);
+  if (word) failSpaced(c, start, (c) => arrowAt(c) !== undefined);
   const next = c.s.charAt(c.i);
   if (word && next && ARROW_CHARS.includes(next)) {
     let end = c.i;
@@ -189,6 +201,20 @@ function statement(c: Cursor, st: State): void {
 
 function arrowAt(c: Cursor): ArrowRow | undefined {
   return ARROWS.find(([token]) => c.s.startsWith(token, c.i));
+}
+
+/** After a name and its spaces: fails if more words follow and `then` holds after them. */
+function failSpaced(c: Cursor, start: number, then: (c: Cursor) => boolean): void {
+  const at = c.i;
+  let end = at;
+  for (let word = readId(c); word && word !== 'as'; word = readId(c)) {
+    end = c.i;
+    skipSpaces(c);
+  }
+  c.i = end;
+  skipSpaces(c);
+  if (end > at && then(c)) fail(c, SPACED, c.s.slice(start, end), start);
+  c.i = at;
 }
 
 function open(c: Cursor, st: State, block: Open): void {
@@ -236,10 +262,15 @@ function use(c: Cursor, st: State, id: string, column: number): SequenceParticip
   return participant;
 }
 
-/** Counts a message or note against the limit. */
+/** Counts a message, note, block or section against the limit. */
 function count(c: Cursor, st: State, start: number, found: string): void {
   if (st.count++ < MAX_EDGES) return;
-  fail(c, `The diagram has more than ${MAX_EDGES} messages and notes; split it.`, found, start);
+  fail(
+    c,
+    `The diagram has more than ${MAX_EDGES} messages, notes and blocks; split it.`,
+    found,
+    start,
+  );
 }
 
 function declare(c: Cursor, st: State, actor: boolean): void {
@@ -248,8 +279,10 @@ function declare(c: Cursor, st: State, actor: boolean): void {
   const [id, column] = readName(c, actor ? 'actor A' : 'participant A');
   const participant = use(c, st, id, column);
   participant.actor = actor;
-  if (actor) st.approximated.push({ line, what: `actor "${id}"`, drawnAs: 'rectangle' });
+  if (actor) st.actors.set(id, line);
+  else st.actors.delete(id);
   skipSpaces(c);
+  failSpaced(c, column - 1, () => true);
   const asAt = c.i;
   if (readId(c) !== 'as') {
     c.i = asAt;
@@ -274,6 +307,7 @@ function message(c: Cursor, st: State, from: string, start: number, arrow: Arrow
   skipSpaces(c);
   const [to, toColumn] = readName(c, 'A->>B: Hello');
   skipSpaces(c);
+  failSpaced(c, toColumn - 1, (c) => c.s[c.i] === ':');
   if (c.s[c.i] !== ':') fail(c, 'A message needs ":" and its text, such as A->>B: Hello.');
   c.i++;
   const label = readText(c, st);

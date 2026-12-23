@@ -26,6 +26,8 @@ interface Span {
 }
 
 interface Block {
+  // Where its rectangle and lines go, so an outer block is drawn before an inner one.
+  parts: ElementSkeleton[];
   top: number;
   first: number;
   spans: Span[];
@@ -106,6 +108,7 @@ export function sequenceSkeletons(
 
   const approximated = [...seq.approximated];
   const lines: ElementSkeleton[] = [];
+  const frames: ElementSkeleton[][] = [];
   const drawn: ElementSkeleton[] = [];
   const blocks: Block[] = [];
   const extend = (left: number, right: number) => blocks.at(-1)?.spans.push({ left, right });
@@ -176,7 +179,9 @@ export function sequenceSkeletons(
       y += h + ROW_GAP;
     } else if (row.kind === 'block') {
       const first = firsts.get(at) ?? 0;
-      blocks.push({ top: y, first, spans: [], sections: [] });
+      const parts: ElementSkeleton[] = [];
+      frames.push(parts);
+      blocks.push({ parts, top: y, first, spans: [], sections: [] });
       y += title(row, first, y) + ROW_GAP;
     } else if (row.kind === 'section') {
       const block = blocks.at(-1);
@@ -189,7 +194,7 @@ export function sequenceSkeletons(
       const left = Math.min(...block.spans.map((s) => s.left)) - BLOCK_PADDING;
       const right = Math.max(...block.spans.map((s) => s.right)) + BLOCK_PADDING;
       const width = right - left;
-      drawn.push({
+      block.parts.push({
         type: 'shape',
         shape: 'rectangle',
         x: left,
@@ -199,7 +204,7 @@ export function sequenceSkeletons(
         strokeWidth: THIN,
       });
       for (const sy of block.sections) {
-        drawn.push({
+        block.parts.push({
           type: 'shape',
           shape: 'line',
           x: left,
@@ -237,6 +242,9 @@ export function sequenceSkeletons(
     );
   });
   // One group, so the diagram moves as a whole.
-  const skeletons = [...lines, ...drawn].map((s) => ({ ...s, group: 'sequence' }));
+  const skeletons = [...lines, ...frames.flat(), ...drawn].map((s) => ({
+    ...s,
+    group: 'sequence',
+  }));
   return { skeletons, approximated: approximated.sort((a, b) => a.line - b.line) };
 }

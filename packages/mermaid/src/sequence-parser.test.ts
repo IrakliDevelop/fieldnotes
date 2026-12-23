@@ -239,7 +239,10 @@ describe('parseSequence rejections', () => {
     ['option x', 2, 1, 'option'],
     ['participant', 2, 12, ''],
     ['participant A as', 2, 15, 'as'],
-    ['participant A B', 2, 15, 'B'],
+    ['participant John Doe', 2, 13, 'John Doe'],
+    ['actor John Q Doe as J', 2, 7, 'John Q Doe'],
+    ['Alice Smith->>Bob: hi', 2, 1, 'Alice Smith'],
+    ['A->>Bob Smith: hi', 2, 5, 'Bob Smith'],
     ['Note A: t', 2, 6, 'A'],
     ['Note over : t', 2, 11, ':'],
     ['Note over A', 2, 12, ''],
@@ -255,6 +258,15 @@ describe('parseSequence rejections', () => {
     ['A->>B: x\ndestroy B', 'destroy'],
     ['links A: {}', 'links'],
     ['hello', 'Unknown statement "hello"'],
+    ['foo bar', 'Unknown statement "foo"'],
+    [
+      'Alice Smith->>Bob: hi',
+      'A participant name cannot contain spaces; write participant A as Alice Smith.',
+    ],
+    [
+      'participant John Doe',
+      'A participant name cannot contain spaces; write participant A as Alice Smith.',
+    ],
     ['A=>B: x', 'Unknown arrow "=>"; use ->>, -->>, ->, -->, -x, --x, -), --), <<->> or <<-->>.'],
     ['A->>B', 'A message needs ":" and its text, such as A->>B: Hello.'],
     ['loop x', '"loop" is not closed; add "end" after its last line.'],
@@ -283,6 +295,8 @@ describe('parseSequence limits', () => {
     ['participant count', people(501), 502, 13],
     ['message count', 'A->>B: x\n'.repeat(501), 502, 1],
     ['message and note count', 'A->>B: x\nNote over A: n\n'.repeat(251), 502, 1],
+    ['block count', 'loop\nend\n'.repeat(501), 1_002, 1],
+    ['section count', `alt\n${'else\n'.repeat(500)}end`, 502, 1],
     ['label', `A->>B: ${'x'.repeat(501)}`, 2, 8],
     ['alias', `participant A as ${'x'.repeat(501)}`, 2, 18],
     ['id', `${'A'.repeat(129)}->>B: x`, 2, 1],
@@ -293,6 +307,7 @@ describe('parseSequence limits', () => {
   it('accepts exactly the limits', () => {
     expect(parse(people(500)).participants).toHaveLength(500);
     expect(parse('A->>B: x\n'.repeat(500)).rows).toHaveLength(500);
+    expect(parse(`A->>B: x\n${'loop\nend\n'.repeat(499)}`).rows).toHaveLength(999);
     expect(parse(`A->>B: ${'x'.repeat(500)}`).rows).toEqual([
       message('A', 'B', 'x'.repeat(500), 2),
     ]);
@@ -310,5 +325,40 @@ describe('parseSequence limits', () => {
       }
       expect(performance.now() - start).toBeLessThan(500);
     }
+  });
+
+  const long = (line: string) => Array.from({ length: 24 }, () => line).join('\n');
+  it.each([
+    ['an unclosed accDescr', `accDescr {\n${long('x'.repeat(1_999))}`],
+    ['an unclosed directive', `%%{\n${long('x'.repeat(1_999))}`],
+    ['messages', long('A->>B:x;'.repeat(249))],
+    ['notes', long('Note over A:x;'.repeat(142))],
+    ['blocks', long('loop;end;'.repeat(222))],
+    ['open blocks', long('loop;'.repeat(399))],
+    ['sections', `alt\n${long('else;'.repeat(399))}`],
+    ['spaced names', long('A '.repeat(999))],
+  ])('finishes a whole text of %s under 500 ms', (_, body) => {
+    const start = performance.now();
+    try {
+      parseSequence(`sequenceDiagram\n${body}`);
+    } catch (error) {
+      if (!(error instanceof MermaidError)) throw error;
+    }
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+});
+
+describe('parseSequence comments and actors', () => {
+  it('lists a comment after "end" as ignored', () => {
+    const seq = parse('loop\nA->>B: x\nend %% done');
+    expect(seq.rows.at(-1)).toEqual({ kind: 'end', line: 4 });
+    expect(seq.ignored).toEqual([{ line: 4, what: 'comment' }]);
+  });
+
+  it('lists an actor only when its last declaration is an actor', () => {
+    expect(parse('actor A\nparticipant A\nA->>B: x').approximated).toEqual([]);
+    expect(parse('participant A\nactor A as Ann\nA->>B: x').approximated).toEqual([
+      { line: 3, what: 'actor "A"', drawnAs: 'rectangle' },
+    ]);
   });
 });

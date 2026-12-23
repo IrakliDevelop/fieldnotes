@@ -102,6 +102,7 @@ const CLOSE_HINTS = new Map([
   ['.', '.->'],
 ]);
 const ONE_HEAD = 'one-headed arrow';
+const NODE_LIMIT = `The diagram has more than ${MAX_NODES} nodes and subgraphs; split it.`;
 // Shapes core draws itself; the others are listed as approximated.
 const DRAWN_AS_IS = new Set<FlowShape>(['rect', 'circle', 'diamond']);
 const LINK_STARTS = ['&', '--', '-.', '==', '<-', '<=', '~~', 'o--', 'x--', 'o==', 'x=='];
@@ -245,6 +246,9 @@ function openSubgraph(c: Cursor, st: State, start: number): void {
       'subgraph',
       start,
     );
+  }
+  if (st.nodes.size + st.subgraphs.length >= MAX_NODES) {
+    fail(c, NODE_LIMIT, 'subgraph', start);
   }
   const line = c.index + 1;
   const titleStart = c.i;
@@ -421,9 +425,7 @@ function readNode(c: Cursor, st: State): NodeRef {
   const shaped = opener === undefined ? undefined : readBracketed(c, st, opener, rows);
   let node = st.nodes.get(id);
   if (!node) {
-    if (st.nodes.size >= MAX_NODES) {
-      failAt(line, start + 1, `The diagram has more than ${MAX_NODES} nodes; split it.`, id);
-    }
+    if (st.nodes.size + st.subgraphs.length >= MAX_NODES) failAt(line, start + 1, NODE_LIMIT, id);
     node = { id, label: id, shape: 'rect' };
     st.nodes.set(id, node);
   }
