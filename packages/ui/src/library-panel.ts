@@ -12,14 +12,11 @@ import { createButton } from './button';
 import { isRtl } from './direction';
 import { createLibraryDrag } from './library-drag';
 import { createThumbnails } from './library-thumbnails';
+import { MAX_ITEMS, MAX_ITEM_ELEMENTS, MAX_LIBRARY_CHARS } from './local-library';
 import { createPieceBase } from './piece';
 import type { PieceOptions, UiPiece } from './types';
 
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
-// Match core's parseLibrary, which reads a whole file over any of them as no library at all.
-const MAX_ITEMS = 1000;
-const MAX_ITEM_ELEMENTS = 2000;
-const MAX_LIBRARY_CHARS = 16 * 1024 * 1024;
 
 /** Options for createLibraryPanel. The panel stores nothing: it shows `items` and reports changes. */
 export interface LibraryPanelOptions extends PieceOptions {

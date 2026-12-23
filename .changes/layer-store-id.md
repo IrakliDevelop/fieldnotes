@@ -13,7 +13,7 @@ Roadmap: N42
 - When the id did not change, the client now also drops removed layers if the room is completely empty. Before, it sent them back.
 - `RedisHubBackend` stores the id as one extra field in the room's layers hash, also for a room without layers, so joining an empty room now creates that hash. It follows `ttlSeconds` like the other room keys. A script that reads the hash directly should skip fields whose value is not JSON.
 - A Redis restored from an older dump keeps its id, so clients cannot tell that it lacks layers written after the dump.
-- While relay instances of this and an older version share one Redis, the older ones count the id as one layer toward `maxLayersPerRoom`.
+- If relays of this and an older version share one Redis for a while, the older ones count the id as one layer toward `maxLayersPerRoom`.
 
 ## Fixed
 
@@ -21,7 +21,7 @@ Roadmap: N42
 
 ## Upgrade order
 
-- Any order. The fix works once both the client and the relay are upgraded; with either one older, behavior stays as before. The first time an upgraded client returns to an upgraded relay it keeps all its layers, so a layer removed during that one absence can come back.
+- Clients and relays can be upgraded in either order; for relays that share a Redis, follow `relay-layer-fanout-cas.md` and upgrade them together. The fix works once both the client and the relay are upgraded; with either one older, behavior stays as before. The first time an upgraded client returns to an upgraded relay it keeps all its layers, so a layer removed during that one absence can come back.
 
 ## Docs
 

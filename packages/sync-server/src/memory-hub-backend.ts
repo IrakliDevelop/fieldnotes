@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { LayerRecord, SyncElement } from '@fieldnotes/sync';
+import { isNewerLayerRecord, type LayerRecord, type SyncElement } from '@fieldnotes/sync';
 import type { ElementWrite, HubBackend, HubRecord, StoredTombstone } from './hub-backend';
 
 export class MemoryHubBackend implements HubBackend {
@@ -104,12 +104,14 @@ export class MemoryHubBackend implements HubBackend {
     return this.roomLayers.get(room)?.get(id)?.record;
   }
 
-  async applyLayerRecord(room: string, record: LayerRecord): Promise<void> {
+  async applyLayerRecord(room: string, record: LayerRecord): Promise<LayerRecord | undefined> {
     let layers = this.roomLayers.get(room);
     if (!layers) {
       layers = new Map();
       this.roomLayers.set(room, layers);
     }
+    const stored = layers.get(record.id)?.record;
+    if (stored && isNewerLayerRecord(stored, record)) return stored;
     layers.set(record.id, record.definition ? { record } : { record, removedAt: this.now() });
   }
 

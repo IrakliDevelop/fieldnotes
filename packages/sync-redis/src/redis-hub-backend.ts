@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { assignLegacyOrder, type ServiceKey } from '@fieldnotes/core';
 import {
+  isNewerLayerRecord,
   isValidElement,
   isValidLayerRecord,
   type LayerRecord,
@@ -19,6 +20,7 @@ import {
   LAYER_COUNT_SCRIPT,
   LAYER_STORE_ID_FIELD,
   LAYER_STORE_ID_SCRIPT,
+  LAYER_WRITE_SCRIPT,
   TOMBSTONE_EXPIRE_SCRIPT,
 } from './element-scripts';
 import { createScriptRunner, type ScriptRunner } from './script-runner';
@@ -256,9 +258,26 @@ export class RedisHubBackend implements HubBackend {
     return stored && splitRemovedAt(stored).record;
   }
 
-  async applyLayerRecord(room: string, record: LayerRecord): Promise<void> {
+  async applyLayerRecord(room: string, record: LayerRecord): Promise<LayerRecord | undefined> {
+    const key = this.layersKey(room);
     const stored = record.definition ? record : { ...record, removedAt: Date.now() };
-    await this.client.hSet(this.layersKey(room), record.id, JSON.stringify(stored));
+    let digest = '';
+    for (;;) {
+      const reply = await this.runScript(LAYER_WRITE_SCRIPT, {
+        keys: [key],
+        arguments: [record.id, digest, JSON.stringify(stored)],
+      });
+      if (Array.isArray(reply) && reply[0] === 1) break;
+      const [status, next, raw]: unknown[] = Array.isArray(reply) ? reply : [];
+      const rawValid = raw === undefined || raw === null || typeof raw === 'string';
+      if (status !== 0 || typeof next !== 'string' || !rawValid) {
+        throw new Error('Redis returned an invalid layer write result');
+      }
+      // An unreadable value orders as absent; each retry means the field changed.
+      const current = decode(raw, isValidLayerRecord);
+      if (current && isNewerLayerRecord(current, record)) return splitRemovedAt(current).record;
+      digest = next;
+    }
     await this.touch(room);
   }
 

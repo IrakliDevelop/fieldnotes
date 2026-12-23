@@ -37,6 +37,15 @@ async function centre(locator: Locator): Promise<Point> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** Adds a new shape to the library through the panel's Add selection button. */
+async function addSelection(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const { viewport } = window.__playground;
+    viewport.setSelection([viewport.addShape()]);
+  });
+  await panel(page).getByRole('button', { name: 'Add selection' }).click();
+}
+
 /** The world point under a client point. */
 const worldAt = (page: Page, point: Point): Promise<Point> =>
   page.evaluate(({ x, y }) => {
@@ -233,6 +242,45 @@ test('an imported Excalidraw library inserts with its bound arrows', async ({ pa
     };
   });
   expect(board).toEqual({ shapes: ['diamond', 'rectangle', 'rectangle'], bound: [true, true] });
+});
+
+test("two pages of one browser keep each other's added items", async ({ page }) => {
+  const other = await page.context().newPage();
+  await open(page);
+  await open(other);
+  const items = (p: Page): Locator => panel(p).locator('.fieldnotes-ui-library-item');
+  await expect(items(page)).toHaveCount(5);
+  await expect(items(other)).toHaveCount(5);
+  for (const p of [page, other]) await addSelection(p);
+  await expect(items(page)).toHaveCount(7);
+  await expect(items(other)).toHaveCount(7);
+});
+
+test('a library saved by a newer version is never overwritten', async ({ page }) => {
+  await open(page);
+  // serializeLibrary's shape, written by hand because the page has no ui import.
+  const newer = await page.evaluate(() => {
+    const { viewport } = window.__playground;
+    const shape = viewport.store.getById(viewport.addShape());
+    const { version } = JSON.parse(viewport.exportJSON()) as { version: number };
+    const text = JSON.stringify({
+      type: 'fieldnotes/library',
+      version: 1,
+      stateVersion: version + 1,
+      items: [{ id: 'later', elements: [shape] }],
+    });
+    localStorage.setItem('fieldnotes-playground-library', text);
+    return text;
+  });
+  await open(page);
+  await expect(page.locator('[data-chrome="toast"]')).toContainText(
+    "This library was saved by a newer version. Changes won't be saved.",
+  );
+  await addSelection(page);
+  await expect(panel(page).locator('.fieldnotes-ui-library-item')).toHaveCount(1);
+  expect(await page.evaluate(() => localStorage.getItem('fieldnotes-playground-library'))).toBe(
+    newer,
+  );
 });
 
 test('under rtl ArrowRight moves focus to the previous item', async ({ page }) => {

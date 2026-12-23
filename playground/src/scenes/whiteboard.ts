@@ -17,7 +17,7 @@ import {
 } from '@fieldnotes/core';
 import type { ViewportOptions } from '@fieldnotes/core';
 import { createLocalLibrary, DEFAULT_UI_STRINGS, defaultToolbarItems } from '@fieldnotes/ui';
-import type { ToolbarItem } from '@fieldnotes/ui';
+import type { LocalLibraryErrorReason, ToolbarItem } from '@fieldnotes/ui';
 import { pseudoStrings } from '../pseudo-strings';
 import { librarySeed } from '../samples/library';
 import { buildWhiteboardSample } from '../samples/whiteboard';
@@ -54,6 +54,13 @@ export function navigationTools(viewport: Viewport): ToolbarItem[] {
   );
   return [select ?? { tool: 'select' }, { tool: 'hand' }];
 }
+
+const LIBRARY_ERRORS: Record<LocalLibraryErrorReason, string> = {
+  'newer-version': "This library was saved by a newer version. Changes won't be saved.",
+  unreadable: "Couldn't read your whole library. A copy will be kept.",
+  'read-failed': "Library changes can't be saved",
+  'write-failed': "Library changes can't be saved",
+};
 
 /** Keys for the navigation tools, shared by every scene. */
 export const NAVIGATION_KEYS = { select: '1', hand: '2' } as const;
@@ -192,6 +199,7 @@ export const whiteboard: Scene = {
         library: createLocalLibrary('fieldnotes-playground-library', {
           seed: librarySeed(viewport.elementRegistry),
           registry: viewport.elementRegistry,
+          onError: (_error, reason) => shell.toast(LIBRARY_ERRORS[reason]),
         }),
         loadSample: () => buildWhiteboardSample(viewport),
         dispose,

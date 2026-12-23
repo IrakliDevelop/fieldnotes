@@ -7,6 +7,7 @@ import {
   FIELD_REPLACE_SCRIPT,
   LAYER_COUNT_SCRIPT,
   LAYER_STORE_ID_SCRIPT,
+  LAYER_WRITE_SCRIPT,
   TOMBSTONE_EXPIRE_SCRIPT,
 } from '../element-scripts';
 
@@ -144,6 +145,14 @@ export function emulateElementScript(
   if (script === ELEMENT_MIGRATE_SCRIPT) return migrate(store, options.keys, options.arguments);
   if (script === ELEMENT_SNAPSHOT_SCRIPT) {
     return options.keys.map((key) => [...(store.get(key) ?? [])].flat());
+  }
+  if (script === LAYER_WRITE_SCRIPT) {
+    const [id = '', expected = '', payload = ''] = options.arguments;
+    const current = store.get(options.keys[0] ?? '')?.get(id);
+    const found = current === undefined ? '' : sha1(current);
+    if (found !== expected) return [0, found, current ?? null];
+    hash(store, options.keys[0] ?? '').set(id, payload);
+    return [1];
   }
   if (script === ELEMENT_COUNT_SCRIPT) return store.get(options.keys[0] ?? '')?.size ?? 0;
   if (script === TOMBSTONE_EXPIRE_SCRIPT) {

@@ -49,7 +49,13 @@ export interface HubBackend {
   /** Layer records of a room; drops removals older than `tombstoneRetentionMs`. */
   layerRecords?(room: string): Promise<LayerRecord[]>;
   getLayerRecord?(room: string, id: string): Promise<LayerRecord | undefined>;
-  applyLayerRecord?(room: string, record: LayerRecord): Promise<void>;
+  /**
+   * Writes the record atomically unless the stored one is newer by (version, editor); then writes
+   * nothing and resolves to the stored record. A backend that resolves to nothing must still refuse
+   * older writes atomically to be safe with several relays.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- existing backends return Promise<void>
+  applyLayerRecord?(room: string, record: LayerRecord): Promise<LayerRecord | void>;
   /** Live layers plus kept removals of a room. */
   countLayerRecords?(room: string): Promise<number>;
   /**
