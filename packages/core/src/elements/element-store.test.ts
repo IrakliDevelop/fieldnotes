@@ -3285,3 +3285,54 @@ describe('ElementStore.fork', () => {
     expect(events).toEqual([]);
   });
 });
+
+describe('ElementStore.remove hierarchy checks', () => {
+  it('removes a child leaf and keeps its parent', () => {
+    const store = new ElementStore();
+    store.add(makeNote({ id: 'parent' }));
+    store.add(makeNote({ id: 'child', parentId: 'parent' }));
+
+    store.remove('child');
+
+    expect(store.snapshot().map((el) => el.id)).toEqual(['parent']);
+  });
+
+  it('throws on removing a parent whose child is on the same layer and leaves the store as it was', () => {
+    const store = new ElementStore();
+    store.add(makeNote({ id: 'parent' }));
+    store.add(makeNote({ id: 'child', parentId: 'parent' }));
+    const removed = vi.fn();
+    store.on('remove', removed);
+
+    expect(() => store.remove('parent')).toThrow(
+      'Invalid hierarchy: missing, cyclic, cross-layer, full-canvas, or over-depth parent relationship',
+    );
+
+    expect(store.snapshot().map((el) => el.id)).toEqual(['parent', 'child']);
+    expect(removed).not.toHaveBeenCalled();
+  });
+
+  it('still rejects a local remove while a remote edit left an orphan', () => {
+    const store = new ElementStore();
+    store.add(makeNote({ id: 'other' }));
+    store.add(makeNote({ id: 'orphan', parentId: 'missing' }), { origin: 'remote' });
+
+    expect(() => store.remove('other')).toThrow(/Invalid hierarchy/);
+
+    expect(store.getById('other')).toBeDefined();
+  });
+
+  it('removes a frame after its children', () => {
+    const store = new ElementStore();
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 200 } });
+    store.add(frame);
+    store.add(makeNote({ id: 'a', parentId: frame.id }));
+    store.add(makeNote({ id: 'b', parentId: frame.id }));
+
+    store.remove('a');
+    store.remove('b');
+    store.remove(frame.id);
+
+    expect(store.count).toBe(0);
+  });
+});

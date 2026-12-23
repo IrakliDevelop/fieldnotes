@@ -25,6 +25,7 @@ import {
   ElementHierarchy,
   validateAddedElement,
   validateHierarchy,
+  validateRemovedElement,
 } from './element-hierarchy';
 
 export const BOUND_TEXT_GEOMETRY_KEYS: Record<'shape' | 'arrow' | 'extension', readonly string[]> =
@@ -816,9 +817,14 @@ export class ElementStore {
     this.refreshRegistry();
     const element = this.elements.get(id);
     if (!element) return;
-    const candidate = new Map(this.elements);
-    candidate.delete(id);
-    this.validateCandidate(candidate, meta);
+    const childrenChecked = this.strict(meta) && this.hierarchyKnownValid;
+    if (childrenChecked) {
+      validateRemovedElement(id, this.elements);
+    } else {
+      const candidate = new Map(this.elements);
+      candidate.delete(id);
+      this.validateCandidate(candidate, meta);
+    }
     this.resetHierarchy();
     this._versions.delete(id);
 
@@ -827,7 +833,8 @@ export class ElementStore {
     this.spatialIndex.remove(id);
     const projectionChanged =
       element.parentId !== undefined ||
-      [...this.elements.values()].some((child) => child.parentId === element.id);
+      (!childrenChecked &&
+        [...this.elements.values()].some((child) => child.parentId === element.id));
     invalidateElbowRoutes(this, {
       previous: element,
       previousBounds: this.indexBounds(element),

@@ -53,6 +53,16 @@ export function validateAddedElement(
   }
 }
 
+/** Removing from a valid hierarchy can only break it by orphaning a child. */
+export function validateRemovedElement(
+  id: string,
+  elements: ReadonlyMap<string, CanvasElement>,
+): void {
+  for (const element of elements.values()) {
+    if (element.parentId === id) invalidHierarchy();
+  }
+}
+
 export class ElementHierarchy {
   readonly scene: readonly CanvasElement[];
   private readonly sceneElements: CanvasElement[];
