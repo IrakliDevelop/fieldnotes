@@ -626,27 +626,29 @@ describe('the relay', () => {
     const call = calls[0];
     if (call?.op.kind !== 'fog-patch' || !call.current) throw new Error('not judged as a patch');
     const base = fog.base ?? 'covered';
-    const cell = (records: readonly FogTileRecord[], x: number, col: number, row: number) => {
+    const tile = (records: readonly FogTileRecord[], x: number) => {
       const data = records.find((t) => t.x === x && t.y === 0)?.data;
-      return data ? getBit(decodeBase64(data), col, row) : base === 'revealed';
+      const bytes = data ? decodeBase64(data) : null;
+      return (col: number, row: number) => (bytes ? getBit(bytes, col, row) : base === 'revealed');
     };
     for (const [x, region] of named) {
       expect(
         call.op.tiles.find((t) => t.x === x && t.y === 0),
         `tile ${x}`,
       ).toBeDefined();
+      const was = tile(call.current.tiles, x);
+      const now = tile(call.op.tiles, x);
       const [x0, y0, x1, y1] = region;
+      // One assertion per tile: a per-cell expect() is too slow under coverage.
+      const wrong: string[] = [];
       for (let row = 0; row < Math.min(fog.bounds.h, 128); row++) {
         for (let col = 0; col < Math.min(fog.bounds.w - x * 128, 128); col++) {
-          const was = cell(call.current.tiles, x, col, row);
-          const now = cell(call.op.tiles, x, col, row);
-          if (col >= x0 && col < x1 && row >= y0 && row < y1) {
-            expect([was, now], `${x * 128 + col},${row}`).toEqual([true, false]);
-          } else {
-            expect(now, `${x * 128 + col},${row}`).toBe(was);
-          }
+          const inside = col >= x0 && col < x1 && row >= y0 && row < y1;
+          const [a, b] = [was(col, row), now(col, row)];
+          if (inside ? !a || b : a !== b) wrong.push(`${x * 128 + col},${row}: ${a} -> ${b}`);
         }
       }
+      expect(wrong, `tile ${x}`).toEqual([]);
     }
   });
 

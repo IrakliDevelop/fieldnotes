@@ -299,10 +299,12 @@ describe('hex templates over the cell cap', () => {
       templateShape: 'circle',
       radius: 199 * SNAP,
     });
-    const { ctx, calls } = callLog();
+    // Counts instead of recording: a log of ~1.7M calls is too slow under coverage.
+    let moves = 0;
+    const ctx = { ...callLog().ctx, moveTo: () => void moves++, lineTo: () => undefined };
     renderTemplate(ctx, template, [hexGrid('pointy')]);
     // 3n(n+1)+1 cells, drawn for fill and for stroke, plus the center marker.
-    expect(hexCount(calls)).toBe(2 * 119_401 + 1);
+    expect(moves).toBe(2 * 119_401 + 1);
     expect(emitTemplateSvg(template, [hexGrid('pointy')]).split('M').length - 1).toBe(119_401);
   });
 
