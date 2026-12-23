@@ -172,8 +172,25 @@ export function migrateState(
     (legacy as { version: number }).version = CANVAS_STATE_VERSION;
   }
   const current = state as CanvasState;
+  if (current.layers && current.layers.length > 0) repairLayerIds(current);
   migrateArrowLabels(current.elements, registry);
   return current;
+}
+
+// Deleting a layer could strand ids in a save; reattach them so the board still opens.
+function repairLayerIds(state: CanvasState): void {
+  const layers = [...(state.layers ?? [])].sort((a, b) => a.order - b.order);
+  const layerIds = new Set(layers.map((layer) => layer.id));
+  const active = state.activeLayerId;
+  const activeIsKnown = active !== undefined && layerIds.has(active);
+  const target = activeIsKnown
+    ? active
+    : (layers.find((layer) => layer.visible && !layer.locked) ?? layers[0])?.id;
+  if (target === undefined) return;
+  if (active !== undefined && !activeIsKnown) state.activeLayerId = target;
+  for (const element of state.elements) {
+    if (!layerIds.has(element.layerId)) element.layerId = target;
+  }
 }
 
 function migrateArrowLabels(elements: CanvasElement[], registry: ElementRegistry): void {
@@ -341,16 +358,12 @@ function validateState(
     elements[i] = el;
     if (elementIds.has(el.id)) throw new Error(`Invalid state: duplicate element id "${el.id}"`);
     elementIds.add(el.id);
-    if (!layerIds.has(el.layerId)) {
-      throw new Error(`Invalid element "${el.id}": unknown layerId "${el.layerId}"`);
-    }
   }
 
-  if (obj['activeLayerId'] !== undefined) {
-    if (typeof obj['activeLayerId'] !== 'string' || !layerIds.has(obj['activeLayerId'])) {
-      throw new Error('Invalid state: activeLayerId must reference an existing layer');
-    }
+  if (obj['activeLayerId'] !== undefined && typeof obj['activeLayerId'] !== 'string') {
+    throw new Error('Invalid state: activeLayerId must reference an existing layer');
   }
+  repairLayerIds(obj as unknown as CanvasState);
 
   cleanBindings(elements as Record<string, unknown>[]);
 

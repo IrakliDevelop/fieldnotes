@@ -1167,16 +1167,130 @@ describe('parseState', () => {
       expect(() => parseState(JSON.stringify(duplicate))).toThrow('duplicate layer id');
     });
 
-    it('rejects unknown element and active layer references', () => {
-      const badElementLayer = validState();
+    it('rejects a non-string element layerId or activeLayerId', () => {
+      const badElementLayer = validState() as unknown as { elements: Record<string, unknown>[] };
       const element = badElementLayer.elements[0];
       if (!element) throw new Error('Test fixture must contain an element');
-      element.layerId = 'missing';
-      expect(() => parseState(JSON.stringify(badElementLayer))).toThrow('unknown layerId');
+      element['layerId'] = 3;
+      expect(() => parseState(JSON.stringify(badElementLayer))).toThrow('invalid base fields');
 
-      const badActiveLayer = validState();
-      badActiveLayer.activeLayerId = 'missing';
+      const badActiveLayer = { ...validState(), activeLayerId: 3 };
       expect(() => parseState(JSON.stringify(badActiveLayer))).toThrow('activeLayerId');
+    });
+  });
+
+  describe('missing layer repair', () => {
+    function layer(id: string, order: number, visible = true, locked = false): Layer {
+      return { id, name: id, visible, locked, order, opacity: 1 };
+    }
+
+    it('moves a frame, its child and a labelled arrow from a missing layer to the active one', () => {
+      const frame = createFrame({
+        index: 'a0',
+        position: { x: 0, y: 0 },
+        size: { w: 200, h: 200 },
+      });
+      const child = {
+        ...createNote({ position: { x: 10, y: 10 } }),
+        id: 'child',
+        index: 'a1',
+        parentId: frame.id,
+      };
+      const arrow = {
+        ...createArrow({ from: { x: 0, y: 0 }, to: { x: 20, y: 5 }, label: 'flows to' }),
+        id: 'arrow',
+        index: 'a2',
+      };
+      const json = JSON.stringify({
+        version: 6,
+        camera: makeCamera(),
+        elements: [frame, child, arrow].map((el) => ({ ...el, layerId: 'ghost' })),
+        layers: [layer('L1', 0)],
+        activeLayerId: 'ghost',
+      });
+
+      const state = parseState(json);
+
+      expect(state.activeLayerId).toBe('L1');
+      expect(state.elements.map((el) => [el.id, el.layerId])).toEqual([
+        [frame.id, 'L1'],
+        ['child', 'L1'],
+        ['arrow', 'L1'],
+        ['arrow_label', 'L1'],
+      ]);
+      expect(state.elements.find((el) => el.id === 'child')?.parentId).toBe(frame.id);
+      expect(state.elements.find((el) => el.id === 'arrow_label')).toMatchObject({
+        parentId: 'arrow',
+        containerId: 'arrow',
+      });
+    });
+
+    it.each([
+      ['the saved active layer', [layer('A', 1), layer('B', 0)], 'A', 'A', 'A'],
+      [
+        'the lowest visible unlocked layer when the active one is missing',
+        [layer('D', 3), layer('A', 2), layer('B', 0, true, true), layer('C', 1, false)],
+        'ghost',
+        'A',
+        'A',
+      ],
+      [
+        'the lowest layer when none is visible and unlocked',
+        [layer('A', 1, true, true), layer('B', 0, false)],
+        'ghost',
+        'B',
+        'B',
+      ],
+      [
+        'the lowest visible unlocked layer without touching an absent activeLayerId',
+        [layer('A', 1), layer('B', 0)],
+        undefined,
+        'B',
+        undefined,
+      ],
+    ])('repairs onto %s', (_label, layers, activeLayerId, expectedLayer, expectedActive) => {
+      const note = { ...createNote({ position: { x: 0, y: 0 }, layerId: 'ghost' }), index: 'a0' };
+      const json = JSON.stringify({
+        version: 6,
+        camera: makeCamera(),
+        elements: [note],
+        layers,
+        activeLayerId,
+      });
+
+      const state = parseState(json);
+
+      expect(state.elements[0]?.layerId).toBe(expectedLayer);
+      expect(state.activeLayerId).toBe(expectedActive);
+    });
+
+    it('loads an empty layer list with a missing active layer onto the default layer', () => {
+      const note = { ...createNote({ position: { x: 0, y: 0 }, layerId: 'ghost' }), index: 'a0' };
+      const json = JSON.stringify({
+        version: 6,
+        camera: makeCamera(),
+        elements: [note],
+        layers: [],
+        activeLayerId: 'ghost',
+      });
+
+      const state = parseState(json);
+
+      expect(state.elements[0]?.layerId).toBe('default-layer');
+      expect(state.activeLayerId).toBe('default-layer');
+    });
+
+    it('parses a state with valid layer references to the same value', () => {
+      const note = { ...createNote({ position: { x: 0, y: 0 }, layerId: 'B' }), index: 'a0' };
+      const saved = {
+        version: 6,
+        camera: makeCamera(),
+        elements: [note],
+        layers: [layer('A', 0), layer('B', 1)],
+        activeLayerId: 'B',
+      };
+
+      expect(parseState(JSON.stringify(saved))).toEqual(saved);
     });
   });
 
@@ -2152,6 +2266,21 @@ describe('persisted state v5', () => {
     expect(storeOrder(state)).toEqual(['n', 'm', 'o']);
     expect(state.elements[0]).toMatchObject({ type: 'extension', version: 1 });
   });
+
+  it.each([2, 3, 4, 5, 6])(
+    'v%s moves elements on a missing layer to the active layer',
+    (version) => {
+      const note =
+        version < 5
+          ? legacyNote('n', 'ghost', 0)
+          : { ...createNote({ position: { x: 0, y: 0 }, layerId: 'ghost' }), id: 'n', index: 'a0' };
+      const state = parseState(
+        JSON.stringify({ ...legacyState(version, [note]), activeLayerId: 'L2' }),
+      );
+      expect(state.elements[0]).toMatchObject({ id: 'n', layerId: 'L2' });
+      expect(state.activeLayerId).toBe('L2');
+    },
+  );
 
   it('v5 round trip keeps index, version and editor', () => {
     const note = { ...createNote({ position: { x: 1, y: 2 }, layerId: 'L1' }), index: 'a3' };

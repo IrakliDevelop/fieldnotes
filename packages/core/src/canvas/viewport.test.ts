@@ -2354,6 +2354,36 @@ describe('Viewport', () => {
       viewport.destroy();
     });
 
+    it('moves elements on a missing layer to the active layer when given an object', () => {
+      const viewport = new Viewport(container);
+      const note = { ...createNote({ position: { x: 0, y: 0 }, layerId: 'ghost' }), index: 'a0' };
+      viewport.loadState({
+        version: 6,
+        camera: { position: { x: 0, y: 0 }, zoom: 1 },
+        elements: [note],
+        layers: [
+          { id: 'L1', name: 'One', visible: true, locked: false, order: 0, opacity: 1 },
+          { id: 'L2', name: 'Two', visible: true, locked: false, order: 1, opacity: 1 },
+        ],
+        activeLayerId: 'ghost',
+      });
+      expect(viewport.store.getById(note.id)?.layerId).toBe('L1');
+      expect(viewport.layerManager.activeLayerId).toBe('L1');
+      viewport.destroy();
+    });
+
+    it('leaves element layer ids alone when the loaded object has no layers', () => {
+      const viewport = new Viewport(container);
+      const note = { ...createNote({ position: { x: 0, y: 0 }, layerId: 'ghost' }), index: 'a0' };
+      viewport.loadState({
+        version: 6,
+        camera: { position: { x: 0, y: 0 }, zoom: 1 },
+        elements: [note],
+      });
+      expect(viewport.store.getById(note.id)?.layerId).toBe('ghost');
+      viewport.destroy();
+    });
+
     it('clears history after loading state', () => {
       const viewport = new Viewport(container);
       viewport.addImage('data:image/png;base64,abc', { x: 0, y: 0 });
