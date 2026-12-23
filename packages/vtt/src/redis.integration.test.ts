@@ -252,7 +252,8 @@ describe.skipIf(!redisUrl)('fog server plugin over a real Redis', () => {
 
   it.each([
     ['covered', allRevealed, 'hub: snapshot '],
-    ['revealed', allHidden, 'hub: snapshot inside'],
+    // The field it sits under is damaged, so a revealed base cannot say what that tile hid.
+    ['revealed', allHidden, 'hub: snapshot '],
   ] as const)(
     'never serves a tile filed under another coordinate on a %s base',
     async (base, data, expected) => {
@@ -272,6 +273,33 @@ describe.skipIf(!redisUrl)('fog server plugin over a real Redis', () => {
       expect(servedTiles(p1)).toEqual([]);
     },
   );
+
+  it('withholds every element from players while a revealed base has a damaged tile, until the gm sets the fog up again', async () => {
+    const open = { ...definition, base: 'revealed' as const };
+    await writeMeta(JSON.stringify({ version: 1, editor: 'gm', definition: open }));
+    // Sits where `beyond` is: skipped on a revealed base, it would reveal what it hid.
+    await redis.command('HSET', `${prefix}R:fog:tiles`, '1,0', '{"generation":');
+    const r = await gmRoom();
+    const gm = await r.join('gm', 'gm');
+    const p1 = await r.join('p1', 'player');
+    p1.sent.length = 0;
+
+    await r.send(gm, { kind: 'upsert', element: inside });
+    await r.send(gm, { kind: 'upsert', element: beyond });
+    await r.flush(gm);
+
+    expect(seen(p1)).toEqual([]);
+    expect(await r.joinedSnapshot('p2', 'player')).toEqual(['hub: snapshot ']);
+    expect(await r.joinedSnapshot('gm2', 'gm')).toEqual(['hub: snapshot beyond,inside']);
+
+    // The same generation: the script drops the damaged tile rather than the whole hash.
+    await r.send(gm, { kind: 'fog-meta', record: { version: 2, editor: 'gm', definition: open } });
+    await r.flush(gm);
+
+    expect(await redis.command('HEXISTS', `${prefix}R:fog:tiles`, '1,0')).toBe(0);
+    expect(seen(p1)).toEqual(['gm: fog-meta', 'hub: upsert beyond', 'hub: upsert inside']);
+    expect(await r.joinedSnapshot('p3', 'player')).toEqual(['hub: snapshot beyond,inside']);
+  });
 
   it('finds the Redis fog backend from a separately loaded server plugin', async () => {
     // A second evaluation of the plugin module, as a CommonJS host bundle loads it.

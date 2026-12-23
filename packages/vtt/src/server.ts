@@ -114,7 +114,8 @@ export interface FogAuthorizationContext {
 export interface FogServerPluginOptions {
   /**
    * Decides whether a member may write fog. A conceal request is judged as a fog-patch hiding the
-   * named cells, with `current` showing them revealed.
+   * named cells, with `current` showing them revealed. `current` is undefined for a room without
+   * fog and for stored fog that cannot be read.
    */
   authorize?(context: FogAuthorizationContext): boolean | Promise<boolean>;
   /** Lets every room member write fog. Cannot be combined with `authorize`. */

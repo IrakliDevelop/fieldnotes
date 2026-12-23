@@ -233,6 +233,43 @@ describe('RedisFogBackend read', () => {
     expect(await service.snapshot('R')).toBeUndefined();
   });
 
+  const open = {
+    ...definition,
+    base: 'revealed' as const,
+    bounds: { x: 0, y: 0, w: 2048, h: 2048 },
+  };
+  const openMeta = JSON.stringify({ version: 1, editor: 'gm', definition: open });
+  const good = (x: number, y: number) => ({
+    generation: 'g',
+    x,
+    y,
+    version: 1,
+    editor: 'gm',
+    data: halfRevealed,
+  });
+
+  it('reports a damaged tile on a revealed base as unreadable while snapshot keeps the rest', async () => {
+    const { service } = fogStore(openMeta, {
+      '0,0': '{"generation":',
+      '1,0': JSON.stringify(good(1, 0)),
+    });
+    expect(await service.read?.('R')).toBe('unreadable');
+    expect(await service.snapshot('R')).toEqual({
+      meta: JSON.parse(openMeta) as unknown,
+      tiles: [good(1, 0)],
+    });
+  });
+
+  it('reports a damaged tile listed after 256 good ones', async () => {
+    const tiles: Record<string, string> = {};
+    for (let i = 0; i < 256; i++)
+      tiles[`${i % 16},${Math.floor(i / 16)}`] = JSON.stringify(good(i % 16, Math.floor(i / 16)));
+    tiles['16,0'] = '{"generation":';
+    const { service } = fogStore(openMeta, tiles);
+    expect(await service.read?.('R')).toBe('unreadable');
+    expect((await service.snapshot('R'))?.tiles).toHaveLength(256);
+  });
+
   it('reports a room that never had fog as having none', async () => {
     const { service } = fogStore(undefined, {});
     expect(await service.read?.('R')).toBeUndefined();
@@ -267,8 +304,8 @@ describe('fog element gate over the Redis fog backend', () => {
     });
   }
 
-  async function room(meta: string | undefined) {
-    const { service } = fogStore(meta, {});
+  async function room(meta: string | undefined, tiles: Record<string, string> = {}) {
+    const { service } = fogStore(meta, tiles);
     const hub = new SyncHub({
       backend: new FogHubBackend(service),
       plugins: [
@@ -363,6 +400,73 @@ describe('fog element gate over the Redis fog backend', () => {
 
     expect(seen(p1)).toEqual(['gm: fog-meta', 'hub: upsert outside']);
     expect(await joinedSnapshot(r, 'p2', 'player')).toEqual(['hub: snapshot outside']);
+  });
+
+  describe('a damaged tile', () => {
+    const allHidden = fogEncodeBase64(new Uint8Array(2048));
+    const open = { ...fog, base: 'revealed' as const };
+    const metaOf = (def: typeof fog | typeof open) =>
+      JSON.stringify({ version: 1, editor: 'gm', definition: def });
+    // Each record sits in tile 0,0, where `inside` is, and would hide it on a revealed base.
+    const tile = { generation: 'g', x: 0, y: 0, version: 1, editor: 'gm', data: allHidden };
+    const damaged = [
+      ['not JSON', '{"generation":'],
+      ['invalid', JSON.stringify({ ...tile, version: 0 })],
+      ['filed under another coordinate', JSON.stringify({ ...tile, x: 1 })],
+      ['filed under a coordinate outside the bounds', JSON.stringify({ ...tile, x: 20 })],
+    ] as const;
+
+    async function players(meta: string, tiles: Record<string, string>) {
+      const r = await room(meta, tiles);
+      const gm2 = await r.join('gm2', 'gm');
+      const p1 = await r.join('p1', 'player');
+      gm2.sent.length = 0;
+      p1.sent.length = 0;
+      await r.send(r.gm, { kind: 'upsert', element: inside });
+      await r.send(r.gm, { kind: 'upsert', element: outside });
+      await r.flush();
+      expect(seen(gm2)).toEqual(['gm: upsert inside', 'gm: upsert outside']);
+      expect(await joinedSnapshot(r, 'gm3', 'gm')).toEqual(['hub: snapshot inside,outside']);
+      return { r, p1, live: seen(p1), joined: await joinedSnapshot(r, 'p2', 'player') };
+    }
+
+    it.each(damaged)(
+      '(%s) withholds every element from players on a revealed base',
+      async (_n, raw) => {
+        const { live, joined } = await players(metaOf(open), { '0,0': raw });
+        expect(live).toEqual([]);
+        expect(joined).toEqual(['hub: snapshot ']);
+      },
+    );
+
+    it.each(damaged)('(%s) keeps hiding its cells on a covered base', async (_n, raw) => {
+      const { live, joined } = await players(metaOf(fog), { '0,0': raw });
+      expect(live).toEqual(['gm: upsert outside']);
+      expect(joined).toEqual(['hub: snapshot outside']);
+    });
+
+    it.each([
+      ['a tile of another generation', { '0,0': JSON.stringify({ ...tile, generation: 'old' }) }],
+      ['a tile outside the bounds', { '20,0': JSON.stringify({ ...tile, x: 20 }) }],
+    ])('skips %s without withholding anything', async (_n, tiles) => {
+      const { live, joined } = await players(metaOf(open), tiles);
+      expect(live).toEqual(['gm: upsert inside', 'gm: upsert outside']);
+      expect(joined).toEqual(['hub: snapshot inside,outside']);
+    });
+
+    it('filters normally at once when the game master sets the fog up again', async () => {
+      const { r, p1 } = await players(metaOf(open), { '0,0': '{"generation":' });
+      p1.sent.length = 0;
+
+      await r.send(r.gm, {
+        kind: 'fog-meta',
+        record: { version: 2, editor: 'gm', definition: open },
+      });
+      await r.flush();
+
+      expect(seen(p1)).toEqual(['gm: fog-meta', 'hub: upsert inside', 'hub: upsert outside']);
+      expect(await joinedSnapshot(r, 'p3', 'player')).toEqual(['hub: snapshot inside,outside']);
+    });
   });
 
   it('gives the gate the new state each time the fog turns corrupt, readable or absent', async () => {
