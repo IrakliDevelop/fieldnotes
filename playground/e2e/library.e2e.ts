@@ -253,6 +253,37 @@ test("two pages of one browser keep each other's added items", async ({ page }) 
   await expect(items(other)).toHaveCount(7);
 });
 
+test('a library saved by a newer version is never overwritten', async ({ page }) => {
+  await open(page);
+  // serializeLibrary's shape, written by hand because the page has no ui import.
+  const newer = await page.evaluate(() => {
+    const { viewport } = window.__playground;
+    const shape = viewport.store.getById(viewport.addShape());
+    const { version } = JSON.parse(viewport.exportJSON()) as { version: number };
+    const text = JSON.stringify({
+      type: 'fieldnotes/library',
+      version: 1,
+      stateVersion: version + 1,
+      items: [{ id: 'later', elements: [shape] }],
+    });
+    localStorage.setItem('fieldnotes-playground-library', text);
+    return text;
+  });
+  await open(page);
+  await expect(page.locator('[data-chrome="toast"]')).toContainText(
+    "This library was saved by a newer version. Changes won't be saved.",
+  );
+  await page.evaluate(() => {
+    const { viewport } = window.__playground;
+    viewport.setSelection([viewport.addShape()]);
+  });
+  await panel(page).getByRole('button', { name: 'Add selection' }).click();
+  await expect(panel(page).locator('.fieldnotes-ui-library-item')).toHaveCount(1);
+  expect(await page.evaluate(() => localStorage.getItem('fieldnotes-playground-library'))).toBe(
+    newer,
+  );
+});
+
 test('under rtl ArrowRight moves focus to the previous item', async ({ page }) => {
   await open(page, '&dir=rtl');
   await item(page, 'Process step').focus();

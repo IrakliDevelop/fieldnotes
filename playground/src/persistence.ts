@@ -36,10 +36,10 @@ export async function attachPersistence(
   const json = await adapter.load(key).catch(() => {
     // Nobody knows what is stored, so nothing may overwrite it.
     writable = false;
-    warn();
     return null;
   });
   if (opts.signal?.aborted) return () => autoSave.stop();
+  if (!writable) warn();
   if (json === null) {
     opts.onFirstVisit();
   } else {
@@ -50,13 +50,17 @@ export async function attachPersistence(
         // A newer build reads it again; overwriting would downgrade it.
         writable = false;
         opts.toast("This board was saved by a newer version. Changes won't be saved.");
-      } else if (await keepCopy(adapter, `${key}:unreadable`, json)) {
-        opts.toast("Couldn't restore your board. A copy was kept.");
+      } else if (!opts.autosave) {
+        opts.toast("Couldn't restore your board");
       } else {
-        writable = false;
-        warn();
+        writable = await keepCopy(adapter, `${key}:unreadable`, json);
+        if (opts.signal?.aborted) return () => autoSave.stop();
+        opts.toast(
+          writable
+            ? "Couldn't restore your board. A copy was kept."
+            : "Couldn't restore your board. Changes won't be saved.",
+        );
       }
-      if (opts.signal?.aborted) return () => autoSave.stop();
       opts.onFirstVisit();
     }
   }

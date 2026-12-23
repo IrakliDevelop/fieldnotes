@@ -57,7 +57,7 @@ export function navigationTools(viewport: Viewport): ToolbarItem[] {
 
 const LIBRARY_ERRORS: Record<LocalLibraryErrorReason, string> = {
   'newer-version': "This library was saved by a newer version. Changes won't be saved.",
-  unreadable: "Couldn't read your whole library. A copy was kept.",
+  unreadable: "Couldn't read your whole library. A copy will be kept.",
   'read-failed': "Library changes can't be saved",
   'write-failed': "Library changes can't be saved",
 };

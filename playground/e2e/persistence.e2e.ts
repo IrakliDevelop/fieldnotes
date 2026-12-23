@@ -175,15 +175,15 @@ const stored = (page: Page, key = 'scene:whiteboard'): Promise<string | null> =>
   }, key);
 
 // Needs the DB and its 'state' store, which the app creates on its first load.
-const store = (page: Page, text: string): Promise<void> =>
+const store = (page: Page, text: string, key = 'scene:whiteboard'): Promise<void> =>
   page.evaluate(
-    (text) =>
+    ([text, key]) =>
       new Promise<void>((resolve, reject) => {
         const req = indexedDB.open('fieldnotes-playground');
         req.onerror = () => reject(req.error);
         req.onsuccess = () => {
           const tx = req.result.transaction('state', 'readwrite');
-          tx.objectStore('state').put(text, 'scene:whiteboard');
+          tx.objectStore('state').put(text, key);
           tx.oncomplete = () => {
             req.result.close();
             resolve();
@@ -191,7 +191,7 @@ const store = (page: Page, text: string): Promise<void> =>
           tx.onerror = () => reject(tx.error);
         };
       }),
-    text,
+    [text, key] as const,
   );
 
 const ids = (page: Page): Promise<string[]> =>
@@ -505,6 +505,37 @@ test('a board saved by a newer version is never overwritten', async ({ page }, t
   expect(await toasts(page)).toContain(
     "This board was saved by a newer version. Changes won't be saved.",
   );
+  expect(errors).toEqual([]);
+});
+
+test('a corrupt board whose copy cannot be kept is never overwritten', async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await logToasts(page);
+  await open(page);
+  await expectSample(page);
+  await store(page, '{"kept": "earlier"', 'scene:whiteboard:unreadable');
+  await store(page, '{"version": "nope"');
+
+  await page.reload();
+  await page.waitForFunction(() => window.__playground !== undefined);
+  await expectSample(page);
+  const before = await count(page);
+  await drawStroke(page, testInfo);
+  await expect.poll(() => count(page)).toBe(before + 1);
+  // Wait past AutoSave's 1 s debounce so a save would have landed.
+  await page.waitForTimeout(1500);
+  // The toaster skips a message that is still showing, so let the first one expire.
+  await expect(page.locator('[data-chrome="toast"] .toast')).toHaveCount(0);
+  await switchAndBack(page);
+  expect(await stored(page)).toBe('{"version": "nope"');
+  expect(await stored(page, 'scene:whiteboard:unreadable')).toBe('{"kept": "earlier"');
+
+  expect(await toasts(page)).toEqual([
+    "Couldn't restore your board. Changes won't be saved.",
+    "Couldn't restore your board. Changes won't be saved.",
+  ]);
   expect(errors).toEqual([]);
 });
 
