@@ -22,6 +22,6 @@ export type { LayersPanelOptions } from './layers-panel';
 export { createLibraryPanel } from './library-panel';
 export type { LibraryPanelOptions } from './library-panel';
 export { createLocalLibrary } from './local-library';
-export type { LocalLibrary, LocalLibraryOptions } from './local-library';
+export type { LocalLibrary, LocalLibraryErrorReason, LocalLibraryOptions } from './local-library';
 export { mountEditor } from './editor';
 export type { EditorOptions, MountedEditor } from './editor';
