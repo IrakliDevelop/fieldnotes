@@ -26,7 +26,10 @@ const BUILT = [
   'PDF export with one page per frame or one for the board, keeping element links, and SVG export with selectable text and embedded fonts',
 ];
 
-const NEXT = ["I'm working on importing Mermaid diagrams."];
+const NEXT = [
+  "I'm fixing bugs that lose work: edits made while offline, undo after you add a layer or someone else changes the board, and saved boards that can't be read back.",
+  'After that, importing Mermaid diagrams.',
+];
 
 const BUILT_FRAMES = 'Frames that group and clip elements';
 
