@@ -1242,7 +1242,10 @@ describe('MovementTracker', () => {
       select.setSelection([f, a]);
       const steps = vp.history.undoCount;
 
-      gesture([...dragFrame]);
+      gesture([
+        [60, 60],
+        [180, 60],
+      ]);
 
       expect(position(a)).toEqual({ x: 40, y: 40 });
       expect(record(a)).toBeUndefined();
