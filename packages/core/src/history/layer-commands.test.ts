@@ -55,6 +55,22 @@ describe('CreateLayerCommand', () => {
     expect(manager.getLayers().map((l) => l.id)).toEqual([layer.id]);
     expect(manager.activeLayerId).toBe(layer.id);
   });
+
+  it("redo keeps a peer's rename of a layer that stayed as the last one", () => {
+    const { store, manager } = setup();
+    const layer = manager.createLayer('Created');
+    manager.removeLayer(manager.getLayers()[0]?.id ?? '');
+    const cmd = new CreateLayerCommand(manager, layer);
+    cmd.undo(store);
+    manager.updateLayerDirect(layer.id, { name: 'Peer' }, { origin: 'remote' });
+    const created: string[] = [];
+    manager.on('create', (l) => created.push(l.id));
+
+    cmd.execute(store);
+
+    expect(manager.getLayer(layer.id)?.name).toBe('Peer');
+    expect(created).toEqual([]);
+  });
 });
 
 describe('RemoveLayerCommand', () => {
@@ -90,6 +106,21 @@ describe('RemoveLayerCommand', () => {
 
     expect(manager.getLayer(layer.id)).toBeUndefined();
     expect(store.getById(note.id)?.layerId).toBe(first);
+  });
+
+  it("undo keeps a peer's rename of a layer that stayed as the last one", () => {
+    const { store, manager } = setup();
+    const layer = manager.activeLayer;
+    const cmd = new RemoveLayerCommand(manager, layer);
+    cmd.execute(store);
+    manager.updateLayerDirect(layer.id, { name: 'Peer' }, { origin: 'remote' });
+    const created: string[] = [];
+    manager.on('create', (l) => created.push(l.id));
+
+    cmd.undo(store);
+
+    expect(manager.getLayers().map((l) => l.name)).toEqual(['Peer']);
+    expect(created).toEqual([]);
   });
 });
 

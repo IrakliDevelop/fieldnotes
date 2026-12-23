@@ -3263,3 +3263,25 @@ describe('ElementStore order keys and versions', () => {
     expect(store.getById('cousin')?.index).toBe('a5');
   });
 });
+
+describe('ElementStore.fork', () => {
+  it('copies the elements without sharing later changes or listeners', () => {
+    const store = new ElementStore();
+    const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
+    const b = createShape({ position: { x: 50, y: 0 }, size: { w: 10, h: 10 } });
+    store.add(a);
+    store.add(b);
+    const events: string[] = [];
+    store.on('remove', ({ id }) => events.push(id));
+
+    const fork = store.fork();
+    fork.remove(a.id);
+    fork.update(b.id, { position: { x: 70, y: 0 } });
+
+    expect(fork.getById(a.id)).toBeUndefined();
+    expect(fork.elementRegistry).toBe(store.elementRegistry);
+    expect(store.getById(a.id)).toBeDefined();
+    expect(store.getById(b.id)?.position).toEqual({ x: 50, y: 0 });
+    expect(events).toEqual([]);
+  });
+});

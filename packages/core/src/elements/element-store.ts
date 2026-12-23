@@ -847,6 +847,14 @@ export class ElementStore {
     this.bus.emit('clear', null, meta);
   }
 
+  /** @internal A listener-free copy for rehearsing a history step; its spatial index stays empty. */
+  fork(): ElementStore {
+    const fork = new ElementStore(this.registry);
+    fork.elements = new Map(this.elements);
+    fork.hierarchyKnownValid = this.hierarchyKnownValid;
+    return fork;
+  }
+
   snapshot(): CanvasElement[] {
     return this.getAll().map((el) => ({ ...el }));
   }

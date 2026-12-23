@@ -60,6 +60,43 @@ describe('RemoveElementCommand', () => {
   });
 });
 
+describe('restoring an element whose parent is gone', () => {
+  it('RemoveElementCommand.undo drops parentId when the parent is on another layer', () => {
+    const store = new ElementStore();
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 120, h: 90 }, layerId: 'a' });
+    const note = createNote({ position: { x: 10, y: 10 }, layerId: 'a', parentId: frame.id });
+    store.add(frame);
+    store.add(note);
+    const cmd = new RemoveElementCommand(note);
+    cmd.execute(store);
+    store.update(frame.id, { layerId: 'b' }, { origin: 'remote' });
+
+    cmd.undo(store);
+
+    expect(store.getById(note.id)).not.toHaveProperty('parentId');
+  });
+
+  it('AddElementCommand.execute keeps parentId when the parent is present on the same layer', () => {
+    const store = new ElementStore();
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 120, h: 90 }, layerId: 'a' });
+    const note = createNote({ position: { x: 10, y: 10 }, layerId: 'a', parentId: frame.id });
+    store.add(frame);
+
+    new AddElementCommand(note).execute(store);
+
+    expect(store.getById(note.id)?.parentId).toBe(frame.id);
+  });
+
+  it('AddElementCommand.execute drops parentId when the parent was deleted', () => {
+    const store = new ElementStore();
+    const note = createNote({ position: { x: 10, y: 10 }, parentId: 'gone' });
+
+    new AddElementCommand(note).execute(store);
+
+    expect(store.getById(note.id)).not.toHaveProperty('parentId');
+  });
+});
+
 describe('UpdateElementCommand', () => {
   it('applies new state on execute', () => {
     const store = new ElementStore();
@@ -119,6 +156,22 @@ describe('UpdateElementCommand', () => {
     cmd.undo(store);
     expect(store.getById(note.id)?.groupId).toBeUndefined();
   });
+
+  it('undo leaves keys the step did not change as another writer set them', () => {
+    const store = new ElementStore();
+    const note = createNote({ position: { x: 0, y: 0 } });
+    store.add(note);
+    const cmd = new UpdateElementCommand(note.id, note, { ...note, position: { x: 9, y: 9 } });
+    cmd.execute(store);
+    store.update(note.id, { backgroundColor: '#123456' }, { origin: 'remote' });
+
+    cmd.undo(store);
+
+    expect(store.getById(note.id)).toMatchObject({
+      position: { x: 0, y: 0 },
+      backgroundColor: '#123456',
+    });
+  });
 });
 
 describe('UpdateElementsCommand', () => {
@@ -150,6 +203,38 @@ describe('UpdateElementsCommand', () => {
 });
 
 describe('BatchCommand', () => {
+  it('changes nothing and emits nothing when a later command cannot apply', () => {
+    const store = new ElementStore();
+    const first = createNote({ position: { x: 0, y: 0 } });
+    const second = createNote({ position: { x: 100, y: 0 } });
+    store.add(first);
+    store.add(second);
+    store.add(createNote({ position: { x: 100, y: 0 }, parentId: second.id }), {
+      origin: 'remote',
+    });
+    const batch = new BatchCommand([
+      new RemoveElementCommand(first),
+      new RemoveElementCommand(second),
+    ]);
+    const events: string[] = [];
+    store.on('remove', ({ id }) => events.push(id));
+
+    expect(() => batch.execute(store)).toThrow('Invalid hierarchy');
+
+    expect(store.getById(first.id)).toBeDefined();
+    expect(events).toEqual([]);
+  });
+
+  it('runs commands that are not element commands only for real', () => {
+    const store = new ElementStore();
+    let runs = 0;
+    const batch = new BatchCommand([{ execute: () => (runs += 1), undo: () => undefined }]);
+
+    batch.execute(store);
+
+    expect(runs).toBe(1);
+  });
+
   it('executes all commands in order', () => {
     const store = new ElementStore();
     const n1 = createNote({ position: { x: 0, y: 0 } });

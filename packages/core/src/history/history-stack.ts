@@ -53,8 +53,7 @@ export class HistoryStack {
   undo(store: ElementStore): boolean {
     const command = this.undoStack.pop();
     if (!command) return false;
-
-    replayWithoutDerivation(store, () => command.undo(store));
+    if (!this.apply(store, () => command.undo(store))) return false;
     this.redoStack.push(command);
     this.notifyChange();
     return true;
@@ -63,8 +62,7 @@ export class HistoryStack {
   redo(store: ElementStore): boolean {
     const command = this.redoStack.pop();
     if (!command) return false;
-
-    replayWithoutDerivation(store, () => command.execute(store));
+    if (!this.apply(store, () => command.execute(store))) return false;
     this.undoStack.push(command);
     this.notifyChange();
     return true;
@@ -94,7 +92,34 @@ export class HistoryStack {
     return this.bus.suspendNotifications(() => ({ event: 'change', data: undefined }));
   }
 
+  // A step a peer's edit made inapplicable is dropped so history keeps working.
+  private apply(store: ElementStore, run: () => void): boolean {
+    try {
+      replayWithoutDerivation(store, run);
+      return true;
+    } catch (error) {
+      this.notifyChange();
+      console.warn('Field Notes: dropped a history step that could not apply.', error);
+      return false;
+    }
+  }
+
   private notifyChange(): void {
     this.bus.emit('change', undefined);
+  }
+}
+
+/** Replays one history step with recording paused; `false` when there was none or it was dropped. */
+export function replayHistory(
+  direction: 'undo' | 'redo',
+  stack: HistoryStack,
+  store: ElementStore,
+  recorder: { pause(): void; resume(): void } | null | undefined,
+): boolean {
+  recorder?.pause();
+  try {
+    return direction === 'undo' ? stack.undo(store) : stack.redo(store);
+  } finally {
+    recorder?.resume();
   }
 }
