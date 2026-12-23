@@ -37,16 +37,12 @@ export interface FlowEdge {
   line: number;
 }
 
-/** An innermost subgraph, drawn as a frame. */
+/** A subgraph; an innermost one (`framed`) is drawn as a frame. `nodeIds` are its direct nodes. */
 export interface FlowGroup {
   id: string;
   title: string;
-  nodeIds: string[];
-}
-
-/** The title of a subgraph around other subgraphs, drawn above all the nodes inside it. */
-export interface FlowTitle {
-  text: string;
+  parentId?: string;
+  framed: boolean;
   nodeIds: string[];
 }
 
@@ -66,7 +62,6 @@ export interface Flowchart {
   nodes: FlowNode[];
   edges: FlowEdge[];
   groups: FlowGroup[];
-  titles: FlowTitle[];
   ignored: MermaidNotice[];
   approximated: MermaidApproximation[];
 }

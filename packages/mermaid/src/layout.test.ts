@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MermaidError } from './errors';
-import { layoutGraph, type Box, type Layout, type LayoutInput } from './layout';
+import { layoutGraph, type Box, type Cluster, type Layout, type LayoutInput } from './layout';
 import type { FlowDirection } from './types';
 
 const DIRECTIONS: FlowDirection[] = ['TB', 'BT', 'LR', 'RL'];
@@ -20,52 +20,66 @@ function random(seed: number): () => number {
 
 type Edge = LayoutInput['edges'][number];
 
-/** Groups are runs of node indices, so with `acyclic` every edge also runs forward between groups. */
+/**
+ * Clusters cover runs of node indices, nested up to depth 3, so with `acyclic` every edge also
+ * runs forward between clusters at every level.
+ */
 function randomGraph(seed: number, direction: FlowDirection, acyclic: boolean): LayoutInput {
   const next = random(seed);
   const int = (lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1));
   const n = int(1, 24);
   const ids = Array.from({ length: n }, (_, i) => `n${i}`);
-  const groupOf = new Map<string, string>();
-  const groups: { id: string; nodeIds: string[] }[] = [];
-  for (let i = 0; i < n;) {
-    const len = int(1, 5);
-    if (next() < 0.4) {
-      const nodeIds = ids.slice(i, i + len);
-      groups.push({ id: `g${groups.length}`, nodeIds });
-      for (const id of nodeIds) groupOf.set(id, `g${groups.length - 1}`);
+  const clusters: (Cluster & { nodeIds: string[] })[] = [];
+  const range = new Map<string, [number, number]>();
+  const cluster = (parentId: string | undefined, lo: number, hi: number) => {
+    const c = {
+      id: `c${clusters.length}`,
+      ...(parentId === undefined ? {} : { parentId }),
+      nodeIds: [] as string[],
+      header: { w: int(0, 300), h: int(14, 40) },
+      padding: int(0, 30),
+    };
+    clusters.push(c);
+    range.set(c.id, [lo, hi]);
+    return c;
+  };
+  const fill = (lo: number, hi: number, parentId: string | undefined, depth: number): string[] => {
+    const direct: string[] = [];
+    for (let i = lo; i < hi;) {
+      const len = int(1, Math.min(hi - i, 6));
+      if (depth < 3 && next() < 0.35) {
+        const c = cluster(parentId, i, i + len);
+        c.nodeIds = fill(i, i + len, c.id, depth + 1);
+      } else direct.push(...ids.slice(i, i + len));
+      i += len;
     }
-    i += len;
-  }
-  if (next() < 0.2) groups.push({ id: 'empty', nodeIds: [] });
+    if (next() < 0.1) cluster(parentId, -1, -1);
+    return direct;
+  };
+  fill(0, n, undefined, 0);
   const edges: Edge[] = [];
   for (let m = int(0, 2 * n); m > 0; m--) {
     let a = int(0, n - 1);
     let b = int(0, n - 1);
     if (acyclic && a > b) [a, b] = [b, a];
+    // an edge may end on any cluster around its node that does not hold the other end
     const end = (i: number, other: number) => {
-      const id = `n${i}`;
-      const group = groupOf.get(id);
-      const apart = group !== undefined && group !== groupOf.get(`n${other}`);
-      return apart && next() < 0.2 ? group : id;
+      const around = [...range].filter(
+        ([, [lo, hi]]) => lo <= i && i < hi && !(lo <= other && other < hi),
+      );
+      const pick = around[int(0, around.length)];
+      return pick && next() < 0.5 ? pick[0] : `n${i}`;
     };
-    const label = next() < 0.3 ? { label: { w: int(10, 80), h: int(10, 30) } } : {};
-    edges.push({ from: end(a, b), to: end(b, a), ...label });
+    const label = next() < 0.3 ? { label: { w: int(40, 200), h: int(20, 90) } } : {};
+    edges.push({ from: end(a, b), to: end(b, a), line: edges.length + 2, ...label });
   }
-  const titles: { w: number; h: number; nodeIds: string[] }[] = [];
-  for (let t = int(0, 3); t > 0; t--) {
-    const a = int(0, n - 1);
-    const nodeIds = ids.slice(a, int(a + 1, n));
-    // a title holds whole groups, as an outer subgraph does
-    const held = new Set(nodeIds.map((id) => groupOf.get(id)));
-    const whole = ids.filter((id) => nodeIds.includes(id) || held.has(groupOf.get(id) ?? '-'));
-    titles.push({ w: int(30, 160), h: int(14, 50), nodeIds: whole });
-  }
-  const nodes = ids
-    .map((id) => ({ key: next(), node: { id, w: int(30, 200), h: int(20, 120) } }))
-    .sort((a, b) => a.key - b.key)
-    .map((n) => n.node);
-  return { direction, nodes, edges, groups, titles };
+  const shuffle = <T>(list: T[]) =>
+    list
+      .map((item) => ({ key: next(), item }))
+      .sort((p, q) => p.key - q.key)
+      .map((p) => p.item);
+  const nodes = shuffle(ids.map((id) => ({ id, w: int(30, 200), h: int(20, 120) })));
+  return { direction, nodes, edges, clusters: shuffle(clusters) };
 }
 
 function boxOf(layout: Layout, id: string): Box {
@@ -93,9 +107,16 @@ function violations(input: LayoutInput, layout: Layout): string[] {
   const found: string[] = [];
   const vertical = input.direction === 'TB' || input.direction === 'BT';
   const loops = new Set(input.edges.filter((e) => e.from === e.to).map((e) => e.from));
-  const groupOf = new Map<string, string>();
-  for (const g of input.groups) for (const id of g.nodeIds) groupOf.set(id, g.id);
-  const solids: { name: string; box: Box; group?: string }[] = [];
+  const parentOf = new Map<string, string>();
+  for (const c of input.clusters) {
+    if (c.parentId !== undefined) parentOf.set(c.id, c.parentId);
+    for (const id of c.nodeIds) parentOf.set(id, c.id);
+  }
+  const holds = (outer: string, id: string) => {
+    for (let p = parentOf.get(id); p !== undefined; p = parentOf.get(p))
+      if (p === outer) return true;
+    return false;
+  };
   const solid = (id: string) => {
     const box = boxOf(layout, id);
     if (!loops.has(id)) return box;
@@ -104,32 +125,44 @@ function violations(input: LayoutInput, layout: Layout): string[] {
   for (const node of input.nodes) {
     const box = boxOf(layout, node.id);
     if (box.w !== node.w || box.h !== node.h) found.push(`${node.id} resized`);
-    solids.push({ name: node.id, box: solid(node.id), group: groupOf.get(node.id) });
   }
-  for (const g of input.groups) {
-    solids.push({ name: g.id, box: solid(g.id) });
-    for (const id of g.nodeIds) {
-      if (!inside(solid(id), boxOf(layout, g.id))) found.push(`${id} outside ${g.id}`);
+  const ids = [...input.nodes.map((n) => n.id), ...input.clusters.map((c) => c.id)];
+  for (const [i, a] of ids.entries()) {
+    for (const b of ids.slice(i + 1)) {
+      const nested = holds(a, b) || holds(b, a);
+      if (!nested && overlaps(solid(a), solid(b))) found.push(`${a} overlaps ${b}`);
     }
   }
-  layout.titles.forEach((box, i) => solids.push({ name: `title${i}`, box }));
-  for (const [i, a] of solids.entries()) {
-    for (const b of solids.slice(i + 1)) {
-      const nested = a.group === b.name || b.group === a.name;
-      if (!nested && overlaps(a.box, b.box)) found.push(`${a.name} overlaps ${b.name}`);
+  for (const c of input.clusters) {
+    const box = boxOf(layout, c.id);
+    if (box.w < c.header.w + 2 * c.padding) found.push(`${c.id} narrower than its header`);
+    const header = { ...box, h: c.header.h };
+    for (const id of ids.filter((id) => holds(c.id, id))) {
+      if (!inside(solid(id), box)) found.push(`${id} outside ${c.id}`);
+      if (overlaps(solid(id), header)) found.push(`${id} in the header of ${c.id}`);
     }
   }
-  input.titles.forEach((title, i) => {
-    const box = layout.titles[i];
-    if (!box || box.w !== title.w || box.h !== title.h) return found.push(`title${i} missing`);
-    for (const id of title.nodeIds) {
-      if (box.y + box.h > boxOf(layout, id).y) found.push(`title${i} not above ${id}`);
+  const nodeBoxes = input.nodes.map((n) => boxOf(layout, n.id));
+  input.edges.forEach((e, i) => {
+    const points = layout.bends[i] ?? [];
+    for (const p of points) {
+      const inNode = nodeBoxes.some(
+        (b) => b.x < p.x && p.x < b.x + b.w && b.y < p.y && p.y < b.y + b.h,
+      );
+      if (inNode) found.push(`a dummy of edge ${i} is inside a node`);
     }
+    const label = e.label;
+    if (!label || points.length === 0) return;
+    const free = points.some((p) => {
+      const box = { x: p.x - label.w / 2, y: p.y - label.h / 2, ...label };
+      return !nodeBoxes.some((b) => overlaps(b, box));
+    });
+    if (!free) found.push(`the label of edge ${i} has no free box`);
   });
-  if (layout.boxes.size !== input.nodes.length + input.groups.length) found.push('extra boxes');
-  const all = [...layout.boxes.values(), ...layout.titles];
-  if (Math.min(...all.map((b) => b.x)) !== 0) found.push('does not start at x 0');
-  if (Math.min(...all.map((b) => b.y)) !== 0) found.push('does not start at y 0');
+  if (layout.boxes.size !== ids.length) found.push('extra boxes');
+  const all = [...layout.boxes.values()];
+  if (all.length && Math.min(...all.map((b) => b.x)) !== 0) found.push('does not start at x 0');
+  if (all.length && Math.min(...all.map((b) => b.y)) !== 0) found.push('does not start at y 0');
   return found;
 }
 
@@ -149,19 +182,20 @@ function backwards(input: LayoutInput, layout: Layout): string[] {
 }
 
 const node = (id: string, w = 100, h = 40) => ({ id, w, h });
-const graph = (direction: FlowDirection, more: Partial<LayoutInput>): LayoutInput => ({
+const FRAME = { header: { w: 0, h: 24 }, padding: 24 };
+type Draft = Omit<Partial<LayoutInput>, 'edges'> & { edges?: Omit<Edge, 'line'>[] };
+const graph = (direction: FlowDirection, more: Draft): LayoutInput => ({
   direction,
   nodes: [],
-  edges: [],
-  groups: [],
-  titles: [],
+  clusters: [],
   ...more,
+  edges: (more.edges ?? []).map((e) => ({ line: 1, ...e })),
 });
 const boxes = (layout: Layout) => Object.fromEntries(layout.boxes);
 
 describe('layoutGraph properties over seeded random graphs', () => {
   it.each(DIRECTIONS)(
-    '%s: boxes never overlap and groups hold exactly their nodes',
+    '%s: boxes never overlap, clusters hold exactly their members, labels and dummies stay clear',
     (direction) => {
       for (const seed of SEEDS) {
         const input = randomGraph(seed, direction, false);
@@ -291,12 +325,12 @@ describe('layoutGraph named cases', () => {
     ['LR', { x: 120, y: 0 }, { x: 0, y: 41 }],
     ['RL', { x: 0, y: 0 }, { x: 208, y: 41 }],
   ] as const)(
-    '%s: a group is a frame with a 24 header and 24 padding that edges can end on',
+    '%s: a frame cluster has a 24 header and 24 padding, and edges can end on it',
     (direction, g, b) => {
       const input = graph(direction, {
         nodes: [node('A', 100, 40), node('B', 60, 30)],
         edges: [{ from: 'B', to: 'G' }],
-        groups: [{ id: 'G', nodeIds: ['A'] }],
+        clusters: [{ id: 'G', nodeIds: ['A'], ...FRAME }],
       });
       expect(boxes(layoutGraph(input))).toEqual({
         B: { ...b, w: 60, h: 30 },
@@ -323,42 +357,127 @@ describe('layoutGraph named cases', () => {
     });
   });
 
-  it('TB: a title sits above the frame around its nodes', () => {
+  it('TB: a cluster is at least as wide as its header plus padding, content centred', () => {
     const input = graph('TB', {
       nodes: [node('A')],
-      groups: [{ id: 'G', nodeIds: ['A'] }],
-      titles: [{ w: 80, h: 20, nodeIds: ['A'] }],
+      clusters: [{ id: 'C', nodeIds: ['A'], header: { w: 200, h: 20 }, padding: 10 }],
     });
-    const layout = layoutGraph(input);
-    expect(layout.titles).toEqual([{ x: 0, y: 0, w: 80, h: 20 }]);
-    expect(boxOf(layout, 'G')).toEqual({ x: 0, y: 28, w: 148, h: 112 });
+    expect(boxes(layoutGraph(input))).toEqual({
+      C: { x: 0, y: 0, w: 220, h: 80 },
+      A: { x: 60, y: 30, w: 100, h: 40 },
+    });
   });
 
-  it('LR: a title moves above a node it would cover', () => {
-    const input = graph('LR', {
+  it('TB: a nested cluster is laid out first and stands as one box in its parent', () => {
+    const input = graph('TB', {
+      nodes: [node('A', 100, 40), node('B', 60, 30)],
+      edges: [{ from: 'B', to: 'A' }],
+      clusters: [
+        { id: 'G', parentId: 'O', nodeIds: ['A'], ...FRAME },
+        { id: 'O', nodeIds: ['B'], header: { w: 50, h: 20 }, padding: 10 },
+      ],
+    });
+    expect(boxes(layoutGraph(input))).toEqual({
+      O: { x: 0, y: 0, w: 168, h: 242 },
+      B: { x: 54, y: 30, w: 60, h: 30 },
+      G: { x: 10, y: 120, w: 148, h: 112 },
+      A: { x: 34, y: 168, w: 100, h: 40 },
+    });
+  });
+
+  it('TB: a labelled edge over two ranks reserves its label at its middle dummy', () => {
+    const input = graph('TB', {
       nodes: [node('A'), node('B'), node('C')],
       edges: [
         { from: 'A', to: 'B' },
-        { from: 'A', to: 'C' },
+        { from: 'B', to: 'C' },
+        { from: 'A', to: 'C', label: { w: 50, h: 20 } },
       ],
-      titles: [{ w: 50, h: 40, nodeIds: ['C'] }],
     });
     const layout = layoutGraph(input);
-    expect(layout.titles).toEqual([{ x: 160, y: 0, w: 50, h: 40 }]);
+    expect(layout.bends[2]).toEqual([{ x: 165, y: 120 }]);
     expect(boxes(layout)).toEqual({
-      A: { x: 0, y: 88, w: 100, h: 40 },
-      B: { x: 160, y: 48, w: 100, h: 40 },
-      C: { x: 160, y: 128, w: 100, h: 40 },
+      A: { x: 45, y: 0, w: 100, h: 40 },
+      B: { x: 0, y: 100, w: 100, h: 40 },
+      C: { x: 45, y: 200, w: 100, h: 40 },
     });
   });
 
-  it('throws MermaidError past 20,000 dummy nodes', () => {
+  const chainOf500 = () => {
     const nodes = Array.from({ length: 500 }, (_, i) => node(`n${i}`));
     const chain = nodes.slice(1).map((n, i) => ({ from: `n${i}`, to: n.id }));
-    const long = Array.from({ length: 41 }, () => ({ from: 'n0', to: 'n499' }));
-    expect(() => layoutGraph(graph('TB', { nodes, edges: [...chain, ...long] }))).toThrow(
-      MermaidError,
-    );
+    // 40 edges over 498 dummies each: 19,920
+    const long = Array.from({ length: 40 }, () => ({ from: 'n0', to: 'n499' }));
+    return { nodes, edges: [...chain, ...long] };
+  };
+
+  it('accepts exactly 20,000 dummy nodes', () => {
+    const { nodes, edges } = chainOf500();
+    const input = graph('TB', { nodes, edges: [...edges, { from: 'n0', to: 'n81' }] });
+    expect(layoutGraph(input).bends.flat()).toHaveLength(20_000);
+  });
+
+  it('throws MermaidError at the line of the edge that passes 20,000 dummy nodes', () => {
+    const { nodes, edges } = chainOf500();
+    const input = graph('TB', { nodes, edges });
+    const last = { from: 'n0', to: 'n82', line: 777 };
+    const error = (() => {
+      try {
+        layoutGraph({ ...input, edges: [...input.edges, last] });
+      } catch (caught) {
+        return caught;
+      }
+    })();
+    expect(error).toBeInstanceOf(MermaidError);
+    expect(error).toMatchObject({ line: 777 });
+  });
+
+  it.each<[string, Draft]>([
+    ['a NaN node width', { nodes: [node('A', Number.NaN)] }],
+    ['a negative node height', { nodes: [node('A', 10, -1)] }],
+    [
+      'an infinite label',
+      {
+        nodes: [node('A'), node('B')],
+        edges: [{ from: 'A', to: 'B', label: { w: Infinity, h: 1 } }],
+      },
+    ],
+    [
+      'a negative header',
+      { clusters: [{ id: 'C', nodeIds: [], header: { w: -1, h: 0 }, padding: 0 }] },
+    ],
+    [
+      'a NaN padding',
+      { clusters: [{ id: 'C', nodeIds: [], header: { w: 0, h: 0 }, padding: Number.NaN }] },
+    ],
+    ['two nodes with one id', { nodes: [node('A'), node('A')] }],
+    [
+      'a node and a cluster with one id',
+      { nodes: [node('A')], clusters: [{ id: 'A', nodeIds: [], ...FRAME }] },
+    ],
+    [
+      'two clusters with one id',
+      {
+        clusters: [
+          { id: 'C', nodeIds: [], ...FRAME },
+          { id: 'C', nodeIds: [], ...FRAME },
+        ],
+      },
+    ],
+    [
+      'a node in two clusters',
+      {
+        nodes: [node('A')],
+        clusters: [
+          { id: 'C', nodeIds: ['A'], ...FRAME },
+          { id: 'D', nodeIds: ['A'], ...FRAME },
+        ],
+      },
+    ],
+  ])('throws a plain Error for %s', (_, more) => {
+    const input = graph('TB', more);
+    expect(() => layoutGraph(input)).toThrow(Error);
+    expect(() => layoutGraph(input)).not.toThrow(MermaidError);
   });
 
   it.each([

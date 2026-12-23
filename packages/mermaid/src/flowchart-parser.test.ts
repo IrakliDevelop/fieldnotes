@@ -245,11 +245,17 @@ describe('parseFlowchart links', () => {
 
 describe('parseFlowchart subgraphs', () => {
   it.each([
-    ['subgraph one\nA --> B\nend', { id: 'one', title: 'one', nodeIds: ['A', 'B'] }],
-    ['subgraph s1 [My title]\nA\nend', { id: 's1', title: 'My title', nodeIds: ['A'] }],
-    ['subgraph s1["My [title]"]\nA\nend', { id: 's1', title: 'My [title]', nodeIds: ['A'] }],
-    ['subgraph s; A; end; B', { id: 's', title: 's', nodeIds: ['A'] }],
-    ['subgraph s\nend', { id: 's', title: 's', nodeIds: [] }],
+    ['subgraph one\nA --> B\nend', { id: 'one', title: 'one', framed: true, nodeIds: ['A', 'B'] }],
+    [
+      'subgraph s1 [My title]\nA\nend',
+      { id: 's1', title: 'My title', framed: true, nodeIds: ['A'] },
+    ],
+    [
+      'subgraph s1["My [title]"]\nA\nend',
+      { id: 's1', title: 'My [title]', framed: true, nodeIds: ['A'] },
+    ],
+    ['subgraph s; A; end; B', { id: 's', title: 's', framed: true, nodeIds: ['A'] }],
+    ['subgraph s\nend', { id: 's', title: 's', framed: true, nodeIds: [] }],
   ])('reads %j', (text, expected) => {
     expect(parse(text).groups).toEqual([expected]);
   });
@@ -259,22 +265,25 @@ describe('parseFlowchart subgraphs', () => {
     ['subgraph My big title\nA\nend', 'My big title'],
   ])('gives %j an id that no node can have', (text, title) => {
     const chart = parse(text);
-    expect(chart.groups).toEqual([{ id: expect.any(String), title, nodeIds: ['A'] }]);
+    expect(chart.groups).toEqual([{ id: expect.any(String), title, framed: true, nodeIds: ['A'] }]);
     expect(chart.groups[0]?.id).not.toMatch(/^[\p{L}\p{N}_.-]+$/u);
   });
 
   it('puts a node in the first subgraph that closes around it', () => {
     const chart = parse('subgraph a\nX\nend\nsubgraph b\nX --> Y\nend');
     expect(chart.groups).toEqual([
-      { id: 'a', title: 'a', nodeIds: ['X'] },
-      { id: 'b', title: 'b', nodeIds: ['Y'] },
+      { id: 'a', title: 'a', framed: true, nodeIds: ['X'] },
+      { id: 'b', title: 'b', framed: true, nodeIds: ['Y'] },
     ]);
   });
 
-  it('turns an outer subgraph into a title over all its nodes and leaves its own nodes ungrouped', () => {
+  it('keeps an outer subgraph as an unframed group with its direct nodes and its children', () => {
     const chart = parse('subgraph outer\nA\nsubgraph inner\nB\nend\nend\nC');
-    expect(chart.groups).toEqual([{ id: 'inner', title: 'inner', nodeIds: ['B'] }]);
-    expect(chart.titles).toEqual([{ text: 'outer', nodeIds: ['A', 'B'] }]);
+    expect(chart.groups).toEqual([
+      { id: 'outer', title: 'outer', framed: false, nodeIds: ['A'] },
+      { id: 'inner', title: 'inner', parentId: 'outer', framed: true, nodeIds: ['B'] },
+    ]);
+    expect(chart).not.toHaveProperty('titles');
     expect(chart.approximated).toEqual([
       {
         line: 2,
@@ -291,7 +300,7 @@ describe('parseFlowchart subgraphs', () => {
   ])('links to a subgraph id as a group end in %j', (text, ids, line) => {
     const chart = parse(text);
     expect(chart.nodes.map((n) => n.id)).toEqual(ids);
-    expect(chart.groups).toEqual([{ id: 'S', title: 'Box', nodeIds: ['A'] }]);
+    expect(chart.groups).toEqual([{ id: 'S', title: 'Box', framed: true, nodeIds: ['A'] }]);
     expect(chart.edges).toEqual([
       { from: node('B'), to: group('S'), stroke: 'solid', width: 'normal', line },
     ]);
@@ -387,7 +396,11 @@ describe('parseFlowchart rejections', () => {
     ['flowchart\ndirection LR', 2, 1, 'direction'],
     ['flowchart\nsubgraph S\nA\nend\nS --> A', 5, 1, 'S'],
     ['flowchart\nsubgraph S\nA\nend\nA --> S', 5, 7, 'S'],
-    ['flowchart\nsubgraph O\nsubgraph I\nA\nend\nend\nB --> O', 7, 7, 'O'],
+    ['flowchart\nsubgraph O\nsubgraph I\nA\nend\nend\nO --> A', 7, 1, 'O'],
+    ['flowchart\nsubgraph O\nsubgraph I\nA\nend\nend\nA --> O', 7, 7, 'O'],
+    ['flowchart\nsubgraph O\nsubgraph I\nA\nend\nend\nI --> O', 7, 7, 'O'],
+    ['flowchart\nsubgraph O\nsubgraph I\nA\nend\nend\nO --> I', 7, 1, 'O'],
+    ['flowchart\nsubgraph S\nA\nend\nS --> S', 5, 1, 'S'],
     ['flowchart\nS[x]\nsubgraph S\nA\nend', 2, 1, 'S'],
     ['flowchart\nsubgraph s\nend\nsubgraph s\nend', 4, 10, 's'],
     ['flowchart\nsubgraph', 2, 1, 'subgraph'],
@@ -439,9 +452,15 @@ describe('parseFlowchart limits', () => {
     expect(parse(`A[${'x'.repeat(500)}]`).nodes[0]?.label).toHaveLength(500);
     expect(parse('A'.repeat(128)).nodes[0]?.id).toHaveLength(128);
     expect(parse('A --> B\n'.repeat(1_000)).edges).toHaveLength(1_000);
-    expect(parse(`${nested(8)}A\n${'end\n'.repeat(8)}`).groups).toEqual([
-      { id: 's7', title: 's7', nodeIds: ['A'] },
-    ]);
+    const groups = parse(`${nested(8)}A\n${'end\n'.repeat(8)}`).groups;
+    expect(groups).toHaveLength(8);
+    expect(groups.at(-1)).toEqual({
+      id: 's7',
+      title: 's7',
+      parentId: 's6',
+      framed: true,
+      nodeIds: ['A'],
+    });
   });
 
   it('notices an & product over the edge limit before building it', () => {
@@ -634,8 +653,22 @@ describe('parseFlowchart statements next to quotes, keywords and comments', () =
     });
   });
 
-  it('still rejects a link to an outer subgraph', () => {
-    const text = 'flowchart\nsubgraph O\nsubgraph I\nA\nend\nend\nB --> O';
-    expect(rejection(text)).toMatchObject({ line: 7, column: 7, found: 'O' });
+  it('accepts a link to an outer subgraph as a group end and lists it', () => {
+    const chart = parseFlowchart('flowchart\nsubgraph O\nsubgraph I\nA\nend\nend\nB --> O');
+    expect(chart.edges).toEqual([
+      { from: node('B'), to: group('O'), stroke: 'solid', width: 'normal', line: 7 },
+    ]);
+    expect(chart.approximated).toContainEqual({
+      line: 7,
+      what: 'link to subgraph "O"',
+      drawnAs: 'arrow to the edge of its area; it does not follow',
+    });
+  });
+
+  it.each([
+    ['flowchart\nsubgraph O\nsubgraph I\nA\nend\nend\nA --> O', 'something inside it'],
+    ['flowchart\nsubgraph S\nA\nend\nS --> S', 'itself'],
+  ])('says why %j cannot link', (text, why) => {
+    expect(rejection(text).message).toContain(why);
   });
 });

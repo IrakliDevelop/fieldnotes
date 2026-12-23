@@ -24,7 +24,6 @@ import type {
   FlowGroup,
   FlowNode,
   FlowShape,
-  FlowTitle,
   Flowchart,
   MermaidApproximation,
   MermaidNotice,
@@ -592,28 +591,30 @@ function finish(st: State, direction: FlowDirection): Flowchart {
       failAt(line, column, `"${id}" is both a node and a subgraph; rename one of them.`, id);
     }
   }
-  const groupEnd = ({ id, line, column }: NodeRef): Subgraph | undefined => {
-    const sub = st.byId.get(id);
-    if (!sub?.children.length) return sub;
-    const message = `Subgraph "${sub.title}" holds other subgraphs, so a link cannot end on it; link to a node or subgraph inside it.`;
-    return failAt(line, column, message, id);
-  };
+  const isNode = (id: string) => !st.byId.has(id);
+  const holds = (sub: Subgraph, id: string): boolean =>
+    sub.id === id ||
+    (isNode(id) && sub.nodeIds.includes(id)) ||
+    sub.children.some((child) => holds(child, id));
   const edges = st.edges.map((e): FlowEdge => {
-    const fromSub = groupEnd(e.from);
-    const toSub = groupEnd(e.to);
+    const fromSub = st.byId.get(e.from.id);
+    const toSub = st.byId.get(e.to.id);
     for (const [sub, end, other] of [
       [fromSub, e.from, e.to],
       [toSub, e.to, e.from],
     ] as const) {
       if (!sub) continue;
-      if (sub.nodeIds.includes(other.id)) {
-        const message = `A link cannot join subgraph "${sub.title}" to a node inside it; link two nodes instead.`;
+      if (holds(sub, other.id)) {
+        const what = other.id === sub.id ? 'itself' : 'something inside it';
+        const message = `A link cannot join subgraph "${sub.title}" to ${what}; link two nodes instead.`;
         failAt(end.line, end.column, message, sub.id);
       }
       st.approximated.push({
         line: e.line,
         what: `link to subgraph "${sub.title}"`,
-        drawnAs: 'arrow to the frame edge; it does not follow the frame',
+        drawnAs: sub.children.length
+          ? 'arrow to the edge of its area; it does not follow'
+          : 'arrow to the frame edge; it does not follow the frame',
       });
     }
     return {
@@ -630,19 +631,20 @@ function finish(st: State, direction: FlowDirection): Flowchart {
     if (node) node.link = link;
     else st.ignored.push({ line, what: 'click on an unknown node' });
   }
-  const isNode = (id: string) => !st.byId.has(id);
-  const allNodeIds = (sub: Subgraph): string[] => [
-    ...sub.nodeIds,
-    ...sub.children.flatMap(allNodeIds),
-  ];
-  const groups: FlowGroup[] = [];
-  const titles: FlowTitle[] = [];
+  const parentOf = new Map<string, string>();
+  for (const sub of st.subgraphs) for (const child of sub.children) parentOf.set(child.id, sub.id);
+  const groups = st.subgraphs.map((sub): FlowGroup => {
+    const parentId = parentOf.get(sub.id);
+    return {
+      id: sub.id,
+      title: sub.title,
+      ...(parentId === undefined ? {} : { parentId }),
+      framed: !sub.children.length,
+      nodeIds: sub.nodeIds.filter(isNode),
+    };
+  });
   for (const sub of st.subgraphs) {
-    if (!sub.children.length) {
-      groups.push({ id: sub.id, title: sub.title, nodeIds: sub.nodeIds.filter(isNode) });
-      continue;
-    }
-    titles.push({ text: sub.title, nodeIds: allNodeIds(sub).filter(isNode) });
+    if (!sub.children.length) continue;
     st.approximated.push({
       line: sub.line,
       what: `subgraph "${sub.title}" around another subgraph`,
@@ -654,7 +656,6 @@ function finish(st: State, direction: FlowDirection): Flowchart {
     nodes: [...st.nodes.values()].filter((node) => isNode(node.id)),
     edges,
     groups,
-    titles,
     ignored: st.ignored.sort((a, b) => a.line - b.line),
     approximated: st.approximated.sort((a, b) => a.line - b.line),
   };

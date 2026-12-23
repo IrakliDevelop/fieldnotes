@@ -14,21 +14,32 @@ export interface Point {
   y: number;
 }
 
+export interface Size {
+  w: number;
+  h: number;
+}
+
+/** A subgraph, laid out first and placed as one box in its parent; `nodeIds` are its direct nodes. */
+export interface Cluster {
+  id: string;
+  parentId?: string;
+  nodeIds: readonly string[];
+  header: Size;
+  padding: number;
+}
+
 export interface LayoutInput {
   direction: FlowDirection;
-  nodes: readonly { id: string; w: number; h: number }[];
-  /** `from` and `to` name a node or a group. */
-  edges: readonly { from: string; to: string; label?: { w: number; h: number } }[];
-  groups: readonly { id: string; nodeIds: readonly string[] }[];
-  titles: readonly { w: number; h: number; nodeIds: readonly string[] }[];
+  nodes: readonly ({ id: string } & Size)[];
+  /** `from` and `to` name a node or a cluster; `line` is where the edge was written. */
+  edges: readonly { from: string; to: string; line: number; label?: Size }[];
+  clusters: readonly Cluster[];
 }
 
 export interface Layout {
-  /** Top-left boxes of nodes and group frames. */
+  /** Top-left boxes of nodes and clusters. */
   boxes: Map<string, Box>;
-  /** One box per input title, in input order. */
-  titles: Box[];
-  /** Per input edge, the dummy points of a long edge from source to target. */
+  /** Only for tests: per input edge, the centres of its dummy nodes from source to target. */
   bends: Point[][];
 }
 
@@ -37,9 +48,6 @@ const NODE_GAP = 40;
 const COMPONENT_GAP = 80;
 const LOOP_SPACE = 60;
 const SWEEPS = 6;
-const PADDING = 24;
-const HEADER = 24;
-const TITLE_GAP = 8;
 
 /** Sizes and positions along the direction (`a`) and across it (`c`). */
 interface AC {
@@ -50,16 +58,15 @@ interface AC {
 interface Link {
   from: number;
   to: number;
-  /** Along-size of the label, 0 without one. */
-  label: number;
   edge: number;
+  line: number;
+  label?: AC;
 }
 
+/** The inside of one cluster, or the whole drawing. */
 interface Scene {
-  items: { id: string; w: number; h: number }[];
-  index: Map<string, number>;
-  loops: Set<number>;
-  links: Link[];
+  items: ({ id: string } & Size)[];
+  edges: { from: string; to: string; edge: number }[];
 }
 
 interface Arranged {
@@ -138,18 +145,20 @@ function layer(sizes: readonly AC[], links: readonly Link[], budget: { dummies: 
     get(up, v).push(u);
   };
   const chains = ends.map(([u = 0, v = 0], i) => {
+    const { label, line } = get(links, i);
     const [ru, rv] = [get(rank, u), get(rank, v)];
-    if (rv - ru === 1) labelGap[ru] = Math.max(get(labelGap, ru), get(links, i).label);
+    if (rv - ru === 1 && label) labelGap[ru] = Math.max(get(labelGap, ru), label.a);
     budget.dummies += rv - ru - 1;
     if (budget.dummies > MAX_DUMMY_NODES) {
       const message = `The flowchart needs more than ${MAX_DUMMY_NODES} bends to draw its long links; shorten or remove some links.`;
-      throw new MermaidError(message, 1, 1, '');
+      throw new MermaidError(message, line, 1, '');
     }
+    const middle = ru + Math.floor((rv - ru) / 2);
     const chain: number[] = [];
     let prev = u;
     for (let r = ru + 1; r < rv; r++) {
       const d = size.length;
-      size.push({ a: 0, c: 0 });
+      size.push(label && r === middle ? label : { a: 0, c: 0 });
       vRank.push(r);
       up.push([]);
       down.push([]);
@@ -199,20 +208,43 @@ function layer(sizes: readonly AC[], links: readonly Link[], budget: { dummies: 
   return {
     pos: pos.slice(0, n),
     size: { a: a - RANK_GAP, c: width },
-    chains: chains.map((chain) => chain.map((d) => get(pos, d))),
+    chains: chains.map((chain) =>
+      chain.map((d) => {
+        const [p, s] = [get(pos, d), get(size, d)];
+        return { a: p.a + s.a / 2, c: p.c + s.c / 2 };
+      }),
+    ),
   };
 }
 
 /** Lays out each component alone, then packs them left to right in rows. */
-function arrange(scene: Scene, direction: FlowDirection, budget: { dummies: number }): Arranged {
+function arrange(scene: Scene, input: LayoutInput, budget: { dummies: number }): Arranged {
+  const { direction } = input;
   const isVertical = vertical(direction);
   const flip = direction === 'BT' || direction === 'RL';
+  const index = new Map(scene.items.map((item, i) => [item.id, i]));
+  const indexOf = (id: string) => {
+    const i = index.get(id);
+    if (i === undefined) throw new Error(`Layout has no node or cluster "${id}".`);
+    return i;
+  };
+  const loops = new Set<number>();
+  const links: Link[] = [];
+  for (const { from, to, edge } of scene.edges) {
+    const [f, t] = [indexOf(from), indexOf(to)];
+    const { line, label } = get(input.edges, edge);
+    if (f === t) loops.add(f);
+    else {
+      const along = label && (isVertical ? { a: label.h, c: label.w } : { a: label.w, c: label.h });
+      links.push({ from: f, to: t, edge, line, ...(along ? { label: along } : {}) });
+    }
+  }
   const parent = scene.items.map((_, i) => i);
   const find = (i: number) => {
     while (get(parent, i) !== i) i = get(parent, i);
     return i;
   };
-  for (const l of scene.links) parent[find(l.from)] = find(l.to);
+  for (const l of links) parent[find(l.from)] = find(l.to);
   const members = new Map<number, number[]>();
   scene.items.forEach((_, i) => {
     const list = members.get(find(i));
@@ -222,16 +254,16 @@ function arrange(scene: Scene, direction: FlowDirection, budget: { dummies: numb
 
   const parts = [...members.values()].map((ids) => {
     const local = new Map(ids.map((id, i) => [id, i]));
-    const links = scene.links.filter((l) => local.has(l.from));
+    const own = links.filter((l) => local.has(l.from));
     const sizes = ids.map((i) => {
       const { w, h } = get(scene.items, i);
-      const loop = scene.loops.has(i) ? LOOP_SPACE : 0;
+      const loop = loops.has(i) ? LOOP_SPACE : 0;
       return isVertical ? { a: h, c: w + loop } : { a: w, c: h + loop };
     });
     const at = (i: number) => local.get(i) ?? 0;
     const placed = layer(
       sizes,
-      links.map((l) => ({ ...l, from: at(l.from), to: at(l.to) })),
+      own.map((l) => ({ ...l, from: at(l.from), to: at(l.to) })),
       budget,
     );
     const toScreen = (p: AC, along: number): Point => {
@@ -242,7 +274,7 @@ function arrange(scene: Scene, direction: FlowDirection, budget: { dummies: numb
       const { id, w, h } = get(scene.items, i);
       return { id, box: { ...toScreen(get(placed.pos, k), isVertical ? h : w), w, h } };
     });
-    const bends = links.map((l, k) => ({
+    const bends = own.map((l, k) => ({
       edge: l.edge,
       points: get(placed.chains, k).map((p) => toScreen(p, 0)),
     }));
@@ -274,110 +306,102 @@ function arrange(scene: Scene, direction: FlowDirection, budget: { dummies: numb
   return result;
 }
 
-/** Places nodes, group frames and titles as top-left boxes, with the drawing starting at 0,0. */
+/** Places nodes and clusters as top-left boxes, with the drawing starting at 0,0. */
 export function layoutGraph(input: LayoutInput): Layout {
-  const { direction } = input;
-  const scene = (): Scene => ({ items: [], index: new Map(), loops: new Set(), links: [] });
-  const add = (s: Scene, id: string, w: number, h: number) => {
-    s.index.set(id, s.items.length);
-    s.items.push({ id, w, h });
+  const { nodes, edges, clusters } = input;
+  const sized = (...values: number[]) => values.every((v) => Number.isFinite(v) && v >= 0);
+  const ids = new Set<string>();
+  const unique = (id: string, ...size: number[]) => {
+    if (!sized(...size)) throw new Error(`"${id}" has a size that is negative or not finite.`);
+    if (ids.has(id)) throw new Error(`"${id}" is used by two nodes or clusters.`);
+    ids.add(id);
   };
-  const indexOf = (s: Scene, id: string) => {
-    const i = s.index.get(id);
-    if (i === undefined) throw new Error(`Layout has no node or group "${id}".`);
-    return i;
-  };
-  const link = (s: Scene, from: string, to: string, edge: number) => {
-    const [f, t] = [indexOf(s, from), indexOf(s, to)];
-    if (f === t) {
-      s.loops.add(f);
-      return;
+  for (const { id, w, h } of nodes) unique(id, w, h);
+  const parentOf = new Map<string, string>();
+  const kids = new Map<string | undefined, Cluster[]>();
+  for (const c of clusters) {
+    unique(c.id, c.header.w, c.header.h, c.padding);
+    if (c.parentId !== undefined) parentOf.set(c.id, c.parentId);
+    kids.set(c.parentId, [...(kids.get(c.parentId) ?? []), c]);
+    for (const id of c.nodeIds) {
+      if (parentOf.has(id)) throw new Error(`Node "${id}" is in two clusters.`);
+      parentOf.set(id, c.id);
     }
-    const label = get(input.edges, edge).label;
-    s.links.push({
-      from: f,
-      to: t,
-      edge,
-      label: !label ? 0 : vertical(direction) ? label.h : label.w,
-    });
-  };
+  }
+  for (const { line, label } of edges) {
+    if (label && !sized(label.w, label.h)) {
+      throw new Error(`The label of the edge on line ${line} has a negative or infinite size.`);
+    }
+  }
 
-  const groupOf = new Map<string, string>();
-  for (const g of input.groups) for (const id of g.nodeIds) groupOf.set(id, g.id);
-  const top = scene();
-  const inner = new Map(input.groups.map((g) => [g.id, scene()]));
-  for (const { id, w, h } of input.nodes) add(inner.get(groupOf.get(id) ?? '') ?? top, id, w, h);
-  const outer: number[] = [];
-  input.edges.forEach((e, edge) => {
-    const group = inner.get(groupOf.get(e.from) ?? '');
-    if (group && groupOf.get(e.from) === groupOf.get(e.to)) link(group, e.from, e.to, edge);
-    else outer.push(edge);
+  const scenes = new Map<string | undefined, Scene>(
+    [undefined, ...clusters.map((c) => c.id)].map((id) => [id, { items: [], edges: [] }]),
+  );
+  const sceneOf = (id: string | undefined) => {
+    const scene = scenes.get(id);
+    if (!scene) throw new Error(`Layout has no cluster "${id}".`);
+    return scene;
+  };
+  // Each scene around `id`, innermost first, with the item that stands for `id` in it.
+  const around = (id: string) => {
+    const out: [string | undefined, string][] = [];
+    for (let item: string | undefined = id; item !== undefined; item = parentOf.get(item)) {
+      if (out.length > clusters.length) throw new Error(`Clusters around "${id}" form a cycle.`);
+      out.push([parentOf.get(item), item]);
+    }
+    return out;
+  };
+  for (const c of clusters) {
+    if (c.parentId !== undefined) sceneOf(c.parentId);
+    around(c.id);
+  }
+  for (const { id, w, h } of nodes) sceneOf(parentOf.get(id)).items.push({ id, w, h });
+  edges.forEach((e, edge) => {
+    const to = around(e.to);
+    for (const [scene, from] of around(e.from)) {
+      const match = to.find(([s]) => s === scene);
+      if (match) return sceneOf(scene).edges.push({ from, to: match[1], edge });
+    }
   });
 
   const budget = { dummies: 0 };
-  const laid = new Map<string, Arranged>();
-  for (const [id, s] of inner) {
-    const arranged = arrange(s, direction, budget);
+  const laid = new Map<string | undefined, Arranged>();
+  const build = (id: string | undefined) => {
+    const scene = sceneOf(id);
+    for (const c of kids.get(id) ?? []) {
+      const inner = build(c.id);
+      const w = Math.max(inner.w, c.header.w) + 2 * c.padding;
+      scene.items.push({ id: c.id, w, h: inner.h + c.header.h + 2 * c.padding });
+    }
+    const arranged = arrange(scene, input, budget);
     laid.set(id, arranged);
-    add(top, id, arranged.w + 2 * PADDING, arranged.h + 2 * PADDING + HEADER);
-  }
-  for (const edge of outer) {
-    const { from, to } = get(input.edges, edge);
-    link(top, groupOf.get(from) ?? from, groupOf.get(to) ?? to, edge);
-  }
+    return arranged;
+  };
+  build(undefined);
 
   const boxes = new Map<string, Box>();
-  const bends: Point[][] = input.edges.map(() => []);
-  const collect = (arranged: Arranged, dx: number, dy: number) => {
-    for (const [id, b] of arranged.boxes) boxes.set(id, { ...b, x: b.x + dx, y: b.y + dy });
+  const bends: Point[][] = edges.map(() => []);
+  const place = (id: string | undefined, dx: number, dy: number) => {
+    const arranged = laid.get(id);
+    if (!arranged) return;
+    for (const [item, b] of arranged.boxes) boxes.set(item, { ...b, x: b.x + dx, y: b.y + dy });
     for (const [edge, points] of arranged.bends) {
       bends[edge] = points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
     }
-  };
-  collect(arrange(top, direction, budget), 0, 0);
-  for (const [id, arranged] of laid) {
-    const frame = boxes.get(id);
-    if (frame) collect(arranged, frame.x + PADDING, frame.y + PADDING + HEADER);
-  }
-
-  const loops = new Set(input.edges.filter((e) => e.from === e.to).map((e) => e.from));
-  const obstacles = [...boxes].map(([id, b]) => {
-    if (!loops.has(id)) return b;
-    return vertical(direction) ? { ...b, w: b.w + LOOP_SPACE } : { ...b, h: b.h + LOOP_SPACE };
-  });
-  const titles: Box[] = input.titles.map(() => ({ x: 0, y: 0, w: 0, h: 0 }));
-  // Inner titles first, so an outer title steps above them.
-  const byNesting = [...input.titles.keys()].sort(
-    (i, j) => get(input.titles, i).nodeIds.length - get(input.titles, j).nodeIds.length,
-  );
-  for (const i of byNesting) {
-    const { w, h, nodeIds } = get(input.titles, i);
-    const around = nodeIds.flatMap((id) => {
-      const box = boxes.get(groupOf.get(id) ?? id);
-      return box ? [box] : [];
-    });
-    const x = around.length ? Math.min(...around.map((b) => b.x)) : 0;
-    const roof = around.length ? Math.min(...around.map((b) => b.y)) : 0;
-    const title = { x, y: roof - TITLE_GAP - h, w, h };
-    for (let hit = obstacles.find((o) => overlaps(o, title)); hit;) {
-      title.y = hit.y - TITLE_GAP - h;
-      hit = obstacles.find((o) => overlaps(o, title));
+    for (const c of kids.get(id) ?? []) {
+      const [box, inner] = [boxes.get(c.id), laid.get(c.id)];
+      if (box && inner) place(c.id, box.x + (box.w - inner.w) / 2, box.y + c.header.h + c.padding);
     }
-    obstacles.push(title);
-    titles[i] = title;
-  }
+  };
+  place(undefined, 0, 0);
 
-  // Dummies can lead a rank and titles can rise above it; only boxes count as the drawing.
-  const all = [...boxes.values(), ...titles];
+  // A dummy can lead the widest rank; only boxes count as the drawing.
+  const all = [...boxes.values()];
   const [dx, dy] = [Math.min(...all.map((b) => b.x)), Math.min(...all.map((b) => b.y))];
-  if (all.length === 0 || (dx === 0 && dy === 0)) return { boxes, titles, bends };
+  if (all.length === 0 || (dx === 0 && dy === 0)) return { boxes, bends };
   const move = <T extends Point>(p: T): T => ({ ...p, x: p.x - dx, y: p.y - dy });
   return {
     boxes: new Map([...boxes].map(([id, b]) => [id, move(b)])),
-    titles: titles.map(move),
     bends: bends.map((points) => points.map(move)),
   };
 }
-
-const overlaps = (a: Box, b: Box) =>
-  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
