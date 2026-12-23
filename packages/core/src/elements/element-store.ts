@@ -151,7 +151,21 @@ export function replayWithoutDerivation<T>(store: ElementStore, run: () => T): T
   }
 }
 
+/** A listener-free copy for rehearsing a history step; its spatial index stays empty. */
+export let forkStore: (store: ElementStore) => ElementStore;
+
 export class ElementStore {
+  // A static block reaches the private fields without adding a public method.
+  static {
+    forkStore = (store) => {
+      store.refreshRegistry();
+      const fork = new ElementStore(store.registry);
+      fork.elements = new Map(store.elements);
+      fork.hierarchyKnownValid = store.hierarchyKnownValid;
+      return fork;
+    };
+  }
+
   private elements = new Map<string, CanvasElement>();
   private bus = new EventBus<ElementStoreEvents>();
   private layerOrderMap = new Map<string, number>();
@@ -853,15 +867,6 @@ export class ElementStore {
     this.spatialIndex.clear();
     invalidateElbowRoutes(this, { projectionChanged: true });
     this.bus.emit('clear', null, meta);
-  }
-
-  /** @internal A listener-free copy for rehearsing a history step; its spatial index stays empty. */
-  fork(): ElementStore {
-    this.refreshRegistry();
-    const fork = new ElementStore(this.registry);
-    fork.elements = new Map(this.elements);
-    fork.hierarchyKnownValid = this.hierarchyKnownValid;
-    return fork;
   }
 
   snapshot(): CanvasElement[] {

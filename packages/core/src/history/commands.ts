@@ -1,5 +1,5 @@
 import type { CanvasElement } from '../elements/types';
-import { replayWithoutDerivation, type ElementStore } from '../elements/element-store';
+import { forkStore, replayWithoutDerivation, type ElementStore } from '../elements/element-store';
 import { jsonEqual } from '../core/json-equal';
 import type { Command } from './types';
 
@@ -125,7 +125,7 @@ export class BatchCommand implements Command {
   // only element commands rehearse, as others may mutate state outside the store.
   private replay(store: ElementStore, direction: 'execute' | 'undo'): void {
     const ordered = direction === 'execute' ? this.commands : [...this.commands].reverse();
-    const fork = store.fork();
+    const fork = forkStore(store);
     replayWithoutDerivation(fork, () => {
       for (const cmd of ordered) if (isElementCommand(cmd)) cmd[direction](fork);
     });

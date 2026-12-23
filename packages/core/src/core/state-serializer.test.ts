@@ -1175,7 +1175,9 @@ describe('parseState', () => {
       expect(() => parseState(JSON.stringify(badElementLayer))).toThrow('invalid base fields');
 
       const badActiveLayer = { ...validState(), activeLayerId: 3 };
-      expect(() => parseState(JSON.stringify(badActiveLayer))).toThrow('activeLayerId');
+      expect(() => parseState(JSON.stringify(badActiveLayer))).toThrow(
+        'activeLayerId must be a string',
+      );
     });
   });
 

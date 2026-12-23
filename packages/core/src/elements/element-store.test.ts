@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { ElementStore } from './element-store';
+import { ElementStore, forkStore } from './element-store';
 import * as strokeCache from './stroke-cache';
 import { getElementBounds } from './element-bounds';
 import { ElementRegistry } from './element-registry';
@@ -3318,7 +3318,7 @@ describe('ElementStore order keys and versions', () => {
   });
 });
 
-describe('ElementStore.fork', () => {
+describe('forkStore', () => {
   it('copies the elements without sharing later changes or listeners', () => {
     const store = new ElementStore();
     const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
@@ -3328,7 +3328,7 @@ describe('ElementStore.fork', () => {
     const events: string[] = [];
     store.on('remove', ({ id }) => events.push(id));
 
-    const fork = store.fork();
+    const fork = forkStore(store);
     fork.remove(a.id);
     fork.update(b.id, { position: { x: 70, y: 0 } });
 
