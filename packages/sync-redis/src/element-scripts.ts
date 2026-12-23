@@ -148,3 +148,36 @@ for i = 1, #ARGV, 3 do
 end
 return 1
 `;
+
+// Longer than SYNC_LIMITS.maxIdLength, so no layer op of any relay version can write this field.
+export const LAYER_STORE_ID_FIELD = '__fieldnotes_layer_store_id__'.padEnd(300, '_');
+
+/**
+ * Layer store id. KEYS[1] is the room layers hash; ARGV: reserved field, candidate id, optional
+ * ttlSeconds. Keeps the first id written, gives a key without expiry the TTL and returns the id.
+ */
+export const LAYER_STORE_ID_SCRIPT = `
+redis.call('HSETNX', KEYS[1], ARGV[1], ARGV[2])
+if ARGV[3] and redis.call('TTL', KEYS[1]) == -1 then redis.call('EXPIRE', KEYS[1], ARGV[3]) end
+return redis.call('HGET', KEYS[1], ARGV[1])
+`;
+
+/** Layer record count: KEYS[1] is the room layers hash; ARGV[1] the reserved field it leaves out. */
+export const LAYER_COUNT_SCRIPT = `
+return redis.call('HLEN', KEYS[1]) - redis.call('HEXISTS', KEYS[1], ARGV[1])
+`;
+
+/**
+ * Layer compare-and-set. KEYS[1] is the room layer hash; ARGV: id, the expected sha1hex of the stored
+ * value ('' = absent), JSON to store. Writes only while the digest matches; returns {1} or
+ * {0, digest ('' when absent), raw or nil}. A digest, not the raw value, because clients decode bytes
+ * that are not UTF-8 lossily. Ordering stays in TypeScript: Lua string comparison differs from JS.
+ */
+export const LAYER_WRITE_SCRIPT = `
+local current = redis.call('HGET', KEYS[1], ARGV[1])
+local digest = ''
+if current then digest = redis.sha1hex(current) end
+if digest ~= ARGV[2] then return {0, digest, current} end
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[3])
+return {1}
+`;

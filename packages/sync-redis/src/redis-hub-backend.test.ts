@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createNote, createServiceKey, createShape } from '@fieldnotes/core';
+import { SYNC_LIMITS } from '@fieldnotes/sync';
 import { fogEncodeBase64, isValidFogMetaRecord } from '@fieldnotes/vtt';
 import {
   createFogBackendPlugin,
@@ -13,7 +14,11 @@ import { RedisHubBackend, type BackendPluginContext, type RedisHashClient } from
 import type { FogMetaRecord, FogTileRecord, LayerRecord, SyncElement } from '@fieldnotes/sync';
 import type { StoredTombstone } from '@fieldnotes/sync-server';
 import { emulateElementScript } from './test-support/element-scripts-fake';
-import { ELEMENT_MIGRATE_SCRIPT, ELEMENT_WRITE_SCRIPT } from './element-scripts';
+import {
+  ELEMENT_MIGRATE_SCRIPT,
+  ELEMENT_WRITE_SCRIPT,
+  LAYER_STORE_ID_FIELD,
+} from './element-scripts';
 
 interface MetaTileReplacement {
   field: string;
@@ -49,16 +54,19 @@ class FakeRedis implements RedisHashClient {
   }
   async del(key: string): Promise<number> {
     this.store.delete(key);
+    this.ttls.delete(key);
     return 1;
   }
   expires: [string, number][] = [];
+  ttls = new Map<string, number>();
   async expire(key: string, seconds: number): Promise<number> {
     this.expires.push([key, seconds]);
+    this.ttls.set(key, seconds);
     return 1;
   }
 
   async eval(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown> {
-    const elementResult = emulateElementScript(this.store, script, options);
+    const elementResult = emulateElementScript(this.store, script, options, this.ttls);
     if (elementResult !== undefined) return elementResult;
     const [metaKey, tilesKey] = options.keys;
     if (!metaKey || !tilesKey) throw new Error('missing keys');
@@ -1259,6 +1267,87 @@ describe('RedisHubBackend layer records', () => {
     expect(fake.store.get(layersKey)?.get('L')).toBe(recreated);
   });
 
+  it.each([
+    ['a newer upsert', 'an older upsert', record('L', 3), record('L', 2), record('L', 3)],
+    [
+      'a newer removal',
+      'an older upsert',
+      { ...removal('L', 3), removedAt: 9_000 },
+      record('L', 2),
+      removal('L', 3),
+    ],
+    ['a newer upsert', 'an older removal', record('L', 3), removal('L', 2), record('L', 3)],
+    [
+      'an equal version by a higher editor',
+      'a lower editor',
+      record('L', 2, 'B'),
+      record('L', 2, 'A'),
+      record('L', 2, 'B'),
+    ],
+  ])('keeps %s over %s and resolves to it', async (_newer, _older, stored, older, expected) => {
+    const fake = new FakeRedis();
+    const raw = JSON.stringify(stored);
+    await fake.hSet(layersKey, 'L', raw);
+    const b = new RedisHubBackend(fake);
+
+    expect(await b.applyLayerRecord('R', older)).toEqual(expected);
+    expect(fake.store.get(layersKey)?.get('L')).toBe(raw);
+  });
+
+  it('keeps a newer record stored between its read and its write', async () => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, 'L', JSON.stringify(record('L', 1)));
+    const newer = JSON.stringify(record('L', 3));
+    const evaluate = fake.eval.bind(fake);
+    let calls = 0;
+    fake.eval = async (script, options) => {
+      const reply = await evaluate(script, options);
+      if (++calls === 1) fake.store.get(layersKey)?.set('L', newer);
+      return reply;
+    };
+    const b = new RedisHubBackend(fake);
+
+    expect(await b.applyLayerRecord('R', record('L', 2))).toEqual(record('L', 3));
+    expect(calls).toBe(2);
+    expect(fake.store.get(layersKey)?.get('L')).toBe(newer);
+  });
+
+  it('writes over an unreadable stored layer value', async () => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, 'L', '{nope');
+    const b = new RedisHubBackend(fake);
+
+    expect(await b.applyLayerRecord('R', record('L', 1))).toBeUndefined();
+    expect(await b.getLayerRecord('R', 'L')).toEqual(record('L', 1));
+  });
+
+  it('overwrites an unreadable layer value that Redis returns altered', async () => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, 'L', '{\uFFFE}');
+    const lossy = (value: unknown) => (value === '{\uFFFE}' ? '{\uFFFD}' : value);
+    fake.hGet = async () => '{\uFFFD}';
+    const evaluate = fake.eval.bind(fake);
+    let calls = 0;
+    fake.eval = async (script, options) => {
+      if (++calls > 20) throw new Error('the layer write did not settle');
+      const reply = await evaluate(script, options);
+      return Array.isArray(reply) ? reply.map(lossy) : reply;
+    };
+    const b = new RedisHubBackend(fake);
+
+    expect(await b.applyLayerRecord('R', record('L', 1))).toBeUndefined();
+    expect(fake.store.get(layersKey)?.get('L')).toBe(JSON.stringify(record('L', 1)));
+  });
+
+  it('resolves to nothing when the stored layer record has the same stamp', async () => {
+    const fake = new FakeRedis();
+    const b = new RedisHubBackend(fake);
+    await b.applyLayerRecord('R', record('L', 2));
+
+    expect(await b.applyLayerRecord('R', record('L', 2))).toBeUndefined();
+    expect(await b.getLayerRecord('R', 'L')).toEqual(record('L', 2));
+  });
+
   it('countLayerRecords counts live layers and kept removals until a removal expires', async () => {
     const b = new RedisHubBackend(new FakeRedis(), { tombstoneRetentionMs: 1_000 });
     expect(b.tombstoneRetentionMs).toBe(1_000);
@@ -1269,6 +1358,112 @@ describe('RedisHubBackend layer records', () => {
     vi.setSystemTime(11_001);
     await b.layerRecords('R');
     expect(await b.countLayerRecords('R')).toBe(1);
+  });
+});
+
+describe('RedisHubBackend layer store id', () => {
+  const layersKey = 'fieldnotes:room:R:layers';
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const live = (id: string, version: number): LayerRecord => ({
+    id,
+    version,
+    editor: 'A',
+    definition: { id, name: id, visible: true, locked: false, order: 0, opacity: 1 },
+  });
+
+  it('gives two backends on one client the same id and another room a different one', async () => {
+    const fake = new FakeRedis();
+    const id = await new RedisHubBackend(fake).layerStoreId('R');
+    expect(id).toMatch(uuid);
+    expect(await new RedisHubBackend(fake).layerStoreId('R')).toBe(id);
+    const other = await new RedisHubBackend(fake).layerStoreId('other');
+    expect(other).toMatch(uuid);
+    expect(other).not.toBe(id);
+  });
+
+  it('keeps the id after evictRoom and after the last removal expired', async () => {
+    const b = new RedisHubBackend(new FakeRedis(), { tombstoneRetentionMs: 1_000 });
+    await b.applyLayerRecord('R', { id: 'gone', version: 2, editor: 'A' });
+    const id = await b.layerStoreId('R');
+    await b.evictRoom('R');
+    expect(await b.layerStoreId('R')).toBe(id);
+    vi.setSystemTime(11_001);
+    expect(await b.layerRecords('R')).toEqual([]);
+    expect(await b.layerStoreId('R')).toBe(id);
+  });
+
+  it('creates a new id after the layers hash is deleted', async () => {
+    const fake = new FakeRedis();
+    const b = new RedisHubBackend(fake);
+    const id = await b.layerStoreId('R');
+    await fake.del(layersKey);
+    const next = await b.layerStoreId('R');
+    expect(next).toMatch(uuid);
+    expect(next).not.toBe(id);
+  });
+
+  it('leaves the id out of countLayerRecords, layerRecords and getLayerRecord', async () => {
+    const fake = new FakeRedis();
+    const b = new RedisHubBackend(fake);
+    await b.applyLayerRecord('R', live('a', 1));
+    await b.layerStoreId('R');
+    expect(await b.countLayerRecords('R')).toBe(1);
+    expect(await b.layerRecords('R')).toEqual([live('a', 1)]);
+    expect(await b.getLayerRecord('R', LAYER_STORE_ID_FIELD)).toBeUndefined();
+
+    await fake.hSet(layersKey, LAYER_STORE_ID_FIELD, JSON.stringify(live('x', 1)));
+    expect(await b.layerRecords('R')).toEqual([live('a', 1)]);
+    expect(await b.getLayerRecord('R', LAYER_STORE_ID_FIELD)).toBeUndefined();
+    expect(await b.countLayerRecords('R')).toBe(1);
+  });
+
+  it('gives a room written by an older version an id without losing its layers', async () => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, 'a', JSON.stringify(live('a', 1)));
+    const b = new RedisHubBackend(fake);
+    expect(await b.layerStoreId('R')).toMatch(uuid);
+    expect(await b.layerRecords('R')).toEqual([live('a', 1)]);
+    expect(await b.countLayerRecords('R')).toBe(1);
+  });
+
+  it('sets the layers key expiry when it has none, with ttlSeconds', async () => {
+    const fake = new FakeRedis();
+    await new RedisHubBackend(fake, { ttlSeconds: 60 }).layerStoreId('R');
+    expect([...fake.ttls]).toEqual([[layersKey, 60]]);
+  });
+
+  it('leaves an existing layers key expiry alone', async () => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, 'a', JSON.stringify(live('a', 1)));
+    await fake.expire(layersKey, 5);
+    await new RedisHubBackend(fake, { ttlSeconds: 60 }).layerStoreId('R');
+    expect([...fake.ttls]).toEqual([[layersKey, 5]]);
+  });
+
+  it('sets no expiry without ttlSeconds', async () => {
+    const fake = new FakeRedis();
+    await new RedisHubBackend(fake).layerStoreId('R');
+    expect(fake.ttls.size).toBe(0);
+  });
+
+  it('reserves a field name no layer id can have', () => {
+    expect(LAYER_STORE_ID_FIELD.length).toBeGreaterThan(SYNC_LIMITS.maxIdLength);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['129-character', 'x'.repeat(129)],
+    ['layer JSON over 128 characters', JSON.stringify(live('l'.repeat(40), 1))],
+  ])('reads a stored %s value as undefined', async (_name, stored) => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, LAYER_STORE_ID_FIELD, stored);
+    expect(await new RedisHubBackend(fake).layerStoreId('R')).toBeUndefined();
+  });
+
+  it('returns a stored value of 128 characters', async () => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, LAYER_STORE_ID_FIELD, 'x'.repeat(128));
+    expect(await new RedisHubBackend(fake).layerStoreId('R')).toBe('x'.repeat(128));
   });
 });
 

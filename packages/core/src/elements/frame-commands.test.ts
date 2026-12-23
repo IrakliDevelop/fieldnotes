@@ -304,7 +304,7 @@ describe('frame commands', () => {
     store.add(incoming);
     expect(isValidIndexKey(last.index)).toBe(true);
     expect(() => planAddToFrame(frame.id, [incoming.id], store, registry, layers)).toThrow(
-      'order keys cannot be generated',
+      'generated order keys collide',
     );
     expect(store.getById(incoming.id)?.parentId).toBeUndefined();
   });

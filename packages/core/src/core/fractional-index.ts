@@ -85,18 +85,22 @@ function between(a: string | null, b: string | null): string {
   return intA + midpoint(fracA, null);
 }
 
-/** Returns an order key strictly between `a` and `b`; `null` means unbounded on that side. */
+/**
+ * Returns an order key strictly between `a` and `b`; `null` means unbounded on that side.
+ * When no key fits above `a`, returns `a` itself: keys may then be equal and the store orders ties by id.
+ */
 export function generateKeyBetween(a: string | null, b: string | null): string {
   for (const key of [a, b]) {
     if (key !== null && !isValidIndexKey(key)) throw new RangeError(`Invalid index key: ${key}`);
   }
   if (a !== null && b !== null && a >= b) throw new RangeError(`${a} is not below ${b}`);
   const key = between(a, b);
-  if (key.length > MAX_KEY_LENGTH) throw new RangeError('Index key exceeds 128 characters');
-  return key;
+  if (key.length <= MAX_KEY_LENGTH) return key;
+  if (a !== null && b === null) return a;
+  throw new RangeError('Index key exceeds 128 characters');
 }
 
-/** Returns `n` strictly increasing order keys between `a` and `b`. */
+/** Returns `n` increasing order keys between `a` and `b`; with `b` null they stop increasing once they reach the maximum key. */
 export function generateNKeysBetween(a: string | null, b: string | null, n: number): string[] {
   if (!Number.isSafeInteger(n) || n < 0) throw new RangeError(`Invalid key count: ${n}`);
   if (n === 0) return [];

@@ -3053,6 +3053,23 @@ describe('ElementStore order keys and versions', () => {
     expect(ids(store)).toEqual(['a', 'b']);
   });
 
+  it.each([
+    ['one element', ['b']],
+    ['two tied elements', ['b', 'c']],
+  ])('bringToFront and bringForward below the maximum key change nothing (%s)', (_label, tops) => {
+    const store = new ElementStore();
+    store.add(makeNote({ id: 'a', index: 'a0', version: 1 }));
+    for (const id of tops) store.add(makeNote({ id, index: 'z'.repeat(128) }));
+    const updated: string[] = [];
+    store.on('update', ({ current }) => updated.push(current.id));
+    for (let i = 0; i < 2; i++) {
+      store.bringToFront('a');
+      store.bringForward('a');
+    }
+    expect(store.getById('a')).toMatchObject({ index: 'a0', version: 1 });
+    expect(updated).toEqual([]);
+  });
+
   it("loadSnapshot places '' elements in array order", () => {
     const store = new ElementStore();
     store.loadSnapshot([

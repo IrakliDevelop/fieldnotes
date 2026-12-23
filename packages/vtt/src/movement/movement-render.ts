@@ -17,6 +17,7 @@ export const MOVEMENT_OVER_COLOR = '#C62828';
 
 const CELL_ALPHA = 0.35;
 const TRAIL_ALPHA = 0.35;
+const MAX_TINTED_CELLS = 10_000;
 const SQRT3 = Math.sqrt(3);
 
 /** A tinted cell: its center in world units and band color. */
@@ -95,6 +96,14 @@ function toPixel(q: number, r: number, size: number, orientation: HexOrientation
     : { x: size * 1.5 * q, y: size * SQRT3 * (r + q / 2) };
 }
 
+function cubeDistance(from: Axial, to: Axial): number {
+  return Math.max(
+    Math.abs(to.q - from.q),
+    Math.abs(to.r - from.r),
+    Math.abs(to.q + to.r - from.q - from.r),
+  );
+}
+
 /** Ordered hex cell centers from `a` to `b` by cube lerp, start excluded. */
 export function hexLineCells(
   a: Point,
@@ -104,11 +113,7 @@ export function hexLineCells(
 ): Point[] {
   const from = cubeRound(toAxial(a, cellSize, orientation));
   const to = cubeRound(toAxial(b, cellSize, orientation));
-  const n = Math.max(
-    Math.abs(to.q - from.q),
-    Math.abs(to.r - from.r),
-    Math.abs(to.q + to.r - from.q - from.r),
-  );
+  const n = cubeDistance(from, to);
   // The nudge breaks lerp ties on cell edges the same way every time.
   const q0 = from.q + 1e-6;
   const r0 = from.r + 2e-6;
@@ -171,6 +176,24 @@ export function buildMovementModel(input: {
     seen.add(key);
     cells.push({ x, y, color });
   };
+  let work = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    if (a === undefined || b === undefined) break;
+    if (type === 'square') {
+      const steps = Math.max(
+        Math.abs(Math.round((b.x - a.x) / cellSize)),
+        Math.abs(Math.round((b.y - a.y) / cellSize)),
+      );
+      work += steps * w * h;
+    } else if (type === 'hex' && orientation) {
+      const from = cubeRound(toAxial(a, cellSize, orientation));
+      work += cubeDistance(from, cubeRound(toAxial(b, cellSize, orientation)));
+    }
+  }
+  // A tiny cell or huge footprint would tint millions of cells; draw the path alone.
+  const walkType = Number.isFinite(work) && work <= MAX_TINTED_CELLS ? type : 'none';
   const segmentColors: string[] = [];
   let start = input.start;
   for (let i = 1; i < path.length; i++) {
@@ -178,9 +201,9 @@ export function buildMovementModel(input: {
     const b = path[i];
     if (a === undefined || b === undefined) break;
     const walk =
-      type === 'square'
+      walkType === 'square'
         ? squareLineCells(a, b, cellSize)
-        : type === 'hex' && orientation
+        : walkType === 'hex' && orientation
           ? hexLineCells(a, b, cellSize, orientation)
           : [];
     for (const center of walk) {

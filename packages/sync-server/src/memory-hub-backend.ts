@@ -1,9 +1,11 @@
-import type { LayerRecord, SyncElement } from '@fieldnotes/sync';
+import { randomUUID } from 'node:crypto';
+import { isNewerLayerRecord, type LayerRecord, type SyncElement } from '@fieldnotes/sync';
 import type { ElementWrite, HubBackend, HubRecord, StoredTombstone } from './hub-backend';
 
 export class MemoryHubBackend implements HubBackend {
   private rooms = new Map<string, Map<string, HubRecord>>();
   private roomLayers = new Map<string, Map<string, { record: LayerRecord; removedAt?: number }>>();
+  private layerStoreIds = new Map<string, string>();
   readonly tombstoneRetentionMs: number;
   private readonly now: () => number;
 
@@ -102,12 +104,14 @@ export class MemoryHubBackend implements HubBackend {
     return this.roomLayers.get(room)?.get(id)?.record;
   }
 
-  async applyLayerRecord(room: string, record: LayerRecord): Promise<void> {
+  async applyLayerRecord(room: string, record: LayerRecord): Promise<LayerRecord | undefined> {
     let layers = this.roomLayers.get(room);
     if (!layers) {
       layers = new Map();
       this.roomLayers.set(room, layers);
     }
+    const stored = layers.get(record.id)?.record;
+    if (stored && isNewerLayerRecord(stored, record)) return stored;
     layers.set(record.id, record.definition ? { record } : { record, removedAt: this.now() });
   }
 
@@ -115,8 +119,15 @@ export class MemoryHubBackend implements HubBackend {
     return this.roomLayers.get(room)?.size ?? 0;
   }
 
+  async layerStoreId(room: string): Promise<string> {
+    const id = this.layerStoreIds.get(room) ?? randomUUID();
+    this.layerStoreIds.set(room, id);
+    return id;
+  }
+
   async evictRoom(room: string): Promise<void> {
     this.rooms.delete(room);
     this.roomLayers.delete(room);
+    this.layerStoreIds.delete(room);
   }
 }

@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { assignLegacyOrder, type ServiceKey } from '@fieldnotes/core';
 import {
+  isNewerLayerRecord,
   isValidElement,
   isValidLayerRecord,
   type LayerRecord,
@@ -15,6 +17,10 @@ import {
   ELEMENT_SNAPSHOT_SCRIPT,
   ELEMENT_WRITE_SCRIPT,
   FIELD_REPLACE_SCRIPT,
+  LAYER_COUNT_SCRIPT,
+  LAYER_STORE_ID_FIELD,
+  LAYER_STORE_ID_SCRIPT,
+  LAYER_WRITE_SCRIPT,
   TOMBSTONE_EXPIRE_SCRIPT,
 } from './element-scripts';
 import { createScriptRunner, type ScriptRunner } from './script-runner';
@@ -37,7 +43,7 @@ export class RedisHubBackend implements HubBackend {
   private readonly keyPrefix: string;
   private readonly services = new Map<symbol, unknown>();
   private readonly pluginDisposers: (() => void)[] = [];
-  private readonly expire: ((key: string) => Promise<unknown>) | undefined;
+  private readonly ttlSeconds: number | undefined;
   private readonly pluginRoomKeys: ((roomKey: string) => readonly string[])[] = [];
   private readonly runScript: ScriptRunner;
   readonly tombstoneRetentionMs: number;
@@ -48,15 +54,13 @@ export class RedisHubBackend implements HubBackend {
     if (!Number.isFinite(tombstoneRetentionMs) || tombstoneRetentionMs <= 0) {
       throw new RangeError('tombstoneRetentionMs must be a positive finite number');
     }
-    const expire = client.expire?.bind(client);
     if (ttlSeconds !== undefined) {
       if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0) {
         throw new Error('RedisHubBackend ttlSeconds must be a positive safe integer');
       }
-      if (!expire) throw new Error('RedisHubBackend ttlSeconds requires client.expire');
+      if (!client.expire) throw new Error('RedisHubBackend ttlSeconds requires client.expire');
     }
-    this.expire =
-      ttlSeconds === undefined || !expire ? undefined : (key) => expire(key, ttlSeconds);
+    this.ttlSeconds = ttlSeconds;
     this.client = client;
     this.runScript = createScriptRunner(client);
     this.tombstoneRetentionMs = tombstoneRetentionMs;
@@ -81,8 +85,9 @@ export class RedisHubBackend implements HubBackend {
   }
 
   private async touch(room: string): Promise<void> {
-    const { expire } = this;
-    if (!expire) return;
+    const { ttlSeconds } = this;
+    const expire = this.client.expire?.bind(this.client);
+    if (ttlSeconds === undefined || !expire) return;
     const roomKey = this.key(room);
     const keys = [
       roomKey,
@@ -91,7 +96,7 @@ export class RedisHubBackend implements HubBackend {
       ...this.pluginRoomKeys.flatMap((k) => k(roomKey)),
     ];
     // A persisted write must not be reported as failed; the next write retries the expiry.
-    await Promise.all(keys.map(expire)).catch(() => undefined);
+    await Promise.all(keys.map((key) => expire(key, ttlSeconds))).catch(() => undefined);
   }
 
   async snapshot(
@@ -224,6 +229,7 @@ export class RedisHubBackend implements HubBackend {
     const expired: string[] = [];
     const stamps: string[] = [];
     for (const [id, raw] of Object.entries(map)) {
+      if (id === LAYER_STORE_ID_FIELD) continue;
       const stored = decode(raw, isValidLayerRecord);
       if (!stored) continue;
       const { removedAt, record } = splitRemovedAt(stored);
@@ -247,23 +253,51 @@ export class RedisHubBackend implements HubBackend {
   }
 
   async getLayerRecord(room: string, id: string): Promise<LayerRecord | undefined> {
+    if (id === LAYER_STORE_ID_FIELD) return undefined;
     const stored = decode(await this.client.hGet(this.layersKey(room), id), isValidLayerRecord);
     return stored && splitRemovedAt(stored).record;
   }
 
-  async applyLayerRecord(room: string, record: LayerRecord): Promise<void> {
+  async applyLayerRecord(room: string, record: LayerRecord): Promise<LayerRecord | undefined> {
+    const key = this.layersKey(room);
     const stored = record.definition ? record : { ...record, removedAt: Date.now() };
-    await this.client.hSet(this.layersKey(room), record.id, JSON.stringify(stored));
+    let digest = '';
+    for (;;) {
+      const reply = await this.runScript(LAYER_WRITE_SCRIPT, {
+        keys: [key],
+        arguments: [record.id, digest, JSON.stringify(stored)],
+      });
+      if (Array.isArray(reply) && reply[0] === 1) break;
+      const [status, next, raw]: unknown[] = Array.isArray(reply) ? reply : [];
+      const rawValid = raw === undefined || raw === null || typeof raw === 'string';
+      if (status !== 0 || typeof next !== 'string' || !rawValid) {
+        throw new Error('Redis returned an invalid layer write result');
+      }
+      // An unreadable value orders as absent; each retry means the field changed.
+      const current = decode(raw, isValidLayerRecord);
+      if (current && isNewerLayerRecord(current, record)) return splitRemovedAt(current).record;
+      digest = next;
+    }
     await this.touch(room);
   }
 
   async countLayerRecords(room: string): Promise<number> {
-    const count = await this.runScript(ELEMENT_COUNT_SCRIPT, {
+    const count = await this.runScript(LAYER_COUNT_SCRIPT, {
       keys: [this.layersKey(room)],
-      arguments: [],
+      arguments: [LAYER_STORE_ID_FIELD],
     });
     if (typeof count !== 'number') throw new Error('Redis returned an invalid layer count');
     return count;
+  }
+
+  /** The room's layer store id, kept in its layers hash so it is lost exactly with the layers. */
+  async layerStoreId(room: string): Promise<string | undefined> {
+    const ttl = this.ttlSeconds === undefined ? [] : [String(this.ttlSeconds)];
+    const id = await this.runScript(LAYER_STORE_ID_SCRIPT, {
+      keys: [this.layersKey(room)],
+      arguments: [LAYER_STORE_ID_FIELD, randomUUID(), ...ttl],
+    });
+    return typeof id === 'string' && id.length > 0 && id.length <= 128 ? id : undefined;
   }
 
   dispose(): void {

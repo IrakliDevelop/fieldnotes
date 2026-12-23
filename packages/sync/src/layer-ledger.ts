@@ -19,6 +19,7 @@ export class LayerLedger {
   private readonly relayIds = new Set<string>();
   private readonly removedAt = new Map<string, number>();
   private lastRelayContact: number | undefined;
+  private layerStoreId: string | undefined;
 
   get(id: string): LayerRecord | undefined {
     return this.byId.get(id);
@@ -81,6 +82,13 @@ export class LayerLedger {
   /** Notes that the relay was heard from now. */
   noteRelayContact(): void {
     this.lastRelayContact = Date.now();
+  }
+
+  /** Stores the layer store id of the relay's latest snapshot and returns the previous one. */
+  swapLayerStoreId(id: string | undefined): string | undefined {
+    const previous = this.layerStoreId;
+    this.layerStoreId = id;
+    return previous;
   }
 
   /**

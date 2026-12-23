@@ -10,6 +10,8 @@ import { FOG_TILE_CELLS } from './types';
 const SUMS_SIDE = FOG_TILE_CELLS + 1;
 
 interface CoverageTile {
+  readonly x: number;
+  readonly y: number;
   readonly bytes: Uint8Array;
   /** `null` marks a tile with no revealed cell, which needs no table. */
   revealedSums?: Uint16Array | null;
@@ -24,7 +26,7 @@ function tilesOf(snapshot: FogSnapshot): Map<string, CoverageTile> {
     // A record without data is a tombstone: its cells take the base.
     for (const tile of snapshot.tiles) {
       if (tile.data !== undefined) {
-        tiles.set(`${tile.x},${tile.y}`, { bytes: decodeBase64(tile.data) });
+        tiles.set(`${tile.x},${tile.y}`, { x: tile.x, y: tile.y, bytes: decodeBase64(tile.data) });
       }
     }
     decodedTiles.set(snapshot, tiles);
@@ -76,24 +78,40 @@ export function isCoveredByFog(snapshot: FogSnapshot, bounds: Bounds): boolean {
   // A size below float precision leaves no touched cell, which counts as covered.
   if (lastX < firstX || lastY < firstY) return true;
   const tiles = tilesOf(snapshot);
-  const baseRevealed = definition.base === 'revealed';
-  const lastTy = Math.floor(lastY / FOG_TILE_CELLS);
+  const firstTx = Math.floor(firstX / FOG_TILE_CELLS);
+  const firstTy = Math.floor(firstY / FOG_TILE_CELLS);
   const lastTx = Math.floor(lastX / FOG_TILE_CELLS);
-  for (let ty = Math.floor(firstY / FOG_TILE_CELLS); ty <= lastTy; ty++) {
-    const top = Math.max(firstY - ty * FOG_TILE_CELLS, 0);
-    const bottom = Math.min(lastY - ty * FOG_TILE_CELLS, FOG_TILE_CELLS - 1) + 1;
-    for (let tx = Math.floor(firstX / FOG_TILE_CELLS); tx <= lastTx; tx++) {
+  const lastTy = Math.floor(lastY / FOG_TILE_CELLS);
+  const revealsInRange = (tile: CoverageTile): boolean => {
+    const sums = revealedSums(tile);
+    if (!sums) return false;
+    const top = Math.max(firstY - tile.y * FOG_TILE_CELLS, 0);
+    const bottom = Math.min(lastY - tile.y * FOG_TILE_CELLS, FOG_TILE_CELLS - 1) + 1;
+    const left = Math.max(firstX - tile.x * FOG_TILE_CELLS, 0);
+    const right = Math.min(lastX - tile.x * FOG_TILE_CELLS, FOG_TILE_CELLS - 1) + 1;
+    const at = (row: number, col: number): number => sums[row * SUMS_SIDE + col] as number;
+    return at(bottom, right) - at(top, right) - at(bottom, left) + at(top, left) > 0;
+  };
+  const baseRevealed = definition.base === 'revealed';
+  // Walk whichever is smaller, so a tiny cellSize costs no more than the stored tiles;
+  // past 2^53 or at NaN, `tx++` stops advancing, so such a range is never walked.
+  const walkRange =
+    [firstTx, firstTy, lastTx, lastTy].every(Number.isSafeInteger) &&
+    (lastTx - firstTx + 1) * (lastTy - firstTy + 1) <= tiles.size;
+  if (!walkRange) {
+    // More tiles in range than stored leaves a gap, which shows a revealed base.
+    if (baseRevealed) return false;
+    for (const tile of tiles.values()) {
+      const inRange =
+        tile.x >= firstTx && tile.x <= lastTx && tile.y >= firstTy && tile.y <= lastTy;
+      if (inRange && revealsInRange(tile)) return false;
+    }
+    return true;
+  }
+  for (let ty = firstTy; ty <= lastTy; ty++) {
+    for (let tx = firstTx; tx <= lastTx; tx++) {
       const tile = tiles.get(`${tx},${ty}`);
-      if (!tile) {
-        if (baseRevealed) return false;
-        continue;
-      }
-      const left = Math.max(firstX - tx * FOG_TILE_CELLS, 0);
-      const right = Math.min(lastX - tx * FOG_TILE_CELLS, FOG_TILE_CELLS - 1) + 1;
-      const sums = revealedSums(tile);
-      if (!sums) continue;
-      const at = (row: number, col: number): number => sums[row * SUMS_SIDE + col] as number;
-      if (at(bottom, right) - at(top, right) - at(bottom, left) + at(top, left) > 0) return false;
+      if (tile ? revealsInRange(tile) : baseRevealed) return false;
     }
   }
   return true;

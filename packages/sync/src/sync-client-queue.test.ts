@@ -944,8 +944,11 @@ describe('SyncClient layers removed while away', () => {
         kind: 'capabilities',
         capabilities: { ...createCurrentCapabilities([]), ...caps },
       });
-    const snapshot = (layers: LayerRecord[], elements = [shape('e')]): void =>
-      t.deliver(from, { kind: 'snapshot', to: 'A', elements, layers });
+    const snapshot = (
+      layers: LayerRecord[],
+      elements = [shape('e')],
+      layerStoreId?: unknown,
+    ): void => t.deliver(from, { kind: 'snapshot', to: 'A', elements, layers, layerStoreId });
     const leave = (ms: number): void => {
       t.socketClosed();
       vi.advanceTimersByTime(ms);
@@ -1175,6 +1178,137 @@ describe('SyncClient layers removed while away', () => {
 
     expect(c.layerOps(atSnapshot)).toEqual(['upsert:L@1']);
     expect(c.ledger.get('L')).toEqual(live('L'));
+  });
+
+  it.each([
+    ['another id', 's1', 's2'],
+    ['no id', 's1', undefined],
+    ['an id after none', undefined, 's2'],
+  ])(
+    'keeps and re-sends a layer a snapshot with %s lacks after an absence of R',
+    (_, stored, next) => {
+      const c = layerSetup();
+      c.admit();
+      c.snapshot([live('L')], [shape('e')], stored);
+      const sinceJoin = c.updates.length;
+
+      c.leave(R);
+      c.rejoin();
+      const atSnapshot = c.frames.length;
+      c.snapshot([], [shape('e')], next);
+
+      expect(c.layerOps(atSnapshot)).toEqual(['upsert:L@1']);
+      expect(c.ledger.get('L')).toEqual(live('L'));
+      expect(c.updates.slice(sinceJoin)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['with elements', [shape('e')]],
+    ['completely empty', []],
+  ])('forgets a layer a same-store snapshot %s lacks after an absence of R', (_, elements) => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')], [shape('e')], 's1');
+
+    c.leave(R);
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([], elements, 's1');
+
+    expect(c.layerOps(atSnapshot)).toEqual([]);
+    expect(c.ledger.get('L')).toBeUndefined();
+    expect(c.updates.at(-1)).toEqual({
+      record: { id: 'L', version: 1, editor: 'B' },
+      source: 'snapshot',
+    });
+  });
+
+  it.each([
+    ['another store', 's2', ['remove:L@2']],
+    ['the same store', 's1', []],
+  ])('re-sends a removal older than R only to a snapshot from %s', (_, next, expected) => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')], [shape('e')], 's1');
+    c.leave(0);
+    c.client.publishLayerRemove('L');
+
+    vi.advanceTimersByTime(R + 1);
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([], [shape('e')], next);
+
+    expect(c.layerOps(atSnapshot)).toEqual(expected);
+  });
+
+  it('compares a second return with the store id of the first', () => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')], [shape('e')], 's1');
+    c.leave(R);
+    c.rejoin();
+    c.snapshot([], [shape('e')], 's2');
+    expect(c.ledger.get('L')).toEqual(live('L'));
+
+    c.leave(R);
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([], [shape('e')], 's2');
+
+    expect(c.layerOps(atSnapshot)).toEqual([]);
+    expect(c.ledger.get('L')).toBeUndefined();
+  });
+
+  it('keeps the store id for a successor client sharing the ledger', () => {
+    const first = layerSetup();
+    first.admit();
+    first.snapshot([live('L')], [shape('e')], 's1');
+    first.client.stop();
+    vi.advanceTimersByTime(R);
+
+    const next = layerSetup({ ledger: first.ledger, firstSnapshot: 'merge' });
+    next.admit();
+    next.snapshot([], [], 's1');
+
+    expect(next.layerOps()).toEqual([]);
+    expect(first.ledger.get('L')).toBeUndefined();
+  });
+
+  it('stores the store id of a snapshot from a relay without retention', () => {
+    const c = layerSetup({ caps: {} });
+    c.admit();
+    c.snapshot([live('L')], [shape('e')], 's1');
+
+    c.leave(R);
+    c.reconnect();
+    c.deliver('hub', {
+      kind: 'capabilities',
+      capabilities: { ...createCurrentCapabilities([]), tombstoneRetentionMs: R },
+    });
+    const atSnapshot = c.frames.length;
+    c.snapshot([], [], 's1');
+
+    expect(c.layerOps(atSnapshot)).toEqual([]);
+    expect(c.ledger.get('L')).toBeUndefined();
+  });
+
+  it.each([
+    ['a number', 42, ['upsert:L@1']],
+    ['an empty string', '', ['upsert:L@1']],
+    ['129 characters', 'x'.repeat(129), ['upsert:L@1']],
+    ['128 characters', 'x'.repeat(128), []],
+  ])('treats a store id of %s as valid only within 1 to 128 characters', (_, id, expected) => {
+    const c = layerSetup();
+    c.admit();
+    c.snapshot([live('L')], [shape('e')], id);
+
+    c.leave(R);
+    c.rejoin();
+    const atSnapshot = c.frames.length;
+    c.snapshot([], [], id);
+
+    expect(c.layerOps(atSnapshot)).toEqual(expected);
   });
 
   it('re-pushes a layer the snapshot of a non-hub peer lacks after any absence', () => {

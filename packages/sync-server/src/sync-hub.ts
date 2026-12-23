@@ -249,7 +249,7 @@ function trimLayerRecord({ id, version, editor, definition }: LayerRecord): Laye
 type LayerStore = Required<
   Pick<HubBackend, 'layerRecords' | 'getLayerRecord' | 'applyLayerRecord'>
 > &
-  Pick<HubBackend, 'countLayerRecords' | 'tombstoneRetentionMs'>;
+  Pick<HubBackend, 'countLayerRecords' | 'tombstoneRetentionMs' | 'layerStoreId'>;
 
 function isLayerStore(backend: HubBackend): backend is HubBackend & LayerStore {
   return (
@@ -1295,10 +1295,10 @@ export class SyncHub {
     const trimmed = layerRecordToOp(record);
     const current = await this.getLayerRecord(conn.room, record.id);
     // A sender who may not read the stored record gets the answer an unknown id gets.
-    const hidden =
-      current?.definition !== undefined && !this.mayReadLayer(conn, current.definition);
-    const correction = (): LayerOp =>
-      layerRecordToOp(this.layerCorrectionFor(hidden ? undefined : current, record));
+    const hides = (stored: LayerRecord | undefined): boolean =>
+      stored?.definition !== undefined && !this.mayReadLayer(conn, stored.definition);
+    const correction = (stored = current): LayerOp =>
+      layerRecordToOp(this.layerCorrectionFor(hides(stored) ? undefined : stored, record));
     if (this.authorizeLayer) {
       const allowed = await this.allows('authorizeLayer', this.authorizeLayer, {
         userId: conn.userId,
@@ -1313,7 +1313,7 @@ export class SyncHub {
         this.sendToConnection(conn, HUB_FROM, correction());
         return;
       }
-    } else if (hidden) {
+    } else if (hides(current)) {
       this.sendToConnection(conn, HUB_FROM, correction());
       return;
     }
@@ -1341,6 +1341,7 @@ export class SyncHub {
     // reached the other instances, which keep relaying a record this instance did not store.
     // That divergence converges on the next authoritative read (resync or snapshot request).
     const prev = current?.definition ?? null;
+    let stored: Awaited<ReturnType<LayerStore['applyLayerRecord']>>;
     try {
       await this.fanout.publish(
         JSON.stringify({
@@ -1351,12 +1352,17 @@ export class SyncHub {
           ...(this.canReadLayer ? { prevLayer: prev } : {}),
         }),
       );
-      await this.layerStore.applyLayerRecord(conn.room, record);
+      stored = await this.layerStore.applyLayerRecord(conn.room, record);
     } catch (error) {
       // Same correction the denied path sends: the room's record, or a tombstone when there
       // is none, so the sender's optimistic edit disappears instead of lingering unshared.
       this.sendToConnection(conn, HUB_FROM, correction());
       throw error;
+    }
+    // Another relay stored a newer record first; its own fanout reaches this room.
+    if (stored && isNewerLayerRecord(stored, record)) {
+      this.sendToConnection(conn, HUB_FROM, correction(trimLayerRecord(stored)));
+      return;
     }
     this.relayLayerOpToRoom(conn.room, conn.id, conn.id, trimmed, prev ?? undefined);
   }
@@ -1976,8 +1982,11 @@ export class SyncHub {
     const layers = (await this.getLayerRecords(conn.room)).filter(
       (r) => !r.definition || this.mayReadLayer(conn, r.definition),
     );
+    // Read after the layers: a store lost in between then pairs the new id with the lost records.
+    const layerStoreId = await this.layerStore.layerStoreId?.(conn.room);
     const snapshotOp: Record<string, unknown> = { kind: 'snapshot', to, elements };
     if (layers.length > 0) snapshotOp['layers'] = layers;
+    if (layerStoreId !== undefined) snapshotOp['layerStoreId'] = layerStoreId;
     if (tombstones.length > 0) snapshotOp['tombstones'] = tombstones;
     const extensions: Record<string, PluginSnapshot> = {};
     for (const plugin of this.pluginRegistry.plugins) {
@@ -2003,8 +2012,8 @@ export class SyncHub {
     // Off the serial queue on purpose: element delivery here is forward-only. The origin writes,
     // then publishes, so a receiver never reads backing state to decide what to send; it relays
     // exactly what it was handed and clients order it by per-element (version, editor).
-    // Layer and plugin fanout do still write the backend from here, off the queue, but that
-    // write only converges this instance's own copy; the relay never depends on it.
+    // Layer and plugin fanout write the backend on the room queue, so a slow fanout write cannot
+    // land after a newer local one; the relay never depends on that write.
     // Re-filter per local member (canRead runs on EVERY instance).
     // The channel is a trust boundary of its own: anyone who can publish to it reaches every
     // instance, so a fanout op passes the same shape validation as a client frame.
@@ -2041,9 +2050,11 @@ export class SyncHub {
     }
     if (isLayerOp(op)) {
       const trimmed = layerRecordToOp(layerOpToRecord(op));
-      void this.applyFanoutLayerOp(env.room, trimmed).catch(() => {
-        /* a broken backend must not break the fanout relay */
-      });
+      void this.roomQueue(env.room)
+        .enqueue(() => this.applyFanoutLayerOp(env.room as string, trimmed))
+        .catch(() => {
+          /* a broken backend must not break the fanout relay */
+        });
       if (!this.rooms.has(env.room)) this.scheduleIdleEviction(env.room);
       // Absent or null `prevLayer` means no readable previous record; a malformed one drops the frame.
       let prev: Layer | undefined;

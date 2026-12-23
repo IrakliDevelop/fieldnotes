@@ -216,6 +216,7 @@ describe('isMovementPresence', () => {
     ['unknown grid type', { grid: { type: 'iso', cellSize: 40 } }],
     ['zero cellSize', { grid: { type: 'square', cellSize: 0 } }],
     ['infinite cellSize', { grid: { type: 'square', cellSize: Infinity } }],
+    ['cellSize over 1e6', { grid: { type: 'square', cellSize: 1e6 + 1 } }],
     ['unknown orientation', { grid: { type: 'hex', cellSize: 40, orientation: 'up' } }],
     ['non-boolean over', { over: 'yes' }],
     ['missing elementId', { elementId: undefined }],

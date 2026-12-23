@@ -83,6 +83,14 @@ describe('generateKeyBetween', () => {
     const prefix = 'a0' + '0'.repeat(125);
     expect(() => generateKeyBetween(prefix + '1', prefix + '2')).toThrow(RangeError);
   });
+
+  it('returns the maximum key itself when no key fits above it', () => {
+    expect(generateKeyBetween('z'.repeat(128), null)).toBe('z'.repeat(128));
+  });
+
+  it('still throws below the smallest key', () => {
+    expect(() => generateKeyBetween(null, 'A' + '0'.repeat(126) + '1')).toThrow(RangeError);
+  });
 });
 
 describe('generateNKeysBetween', () => {
@@ -110,6 +118,16 @@ describe('generateNKeysBetween', () => {
 
   it.each([-1, 1.5])('throws RangeError for n = %s', (n) => {
     expect(() => generateNKeysBetween(null, null, n)).toThrow(RangeError);
+  });
+
+  it('repeats the maximum key when no keys fit above it', () => {
+    const max = 'z'.repeat(128);
+    expect(generateNKeysBetween(max, null, 3)).toEqual([max, max, max]);
+  });
+
+  it('throws when both bounds leave no room', () => {
+    const prefix = 'a0' + '0'.repeat(125);
+    expect(() => generateNKeysBetween(prefix + '1', prefix + '2', 3)).toThrow(RangeError);
   });
 
   it('returns an empty array for n = 0', () => {
