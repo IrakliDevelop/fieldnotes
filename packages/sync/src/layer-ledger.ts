@@ -67,13 +67,13 @@ export class LayerLedger {
     return record;
   }
 
-  /** Notes that the relay has the record's id; a hub-authored record means it has none. */
+  /** Notes whether the relay has the record's id; a hub-authored record means it has none. */
   markRelayRecord(record: LayerRecord): void {
     if (record.editor === HUB_EDITOR) this.relayIds.delete(record.id);
     else this.relayIds.add(record.id);
   }
 
-  /** Whether the relay has had this id. */
+  /** Whether the relay has this id, as far as this ledger knows. */
   relayHad(id: string): boolean {
     return this.relayIds.has(id);
   }
@@ -84,8 +84,8 @@ export class LayerLedger {
   }
 
   /**
-   * Forgets removals older than the retention that the snapshot lacks and, after an absence of at
-   * least 0.9 of it, live records the relay had and the snapshot lacks; returns the live ones.
+   * Forgets records the snapshot lacks: removals older than the retention and, after an absence of
+   * 0.9 of it, live records the relay had. Returns the live ones.
    */
   forgetRemovedWhileAway(snapshotIds: ReadonlySet<string>, retentionMs: number): LayerRecord[] {
     if (this.lastRelayContact === undefined) return [];

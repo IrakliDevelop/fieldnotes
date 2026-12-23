@@ -717,14 +717,13 @@ export class SyncHub {
         const admission = this.legacyAdmissionTimers.get(conn.id);
         if (admission?.conn === conn) clearTimeout(admission.timer);
         this.legacyAdmissionTimers.delete(conn.id);
+        const { tombstoneRetentionMs } = this.layerStore;
         this.sendToConnection(conn, HUB_FROM, {
           kind: 'capabilities',
           capabilities: {
             ...createCurrentCapabilities(this.pluginRegistry.extensionKinds),
             ...(this.opBatching ? { opBatching: 1 } : {}),
-            ...(this.layerStore.tombstoneRetentionMs !== undefined
-              ? { tombstoneRetentionMs: this.layerStore.tombstoneRetentionMs }
-              : {}),
+            ...(tombstoneRetentionMs === undefined ? {} : { tombstoneRetentionMs }),
           },
         });
         return;
@@ -1386,21 +1385,18 @@ export class SyncHub {
     const max = this.maxLayersPerRoom;
     if (max === Infinity) return undefined;
     const store = this.layerStore;
-    let count = store.countLayerRecords
-      ? await store.countLayerRecords(room)
-      : (await store.layerRecords(room)).length;
-    const sweptAt = this.layerSweptAt.get(room) ?? -Infinity;
-    // layerRecords() drops expired removals; rate-limited because it reads every record.
-    if (
-      count >= max &&
-      store.countLayerRecords &&
-      Date.now() - sweptAt >= LAYER_SWEEP_INTERVAL_MS
-    ) {
-      // Only member rooms: the entry is dropped when the last member leaves or the room evicts.
-      if (this.rooms.has(room)) this.layerSweptAt.set(room, Date.now());
-      count = (await store.layerRecords(room)).length;
+    const atCap = (count: number): number | undefined => (count >= max ? count : undefined);
+    // layerRecords() drops expired removals, so its length is the count after a sweep.
+    if (!store.countLayerRecords) return atCap((await store.layerRecords(room)).length);
+    const count = await store.countLayerRecords(room);
+    const now = Date.now();
+    // Sweeps are rate-limited because they read every record.
+    if (count < max || now - (this.layerSweptAt.get(room) ?? -Infinity) < LAYER_SWEEP_INTERVAL_MS) {
+      return atCap(count);
     }
-    return count >= max ? count : undefined;
+    // Only member rooms: the entry is dropped when the last member leaves or the room evicts.
+    if (this.rooms.has(room)) this.layerSweptAt.set(room, now);
+    return atCap((await store.layerRecords(room)).length);
   }
 
   private mayReadOwnerId(conn: Connection): boolean {

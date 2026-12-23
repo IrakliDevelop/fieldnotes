@@ -470,8 +470,8 @@ export class SyncClient {
 
   /** Forgets layers the hub removed while this client was away longer than its retention. */
   private forgetLayersRemovedWhileAway(op: Extract<SyncOp, { kind: 'snapshot' }>): void {
-    const retention = this.handshake.capabilities?.tombstoneRetentionMs;
     if (!this.layerLedger || !this.peerIsHub) return;
+    const retention = this.handshake.capabilities?.tombstoneRetentionMs;
     if (typeof retention !== 'number' || !Number.isFinite(retention) || retention <= 0) return;
     const layers = (op.layers ?? []) as readonly unknown[];
     // A completely empty snapshot means the relay lost its store, so everything is re-pushed.

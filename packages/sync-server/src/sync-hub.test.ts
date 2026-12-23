@@ -6859,9 +6859,25 @@ describe('layer record limits', () => {
     version,
     editor: 'ca',
   });
+  const stored = (id: string, version = 1, name = id): LayerRecord => ({
+    id,
+    version,
+    editor: 'ca',
+    definition: def(id, name),
+  });
+  const refusal = (id: string, version = 1) => ({
+    from: 'hub',
+    op: { kind: 'layer-remove', id, version, editor: 'hub' },
+  });
   const elementOp: SyncOp = { kind: 'upsert', element: sampleEl() };
   const frames = (conn: FakeConn) =>
     conn.sent.map((m) => JSON.parse(m) as { from: string; op: SyncOp });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const elementsOnly = (inner = new MemoryHubBackend()): HubBackend => ({
+    snapshot: (r) => inner.snapshot(r),
+    getRecord: (r, id) => inner.getRecord(r, id),
+    applyElement: (r, write, expected) => inner.applyElement(r, write, expected),
+  });
 
   function room(options: SyncHubOptions = {}, backend = new MemoryHubBackend()) {
     const published: string[] = [];
@@ -6888,7 +6904,13 @@ describe('layer record limits', () => {
       bus.publish(JSON.stringify({ o: 'other', room: 'R', from: 'x', op }));
     const quotas = () =>
       events.filter((event) => (event as { type: string }).type === 'layer-quota');
-    return { hub, backend, a, b, send, fromFanout, published, events, quotas };
+    const clearSent = (): void => {
+      a.sent.length = 0;
+      b.sent.length = 0;
+      published.length = 0;
+      events.length = 0;
+    };
+    return { hub, backend, a, b, send, fromFanout, published, events, quotas, clearSent };
   }
 
   afterEach(() => {
@@ -6919,21 +6941,19 @@ describe('layer record limits', () => {
   });
 
   it('refuses a new layer id past maxLayersPerRoom to the sender only', async () => {
-    const { hub, backend, a, b, send, published, quotas } = room({ maxLayersPerRoom: 2 });
+    const { hub, backend, a, b, send, published, quotas, clearSent } = room({
+      maxLayersPerRoom: 2,
+    });
     await send(create('L1'));
     await send(create('L2'));
-    a.sent.length = 0;
-    b.sent.length = 0;
-    published.length = 0;
+    clearSent();
 
     await send(create('L3'));
 
     expect(await backend.getLayerRecord('R', 'L3')).toBeUndefined();
     expect(b.sent).toEqual([]);
     expect(published).toEqual([]);
-    expect(frames(a)).toEqual([
-      { from: 'hub', op: { kind: 'layer-remove', id: 'L3', version: 1, editor: 'hub' } },
-    ]);
+    expect(frames(a)).toEqual([refusal('L3')]);
     expect(quotas()).toEqual([
       { type: 'layer-quota', connectionId: 'A', room: 'R', count: 2, at: expect.any(Number) },
     ]);
@@ -6956,8 +6976,8 @@ describe('layer record limits', () => {
       create('L2', 3, 'back'),
     ]);
     expect(await backend.layerRecords('R')).toEqual([
-      { id: 'L1', version: 2, editor: 'ca', definition: def('L1', 'renamed') },
-      { id: 'L2', version: 3, editor: 'ca', definition: def('L2', 'back') },
+      stored('L1', 2, 'renamed'),
+      stored('L2', 3, 'back'),
     ]);
     expect(quotas()).toEqual([]);
     hub.close();
@@ -6979,28 +6999,22 @@ describe('layer record limits', () => {
   it.each([
     ['below the cap', []],
     ['at the cap', ['L1', 'L2']],
-  ])(
-    'answers a layer-remove of an id with no record %s and keeps nothing',
-    async (_name, stored) => {
-      const { hub, backend, a, b, send, published, events } = room({ maxLayersPerRoom: 2 });
-      for (const id of stored) await send(create(id));
-      a.sent.length = 0;
-      b.sent.length = 0;
-      published.length = 0;
-      events.length = 0;
+  ])('answers a layer-remove of an id with no record %s and keeps nothing', async (_name, ids) => {
+    const { hub, backend, a, b, send, published, events, clearSent } = room({
+      maxLayersPerRoom: 2,
+    });
+    for (const id of ids) await send(create(id));
+    clearSent();
 
-      await send(drop('ghost', 7));
+    await send(drop('ghost', 7));
 
-      expect(await backend.getLayerRecord('R', 'ghost')).toBeUndefined();
-      expect(frames(a)).toEqual([
-        { from: 'hub', op: { kind: 'layer-remove', id: 'ghost', version: 7, editor: 'hub' } },
-      ]);
-      expect(b.sent).toEqual([]);
-      expect(published).toEqual([]);
-      expect(events).toEqual([]);
-      hub.close();
-    },
-  );
+    expect(await backend.getLayerRecord('R', 'ghost')).toBeUndefined();
+    expect(frames(a)).toEqual([refusal('ghost', 7)]);
+    expect(b.sent).toEqual([]);
+    expect(published).toEqual([]);
+    expect(events).toEqual([]);
+    hub.close();
+  });
 
   it('stores a fanout removal of an unknown id below the cap only, and relays both', async () => {
     const { hub, backend, b, send, fromFanout } = room({ maxLayersPerRoom: 2 });
@@ -7011,10 +7025,10 @@ describe('layer record limits', () => {
     await vi.waitFor(async () => expect(await backend.getLayerRecord('R', 'Z1')).toBeDefined());
     fromFanout(drop('Z2', 3));
     fromFanout(create('Z3'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
 
     expect(await backend.layerRecords('R')).toEqual([
-      { id: 'L1', version: 1, editor: 'ca', definition: def('L1') },
+      stored('L1'),
       { id: 'Z1', version: 3, editor: 'ca' },
     ]);
     expect(frames(b).map((f) => f.op)).toEqual([drop('Z1', 3), drop('Z2', 3), create('Z3')]);
@@ -7065,27 +7079,17 @@ describe('layer record limits', () => {
     hub.close();
   });
 
-  it('a fanout op refused at the cap in a room without members does not delay the next sweep', async () => {
+  it('keeps the next sweep due after refusing a fanout op at the cap in a room without members', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     let now = 0;
     const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1000, now: () => now });
-    await backend.applyLayerRecord('R', {
-      id: 'L1',
-      version: 1,
-      editor: 'ca',
-      definition: def('L1'),
-    });
-    await backend.applyLayerRecord('R', {
-      id: 'L2',
-      version: 1,
-      editor: 'ca',
-      definition: def('L2'),
-    });
+    await backend.applyLayerRecord('R', stored('L1'));
+    await backend.applyLayerRecord('R', stored('L2'));
     const bus = new InMemoryHubFanout();
     const hub = new SyncHub({ backend, fanout: bus, instanceId: 'self', maxLayersPerRoom: 2 });
 
     bus.publish(JSON.stringify({ o: 'other', room: 'R', from: 'x', op: create('Z1') }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     expect(await backend.getLayerRecord('R', 'Z1')).toBeUndefined();
     await backend.applyLayerRecord('R', { id: 'L2', version: 2, editor: 'ca' });
     now = 1001;
@@ -7107,7 +7111,6 @@ describe('layer record limits', () => {
     if (!h1 || !h2) throw new Error('two hubs');
     const a = admit(h1, makeConn('A', 'R'));
     const b = admit(h2, makeConn('B', 'R'));
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
     const layersSeenBy = async (hub: SyncHub, conn: FakeConn) => {
       conn.sent.length = 0;
       await hub.handleMessage(conn.id, envelope(conn.id, { kind: 'request-snapshot' }));
@@ -7117,10 +7120,7 @@ describe('layer record limits', () => {
     await h1.handleMessage('A', envelope('ca', create('L1')));
     await h2.handleMessage('B', envelope('cb', create('L2')));
     await settle();
-    const both = [
-      { id: 'L1', version: 1, editor: 'ca', definition: def('L1') },
-      { id: 'L2', version: 1, editor: 'ca', definition: def('L2') },
-    ];
+    const both = [stored('L1'), stored('L2')];
     expect(await layersSeenBy(h1, a)).toEqual(both);
     expect(await layersSeenBy(h2, b)).toEqual(both);
 
@@ -7129,21 +7129,14 @@ describe('layer record limits', () => {
     await h1.handleMessage('A', envelope('ca', create('L3')));
     await h2.handleMessage('B', envelope('cb', create('L4')));
     await settle();
-    expect(frames(a)).toEqual([
-      { from: 'hub', op: { kind: 'layer-remove', id: 'L3', version: 1, editor: 'hub' } },
-    ]);
-    expect(frames(b)).toEqual([
-      { from: 'hub', op: { kind: 'layer-remove', id: 'L4', version: 1, editor: 'hub' } },
-    ]);
+    expect(frames(a)).toEqual([refusal('L3')]);
+    expect(frames(b)).toEqual([refusal('L4')]);
 
     b.sent.length = 0;
     await h1.handleMessage('A', envelope('ca', create('L1', 2, 'renamed')));
     await settle();
     expect(frames(b).map((f) => f.op)).toEqual([create('L1', 2, 'renamed')]);
-    expect(await backend.layerRecords('R')).toEqual([
-      { id: 'L1', version: 2, editor: 'ca', definition: def('L1', 'renamed') },
-      { id: 'L2', version: 1, editor: 'ca', definition: def('L2') },
-    ]);
+    expect(await backend.layerRecords('R')).toEqual([stored('L1', 2, 'renamed'), stored('L2')]);
     for (const hub of hubs) hub.close();
   });
 
@@ -7169,25 +7162,19 @@ describe('layer record limits', () => {
   });
 
   it('caps layers with a backend that has no layer methods', async () => {
-    const inner = new MemoryHubBackend();
-    const backend: HubBackend = {
-      snapshot: (r) => inner.snapshot(r),
-      getRecord: (r, id) => inner.getRecord(r, id),
-      applyElement: (r, write, expected) => inner.applyElement(r, write, expected),
-    };
-    const { hub, a, b, send, quotas } = room({ backend, maxLayersPerRoom: 2 });
+    const { hub, a, b, send, quotas, clearSent } = room({
+      backend: elementsOnly(),
+      maxLayersPerRoom: 2,
+    });
     await send(create('L1'));
     await send(drop('L1', 2));
     await send(create('L2'));
-    a.sent.length = 0;
-    b.sent.length = 0;
+    clearSent();
 
     await send(create('L3'));
 
     expect(b.sent).toEqual([]);
-    expect(frames(a)).toEqual([
-      { from: 'hub', op: { kind: 'layer-remove', id: 'L3', version: 1, editor: 'hub' } },
-    ]);
+    expect(frames(a)).toEqual([refusal('L3')]);
     expect(quotas()).toHaveLength(1);
     hub.close();
   });
@@ -7207,12 +7194,7 @@ describe('layer record limits', () => {
       await hub.handleMessage('A', JSON.stringify({ from: 'ca', op: padded }));
       await hub.handleMessage('A', envelope('ca', { kind: 'request-snapshot' }));
 
-      expect(await backend.getLayerRecord('R', 'L1')).toEqual({
-        id: 'L1',
-        version: 1,
-        editor: 'ca',
-        definition: def('L1'),
-      });
+      expect(await backend.getLayerRecord('R', 'L1')).toEqual(stored('L1'));
       expect(frames(b)).toEqual([{ from: 'A', op: create('L1') }]);
       expect(published.join('')).not.toContain('jjj');
       expect(published).toHaveLength(1);
@@ -7251,12 +7233,9 @@ describe('layer record limits', () => {
       fromFanout(padded);
       await vi.waitFor(async () => expect(await backend.getLayerRecord('R', 'L1')).toBeDefined());
       fromFanout({ ...padded, layer: { ...def('L2'), junk } });
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await settle();
 
-      expect(await backend.layerRecords('R')).toEqual([
-        { id: 'L0', version: 1, editor: 'ca', definition: def('L0') },
-        { id: 'L1', version: 1, editor: 'ca', definition: def('L1') },
-      ]);
+      expect(await backend.layerRecords('R')).toEqual([stored('L0'), stored('L1')]);
       expect(b.sent.join('')).not.toContain('jjj');
       expect(frames(b).map((f) => f.op)).toEqual([create('L1'), create('L2')]);
       hub.close();
@@ -7272,20 +7251,15 @@ describe('layer record limits', () => {
         .capabilities;
     };
     const inner = new MemoryHubBackend();
-    const elementsOnly: HubBackend = {
-      snapshot: (r) => inner.snapshot(r),
-      getRecord: (r, id) => inner.getRecord(r, id),
-      applyElement: (r, write, expected) => inner.applyElement(r, write, expected),
-    };
 
     it.each([
       ['the default backend', undefined, 604_800_000],
       ['a memory backend', new MemoryHubBackend({ tombstoneRetentionMs: 1234 }), 1234],
-      ['a backend without layer methods', elementsOnly, 604_800_000],
+      ['a backend without layer methods', elementsOnly(inner), 604_800_000],
       [
         'a backend with layer methods but no retention',
         {
-          ...elementsOnly,
+          ...elementsOnly(inner),
           layerRecords: (r: string) => inner.layerRecords(r),
           getLayerRecord: (r: string, id: string) => inner.getLayerRecord(r, id),
           applyLayerRecord: (r: string, record: LayerRecord) => inner.applyLayerRecord(r, record),

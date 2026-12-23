@@ -787,6 +787,11 @@ describe('RedisHubBackend unreadable stored records', () => {
     ['null', 'null'],
     ['not JSON', 'not json'],
   ];
+  const clearWrite = (tombstone: StoredTombstone, expected: [string, number][]) => ({
+    kind: 'clear' as const,
+    tombstones: [tombstone],
+    expected: new Map(expected.map(([id, version]) => [id, { version }])),
+  });
 
   it.each(unreadable)(
     'upserts over an unreadable stored element (%s) on the second script run',
@@ -816,11 +821,10 @@ describe('RedisHubBackend unreadable stored records', () => {
     await backend.applyElement('R', { kind: 'upsert', element: shape('good', 1) }, null);
     await fake.hSet(roomKey, 'bad', raw);
     const { elements } = await backend.snapshot('R');
-    const write = {
-      kind: 'clear' as const,
-      tombstones: [tomb('good', 2)],
-      expected: new Map(elements.map((e) => [e.id, { version: e.version }])),
-    };
+    const write = clearWrite(
+      tomb('good', 2),
+      elements.map((e) => [e.id, e.version]),
+    );
     writes.runs = 0;
     expect(await backend.applyElement('R', write, null)).toEqual({ ok: true });
     expect(writes.runs).toBe(2);
@@ -869,11 +873,7 @@ describe('RedisHubBackend unreadable stored records', () => {
       { kind: 'upsert', element: note(4) },
       { version: 3, editor: 'c1' },
     );
-    const write = {
-      kind: 'clear' as const,
-      tombstones: [tomb('s', 5)],
-      expected: new Map([['s', { version: 4 }]]),
-    };
+    const write = clearWrite(tomb('s', 5), [['s', 4]]);
     expect(await backend.applyElement('R', write, null)).toEqual({ ok: true });
     expect(await backend.snapshot('R')).toEqual({ elements: [], tombstones: [tomb('s', 5)] });
   });
@@ -886,11 +886,7 @@ describe('RedisHubBackend unreadable stored records', () => {
     await backend.applyElement('R', { kind: 'upsert', element: shape('a', 2) }, { version: 1 });
     await backend.applyElement('R', { kind: 'upsert', element: shape('b', 1) }, null);
     await backend.applyElement('R', { kind: 'remove', tombstone: tomb('b', 2) }, { version: 1 });
-    const write = {
-      kind: 'clear' as const,
-      tombstones: [tomb('a', 3)],
-      expected: new Map([['a', { version: 2 }]]),
-    };
+    const write = clearWrite(tomb('a', 3), [['a', 2]]);
     expect(await backend.applyElement('R', write, null)).toEqual({ ok: true });
     expect(writes.runs).toBe(5);
   });
@@ -918,11 +914,7 @@ describe('RedisHubBackend unreadable stored records', () => {
     const backend = new RedisHubBackend(fake);
     await fake.hSet(roomKey, 'good', JSON.stringify(shape('good', 1)));
     await fake.hSet(roomKey, 'bad', '{}');
-    const write = {
-      kind: 'clear' as const,
-      tombstones: [tomb('good', 2)],
-      expected: new Map([['good', { version: 1 }]]),
-    };
+    const write = clearWrite(tomb('good', 2), [['good', 1]]);
     expect(await backend.applyElement('R', write, null)).toEqual({
       ok: false,
       current: { kind: 'element', element: shape('good', 9) },
@@ -936,11 +928,7 @@ describe('RedisHubBackend unreadable stored records', () => {
     const backend = new RedisHubBackend(fake);
     await fake.hSet(roomKey, 'a', JSON.stringify(shape('a', 1)));
     await fake.hSet(roomKey, 'copy', JSON.stringify(shape('a', 1)));
-    const write = {
-      kind: 'clear' as const,
-      tombstones: [tomb('a', 2)],
-      expected: new Map([['a', { version: 1 }]]),
-    };
+    const write = clearWrite(tomb('a', 2), [['a', 1]]);
     expect(await backend.applyElement('R', write, null)).toEqual({ ok: true });
     expect(fake.store.has(roomKey)).toBe(false);
   });

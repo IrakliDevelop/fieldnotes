@@ -111,6 +111,14 @@ describe('LayerLedger relay memory', () => {
     editor,
     definition: layerDef({ id }),
   });
+  const ledgerWithRelayLayers = (...ids: string[]): LayerLedger => {
+    const ledger = new LayerLedger();
+    for (const id of ids) {
+      ledger.applyRemote(live(id));
+      ledger.markRelayRecord(live(id));
+    }
+    return ledger;
+  };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -122,11 +130,7 @@ describe('LayerLedger relay memory', () => {
   });
 
   it('forgets a record the relay had and the snapshot lacks after 0.9 of the retention', () => {
-    const ledger = new LayerLedger();
-    for (const id of ['gone', 'kept']) {
-      ledger.applyRemote(live(id));
-      ledger.markRelayRecord(live(id));
-    }
+    const ledger = ledgerWithRelayLayers('gone', 'kept');
     ledger.recordUpsert(layerDef({ id: 'offline' }), 'A');
     ledger.noteRelayContact();
     vi.setSystemTime(900);
@@ -140,9 +144,7 @@ describe('LayerLedger relay memory', () => {
   });
 
   it('keeps a record the snapshot lacks after an absence shorter than 0.9 of the retention', () => {
-    const ledger = new LayerLedger();
-    ledger.applyRemote(live('L'));
-    ledger.markRelayRecord(live('L'));
+    const ledger = ledgerWithRelayLayers('L');
     ledger.noteRelayContact();
     vi.setSystemTime(899);
 
@@ -151,9 +153,7 @@ describe('LayerLedger relay memory', () => {
   });
 
   it('forgets nothing when it never heard from a relay', () => {
-    const ledger = new LayerLedger();
-    ledger.applyRemote(live('L'));
-    ledger.markRelayRecord(live('L'));
+    const ledger = ledgerWithRelayLayers('L');
     ledger.recordRemove('old', 'A');
     vi.setSystemTime(5000);
 

@@ -270,34 +270,36 @@ describe('MemoryHubBackend', () => {
     const def = { id: 'L1', name: 'L', visible: true, locked: false, order: 1, opacity: 1 };
     const live = (version: number) => ({ id: 'L1', version, editor: 'c', definition: def });
     const removal = (version: number) => ({ id: 'L1', version, editor: 'c' });
+    const clockedBackend = (start: number) => {
+      const clock = { now: start };
+      const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1_000, now: () => clock.now });
+      return { clock, backend };
+    };
 
     it('keeps a removal until the retention passes, then drops it and stops counting it', async () => {
-      let now = 10_000;
-      const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1_000, now: () => now });
+      const { clock, backend } = clockedBackend(10_000);
       await backend.applyLayerRecord('R', removal(2));
-      now = 11_000;
+      clock.now = 11_000;
       expect(await backend.layerRecords('R')).toEqual([removal(2)]);
       expect(await backend.countLayerRecords('R')).toBe(1);
-      now = 11_001;
+      clock.now = 11_001;
       expect(await backend.layerRecords('R')).toEqual([]);
       expect(await backend.countLayerRecords('R')).toBe(0);
     });
 
     it('never expires a live layer', async () => {
-      let now = 0;
-      const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1_000, now: () => now });
+      const { clock, backend } = clockedBackend(0);
       await backend.applyLayerRecord('R', live(1));
-      now = 1_000_000;
+      clock.now = 1_000_000;
       expect(await backend.layerRecords('R')).toEqual([live(1)]);
       expect(await backend.countLayerRecords('R')).toBe(1);
     });
 
     it('drops the removal stamp when the layer is re-created', async () => {
-      let now = 0;
-      const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1_000, now: () => now });
+      const { clock, backend } = clockedBackend(0);
       await backend.applyLayerRecord('R', removal(2));
       await backend.applyLayerRecord('R', live(3));
-      now = 5_000;
+      clock.now = 5_000;
       expect(await backend.layerRecords('R')).toEqual([live(3)]);
       expect(await backend.getLayerRecord('R', 'L1')).toEqual(live(3));
     });
