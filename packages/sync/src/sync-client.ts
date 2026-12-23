@@ -171,7 +171,6 @@ type LocalOp =
   | Extract<SyncOp, { kind: 'clear' }>;
 
 const REMOTE_ORIGIN = 'remote';
-const SNAPSHOT_REQUEST_KEY = 'request-snapshot';
 const utf8 = new TextEncoder();
 /** Envelope, op and ops array wrap each batched op three levels deep. */
 const BATCH_OP_MAX_DEPTH = SYNC_LIMITS.maxFrameJsonDepth - 3;
@@ -613,7 +612,7 @@ export class SyncClient {
     let key: string | SyncOp = op;
     if (op.kind === 'upsert') key = `element:${op.element.id}`;
     else if (op.kind === 'remove') key = `element:${op.id}`;
-    else if (op.kind === 'request-snapshot') key = SNAPSHOT_REQUEST_KEY;
+    else if (op.kind === 'request-snapshot') key = op.kind;
     this.held.delete(key);
     this.held.set(key, op);
     if (key !== op || op.kind === 'clear') return;
