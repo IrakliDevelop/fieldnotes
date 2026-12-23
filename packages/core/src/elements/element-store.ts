@@ -856,6 +856,7 @@ export class ElementStore {
 
   /** @internal A listener-free copy for rehearsing a history step; its spatial index stays empty. */
   fork(): ElementStore {
+    this.refreshRegistry();
     const fork = new ElementStore(this.registry);
     fork.elements = new Map(this.elements);
     fork.hierarchyKnownValid = this.hierarchyKnownValid;

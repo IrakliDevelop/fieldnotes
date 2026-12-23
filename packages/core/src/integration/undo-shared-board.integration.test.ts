@@ -6,8 +6,23 @@ import { createNote, createShape } from '../elements/element-factory';
 import { createFrame } from '../elements/frame-element';
 import { createBoundText } from '../elements/bound-text';
 import type { Viewport } from '../canvas/viewport';
+import type { ElementTypeDefinition, ExtensionElementEnvelope } from '../elements/types';
 
 const remote = { origin: 'remote' };
+
+function gridType(fullCanvas: boolean): ElementTypeDefinition<ExtensionElementEnvelope> {
+  return {
+    type: 'x:grid',
+    legacyTypes: [],
+    decodeLegacy: (raw) => raw as unknown as ExtensionElementEnvelope,
+    validateData: () => true,
+    unwrap: (element) => element,
+    wrap: (element) => element,
+    bounds: (element) => ({ ...element.position, w: 100, h: 100 }),
+    renderMode: 'canvas',
+    fullCanvas,
+  };
+}
 
 function recordEvents(vp: Viewport): string[] {
   const events: string[] = [];
@@ -204,6 +219,36 @@ describe('Integration: undo in a shared board', () => {
 
     expect(vp.layerManager.getLayers()).toEqual(layersBefore);
     expect(vp.store.getById(note.id)).toEqual(noteBefore);
+    expect(events).toEqual([]);
+  });
+
+  it('refuses a redo that a re-registered full-canvas type made invalid, adding no layer', () => {
+    vp.elementRegistry.register(gridType(false));
+    vp.store.add({
+      id: 'grid',
+      type: 'extension',
+      extensionType: 'x:grid',
+      position: { x: 0, y: 0 },
+      index: 'a0',
+      version: 1,
+      locked: false,
+      layerId,
+      data: {},
+    });
+    vp.store.add(createNote({ position: { x: 10, y: 10 }, layerId, parentId: 'grid' }));
+    vp.transaction(() => {
+      const extra = vp.layerManager.createLayer('Extra');
+      vp.store.add(createNote({ position: { x: 0, y: 0 }, layerId: extra.id }));
+    });
+    expect(vp.undo()).toBe(true);
+    vp.elementRegistry.unregister('x:grid');
+    vp.elementRegistry.register(gridType(true));
+    const layersBefore = vp.layerManager.getLayers();
+    const events = recordEvents(vp);
+
+    expect(vp.redo()).toBe(false);
+
+    expect(vp.layerManager.getLayers()).toEqual(layersBefore);
     expect(events).toEqual([]);
   });
 
