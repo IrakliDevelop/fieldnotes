@@ -16,11 +16,11 @@ Roadmap: N40, N41, N42
 - `maxLayersPerRoom` on `createSyncServer` and `SyncHub`, and a `layer-quota` event (`connectionId`, `room`, `count`) for each refused layer.
 - Optional `tombstoneRetentionMs` and `countLayerRecords(room)` on `HubBackend`. A custom backend that expires layer removals, or wraps one that does, must expose `tombstoneRetentionMs`; otherwise a returning client can bring a removed layer back. Without `countLayerRecords` the hub reads all layer records for each new layer.
 - `tombstoneRetentionMs: Infinity` on `createSyncServer` and `MemoryHubBackend` keeps removals forever.
-- The relay's capabilities frame carries `tombstoneRetentionMs` when the backend stores layers and sets it.
+- The relay's capabilities frame carries `tombstoneRetentionMs` when the backend stores layers and sets it to a finite value.
 
 ## Fixed
 
-- A client that stayed open but was offline for about as long as the relay keeps removals no longer brings back a layer someone removed in the meantime. It drops the layer and tells the app through `applyLayer`. Layers created while away are still sent.
+- A client that stayed open but was offline for about as long as the relay keeps removals no longer brings back a layer someone removed in the meantime. It drops the layer and tells the app through `applyLayer`. Layers created while away are still sent. One limit: if a relay that keeps rooms in memory restarted during that absence and someone else has already written to the room, the returning client also drops layers that nobody removed.
 - One member could fill a room with layer data without reaching any limit. Now `maxLayersPerRoom` caps the layers in a room, and layer ops count against `opsPerSecond` and `opBurst`.
 - A throwing `authorize`, `resolveAudience` or `authorizeLayer` now denies that one op: the sender gets a correction, the rest of its batch goes through, and the relay emits an `error` event. Before, the sender kept a change nobody else had, and the rest of its batch was dropped. A rejected promise from an async `resolveAudience` could also stop the process.
 - A record in Redis that the relay could not read blocked clearing the room and any write to that element. The same happened to a valid element whose text contained half of an emoji. Now the room clears and writes to that element go through.
