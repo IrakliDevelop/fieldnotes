@@ -41,9 +41,17 @@ export interface HubBackend {
     write: ElementWrite,
     expected: { version: number; editor?: string } | null,
   ): Promise<{ ok: true } | { ok: false; current: HubRecord | undefined }>;
+  /**
+   * How long a layer removal is kept, in ms; unset means forever. A wrapper around a backend that
+   * expires removals must forward it, or returning clients can bring a removed layer back.
+   */
+  readonly tombstoneRetentionMs?: number;
+  /** Layer records of a room; drops removals older than `tombstoneRetentionMs`. */
   layerRecords?(room: string): Promise<LayerRecord[]>;
   getLayerRecord?(room: string, id: string): Promise<LayerRecord | undefined>;
   applyLayerRecord?(room: string, record: LayerRecord): Promise<void>;
+  /** Live layers plus kept removals of a room. */
+  countLayerRecords?(room: string): Promise<number>;
   getService?<T>(key: ServiceKey<T>): T | undefined;
   /** Live elements of a room, tombstones excluded; required when `maxElementsPerRoom` is finite. */
   countElements?(room: string): Promise<number>;

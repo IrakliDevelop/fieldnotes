@@ -14,6 +14,7 @@ import {
   ELEMENT_MIGRATE_SCRIPT,
   ELEMENT_SNAPSHOT_SCRIPT,
   ELEMENT_WRITE_SCRIPT,
+  FIELD_REPLACE_SCRIPT,
   TOMBSTONE_EXPIRE_SCRIPT,
 } from './element-scripts';
 import { createScriptRunner, type ScriptRunner } from './script-runner';
@@ -39,7 +40,7 @@ export class RedisHubBackend implements HubBackend {
   private readonly expire: ((key: string) => Promise<unknown>) | undefined;
   private readonly pluginRoomKeys: ((roomKey: string) => readonly string[])[] = [];
   private readonly runScript: ScriptRunner;
-  private readonly tombstoneRetentionMs: number;
+  readonly tombstoneRetentionMs: number;
   private readonly migrations = new Map<string, Promise<void>>();
 
   constructor(client: RedisHashClient, options: RedisHubBackendOptions = {}) {
@@ -125,13 +126,11 @@ export class RedisHubBackend implements HubBackend {
 
   async getRecord(room: string, id: string): Promise<HubRecord | undefined> {
     await this.migrate(room);
-    const element = decode(await this.client.hGet(this.key(room), id), isValidElement);
-    if (element) return { kind: 'element', element };
-    const tombstone = decode(
-      await this.client.hGet(this.tombstonesKey(room), id),
-      isStoredTombstone,
-    );
-    return tombstone ? { kind: 'tombstone', tombstone } : undefined;
+    const [element, tombstone] = await Promise.all([
+      this.client.hGet(this.key(room), id),
+      this.client.hGet(this.tombstonesKey(room), id),
+    ]);
+    return decodeRecord(element, tombstone);
   }
 
   async applyElement(
@@ -141,26 +140,41 @@ export class RedisHubBackend implements HubBackend {
   ): Promise<{ ok: true } | { ok: false; current: HubRecord | undefined }> {
     await this.migrate(room);
     const want = expected === null ? '' : JSON.stringify(expected);
-    let args: string[];
-    if (write.kind === 'clear') {
-      args = [
-        'clear',
-        JSON.stringify(Object.fromEntries(write.expected)),
-        ...write.tombstones.flatMap((t) => [t.id, JSON.stringify(t)]),
-      ];
-    } else if (write.kind === 'upsert') {
-      args = ['upsert', write.element.id, want, JSON.stringify(write.element)];
-    } else {
-      args = ['remove', write.tombstone.id, want, JSON.stringify(write.tombstone)];
+    const args = (digest: string | undefined): string[] => {
+      if (write.kind === 'clear') {
+        return [
+          'clear',
+          JSON.stringify(Object.fromEntries(write.expected)),
+          digest ?? '',
+          ...write.tombstones.flatMap((t) => [t.id, JSON.stringify(t)]),
+        ];
+      }
+      const [id, record] =
+        write.kind === 'upsert'
+          ? [write.element.id, write.element]
+          : [write.tombstone.id, write.tombstone];
+      const tail = digest === undefined ? [] : [digest];
+      return [write.kind, id, want, JSON.stringify(record), ...tail];
+    };
+    const run = async (digest?: string) =>
+      writeReply(
+        await this.runScript(ELEMENT_WRITE_SCRIPT, {
+          keys: [this.key(room), this.tombstonesKey(room)],
+          arguments: args(digest),
+        }),
+      );
+    const first = await run();
+    if (first.ok) {
+      await this.touch(room);
+      return { ok: true };
     }
-    const result = await this.runScript(ELEMENT_WRITE_SCRIPT, {
-      keys: [this.key(room), this.tombstonesKey(room)],
-      arguments: args,
-    });
-    if (!Array.isArray(result) || (result[0] !== 0 && result[0] !== 1)) {
-      throw new Error('Redis returned an invalid element write result');
+    // Lua cannot judge records cjson rejects; retry guarded by the digest when ours match.
+    const conflict = readConflict(write, expected, first.state);
+    if (!conflict.matches) return { ok: false, current: conflict.current };
+    const second = await run(first.digest);
+    if (!second.ok) {
+      return { ok: false, current: readConflict(write, expected, second.state).current };
     }
-    if (result[0] === 0) return { ok: false, current: conflictRecord(result[1], result[2]) };
     await this.touch(room);
     return { ok: true };
   }
@@ -202,33 +216,54 @@ export class RedisHubBackend implements HubBackend {
   }
 
   async layerRecords(room: string): Promise<LayerRecord[]> {
-    const map = await this.client.hGetAll(this.layersKey(room));
-    const out: LayerRecord[] = [];
-    for (const value of Object.values(map)) {
-      try {
-        const parsed: unknown = JSON.parse(value);
-        if (isValidLayerRecord(parsed)) out.push(parsed);
-      } catch {
-        // Corrupt fields are isolated from the rest of the layer ledger.
+    const key = this.layersKey(room);
+    const map = await this.client.hGetAll(key);
+    const now = Date.now();
+    const cutoff = now - this.tombstoneRetentionMs;
+    const records: LayerRecord[] = [];
+    const expired: string[] = [];
+    const stamps: string[] = [];
+    for (const [id, raw] of Object.entries(map)) {
+      const stored = decode(raw, isValidLayerRecord);
+      if (!stored) continue;
+      const { removedAt, record } = splitRemovedAt(stored);
+      if (!record.definition) {
+        // Removals stored before stamping existed start their retention now.
+        if (removedAt === undefined) {
+          stamps.push(id, raw, JSON.stringify({ ...record, removedAt: now }));
+        } else if (removedAt < cutoff) {
+          expired.push(id, raw);
+          continue;
+        }
       }
+      records.push(record);
     }
-    return out;
+    await Promise.all([
+      expired.length > 0 &&
+        this.runScript(TOMBSTONE_EXPIRE_SCRIPT, { keys: [key], arguments: expired }),
+      stamps.length > 0 && this.runScript(FIELD_REPLACE_SCRIPT, { keys: [key], arguments: stamps }),
+    ]);
+    return records;
   }
 
   async getLayerRecord(room: string, id: string): Promise<LayerRecord | undefined> {
-    const value = await this.client.hGet(this.layersKey(room), id);
-    if (value == null) return undefined;
-    try {
-      const parsed: unknown = JSON.parse(value);
-      return isValidLayerRecord(parsed) ? parsed : undefined;
-    } catch {
-      return undefined;
-    }
+    const stored = decode(await this.client.hGet(this.layersKey(room), id), isValidLayerRecord);
+    return stored && splitRemovedAt(stored).record;
   }
 
   async applyLayerRecord(room: string, record: LayerRecord): Promise<void> {
-    await this.client.hSet(this.layersKey(room), record.id, JSON.stringify(record));
+    const stored = record.definition ? record : { ...record, removedAt: Date.now() };
+    await this.client.hSet(this.layersKey(room), record.id, JSON.stringify(stored));
     await this.touch(room);
+  }
+
+  async countLayerRecords(room: string): Promise<number> {
+    const count = await this.runScript(ELEMENT_COUNT_SCRIPT, {
+      keys: [this.layersKey(room)],
+      arguments: [],
+    });
+    if (typeof count !== 'number') throw new Error('Redis returned an invalid layer count');
+    return count;
   }
 
   dispose(): void {
@@ -287,8 +322,8 @@ export class RedisHubBackend implements HubBackend {
   }
 }
 
-function decode<T>(raw: string | null | undefined, guard: (value: unknown) => value is T) {
-  if (raw == null) return undefined;
+function decode<T>(raw: unknown, guard: (value: unknown) => value is T) {
+  if (typeof raw !== 'string') return undefined;
   try {
     const parsed: unknown = JSON.parse(raw);
     return guard(parsed) ? parsed : undefined;
@@ -296,6 +331,16 @@ function decode<T>(raw: string | null | undefined, guard: (value: unknown) => va
     // A corrupt field reads as absent, isolated from the rest of the room.
     return undefined;
   }
+}
+
+/** A stored layer record without its `removedAt`, and that stamp when it is a finite number. */
+function splitRemovedAt(stored: LayerRecord & { removedAt?: unknown }): {
+  removedAt: number | undefined;
+  record: LayerRecord;
+} {
+  const { removedAt, ...record } = stored;
+  const stamp = typeof removedAt === 'number' && Number.isFinite(removedAt) ? removedAt : undefined;
+  return { removedAt: stamp, record };
 }
 
 /** A flat HGETALL reply from a script, `[field, value, ...]`, as a record. */
@@ -334,14 +379,47 @@ function isStoredTombstone(value: unknown): value is StoredTombstone {
   );
 }
 
-function conflictRecord(kind: unknown, raw: unknown): HubRecord | undefined {
-  if (typeof raw !== 'string') return undefined;
-  if (kind === 'element') {
-    const element = decode(raw, isValidElement);
-    return element ? { kind: 'element', element } : undefined;
-  }
-  const tombstone = decode(raw, isStoredTombstone);
+/** The element if it decodes, else the tombstone, as `getRecord` reads them. */
+function decodeRecord(elementRaw: unknown, tombstoneRaw: unknown): HubRecord | undefined {
+  const element = decode(elementRaw, isValidElement);
+  if (element) return { kind: 'element', element };
+  const tombstone = decode(tombstoneRaw, isStoredTombstone);
   return tombstone ? { kind: 'tombstone', tombstone } : undefined;
+}
+
+type WriteReply = { ok: true } | { ok: false; digest: string; state: unknown[] };
+
+function writeReply(result: unknown): WriteReply {
+  if (Array.isArray(result) && result[0] === 1) return { ok: true };
+  if (!Array.isArray(result) || result[0] !== 0 || typeof result[1] !== 'string') {
+    throw new Error('Redis returned an invalid element write result');
+  }
+  const state: unknown[] = result.slice(2);
+  return { ok: false, digest: result[1], state };
+}
+
+/** The decoded state of a conflict reply, and whether it is the state `expected` describes. */
+function readConflict(
+  write: ElementWrite,
+  expected: { version: number; editor?: string } | null,
+  state: unknown[],
+): { matches: boolean; current: HubRecord | undefined } {
+  if (write.kind !== 'clear') {
+    const current = decodeRecord(state[0], state[1]);
+    const stamp = current?.kind === 'element' ? current.element : current?.tombstone;
+    if (!stamp) return { matches: expected === null, current };
+    const matches = stamp.version === expected?.version && stamp.editor === expected.editor;
+    return { matches, current };
+  }
+  const elements = decodeElements(fieldsToRecord(state[0]));
+  const stale = elements.find((e) => {
+    const want = write.expected.get(e.id);
+    return want?.version !== e.version || want.editor !== e.editor;
+  });
+  if (stale) return { matches: false, current: { kind: 'element', element: stale } };
+  // Every decoded id is expected, so equal sizes mean equal sets; duplicate fields count once.
+  const matches = new Set(elements.map((e) => e.id)).size === write.expected.size;
+  return { matches, current: undefined };
 }
 
 function safelyDispose(dispose: () => void): void {

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import type { Layer } from '@fieldnotes/core';
 import { LayerLedger } from './layer-ledger';
 import type { LayerRecord } from './protocol';
@@ -100,5 +100,102 @@ describe('LayerLedger', () => {
       .map((r) => r.id)
       .sort();
     expect(ids).toEqual(['layer-a', 'other']);
+  });
+});
+
+describe('LayerLedger relay memory', () => {
+  const R = 1000;
+  const live = (id: string, editor = 'B'): LayerRecord => ({
+    id,
+    version: 1,
+    editor,
+    definition: layerDef({ id }),
+  });
+  const ledgerWithRelayLayers = (...ids: string[]): LayerLedger => {
+    const ledger = new LayerLedger();
+    for (const id of ids) {
+      ledger.applyRemote(live(id));
+      ledger.markRelayRecord(live(id));
+    }
+    return ledger;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('forgets a record the relay had and the snapshot lacks after 0.9 of the retention', () => {
+    const ledger = ledgerWithRelayLayers('gone', 'kept');
+    ledger.recordUpsert(layerDef({ id: 'offline' }), 'A');
+    ledger.noteRelayContact();
+    vi.setSystemTime(900);
+
+    expect(ledger.forgetRemovedWhileAway(new Set(['kept']), R)).toEqual([live('gone')]);
+    expect(ledger.get('gone')).toBeUndefined();
+    expect(ledger.relayHad('gone')).toBe(false);
+    expect(ledger.get('kept')).toEqual(live('kept'));
+    expect(ledger.get('offline')?.version).toBe(1);
+    expect(ledger.applyRemote(live('gone', 'C'))).toBe(true);
+  });
+
+  it('keeps a record the snapshot lacks after an absence shorter than 0.9 of the retention', () => {
+    const ledger = ledgerWithRelayLayers('L');
+    ledger.noteRelayContact();
+    vi.setSystemTime(899);
+
+    expect(ledger.forgetRemovedWhileAway(new Set(), R)).toEqual([]);
+    expect(ledger.get('L')).toEqual(live('L'));
+  });
+
+  it('forgets nothing when it never heard from a relay', () => {
+    const ledger = ledgerWithRelayLayers('L');
+    ledger.recordRemove('old', 'A');
+    vi.setSystemTime(5000);
+
+    expect(ledger.forgetRemovedWhileAway(new Set(), R)).toEqual([]);
+    expect(ledger.get('L')).toEqual(live('L'));
+    expect(ledger.get('old')).toEqual({ id: 'old', version: 1, editor: 'A' });
+  });
+
+  it('drops removals older than the retention and keeps younger ones', () => {
+    const ledger = new LayerLedger();
+    ledger.noteRelayContact();
+    ledger.recordRemove('old', 'A');
+    vi.setSystemTime(500);
+    ledger.applyRemote({ id: 'young', version: 2, editor: 'B' });
+    vi.setSystemTime(1001);
+
+    expect(ledger.forgetRemovedWhileAway(new Set(), R)).toEqual([]);
+    expect(ledger.get('old')).toBeUndefined();
+    expect(ledger.get('young')).toEqual({ id: 'young', version: 2, editor: 'B' });
+  });
+
+  it('keeps a removal older than the retention while the snapshot carries its id', () => {
+    const ledger = new LayerLedger();
+    ledger.noteRelayContact();
+    ledger.recordRemove('old', 'A');
+    vi.setSystemTime(1001);
+
+    expect(ledger.forgetRemovedWhileAway(new Set(['old']), R)).toEqual([]);
+    expect(ledger.get('old')).toEqual({ id: 'old', version: 1, editor: 'A' });
+  });
+
+  it('keeps a create the relay refused and that was re-created while away', () => {
+    const ledger = new LayerLedger();
+    ledger.markRelayRecord(ledger.recordUpsert(layerDef(), 'A'));
+    const refusal: LayerRecord = { id: 'layer-a', version: 1, editor: 'hub' };
+    ledger.applyAuthoritative(refusal);
+    ledger.markRelayRecord(refusal);
+    ledger.noteRelayContact();
+    ledger.recordUpsert(layerDef({ name: 'again' }), 'A');
+    vi.setSystemTime(5000);
+
+    expect(ledger.forgetRemovedWhileAway(new Set(), R)).toEqual([]);
+    expect(ledger.get('layer-a')?.definition?.name).toBe('again');
   });
 });
