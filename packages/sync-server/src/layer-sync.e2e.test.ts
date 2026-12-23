@@ -347,6 +347,12 @@ describe('layer-definition sync (end-to-end)', () => {
       record: { id: 'L', version: 1, editor: 'b' },
       source: 'snapshot',
     });
+    const storeIds = b.received
+      .map((m) => JSON.parse(m) as { op: { kind: string; layerStoreId?: unknown } })
+      .filter(({ op }) => op.kind === 'snapshot')
+      .map(({ op }) => op.layerStoreId);
+    expect(storeIds).toEqual([storeIds[0], storeIds[0]]);
+    expect(storeIds[0]).toEqual(await backend.layerStoreId('R'));
   }, 10000);
 
   it('a client away 8 days re-pushes its layer to a restarted relay that kept only elements', async () => {
@@ -399,6 +405,69 @@ describe('layer-definition sync (end-to-end)', () => {
     await waitFor(() => c.applied.get('L')?.record.definition !== undefined);
     await waitFor(() => snapshots(aReceived) > aSnapshots && snapshots(b.received) > bSnapshots);
     expect(c.store.getById('el-1')).toBeDefined();
+    expect(aApplied.slice(appliedBefore).filter((u) => !u.record.definition)).toEqual([]);
+  }, 10000);
+
+  it('a client away 8 days re-pushes its layer to a restarted relay whose new store got an element first', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    const valid = new Set<string>(['c-token']);
+    const authenticate: Authenticate = ({ req }) => {
+      const url = new URL(req.url ?? '', 'http://x');
+      const token = url.searchParams.get('token');
+      const user = url.searchParams.get('user');
+      if (!token || !user || !valid.has(token)) return null;
+      return { userId: user };
+    };
+    const first = new MemoryHubBackend();
+    const { server, port } = startServer({ backend: first, authenticate });
+
+    let allowMint = true;
+    let mints = 0;
+    const aApplied: RemoteLayerUpdate[] = [];
+    const managed = createManagedSyncConnection({
+      store: new ElementStore(),
+      clientId: 'a',
+      resolveUrl: () => {
+        if (!allowMint) return null;
+        mints += 1;
+        const token = `a-t-${mints}`;
+        valid.add(token);
+        return `ws://127.0.0.1:${port}?room=R&user=a&token=${encodeURIComponent(token)}`;
+      },
+      layers: { applyLayer: (update) => aApplied.push(update) },
+      transportFactory: (url) => {
+        const transport = new WebSocketTransport(url, {
+          WebSocket: QuietWsClient as unknown as typeof WebSocket,
+          reconnectInitialDelayMs: 20,
+          reconnectMaxDelayMs: 50,
+        });
+        transports.push(transport);
+        return transport;
+      },
+      retryInitialDelayMs: 10,
+      retryMaxDelayMs: 50,
+    });
+    connections.push(managed);
+    await waitFor(() => managed.getStatus() === 'live');
+    managed.publishLayerUpsert(layerDef('L'));
+    await waitFor(async () => (await first.getLayerRecord('R', 'L')) !== undefined);
+
+    allowMint = false;
+    valid.delete('a-t-1');
+    await server.close();
+    vi.setSystemTime(Date.now() + 8 * 86_400_000);
+    const appliedBefore = aApplied.length;
+    const backend = new MemoryHubBackend();
+    servers.push(createSyncServer({ port, backend, authenticate }));
+
+    const c = connectPeer(port, 'c', { token: 'c-token' });
+    await waitFor(() => c.received.some((m) => m.includes('"kind":"snapshot"')));
+    c.store.add({ ...createShape({ position: { x: 1, y: 1 }, size: { w: 2, h: 2 } }), id: 'el-1' });
+    await waitFor(async () => (await backend.getRecord('R', 'el-1'))?.kind === 'element');
+
+    allowMint = true;
+    await waitFor(() => c.applied.get('L')?.record.definition !== undefined);
+    expect((await backend.getLayerRecord('R', 'L'))?.definition).toBeDefined();
     expect(aApplied.slice(appliedBefore).filter((u) => !u.record.definition)).toEqual([]);
   }, 10000);
 

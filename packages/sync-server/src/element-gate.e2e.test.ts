@@ -301,7 +301,10 @@ describe('element read gate', () => {
       });
       await write(hub, player, { kind: 'upsert', element: el('p') });
       await write(hub, player, { kind: 'request-snapshot' });
-      return [gm.sent, player.sent, batcher.sent];
+      // Each run's backend draws its own random layer store id.
+      return [gm.sent, player.sent, batcher.sent].map((sent) =>
+        sent.map((m) => m.replace(/"layerStoreId":"[^"]+"/, '"layerStoreId":"id"')),
+      );
     };
 
     const plain = await run([]);
