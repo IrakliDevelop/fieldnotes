@@ -128,6 +128,47 @@ function fogStore(meta: string | undefined, tiles: Record<string, string>) {
 describe('RedisFogBackend snapshot', () => {
   const tile = { generation: 'g', x: 0, y: 0, version: 1, editor: 'dm', data: revealed };
 
+  it('has no snapshot without a meta record, whatever the tiles hash holds', async () => {
+    const { service } = fogStore(undefined, { '0,0': JSON.stringify(tile) });
+    expect(await service.snapshot('R')).toBeUndefined();
+  });
+
+  it.each([
+    ['unparseable', '{"version":1,'],
+    ['not a meta record', JSON.stringify({ version: 0, editor: 'dm' })],
+    [
+      'an invalid definition',
+      JSON.stringify({ version: 1, editor: 'dm', definition: { ...definition, tileCells: 64 } }),
+    ],
+  ])('a corrupt meta record (%s) discloses no stored tile', async (_name, meta) => {
+    const { service } = fogStore(meta, { '0,0': JSON.stringify(tile) });
+    expect(await service.snapshot('R')).toBeUndefined();
+  });
+
+  it('serves no tiles under a meta record without a definition', async () => {
+    const meta = { version: 2, editor: 'dm' };
+    const { service } = fogStore(JSON.stringify(meta), { '0,0': JSON.stringify(tile) });
+    expect(await service.snapshot('R')).toEqual({ meta, tiles: [] });
+  });
+
+  it('skips unparseable, foreign, out-of-bounds, base-fill and non-canonical tiles', async () => {
+    const wide = { ...definition, bounds: { x: 0, y: 0, w: 640, h: 128 } };
+    const meta = { version: 1, editor: 'dm', definition: wide };
+    // Final sextet 'B' leaves padding bits set: base64 that decodes but is not canonical.
+    const nonCanonical = `${revealed.slice(0, -2)}B=`;
+    const valid = { ...tile, x: 4, data: halfRevealed };
+    const { service } = fogStore(JSON.stringify(meta), {
+      '0,0': '{"generation":',
+      '1,0': JSON.stringify({ ...tile, x: 1, generation: 'old' }),
+      '2,0': JSON.stringify({ ...tile, x: 2, data: nonCanonical }),
+      '3,0': JSON.stringify({ ...tile, x: 3, data: fogEncodeBase64(new Uint8Array(2048)) }),
+      '5,0': JSON.stringify({ ...tile, x: 5 }),
+      '0,1': JSON.stringify({ ...tile, y: 1 }),
+      '4,0': JSON.stringify(valid),
+    });
+    expect((await service.snapshot('R'))?.tiles).toEqual([valid]);
+  });
+
   describe('never serves a record filed under another coordinate', () => {
     const meta = { version: 1, editor: 'dm', definition };
     const stored = { ...tile, data: halfRevealed };
@@ -146,5 +187,20 @@ describe('RedisFogBackend snapshot', () => {
       const { service } = fogStore(JSON.stringify(meta), { '1,0': misfiled });
       expect((await service.snapshot('R'))?.tiles).toEqual([]);
     });
+  });
+});
+
+describe('RedisFogBackend applyPatch without a usable definition', () => {
+  const patch = [{ generation: 'g', x: 0, y: 0, version: 1, editor: 'dm', data: revealed }];
+
+  it.each([
+    ['no meta record', undefined],
+    ['a corrupt meta record', 'not json'],
+    ['a meta record without a definition', JSON.stringify({ version: 1, editor: 'dm' })],
+  ])('with %s, runs no script, stores nothing and returns nothing', async (_name, meta) => {
+    const { service, scripts, hashes } = fogStore(meta, {});
+    expect(await service.applyPatch('R', patch)).toEqual({ accepted: [], corrections: [] });
+    expect(scripts).toEqual([]);
+    expect(hashes.get('R:fog:tiles')?.size).toBe(0);
   });
 });
