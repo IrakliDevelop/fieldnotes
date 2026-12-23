@@ -51,8 +51,8 @@ export interface HubBackend {
   getLayerRecord?(room: string, id: string): Promise<LayerRecord | undefined>;
   /**
    * Writes the record atomically unless the stored one is newer by (version, editor); then writes
-   * nothing and resolves to the stored record. A backend resolving to nothing always writes, and
-   * hub instances sharing it can overwrite a newer layer.
+   * nothing and resolves to the stored record. A backend that resolves to nothing must still refuse
+   * older writes atomically to be safe with several relays.
    */
   // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- existing backends return Promise<void>
   applyLayerRecord?(room: string, record: LayerRecord): Promise<LayerRecord | void>;

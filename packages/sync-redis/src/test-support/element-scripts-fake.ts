@@ -131,7 +131,8 @@ export function emulateElementScript(
   if (script === LAYER_WRITE_SCRIPT) {
     const [id = '', expected = '', payload = ''] = options.arguments;
     const current = store.get(options.keys[0] ?? '')?.get(id);
-    if ((current ?? '') !== expected) return [0, current ?? null];
+    const found = current === undefined ? '' : sha1(current);
+    if (found !== expected) return [0, found, current ?? null];
     hash(store, options.keys[0] ?? '').set(id, payload);
     return [1];
   }

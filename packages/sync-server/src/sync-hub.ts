@@ -1297,7 +1297,6 @@ export class SyncHub {
     // A sender who may not read the stored record gets the answer an unknown id gets.
     const hides = (stored: LayerRecord | undefined): boolean =>
       stored?.definition !== undefined && !this.mayReadLayer(conn, stored.definition);
-    const hidden = hides(current);
     const correction = (stored = current): LayerOp =>
       layerRecordToOp(this.layerCorrectionFor(hides(stored) ? undefined : stored, record));
     if (this.authorizeLayer) {
@@ -1314,7 +1313,7 @@ export class SyncHub {
         this.sendToConnection(conn, HUB_FROM, correction());
         return;
       }
-    } else if (hidden) {
+    } else if (hides(current)) {
       this.sendToConnection(conn, HUB_FROM, correction());
       return;
     }

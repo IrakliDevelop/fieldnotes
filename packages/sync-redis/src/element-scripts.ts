@@ -150,13 +150,16 @@ return 1
 `;
 
 /**
- * Layer compare-and-set. KEYS[1] is the room layer hash; ARGV: id, the raw value read ('' = absent),
- * JSON to store. Writes only while the field is unchanged; returns {1} or {0, current raw or nil}.
- * Ordering stays in TypeScript: Lua string comparison differs from JS and cjson rejects valid records.
+ * Layer compare-and-set. KEYS[1] is the room layer hash; ARGV: id, the expected sha1hex of the stored
+ * value ('' = absent), JSON to store. Writes only while the digest matches; returns {1} or
+ * {0, digest ('' when absent), raw or nil}. A digest, not the raw value, because clients decode bytes
+ * that are not UTF-8 lossily. Ordering stays in TypeScript: Lua string comparison differs from JS.
  */
 export const LAYER_WRITE_SCRIPT = `
 local current = redis.call('HGET', KEYS[1], ARGV[1])
-if (current or '') ~= ARGV[2] then return {0, current} end
+local digest = ''
+if current then digest = redis.sha1hex(current) end
+if digest ~= ARGV[2] then return {0, digest, current} end
 redis.call('HSET', KEYS[1], ARGV[1], ARGV[3])
 return {1}
 `;

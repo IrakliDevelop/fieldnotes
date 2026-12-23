@@ -3428,6 +3428,26 @@ describe('layer-definition sync', () => {
     hub.close();
   });
 
+  it('relays without a correction when the backend resolves to a record with the same stamp', async () => {
+    const backend = new MemoryHubBackend();
+    const apply = backend.applyLayerRecord.bind(backend);
+    backend.applyLayerRecord = async (room, record) => {
+      await apply(room, record);
+      return record;
+    };
+    const hub = new SyncHub({ backend });
+    const a = makeConn('A', 'R');
+    const b = makeConn('B', 'R');
+    admit(hub, a);
+    admit(hub, b);
+
+    await hub.handleMessage('A', envelope('clientA', layerUpsert(1, 'clientA')));
+
+    expect(parsed(b)).toEqual([{ from: 'A', op: layerUpsert(1, 'clientA') }]);
+    expect(a.sent).toEqual([]);
+    hub.close();
+  });
+
   function plainLayerBackend(beforeWrite?: (record: LayerRecord) => Promise<void>): HubBackend {
     const layers = new Map<string, LayerRecord>();
     return {

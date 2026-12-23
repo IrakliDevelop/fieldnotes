@@ -695,19 +695,30 @@ describe.skipIf(!redisUrl)('RedisHubBackend elements against a real Redis', () =
       await client().hSet(layersKey(), 'L', JSON.stringify(live('L', 1)));
       const newerRaw = JSON.stringify(newer);
       const inner = hashClient(client());
+      let calls = 0;
       const racing: RedisHashClient = {
         ...inner,
-        hGet: async (key, field) => {
-          const result = await inner.hGet(key, field);
-          await client().hSet(layersKey(), 'L', newerRaw);
-          return result;
+        scriptLoad: undefined,
+        evalSha: undefined,
+        eval: async (script, options) => {
+          const reply = await inner.eval(script, options);
+          if (++calls === 1) await client().hSet(layersKey(), 'L', newerRaw);
+          return reply;
         },
       };
 
       const stored = await new RedisHubBackend(racing, { keyPrefix }).applyLayerRecord('R', older);
 
       expect(stored).toEqual(newer);
+      expect(calls).toBe(2);
       expect(await client().hGet(layersKey(), 'L')).toBe(newerRaw);
+    });
+
+    it('overwrites a stored layer value that is not valid UTF-8', { timeout: 2_000 }, async () => {
+      await client().hSet(layersKey(), 'L', Buffer.from([0x7b, 0xff, 0x7d]));
+
+      expect(await backend().applyLayerRecord('R', live('L', 1))).toBeUndefined();
+      expect(await backend().getLayerRecord('R', 'L')).toEqual(live('L', 1));
     });
 
     it('a hub whose fanout read went stale cannot overwrite a newer layer stored by another hub', async () => {
@@ -733,7 +744,7 @@ describe.skipIf(!redisUrl)('RedisHubBackend elements against a real Redis', () =
       const backendB = new RedisHubBackend(holding, { keyPrefix });
       const applyB = backendB.applyLayerRecord.bind(backendB);
       let staleApplied: (pending: Promise<unknown>) => void = () => undefined;
-      const staleApply = new Promise<Promise<unknown>>((resolve) => {
+      const staleApply = new Promise<unknown>((resolve) => {
         staleApplied = resolve;
       });
       backendB.applyLayerRecord = (room, record) => {
@@ -759,7 +770,7 @@ describe.skipIf(!redisUrl)('RedisHubBackend elements against a real Redis', () =
       await send(2);
       await send(3);
       release();
-      await await staleApply;
+      await staleApply;
 
       expect(JSON.parse((await client().hGet(layersKey(), 'L')) ?? '')).toMatchObject({
         version: 3,

@@ -256,24 +256,22 @@ export class RedisHubBackend implements HubBackend {
   async applyLayerRecord(room: string, record: LayerRecord): Promise<LayerRecord | undefined> {
     const key = this.layersKey(room);
     const stored = record.definition ? record : { ...record, removedAt: Date.now() };
-    let raw = await this.client.hGet(key, record.id);
+    let digest = '';
     for (;;) {
-      // An unreadable value orders as absent but is still matched raw.
-      const current = decode(raw, isValidLayerRecord);
-      if (current && isNewerLayerRecord(current, record)) return splitRemovedAt(current).record;
       const reply = await this.runScript(LAYER_WRITE_SCRIPT, {
         keys: [key],
-        arguments: [record.id, raw ?? '', JSON.stringify(stored)],
+        arguments: [record.id, digest, JSON.stringify(stored)],
       });
-      if (!Array.isArray(reply) || (reply[0] !== 1 && reply[0] !== 0)) {
+      if (Array.isArray(reply) && reply[0] === 1) break;
+      const [status, next, raw]: unknown[] = Array.isArray(reply) ? reply : [];
+      const rawValid = raw === undefined || raw === null || typeof raw === 'string';
+      if (status !== 0 || typeof next !== 'string' || !rawValid) {
         throw new Error('Redis returned an invalid layer write result');
       }
-      if (reply[0] === 1) break;
-      const next: unknown = reply[1];
-      if (next !== undefined && next !== null && typeof next !== 'string') {
-        throw new Error('Redis returned an invalid layer write result');
-      }
-      raw = next ?? null;
+      // An unreadable value orders as absent; each retry means the field changed.
+      const current = decode(raw, isValidLayerRecord);
+      if (current && isNewerLayerRecord(current, record)) return splitRemovedAt(current).record;
+      digest = next;
     }
     await this.touch(room);
   }

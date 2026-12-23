@@ -1290,15 +1290,17 @@ describe('RedisHubBackend layer records', () => {
     const fake = new FakeRedis();
     await fake.hSet(layersKey, 'L', JSON.stringify(record('L', 1)));
     const newer = JSON.stringify(record('L', 3));
-    const hGet = fake.hGet.bind(fake);
-    fake.hGet = async (key, field) => {
-      const result = await hGet(key, field);
-      fake.store.get(layersKey)?.set('L', newer);
-      return result;
+    const evaluate = fake.eval.bind(fake);
+    let calls = 0;
+    fake.eval = async (script, options) => {
+      const reply = await evaluate(script, options);
+      if (++calls === 1) fake.store.get(layersKey)?.set('L', newer);
+      return reply;
     };
     const b = new RedisHubBackend(fake);
 
     expect(await b.applyLayerRecord('R', record('L', 2))).toEqual(record('L', 3));
+    expect(calls).toBe(2);
     expect(fake.store.get(layersKey)?.get('L')).toBe(newer);
   });
 
@@ -1309,6 +1311,24 @@ describe('RedisHubBackend layer records', () => {
 
     expect(await b.applyLayerRecord('R', record('L', 1))).toBeUndefined();
     expect(await b.getLayerRecord('R', 'L')).toEqual(record('L', 1));
+  });
+
+  it('overwrites an unreadable layer value that Redis returns altered', async () => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, 'L', '{\uFFFE}');
+    const lossy = (value: unknown) => (value === '{\uFFFE}' ? '{\uFFFD}' : value);
+    fake.hGet = async () => '{\uFFFD}';
+    const evaluate = fake.eval.bind(fake);
+    let calls = 0;
+    fake.eval = async (script, options) => {
+      if (++calls > 20) throw new Error('the layer write did not settle');
+      const reply = await evaluate(script, options);
+      return Array.isArray(reply) ? reply.map(lossy) : reply;
+    };
+    const b = new RedisHubBackend(fake);
+
+    expect(await b.applyLayerRecord('R', record('L', 1))).toBeUndefined();
+    expect(fake.store.get(layersKey)?.get('L')).toBe(JSON.stringify(record('L', 1)));
   });
 
   it('resolves to nothing when the stored layer record has the same stamp', async () => {
