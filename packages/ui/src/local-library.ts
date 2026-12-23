@@ -66,7 +66,9 @@ export function createLocalLibrary(
 
   // Runs after items, the save and subscribers settle, so a set made from onError is not overwritten.
   const flush = (): void => {
-    for (const [error, reason] of pending.splice(0)) {
+    // One at a time, so a save made from onError can drop the rest.
+    for (let next = pending.shift(); next; next = pending.shift()) {
+      const [error, reason] = next;
       try {
         onError?.(error, reason);
       } catch (thrown) {
@@ -105,7 +107,9 @@ export function createLocalLibrary(
     }
   };
 
-  const save = (list: readonly LibraryItem[]): void => {
+  // `queued` reports came before this set; a successful save makes them stale.
+  const save = (list: readonly LibraryItem[], queued: number): void => {
+    if (noStorage()) return;
     const text = serializeLibrary(list);
     if (
       list.length > MAX_ITEMS ||
@@ -130,6 +134,7 @@ export function createLocalLibrary(
     lastText = text;
     base = list;
     reported.clear();
+    pending.splice(0, queued);
   };
 
   const onStorage = (event: StorageEvent): void => {
@@ -157,10 +162,11 @@ export function createLocalLibrary(
       return items;
     },
     set(next) {
+      const queued = pending.length;
       const mine = uniqueIds(next);
       const merged = pull(mine, readKey(key, lastText, registry));
       items = merged ?? mine;
-      if (merged) save(items);
+      if (merged) save(items, queued);
       for (const listener of [...listeners]) listener(items);
       flush();
     },
@@ -180,8 +186,7 @@ export function createLocalLibrary(
 }
 
 function readKey(key: string, lastText: string | null, registry?: ElementRegistry): Read {
-  // No localStorage at all (SSR) reads as never written.
-  if (!('localStorage' in globalThis)) return { kind: 'absent' };
+  if (noStorage()) return { kind: 'absent' };
   let text: string | null;
   try {
     text = localStorage.getItem(key);
@@ -290,6 +295,15 @@ function freeId(id: string, taken: Set<string>): string {
   const free = `${id}~${n}`;
   taken.add(free);
   return free;
+}
+
+// Server rendering has no localStorage, or an undefined one (Node 25+); silent, unlike a blocked one that throws.
+function noStorage(): boolean {
+  try {
+    return typeof globalThis.localStorage === 'undefined';
+  } catch {
+    return false;
+  }
 }
 
 function toError(value: unknown): Error {

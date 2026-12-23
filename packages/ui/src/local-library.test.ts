@@ -9,6 +9,7 @@ import {
 } from '@fieldnotes/core';
 import type { ExtensionElementEnvelope, LibraryItem } from '@fieldnotes/core';
 import { createLocalLibrary } from './local-library';
+import type { LocalLibrary } from './local-library';
 
 const KEY = 'test-library';
 const SLOT = 'test-library:unreadable';
@@ -436,5 +437,32 @@ describe('createLocalLibrary', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: KEY }));
     }).not.toThrow();
     expect(onError).toHaveBeenCalledWith(expect.any(Error), 'read-failed');
+  });
+
+  it('reports unreadable text that a set copied and then wrote over', () => {
+    const onError = vi.fn();
+    const library = createLocalLibrary(KEY, { onError });
+    localStorage.setItem(KEY, '{junk');
+    library.set([item('a')]);
+    expect(localStorage.getItem(SLOT)).toBe('{junk');
+    expect(onError.mock.calls.map(([, reason]: unknown[]) => reason)).toEqual(['unreadable']);
+  });
+
+  it('drops a queued write-failed once a set made from onError saves', () => {
+    const reasons: string[] = [];
+    const library: LocalLibrary = createLocalLibrary(KEY, {
+      onError: (_, reason) => {
+        reasons.push(reason);
+        if (reason !== 'unreadable') return;
+        localStorage.removeItem(SLOT);
+        library.set(library.items);
+      },
+    });
+    localStorage.setItem(KEY, '{junk');
+    localStorage.setItem(SLOT, 'older junk');
+    library.set([item('a')]);
+    expect(reasons).toEqual(['unreadable']);
+    expect(storedIds()).toEqual(['a']);
+    expect(localStorage.getItem(SLOT)).toBe('{junk');
   });
 });
