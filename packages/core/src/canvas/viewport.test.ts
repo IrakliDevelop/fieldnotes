@@ -2090,6 +2090,43 @@ describe('Viewport', () => {
         viewport.destroy();
       });
 
+      it('moveElementToLayer records nothing for an unknown layer or element', () => {
+        const viewport = new Viewport(container);
+        const shape = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
+        viewport.store.add(shape);
+        const layer = viewport.layerManager.createLayer('extra');
+        viewport.history.clear();
+
+        viewport.moveElementToLayer(shape.id, 'missing-layer');
+        viewport.moveElementToLayer('missing-element', layer.id);
+
+        expect(viewport.history.undoCount).toBe(0);
+        expect(viewport.store.getById(shape.id)?.layerId).toBe(shape.layerId);
+        viewport.destroy();
+      });
+
+      it('moveElementToLayer calls inside a transaction are one undo step', () => {
+        const viewport = new Viewport(container);
+        const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, index: 'a0' });
+        const b = createShape({ position: { x: 20, y: 0 }, size: { w: 10, h: 10 }, index: 'a1' });
+        viewport.store.add(a);
+        viewport.store.add(b);
+        const layer = viewport.layerManager.createLayer('extra');
+        viewport.history.clear();
+
+        viewport.transaction(() => {
+          viewport.moveElementToLayer(a.id, layer.id);
+          viewport.moveElementToLayer(b.id, layer.id);
+        });
+
+        expect(viewport.store.getById(a.id)?.layerId).toBe(layer.id);
+        expect(viewport.history.undoCount).toBe(1);
+        expect(viewport.undo()).toBe(true);
+        expect(viewport.store.getById(a.id)?.layerId).toBe(a.layerId);
+        expect(viewport.store.getById(b.id)?.layerId).toBe(b.layerId);
+        viewport.destroy();
+      });
+
       it('removeElements ignores missing and duplicate ids and records one undo step', () => {
         const viewport = new Viewport(container);
         const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, index: 'a0' });

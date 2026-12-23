@@ -32,7 +32,7 @@ export function injectLayers(): InjectLayersResult {
     layers: computed(() => state().layers),
     activeLayerId: computed(() => state().activeLayerId),
     createLayer: (name) => layers('createLayer').createLayer(name),
-    removeLayer: (id) => layers('removeLayer').removeLayer(id),
+    removeLayer: (id) => requireViewport(viewport, 'removeLayer').removeLayer(id),
     renameLayer: (id, name) => layers('renameLayer').renameLayer(id, name),
     reorderLayer: (id, newOrder) => layers('reorderLayer').reorderLayer(id, newOrder),
     setVisible: (id, visible) => layers('setVisible').setLayerVisible(id, visible),
@@ -40,6 +40,6 @@ export function injectLayers(): InjectLayersResult {
     setOpacity: (id, opacity) => layers('setOpacity').setLayerOpacity(id, opacity),
     setActiveLayer: (id) => layers('setActiveLayer').setActiveLayer(id),
     moveElement: (elementId, layerId) =>
-      layers('moveElement').moveElementToLayer(elementId, layerId),
+      requireViewport(viewport, 'moveElement').moveElementToLayer(elementId, layerId),
   };
 }

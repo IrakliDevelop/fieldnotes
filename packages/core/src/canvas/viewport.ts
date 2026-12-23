@@ -1196,6 +1196,11 @@ export class Viewport {
     this.transaction(() => this.layerManager.removeLayer(id));
   }
 
+  /** Moves an element and its descendants to another layer as one undo step. */
+  moveElementToLayer(elementId: string, layerId: string): void {
+    this.transaction(() => this.layerManager.moveElementToLayer(elementId, layerId));
+  }
+
   registerHtmlRenderer(htmlType: string, factory: (el: HtmlElement) => HTMLElement): void {
     this.html.registerRenderer(htmlType, factory);
   }
