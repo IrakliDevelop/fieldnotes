@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { createNote, createShape } from '@fieldnotes/core';
 import type { ServiceKey } from '@fieldnotes/core';
 import { createCurrentCapabilities, type SyncElement, type SyncOp } from '@fieldnotes/sync';
@@ -271,7 +271,7 @@ describe('createFogServerPlugin over a custom FogBackendService without read', (
 });
 
 describe('server entry import graph', () => {
-  it('reaches no renderer or measure-render module by value import', () => {
+  it('reaches only the listed modules by value import, none of them drawing code', () => {
     const reached = new Set<string>();
     const visit = (path: string): void => {
       if (reached.has(path)) return;
@@ -284,8 +284,20 @@ describe('server entry import graph', () => {
     };
     visit(resolve(__dirname, 'server.ts'));
 
-    expect([...reached].some((path) => path.endsWith('/fog/fog-coverage.ts'))).toBe(true);
-    expect([...reached].filter((path) => /(-renderer|measure-render)\.ts$/.test(path))).toEqual([]);
+    expect([...reached].map((path) => relative(__dirname, path)).sort()).toEqual([
+      'fog/fog-authority.ts',
+      'fog/fog-conceal.ts',
+      'fog/fog-coverage.ts',
+      'fog/fog-ledger.ts',
+      'fog/fog-sync-types.ts',
+      'fog/tile-codec.ts',
+      'fog/types.ts',
+      'movement/movement-record.ts',
+      'movement/movement-types.ts',
+      'server.ts',
+      'sync/fog-backend-service.ts',
+      'template/template-data.ts',
+    ]);
   });
 });
 

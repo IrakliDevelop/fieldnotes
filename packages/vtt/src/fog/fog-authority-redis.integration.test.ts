@@ -1,8 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { Socket } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createScriptRunner } from '@fieldnotes/sync-redis';
-import type { RedisHashClient } from '@fieldnotes/sync-redis';
 import type { AuthorityMutation } from '@fieldnotes/sync';
 import {
   FOG_META_LWW_SCRIPT,
@@ -22,204 +20,10 @@ import type { FogMetaRecord, FogSnapshot, FogTileRecord } from './fog-sync-types
 import { isValidFogMetaRecord } from './fog-sync-types';
 import { FogLedger } from './fog-ledger';
 import { createTileBytes, encodeBase64, setBit } from './tile-codec';
+import { RespClient, deleteKeys, hashClient, text } from '../test-support/resp-client';
 
 const redisUrl = process.env['REDIS_URL'];
-
-type RespValue = string | number | Buffer | null | readonly RespValue[];
-
-interface RespParsed {
-  readonly value: RespValue;
-  readonly cursor: number;
-}
-
-function lineEnd(buffer: Buffer, cursor: number): number {
-  return buffer.indexOf('\r\n', cursor);
-}
-
-function parseResp(buffer: Buffer, cursor = 0): RespParsed | undefined {
-  if (cursor >= buffer.length) return undefined;
-  const prefix = String.fromCharCode(buffer[cursor] as number);
-  const end = lineEnd(buffer, cursor + 1);
-  if (end < 0) return undefined;
-  const header = buffer.subarray(cursor + 1, end).toString('utf8');
-  const body = end + 2;
-  if (prefix === '+') return { value: header, cursor: body };
-  if (prefix === '-') throw new Error(header);
-  if (prefix === ':') return { value: Number(header), cursor: body };
-  if (prefix === '$') {
-    const length = Number(header);
-    if (length === -1) return { value: null, cursor: body };
-    if (!Number.isSafeInteger(length) || length < 0 || buffer.length < body + length + 2) {
-      return undefined;
-    }
-    return { value: buffer.subarray(body, body + length), cursor: body + length + 2 };
-  }
-  if (prefix === '*') {
-    const length = Number(header);
-    if (length === -1) return { value: null, cursor: body };
-    if (!Number.isSafeInteger(length) || length < 0) throw new Error('invalid Redis array');
-    const values: RespValue[] = [];
-    let next = body;
-    for (let index = 0; index < length; index += 1) {
-      const parsed = parseResp(buffer, next);
-      if (!parsed) return undefined;
-      values.push(parsed.value);
-      next = parsed.cursor;
-    }
-    return { value: values, cursor: next };
-  }
-  throw new Error('unsupported Redis response');
-}
-
-function encodeCommand(arguments_: readonly (string | Buffer)[]): Buffer {
-  const chunks: Buffer[] = [Buffer.from(`*${arguments_.length}\r\n`)];
-  for (const argument of arguments_) {
-    const value = typeof argument === 'string' ? Buffer.from(argument) : argument;
-    chunks.push(Buffer.from(`$${value.byteLength}\r\n`), value, Buffer.from('\r\n'));
-  }
-  return Buffer.concat(chunks);
-}
-
-class RespClient {
-  private readonly socket = new Socket();
-  private buffer = Buffer.alloc(0);
-  private readonly pending: {
-    readonly resolve: (value: RespValue) => void;
-    readonly reject: (error: Error) => void;
-  }[] = [];
-  private failure: Error | undefined;
-
-  async connect(urlText: string): Promise<void> {
-    const url = new URL(urlText);
-    if (url.protocol !== 'redis:') throw new Error('integration RESP client requires redis://');
-    const port = url.port.length > 0 ? Number(url.port) : 6379;
-    this.socket.on('data', (chunk: Buffer) => {
-      this.buffer = Buffer.concat([this.buffer, chunk]);
-      this.drain();
-    });
-    this.socket.on('error', (error) => this.fail(error));
-    this.socket.on('close', () => this.fail(new Error('Redis connection closed')));
-    await new Promise<void>((resolve, reject) => {
-      this.socket.once('error', reject);
-      this.socket.connect(port, url.hostname, () => {
-        this.socket.off('error', reject);
-        resolve();
-      });
-    });
-    if (url.password.length > 0) {
-      await this.command(['AUTH', decodeURIComponent(url.password)]);
-    }
-    const database = url.pathname.slice(1);
-    if (database.length > 0 && database !== '0') await this.command(['SELECT', database]);
-  }
-
-  command(arguments_: readonly (string | Buffer)[]): Promise<RespValue> {
-    if (this.failure) return Promise.reject(this.failure);
-    return new Promise((resolve, reject) => {
-      this.pending.push({ resolve, reject });
-      this.socket.write(encodeCommand(arguments_), (error) => {
-        if (error) this.fail(error);
-      });
-    });
-  }
-
-  async close(): Promise<void> {
-    if (this.socket.destroyed) return;
-    await new Promise<void>((resolve) => {
-      this.socket.once('close', resolve);
-      this.socket.end();
-    });
-  }
-
-  destroy(): void {
-    this.socket.destroy();
-  }
-
-  private drain(): void {
-    while (this.pending.length > 0) {
-      let parsed: RespParsed | undefined;
-      try {
-        parsed = parseResp(this.buffer);
-      } catch (error) {
-        const next = this.pending.shift();
-        next?.reject(error instanceof Error ? error : new Error(String(error)));
-        this.buffer = Buffer.alloc(0);
-        continue;
-      }
-      if (!parsed) return;
-      this.buffer = this.buffer.subarray(parsed.cursor);
-      this.pending.shift()?.resolve(parsed.value);
-    }
-  }
-
-  private fail(error: Error): void {
-    this.failure = error;
-    let next = this.pending.shift();
-    while (next) {
-      next.reject(error);
-      next = this.pending.shift();
-    }
-  }
-}
-
-function text(value: RespValue): string {
-  if (typeof value === 'string') return value;
-  if (Buffer.isBuffer(value)) return value.toString('utf8');
-  throw new Error('expected Redis string');
-}
-
-function normalized(value: RespValue): unknown {
-  if (Buffer.isBuffer(value)) return value.toString('utf8');
-  if (Array.isArray(value)) return value.map(normalized);
-  return value;
-}
-
-function hashClient(client: RespClient, onLoad?: (script: string) => void): RedisHashClient {
-  return {
-    hGetAll: async (key) => {
-      const reply = await client.command(['HGETALL', key]);
-      if (!Array.isArray(reply)) throw new Error('invalid HGETALL reply');
-      const result: Record<string, string> = {};
-      for (let index = 0; index + 1 < reply.length; index += 2) {
-        const field = reply[index];
-        const value = reply[index + 1];
-        if (field !== undefined && value !== undefined) result[text(field)] = text(value);
-      }
-      return result;
-    },
-    hGet: async (key, field) => {
-      const reply = await client.command(['HGET', key, field]);
-      return reply === null ? null : text(reply);
-    },
-    hSet: (key, field, value) => client.command(['HSET', key, field, value]),
-    hDel: (key, field) => client.command(['HDEL', key, field]),
-    del: (key) => client.command(['DEL', key]),
-    eval: async (script, options) =>
-      normalized(
-        await client.command([
-          'EVAL',
-          script,
-          String(options.keys.length),
-          ...options.keys,
-          ...options.arguments,
-        ]),
-      ),
-    scriptLoad: async (script) => {
-      onLoad?.(script);
-      return text(await client.command(['SCRIPT', 'LOAD', script]));
-    },
-    evalSha: async (sha, options) =>
-      normalized(
-        await client.command([
-          'EVALSHA',
-          sha,
-          String(options.keys.length),
-          ...options.keys,
-          ...options.arguments,
-        ]),
-      ),
-  };
-}
+const keyPrefix = `fieldnotes-it:${randomUUID()}:`;
 
 const HOST_SOURCE = `local expected_types = {'hash', 'hash', 'hash', 'hash', 'hash', 'hash'}
 for index = 1, #KEYS do
@@ -306,12 +110,12 @@ interface RoomKeys {
 function roomKeys(component: string): RoomKeys {
   const slot = `{${component}}`;
   const all = [
-    `fieldnotes-it:${slot}:fog:meta`,
-    `fieldnotes-it:${slot}:fog:tiles`,
-    `fieldnotes-it:${slot}:authority`,
-    `fieldnotes-it:${slot}:receipt`,
-    `fieldnotes-it:${slot}:outbox`,
-    `fieldnotes-it:${slot}:dedupe`,
+    `${keyPrefix}${slot}:fog:meta`,
+    `${keyPrefix}${slot}:fog:tiles`,
+    `${keyPrefix}${slot}:authority`,
+    `${keyPrefix}${slot}:receipt`,
+    `${keyPrefix}${slot}:outbox`,
+    `${keyPrefix}${slot}:dedupe`,
   ] as const;
   return {
     all,
@@ -331,10 +135,12 @@ describe.skipIf(!redisUrl)('fog authority composition against a real Redis', () 
 
   beforeAll(async () => {
     connection = new RespClient();
-    await connection.connect(redisUrl as string);
+    await connection.connect(redisUrl ?? '');
     loads = [];
     run = createScriptRunner(hashClient(connection, (script) => loads.push(script)));
   });
+
+  afterEach(() => deleteKeys(connection, keyPrefix));
 
   afterAll(async () => {
     if (connection) await connection.close();
@@ -1065,7 +871,7 @@ describe.skipIf(!redisUrl)('fog authority composition against a real Redis', () 
 
   it('surfaces a network failure without a false accepted result', async () => {
     const isolated = new RespClient();
-    await isolated.connect(redisUrl as string);
+    await isolated.connect(redisUrl ?? '');
     const isolatedRun = createScriptRunner(hashClient(isolated));
     isolated.destroy();
     await expect(

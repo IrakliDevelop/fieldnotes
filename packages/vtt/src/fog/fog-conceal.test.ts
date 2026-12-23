@@ -12,11 +12,7 @@ import { FogManager } from './fog-manager';
 import { createTileBytes, decodeBase64, encodeBase64, setBit } from './tile-codec';
 import type { FogTileRecord } from './fog-sync-types';
 import type { FogChangeEvent, FogRegion } from './types';
-
-function getBit(bytes: Uint8Array, col: number, row: number): boolean {
-  const index = row * 128 + col;
-  return (((bytes[index >> 3] ?? 0) >> (7 - (index & 7))) & 1) === 1;
-}
+import { getBit } from '../test-support/get-bit';
 
 const KIND = 'vtt:fog-conceal';
 const BOUNDS = { x: 0, y: 0, w: 256, h: 128 };

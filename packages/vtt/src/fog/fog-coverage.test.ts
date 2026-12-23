@@ -10,11 +10,7 @@ import { isCoveredByFog, isElementCoveredByFog } from './fog-coverage';
 import type { FogSnapshot, FogTileRecord } from './fog-sync-types';
 import { createTileBytes, decodeBase64, encodeBase64, setBit } from './tile-codec';
 import type { FogBase, FogDefinitionV1 } from './types';
-
-function getBit(bytes: Uint8Array, col: number, row: number): boolean {
-  const index = row * 128 + col;
-  return (((bytes[index >> 3] ?? 0) >> (7 - (index & 7))) & 1) === 1;
-}
+import { getBit } from '../test-support/get-bit';
 
 function snap(base: FogBase, tiles: readonly FogTileRecord[] = []): FogSnapshot {
   return {

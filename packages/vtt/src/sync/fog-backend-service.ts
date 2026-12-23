@@ -13,7 +13,11 @@ export interface FogPatchApplyResult {
 
 export interface FogBackendService {
   snapshot(room: string): Promise<FogSnapshot | undefined>;
-  /** Like `snapshot`, but tells a stored fog that cannot be read apart from no fog. */
+  /**
+   * Like `snapshot`, but answers 'unreadable' in two cases: stored settings that cannot be read,
+   * where `snapshot` answers undefined, and a damaged tile on a revealed base, where `snapshot`
+   * still answers with the readable tiles.
+   */
   read?(room: string): Promise<FogSnapshot | 'unreadable' | undefined>;
   applyMeta(room: string, record: FogMetaRecord): Promise<FogApplyResult<FogMetaRecord>>;
   applyTile(room: string, record: FogTileRecord): Promise<FogApplyResult<FogTileRecord>>;

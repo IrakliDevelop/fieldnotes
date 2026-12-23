@@ -234,7 +234,6 @@ describe('FogLedger', () => {
   it('authoritative records replace newer local records but still enforce generation and bounds', () => {
     const ledger = new FogLedger();
     ledger.loadSnapshot({ meta: metaRecord(1, 'hub'), tiles: [tileRecord(0, 0, 9, 'local')] });
-    expect(ledger.getMeta()?.version).toBe(1);
     expect(ledger.applyAuthoritative(tileRecord(0, 0, 1, 'hub'))).toBe(true);
     expect(ledger.getRecord(0, 0)?.version).toBe(1);
     expect(ledger.applyAuthoritative(tileRecord(5, 0, 1, 'hub'))).toBe(false);

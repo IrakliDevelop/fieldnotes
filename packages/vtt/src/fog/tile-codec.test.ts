@@ -16,11 +16,7 @@ import {
 } from './tile-codec';
 import type { FogDefinitionV1, FogStateV1, FogTileV1 } from './types';
 import { FOG_TILE_CELLS, FOG_MAX_TILES } from './types';
-
-function getBit(bytes: Uint8Array, col: number, row: number): boolean {
-  const index = row * 128 + col;
-  return (((bytes[index >> 3] ?? 0) >> (7 - (index & 7))) & 1) === 1;
-}
+import { getBit } from '../test-support/get-bit';
 
 function makeDef(overrides: Partial<FogDefinitionV1> = {}): FogDefinitionV1 {
   return {

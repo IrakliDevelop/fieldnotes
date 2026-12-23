@@ -8,11 +8,7 @@ import { FogTool } from './fog-tool';
 import { decodeBase64, validateFogState } from './tile-codec';
 import type { FogChangeEvent, FogRegion, FogStateV1 } from './types';
 import { createFogClientPlugin } from '../sync';
-
-function getBit(bytes: Uint8Array, col: number, row: number): boolean {
-  const index = row * 128 + col;
-  return (((bytes[index >> 3] ?? 0) >> (7 - (index & 7))) & 1) === 1;
-}
+import { getBit } from '../test-support/get-bit';
 
 const cleanups: (() => void)[] = [];
 

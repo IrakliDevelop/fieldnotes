@@ -3,11 +3,7 @@ import { FogManager } from './fog-manager';
 import type { FogChangeEvent, FogStateV1 } from './types';
 import type { Command } from '@fieldnotes/core';
 import { encodeBase64, createTileBytes, decodeBase64 } from './tile-codec';
-
-function getBit(bytes: Uint8Array, col: number, row: number): boolean {
-  const index = row * 128 + col;
-  return (((bytes[index >> 3] ?? 0) >> (7 - (index & 7))) & 1) === 1;
-}
+import { getBit } from '../test-support/get-bit';
 
 function makeManager(options?: { onCommand?: (cmd: Command) => void }) {
   let genId = 0;

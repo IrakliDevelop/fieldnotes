@@ -1,115 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { Socket } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createShape } from '@fieldnotes/core';
 import { createCurrentCapabilities, type SyncElement, type SyncOp } from '@fieldnotes/sync';
-import { RedisHubBackend, type RedisHashClient } from '@fieldnotes/sync-redis';
+import { RedisHubBackend } from '@fieldnotes/sync-redis';
 import { SyncHub, type Connection } from '@fieldnotes/sync-server';
-import { createFogBackendPlugin } from './redis';
+import { FogBackendServiceKey, createFogBackendPlugin } from './redis';
 import { fogEncodeBase64 } from './index';
 import { createFogServerPlugin } from './server';
+import { RespClient, deleteKeys, hashClient, text } from './test-support/resp-client';
 
 /** Opt-in like the other Redis suites: skipped without `REDIS_URL`. */
 const redisUrl = process.env['REDIS_URL'];
-
-type Reply = string | number | null | Error | Reply[];
-
-/** One RESP reply from `buffer` at `at`, or undefined while it is incomplete. */
-function parse(buffer: Buffer, at: number): { value: Reply; end: number } | undefined {
-  const eol = buffer.indexOf('\r\n', at);
-  if (eol < 0) return undefined;
-  const head = buffer.toString('utf8', at + 1, eol);
-  const body = eol + 2;
-  switch (String.fromCharCode(buffer[at] ?? 0)) {
-    case '+':
-      return { value: head, end: body };
-    case '-':
-      return { value: new Error(head), end: body };
-    case ':':
-      return { value: Number(head), end: body };
-    case '$': {
-      const length = Number(head);
-      if (length < 0) return { value: null, end: body };
-      if (buffer.length < body + length + 2) return undefined;
-      return { value: buffer.toString('utf8', body, body + length), end: body + length + 2 };
-    }
-    case '*': {
-      const values: Reply[] = [];
-      let end = body;
-      for (let i = 0; i < Number(head); i++) {
-        const item = parse(buffer, end);
-        if (!item) return undefined;
-        values.push(item.value);
-        end = item.end;
-      }
-      return { value: values, end };
-    }
-    default:
-      throw new Error(`unsupported RESP reply ${head}`);
-  }
-}
-
-class Resp {
-  private readonly socket = new Socket();
-  private buffer = Buffer.alloc(0);
-  private readonly pending: { resolve: (v: Reply) => void; reject: (e: Error) => void }[] = [];
-
-  async connect(url: string): Promise<void> {
-    const { hostname, port } = new URL(url);
-    this.socket.on('data', (chunk: Buffer) => {
-      this.buffer = Buffer.concat([this.buffer, chunk]);
-      for (let next = parse(this.buffer, 0); next; next = parse(this.buffer, 0)) {
-        this.buffer = this.buffer.subarray(next.end);
-        const waiter = this.pending.shift();
-        if (next.value instanceof Error) waiter?.reject(next.value);
-        else waiter?.resolve(next.value);
-      }
-    });
-    await new Promise<void>((resolve, reject) => {
-      this.socket.once('error', reject);
-      this.socket.connect(Number(port || 6379), hostname, resolve);
-    });
-  }
-
-  command(...args: string[]): Promise<Reply> {
-    const frame = args.map((arg) => `$${Buffer.byteLength(arg)}\r\n${arg}\r\n`).join('');
-    return new Promise((resolve, reject) => {
-      this.pending.push({ resolve, reject });
-      this.socket.write(`*${args.length}\r\n${frame}`);
-    });
-  }
-
-  close(): void {
-    this.socket.destroy();
-  }
-}
-
-function hashClient(redis: Resp): RedisHashClient {
-  const evaluate = (command: string, target: string, keys: string[], args: string[]) =>
-    redis.command(command, target, String(keys.length), ...keys, ...args);
-  return {
-    hGetAll: async (key) => {
-      const reply = await redis.command('HGETALL', key);
-      const hash: Record<string, string> = {};
-      if (!Array.isArray(reply)) return hash;
-      for (let i = 0; i + 1 < reply.length; i += 2) {
-        const [field, value] = [reply[i], reply[i + 1]];
-        if (typeof field === 'string' && typeof value === 'string') hash[field] = value;
-      }
-      return hash;
-    },
-    hGet: async (key, field) => {
-      const reply = await redis.command('HGET', key, field);
-      return typeof reply === 'string' ? reply : null;
-    },
-    hSet: (key, field, value) => redis.command('HSET', key, field, value),
-    hDel: (key, field) => redis.command('HDEL', key, field),
-    del: (key) => redis.command('DEL', key),
-    eval: (script, { keys, arguments: args }) => evaluate('EVAL', script, keys, args),
-    scriptLoad: async (script) => String(await redis.command('SCRIPT', 'LOAD', script)),
-    evalSha: (sha, { keys, arguments: args }) => evaluate('EVALSHA', sha, keys, args),
-  };
-}
 
 interface FakeConn extends Connection {
   readonly sent: string[];
@@ -157,7 +58,7 @@ function servedTiles(conn: FakeConn): string[] | undefined {
 }
 
 describe.skipIf(!redisUrl)('fog server plugin over a real Redis', () => {
-  const redis = new Resp();
+  const redis = new RespClient();
   const hubs: SyncHub[] = [];
   let prefix = '';
 
@@ -170,11 +71,11 @@ describe.skipIf(!redisUrl)('fog server plugin over a real Redis', () => {
 
   afterEach(async () => {
     for (const hub of hubs.splice(0)) hub.close();
-    const keys = await redis.command('KEYS', `${prefix}*`);
-    if (Array.isArray(keys) && keys.length > 0) await redis.command('DEL', ...keys.map(String));
+    await deleteKeys(redis, prefix);
   });
 
-  const writeMeta = (meta: string) => redis.command('HSET', `${prefix}R:fog:meta`, 'current', meta);
+  const writeMeta = (meta: string) =>
+    redis.command(['HSET', `${prefix}R:fog:meta`, 'current', meta]);
 
   async function room(plugin = createFogServerPlugin({ allowAnyWriter: true })) {
     const backend = new RedisHubBackend(hashClient(redis), {
@@ -251,26 +152,31 @@ describe.skipIf(!redisUrl)('fog server plugin over a real Redis', () => {
   );
 
   it.each([
-    ['covered', allRevealed, 'hub: snapshot '],
+    ['covered', allRevealed, 'hub: snapshot far'],
     // The field it sits under is damaged, so a revealed base cannot say what that tile hid.
     ['revealed', allHidden, 'hub: snapshot '],
   ] as const)(
-    'never serves a tile filed under another coordinate on a %s base',
+    'never serves a tile filed under another coordinate on a %s base, but serves its neighbour',
     async (base, data, expected) => {
-      const meta = { version: 1, editor: 'gm', definition: { ...definition, base } };
+      // A third tile column holds the control: `far` sits in tile 2,0.
+      const bounds = { ...definition.bounds, w: 384 };
+      const meta = { version: 1, editor: 'gm', definition: { ...definition, bounds, base } };
       await writeMeta(JSON.stringify(meta));
       // Claims tile 0,0 from the 1,0 field; served, it would flip the base over `inside`.
       const misfiled = { generation: 'g', x: 0, y: 0, version: 1, editor: 'gm', data };
-      await redis.command('HSET', `${prefix}R:fog:tiles`, '1,0', JSON.stringify(misfiled));
+      const control = { ...misfiled, x: 2 };
+      await redis.command(['HSET', `${prefix}R:fog:tiles`, '1,0', JSON.stringify(misfiled)]);
+      await redis.command(['HSET', `${prefix}R:fog:tiles`, '2,0', JSON.stringify(control)]);
       const r = await gmRoom();
       const gm = await r.join('gm', 'gm');
       await r.send(gm, { kind: 'upsert', element: inside });
+      await r.send(gm, { kind: 'upsert', element: shape('far', 300) });
 
       const p1 = await r.join('p1', 'player');
       await r.send(p1, { kind: 'request-snapshot' });
 
       expect(seen(p1).filter((line) => line.startsWith('hub: snapshot'))).toEqual([expected]);
-      expect(servedTiles(p1)).toEqual([]);
+      expect(servedTiles(p1)).toEqual(['2,0']);
     },
   );
 
@@ -278,7 +184,7 @@ describe.skipIf(!redisUrl)('fog server plugin over a real Redis', () => {
     const open = { ...definition, base: 'revealed' as const };
     await writeMeta(JSON.stringify({ version: 1, editor: 'gm', definition: open }));
     // Sits where `beyond` is: skipped on a revealed base, it would reveal what it hid.
-    await redis.command('HSET', `${prefix}R:fog:tiles`, '1,0', '{"generation":');
+    await redis.command(['HSET', `${prefix}R:fog:tiles`, '1,0', '{"generation":']);
     const r = await gmRoom();
     const gm = await r.join('gm', 'gm');
     const p1 = await r.join('p1', 'player');
@@ -296,9 +202,52 @@ describe.skipIf(!redisUrl)('fog server plugin over a real Redis', () => {
     await r.send(gm, { kind: 'fog-meta', record: { version: 2, editor: 'gm', definition: open } });
     await r.flush(gm);
 
-    expect(await redis.command('HEXISTS', `${prefix}R:fog:tiles`, '1,0')).toBe(0);
+    expect(await redis.command(['HEXISTS', `${prefix}R:fog:tiles`, '1,0'])).toBe(0);
     expect(seen(p1)).toEqual(['gm: fog-meta', 'hub: upsert beyond', 'hub: upsert inside']);
     expect(await r.joinedSnapshot('p3', 'player')).toEqual(['hub: snapshot beyond,inside']);
+  });
+
+  it('leaves a tile written after the meta change read the tiles, on the same generation', async () => {
+    await writeMeta(JSON.stringify({ version: 1, editor: 'gm', definition }));
+    const tiles = `${prefix}R:fog:tiles`;
+    const early = { generation: 'g', x: 0, y: 0, version: 1, editor: 'gm', data: allRevealed };
+    await redis.command(['HSET', tiles, '0,0', JSON.stringify(early)]);
+    const firstRow = new Uint8Array(2048);
+    firstRow.fill(0xff, 0, 16);
+    const late = { ...early, version: 2, data: fogEncodeBase64(firstRow) };
+    const added = { ...late, x: 1 };
+    const client = hashClient(redis);
+    // Another relay's patch lands between the caller's read of the tiles and the script.
+    const racing = {
+      ...client,
+      hGetAll: async (key: string) => {
+        const read = await client.hGetAll(key);
+        if (key === tiles) {
+          await redis.command([
+            'HSET',
+            tiles,
+            '0,0',
+            JSON.stringify(late),
+            '1,0',
+            JSON.stringify(added),
+          ]);
+        }
+        return read;
+      },
+    };
+    const backend = new RedisHubBackend(racing, {
+      keyPrefix: prefix,
+      plugins: [createFogBackendPlugin()],
+    });
+    const grown = { ...definition, bounds: { ...definition.bounds, w: 384 } };
+
+    const result = await backend
+      .getService(FogBackendServiceKey)
+      ?.applyMeta('R', { version: 2, editor: 'gm', definition: grown });
+
+    expect(result).toEqual({ accepted: true });
+    expect(JSON.parse(text(await redis.command(['HGET', tiles, '0,0'])))).toEqual(late);
+    expect(JSON.parse(text(await redis.command(['HGET', tiles, '1,0'])))).toEqual(added);
   });
 
   it('finds the Redis fog backend from a separately loaded server plugin', async () => {
@@ -320,7 +269,7 @@ describe.skipIf(!redisUrl)('fog server plugin over a real Redis', () => {
     await first.send(gm, { kind: 'upsert', element: beyond });
 
     const stored = async (key: string, field: string) =>
-      JSON.parse(String(await redis.command('HGET', `${prefix}R:fog:${key}`, field))) as unknown;
+      JSON.parse(text(await redis.command(['HGET', `${prefix}R:fog:${key}`, field]))) as unknown;
     expect(await stored('meta', 'current')).toEqual(record);
     expect(await stored('tiles', '0,0')).toEqual(tile);
 
