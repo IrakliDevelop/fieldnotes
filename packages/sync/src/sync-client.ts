@@ -69,7 +69,8 @@ export interface AuthoritativeSnapshotContext {
 /**
  * Host decision for `localOnly` elements. Ids outside `localOnly` are
  * ignored; an id listed in both sets is preserved. Unlisted elements keep the
- * phase default: kept on `bootstrap`, removed on `reconcile`.
+ * phase default: kept on `bootstrap`, removed on a relay `reconcile`, kept and re-sent on a
+ * peer `reconcile`, since a peer's snapshot holds only its own board.
  */
 export interface LocalOnlyResolution {
   /**
@@ -129,7 +130,8 @@ export interface SyncClientOptions {
    * client, before the merge/reconcile mutates the store, so hosts own
    * bootstrap/reconcile semantics without observing raw frames or deferring
    * work to timers. A throwing hook falls back to the phase defaults and
-   * never wedges the resync state machine.
+   * never wedges the resync state machine. By default a `reconcile` snapshot
+   * from a peer rather than the relay keeps and re-sends local-only elements.
    */
   resolveLocalOnly?: ResolveLocalOnly;
   /**
@@ -214,8 +216,10 @@ export class SyncClient {
   private readonly localCapabilities: SyncCapabilities;
   private readonly capabilityQueueLimit: number;
   private handshake: CapabilityHandshake<SyncOp>;
-  /** Peers already answered with our capabilities during the current handshake. */
+  /** (sender, session) pairs already answered with our capabilities during the current handshake. */
   private readonly acknowledgedPeers = new Set<string>();
+  /** Tells peers this handshake apart from an earlier one under the same clientId. */
+  private session = '';
   private pluginCleanups: (() => void)[] = [];
   private unsubscribers: (() => void)[] = [];
   private started = false;
@@ -288,6 +292,8 @@ export class SyncClient {
     // A reconcile-first client resumes an already-synced store, so its first
     // snapshot IS a resync: shield local ops made before it arrives.
     if (this.joined) this.resyncPending = true;
+    this.touchedDuringResync.clear();
+    this.clearedBeforeSnapshot = false;
     this.liveVersions.clear();
     for (const element of this.store.getAll()) this.trackLive(element);
     this.unsubscribers = [
@@ -666,6 +672,7 @@ export class SyncClient {
     this.handshake = new CapabilityHandshake<SyncOp>(this.capabilityQueueLimit);
     this.batchingPeer = false;
     this.acknowledgedPeers.clear();
+    this.session = randomId();
     // The hub has not seen held edits yet, so shield them from the reconcile snapshot that precedes them.
     if (this.resyncPending) {
       for (const op of this.held.values()) {
@@ -676,7 +683,7 @@ export class SyncClient {
     this.transport.send(
       JSON.stringify({
         from: this.clientId,
-        op: { kind: 'capabilities', capabilities: this.localCapabilities },
+        op: { kind: 'capabilities', capabilities: this.localCapabilities, session: this.session },
       }),
     );
   }
@@ -860,14 +867,19 @@ export class SyncClient {
         this.clearHeld();
       }
       this.handshake.receive(env.op.capabilities);
-      // Answer each peer once per handshake: a late joiner on a shared bus
-      // still learns our capabilities, while a reply to our own reply stops.
-      if (!this.acknowledgedPeers.has(env.from)) {
-        this.acknowledgedPeers.add(env.from);
+      // Answer each peer handshake once per own handshake: a late joiner or a restart under the
+      // same id still learns our capabilities, while a reply to our own reply stops.
+      const pair = JSON.stringify([env.from, env.op.session]);
+      if (!this.acknowledgedPeers.has(pair)) {
+        this.acknowledgedPeers.add(pair);
         this.transport.send(
           JSON.stringify({
             from: this.clientId,
-            op: { kind: 'capabilities', capabilities: this.localCapabilities },
+            op: {
+              kind: 'capabilities',
+              capabilities: this.localCapabilities,
+              session: this.session,
+            },
           }),
         );
       }
@@ -919,6 +931,7 @@ export class SyncClient {
         phase,
         runtimeElements,
         roomTombstones,
+        env.from === HUB_FROM,
       );
       this.joined = true;
       this.resyncPending = false; // TD-1: finalize after ANY snapshot (merge OR reconcile)
@@ -1064,6 +1077,7 @@ export class SyncClient {
     phase: AuthoritativeSnapshotPhase,
     snapshot: CanvasElement[],
     roomTombstones: ReadonlyMap<string, Tombstone>,
+    fromHub: boolean,
   ): { pushed: string[]; unseenRemoves: Tombstone[] } {
     const snapshotIds = new Set(snapshot.map((e) => e.id));
     const localOnly: LocalOnlyElement[] = [];
@@ -1095,6 +1109,11 @@ export class SyncClient {
     for (const entry of localOnly) {
       const id = entry.element.id;
       if (preserve.has(id)) continue;
+      // A peer's snapshot holds only its own board, so lacking an element is no deletion.
+      if (phase === 'reconcile' && !fromHub && !discard.has(id)) {
+        preserve.add(id);
+        continue;
+      }
       if (phase === 'reconcile' || discard.has(id)) {
         // deleted-while-away (reconcile default) or host-discarded — no re-broadcast
         this.store.remove(id, { origin: REMOTE_ORIGIN });

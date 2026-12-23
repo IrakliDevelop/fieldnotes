@@ -126,7 +126,8 @@ type NonElementSyncOp =
   | { kind: 'request-snapshot' }
   | { kind: 'presence'; data: unknown }
   | { kind: 'presence-leave' }
-  | { kind: 'capabilities'; capabilities: SyncCapabilities }
+  // Outside `capabilities`: the relay disconnects a peer whose capabilities hash changes.
+  | { kind: 'capabilities'; capabilities: SyncCapabilities; session?: string }
   | { kind: 'layer-upsert'; layer: Layer; version: number; editor: string }
   | { kind: 'layer-remove'; id: string; version: number; editor: string }
   | { kind: 'fog-meta'; record: FogMetaRecord }
@@ -440,8 +441,14 @@ export function isValidEnvelope(env: unknown): env is SyncEnvelope {
     case 'presence':
     case 'presence-leave':
       return true;
-    case 'capabilities':
-      return isValidCapabilities((op as Record<string, unknown>)['capabilities']);
+    case 'capabilities': {
+      const caps = op as Record<string, unknown>;
+      const session = caps['session'];
+      return (
+        isValidCapabilities(caps['capabilities']) &&
+        (session === undefined || (typeof session === 'string' && session.length <= maxIdLength))
+      );
+    }
     case 'snapshot':
       return (
         typeof op.to === 'string' &&

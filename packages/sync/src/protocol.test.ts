@@ -431,6 +431,21 @@ describe('isValidEnvelope', () => {
     );
   });
 
+  it.each([
+    ['missing', {}, true],
+    ['a string', { session: 's-1' }, true],
+    ['an empty string', { session: '' }, true],
+    ['a string at the id limit', { session: 'x'.repeat(256) }, true],
+    ['a number', { session: 7 }, false],
+    ['null', { session: null }, false],
+    ['a string over the id limit', { session: 'x'.repeat(257) }, false],
+  ])('validates a capabilities session that is %s', (_name, extra, expected) => {
+    const capabilities = { protocolVersion: 3, extensionKinds: [], elementEnvelope: true };
+    expect(
+      isValidEnvelope({ from: 'A', op: { kind: 'capabilities', capabilities, ...extra } }),
+    ).toBe(expected);
+  });
+
   it('accepts snapshot by shape only (even with a bad element inside)', () => {
     expect(isValidEnvelope({ from: 'A', op: { kind: 'snapshot', to: 'B', elements: [{}] } })).toBe(
       true,
