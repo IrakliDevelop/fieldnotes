@@ -2037,6 +2037,63 @@ describe('SelectTool', () => {
         expect.fail('arrow missing');
       }
     });
+
+    it('returns false and moves nothing when the layer is locked after selecting', () => {
+      const tool = new SelectTool();
+      const lockedLayers = new Set<string>();
+      const ctx = makeCtx({ isLayerLocked: (id) => lockedLayers.has(id) });
+      const note = createNote({ position: { x: 100, y: 100 }, layerId: 'layer-a' });
+      ctx.store.add(note);
+      tool.onActivate(ctx);
+      tool.setSelection([note.id]);
+      lockedLayers.add('layer-a');
+
+      expect(tool.nudgeSelection(10, 0, ctx)).toBe(false);
+      expect(ctx.store.getById(note.id)?.position).toEqual({ x: 100, y: 100 });
+    });
+  });
+
+  describe('SelectTool.moveElements', () => {
+    it('moves a frame with its children and reanchors an outside bound arrow', () => {
+      const ctx = makeCtx();
+      const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 120, h: 90 } });
+      const child = createNote({
+        position: { x: 20, y: 20 },
+        size: { w: 40, h: 20 },
+        parentId: frame.id,
+      });
+      const arrow = createArrow({ from: { x: 300, y: 300 }, to: { x: 40, y: 30 } });
+      arrow.toBinding = { elementId: child.id };
+      ctx.store.add(frame);
+      ctx.store.add(child);
+      ctx.store.add(arrow);
+
+      expect(SelectTool.moveElements([frame.id], 10, 5, ctx)).toBe(true);
+      expect(ctx.store.getById(frame.id)?.position).toEqual({ x: 10, y: 5 });
+      expect(ctx.store.getById(child.id)?.position).toEqual({ x: 30, y: 25 });
+      expect(ctx.store.getById(arrow.id)).toMatchObject({
+        from: { x: 300, y: 300 },
+        to: { x: 50, y: 35 },
+      });
+    });
+
+    it('returns false and moves nothing for a locked element', () => {
+      const ctx = makeCtx();
+      const note = createNote({ position: { x: 100, y: 100 }, locked: true });
+      ctx.store.add(note);
+
+      expect(SelectTool.moveElements([note.id], 10, 0, ctx)).toBe(false);
+      expect(ctx.store.getById(note.id)?.position).toEqual({ x: 100, y: 100 });
+    });
+
+    it('returns false and moves nothing for an element on a locked layer', () => {
+      const ctx = makeCtx({ isLayerLocked: (id) => id === 'locked-layer' });
+      const note = createNote({ position: { x: 100, y: 100 }, layerId: 'locked-layer' });
+      ctx.store.add(note);
+
+      expect(SelectTool.moveElements([note.id], 10, 0, ctx)).toBe(false);
+      expect(ctx.store.getById(note.id)?.position).toEqual({ x: 100, y: 100 });
+    });
   });
 
   describe('fitNoteHeight on resize commit', () => {
