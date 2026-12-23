@@ -101,6 +101,14 @@ describe('LayerLedger', () => {
       .sort();
     expect(ids).toEqual(['layer-a', 'other']);
   });
+
+  it('swapLayerStoreId stores the new id and returns the previous one', () => {
+    const ledger = new LayerLedger();
+    expect(ledger.swapLayerStoreId('s1')).toBeUndefined();
+    expect(ledger.swapLayerStoreId('s2')).toBe('s1');
+    expect(ledger.swapLayerStoreId(undefined)).toBe('s2');
+    expect(ledger.swapLayerStoreId('s3')).toBeUndefined();
+  });
 });
 
 describe('LayerLedger relay memory', () => {
