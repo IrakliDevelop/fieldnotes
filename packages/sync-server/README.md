@@ -898,9 +898,9 @@ viewers who could read the layer.
   read must have an audience that viewer cannot read, or the viewer receives the element without
   its layer.
 - **Pair it with `authorizeLayer`.** Deny a write to a layer the writer cannot read. Without an
-  `authorizeLayer` hook the hub refuses such a write itself. With one that allows it, a
-  player who guesses a hidden layer's id can learn whether it exists from the hub's answer to a
-  stale upsert.
+  `authorizeLayer` hook the hub refuses such a write itself, but it accepts a write to an unused id,
+  so a player who guesses a hidden layer's id can still learn that it exists. With a hook that
+  allows the write, the hub's answer to a stale upsert tells the same.
 - **Client side.** A viewer that loses a layer gets a `layer-remove`. The client's `applyLayer`
   should call `removeLayerDirect` for it; `removeLayer` moves that layer's elements to another layer
   and emits local edits that sync back to the room.
