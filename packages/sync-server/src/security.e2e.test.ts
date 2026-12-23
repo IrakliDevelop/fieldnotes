@@ -5,6 +5,8 @@ import { createServer, type IncomingMessage } from 'http';
 import { createImage } from '@fieldnotes/core';
 import { createCurrentCapabilities } from '@fieldnotes/sync';
 import { createSyncServer, type CreateSyncServerOptions } from './create-sync-server';
+import { MemoryHubBackend } from './memory-hub-backend';
+import { v2Shape } from './test-support/v2-ops';
 
 type Server = ReturnType<typeof createSyncServer>;
 
@@ -278,6 +280,47 @@ describe('sync-server connection hardening (end-to-end)', () => {
       ]);
       expect(peerFrames.join('')).not.toContain(src);
     });
+  });
+
+  it('keeps a socket open after a throwing authorize and stores its next op', async () => {
+    const backend = new MemoryHubBackend();
+    const errors: string[] = [];
+    const { port } = startServer({
+      authenticate: () => ({ userId: 'u1' }),
+      authorize: ({ op }) => {
+        if (op.kind === 'upsert' && op.element.id === 'bad') throw new Error('policy down');
+        return true;
+      },
+      backend,
+      onEvent: (event) => {
+        if (event.type === 'error') errors.push(event.where);
+      },
+    });
+    const frames: string[] = [];
+    const socket = new WsClient(`ws://127.0.0.1:${port}?room=R`);
+    rawSockets.push(socket);
+    socket.on('message', (data) => frames.push(String(data)));
+    await new Promise<void>((resolve) => socket.once('open', () => resolve()));
+    const capabilities = createCurrentCapabilities([]);
+    socket.send(JSON.stringify({ from: 'c', op: { kind: 'capabilities', capabilities } }));
+    await waitFor(() => frames.length > 0);
+    frames.length = 0;
+    const shape = (id: string) => ({
+      ...v2Shape({ position: { x: 0, y: 0 }, size: { w: 1, h: 1 } }),
+      id,
+    });
+
+    socket.send(JSON.stringify({ from: 'c', op: { kind: 'upsert', element: shape('bad') } }));
+    await waitFor(() => frames.length > 0);
+    socket.send(JSON.stringify({ from: 'c', op: { kind: 'upsert', element: shape('good') } }));
+    await waitFor(async () => (await backend.getRecord('R', 'good')) !== undefined);
+
+    expect(frames.map((frame) => JSON.parse(frame) as unknown)).toEqual([
+      { from: 'hub', op: { kind: 'remove', id: 'bad', version: 1, editor: 'hub' } },
+    ]);
+    expect(errors).toEqual(['authorize']);
+    expect(socket.readyState).toBe(WsClient.OPEN);
+    expect(await backend.getRecord('R', 'bad')).toBeUndefined();
   });
 
   describe('room names (S1)', () => {

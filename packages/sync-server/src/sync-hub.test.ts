@@ -2124,8 +2124,9 @@ describe('read filtering (canRead)', () => {
     expect(received[1]).not.toContain('dm-user');
   });
 
-  it('rejects an upsert whose resolveAudience returns a promise', async () => {
+  it('denies an upsert whose resolveAudience returns a promise', async () => {
     const backend = new MemoryHubBackend();
+    const errors: unknown[] = [];
     const hub = new SyncHub({
       ...trustClients,
       backend,
@@ -2133,13 +2134,20 @@ describe('read filtering (canRead)', () => {
       canReadLayer: () => true,
       canRead,
       resolveAudience: (async () => 'dm') as unknown as ResolveAudience,
+      onEvent: (event) => {
+        if (event.type === 'error') errors.push(event.error);
+      },
     });
     const player = admit(hub, conn('pl', 'R', 'player'));
-    admit(hub, conn('dm', 'R', 'dm'));
+    const dm = admit(hub, conn('dm', 'R', 'dm'));
 
-    await expect(hub.handleMessage('dm', upsertMsg('cdm', 'secret'))).rejects.toThrow(TypeError);
+    await hub.handleMessage('dm', upsertMsg('cdm', 'secret'));
 
     expect(player.sent).toEqual([]);
+    expect(dm.sent.map((m) => JSON.parse(m) as unknown)).toEqual([
+      { from: 'hub', op: { kind: 'remove', id: 'secret', version: 1, editor: 'hub' } },
+    ]);
+    expect(errors).toEqual([expect.any(TypeError)]);
     expect(await storedElement(backend, 'R', 'secret')).toBeUndefined();
   });
 
@@ -6447,6 +6455,300 @@ describe('plugin op filter', () => {
 
     expect(ops(peer)).toEqual([op]);
     expect(player.sent).toEqual([]);
+    hub.close();
+  });
+});
+
+describe('a throwing write hook denies its op', () => {
+  const batching = { ...createCurrentCapabilities([]), opBatching: 1 as const };
+  const canRead = ({ role, audience }: { role?: string; audience: string | undefined }): boolean =>
+    audience !== 'dm' || role === 'dm';
+  const canReadLayer: CanReadLayer = ({ role, layer }) =>
+    role === 'dm' || layer.name !== 'DM Secret';
+  const shape = (id: string, version = 1, extra: Partial<SyncElement> = {}): SyncElement => ({
+    ...v2Shape({ position: { x: version, y: 0 }, size: { w: 1, h: 1 } }),
+    id,
+    version,
+    ...extra,
+  });
+  const up = (element: SyncElement): BatchOp => ({ kind: 'upsert', element });
+  const frames = (c: FakeConn): unknown[] => c.sent.map((m) => JSON.parse(m) as unknown);
+  const boom = new Error('hook failed');
+  const fail = (how: 'throws' | 'rejects'): Promise<boolean> => {
+    if (how === 'throws') throw boom;
+    return Promise.reject(boom);
+  };
+  const layerDef = (id: string, name: string): Layer => ({
+    id,
+    name,
+    visible: true,
+    locked: false,
+    order: 0,
+    opacity: 1,
+  });
+  const layerUpsert = (id: string, name: string, version: number, editor: string): SyncOp => ({
+    kind: 'layer-upsert',
+    layer: layerDef(id, name),
+    version,
+    editor,
+  });
+  const secret = shape('secret', 1, { audience: 'dm', ownerId: 'dm-owner', fillColor: '#c0ffee' });
+
+  function room(options: SyncHubOptions) {
+    const backend = new MemoryHubBackend();
+    const fanout = new InMemoryHubFanout();
+    const published: { op: SyncOp }[] = [];
+    fanout.subscribe((payload) => published.push(JSON.parse(payload) as { op: SyncOp }));
+    const errors: { where: string; error: unknown }[] = [];
+    const hub = new SyncHub({
+      backend,
+      fanout,
+      onEvent: (event) => {
+        if (event.type === 'error') errors.push({ where: event.where, error: event.error });
+      },
+      ...options,
+    });
+    const sender = admit(hub, { ...makeConn('S', 'R'), userId: 'S', role: 'player' }, batching);
+    const peer = admit(hub, { ...makeConn('P', 'R'), userId: 'P', role: 'dm' }, batching);
+    return { hub, backend, published, errors, sender, peer };
+  }
+
+  const readFiltered = {
+    canRead,
+    canReadLayer,
+    resolvePresenceAudience: () => undefined,
+  } satisfies SyncHubOptions;
+
+  it.each([
+    ['throws', false],
+    ['throws', true],
+    ['rejects', false],
+    ['rejects', true],
+  ] as const)(
+    'an authorize that %s denies only its op of a batch (stored before: %s)',
+    async (how, existing) => {
+      const { hub, backend, published, errors, sender, peer } = room({
+        authorize: ({ op }) => (op.kind === 'upsert' && op.element.id === 'bad' ? fail(how) : true),
+      });
+      const stored = shape('bad', 1, { ownerId: 'O' });
+      if (existing) await backend.applyElement('R', { kind: 'upsert', element: stored }, null);
+
+      await expect(
+        hub.handleMessage(
+          'S',
+          envelope('S', {
+            kind: 'batch',
+            ops: [up(shape('a')), up(shape('bad', 2)), up(shape('b'))],
+          }),
+        ),
+      ).resolves.toBeUndefined();
+
+      expect(await storedElement(backend, 'R', 'a')).toEqual(shape('a', 1, { ownerId: 'S' }));
+      expect(await storedElement(backend, 'R', 'b')).toEqual(shape('b', 1, { ownerId: 'S' }));
+      expect(await storedElement(backend, 'R', 'bad')).toEqual(existing ? stored : undefined);
+      expect(frames(peer)).toEqual([
+        { from: 'S', op: { kind: 'batch', ops: [up(shape('a')), up(shape('b'))] } },
+      ]);
+      expect(published.map(({ op }) => (op.kind === 'upsert' ? op.element.id : op.kind))).toEqual([
+        'a',
+        'b',
+      ]);
+      expect(frames(sender)).toEqual([
+        {
+          from: 'hub',
+          op: existing
+            ? { kind: 'upsert', element: publicView(stored) }
+            : { kind: 'remove', id: 'bad', version: 2, editor: 'hub' },
+        },
+      ]);
+      expect(errors).toEqual([{ where: 'authorize', error: boom }]);
+      hub.close();
+    },
+  );
+
+  it.each([
+    ['throws', () => boom, false],
+    ['returns a promise', () => expect.any(TypeError), true],
+    ['returns a rejecting promise', () => expect.any(TypeError), false],
+  ] as const)(
+    'a resolveAudience that %s denies only its op of a batch',
+    async (how, expectedError, resolves) => {
+      const unhandled: unknown[] = [];
+      const onUnhandled = (reason: unknown): void => {
+        unhandled.push(reason);
+      };
+      process.on('unhandledRejection', onUnhandled);
+      const resolveAudience = (({ element }: { element: SyncElement }) => {
+        if (element.id !== 'bad') return element.audience;
+        if (how === 'throws') throw boom;
+        return resolves ? Promise.resolve('dm') : Promise.reject(boom);
+      }) as unknown as ResolveAudience;
+      const { hub, backend, published, errors, sender, peer } = room({
+        authorize: () => true,
+        resolveAudience,
+      });
+
+      await expect(
+        hub.handleMessage(
+          'S',
+          envelope('S', {
+            kind: 'batch',
+            ops: [up(shape('a')), up(shape('bad', 2)), up(shape('b'))],
+          }),
+        ),
+      ).resolves.toBeUndefined();
+      await new Promise((resolve) => setImmediate(resolve));
+      process.off('unhandledRejection', onUnhandled);
+
+      expect(unhandled).toEqual([]);
+      expect(await storedElement(backend, 'R', 'bad')).toBeUndefined();
+      expect(await storedElement(backend, 'R', 'b')).toEqual(shape('b', 1, { ownerId: 'S' }));
+      expect(frames(peer)).toEqual([
+        { from: 'S', op: { kind: 'batch', ops: [up(shape('a')), up(shape('b'))] } },
+      ]);
+      expect(published).toHaveLength(2);
+      expect(frames(sender)).toEqual([
+        { from: 'hub', op: { kind: 'remove', id: 'bad', version: 2, editor: 'hub' } },
+      ]);
+      expect(errors).toEqual([{ where: 'resolveAudience', error: expectedError() }]);
+      hub.close();
+    },
+  );
+
+  it.each([
+    ['authorize', { authorize: () => fail('throws'), resolveAudience: () => undefined }],
+    [
+      'resolveAudience',
+      {
+        authorize: () => true,
+        resolveAudience: () => {
+          throw boom;
+        },
+      },
+    ],
+  ] as const)(
+    'a throwing %s answers an element the sender cannot read with a bare remove',
+    async (where, hooks) => {
+      const { hub, backend, errors, sender } = room({ ...readFiltered, ...hooks });
+      await backend.applyElement('R', { kind: 'upsert', element: secret }, null);
+
+      await hub.handleMessage('S', envelope('S', { kind: 'upsert', element: shape('secret', 2) }));
+
+      expect(frames(sender)).toEqual([
+        { from: 'hub', op: { kind: 'remove', id: 'secret', version: 1, editor: 'hub' } },
+      ]);
+      const raw = sender.sent.join('');
+      expect(raw).not.toContain('#c0ffee');
+      expect(raw).not.toContain('"audience"');
+      expect(raw).not.toContain('dm-owner');
+      expect(await storedElement(backend, 'R', 'secret')).toEqual(secret);
+      expect(errors).toEqual([{ where, error: boom }]);
+      hub.close();
+    },
+  );
+
+  it.each(['throws', 'rejects'] as const)(
+    'an authorize that %s keeps a removed element and a cleared room',
+    async (how) => {
+      const { hub, backend, published, errors, sender, peer } = room({
+        ...readFiltered,
+        ...trustClients,
+        authorize: () => fail(how),
+      });
+      const kept = shape('kept', 1, { ownerId: 'O' });
+      await backend.applyElement('R', { kind: 'upsert', element: kept }, null);
+      await backend.applyElement('R', { kind: 'upsert', element: secret }, null);
+
+      await hub.handleMessage('S', envelope('S', v2Remove('kept')));
+      await expect(
+        hub.handleMessage('S', envelope('S-clear', { kind: 'clear' })),
+      ).resolves.toBeUndefined();
+
+      expect((await backend.snapshot('R')).elements).toEqual([kept, secret]);
+      expect(frames(sender)).toEqual([
+        { from: 'hub', op: { kind: 'upsert', element: publicView(kept) } },
+        { from: 'hub', op: { kind: 'snapshot', to: 'S-clear', elements: [publicView(kept)] } },
+      ]);
+      expect(peer.sent).toEqual([]);
+      expect(published).toEqual([]);
+      expect(errors).toEqual([
+        { where: 'authorize', error: boom },
+        { where: 'authorize', error: boom },
+      ]);
+      hub.close();
+    },
+  );
+
+  it.each(['throws', 'rejects'] as const)(
+    'an authorizeLayer that %s stores, publishes and relays nothing and corrects the sender',
+    async (how) => {
+      const { hub, backend, published, errors, sender, peer } = room({
+        canReadLayer,
+        authorizeLayer: () => fail(how),
+      });
+      const open = { id: 'L1', version: 1, editor: 'dm', definition: layerDef('L1', 'Open') };
+      const hidden = {
+        id: 'L2',
+        version: 1,
+        editor: 'dm',
+        definition: layerDef('L2', 'DM Secret'),
+      };
+      await backend.applyLayerRecord('R', open);
+      await backend.applyLayerRecord('R', hidden);
+      const fresh = room({ canReadLayer, authorizeLayer: () => fail(how) });
+
+      await hub.handleMessage('S', envelope('S', layerUpsert('L1', 'Mine', 2, 'S')));
+      await hub.handleMessage('S', envelope('S', layerUpsert('L9', 'New', 1, 'S')));
+      await expect(
+        hub.handleMessage('S', envelope('S', layerUpsert('L2', 'Mine', 5, 'S'))),
+      ).resolves.toBeUndefined();
+      await fresh.hub.handleMessage('S', envelope('S', layerUpsert('L2', 'Mine', 5, 'S')));
+
+      expect(frames(sender)).toEqual([
+        { from: 'hub', op: layerUpsert('L1', 'Open', 1, 'dm') },
+        { from: 'hub', op: { kind: 'layer-remove', id: 'L9', version: 1, editor: 'hub' } },
+        { from: 'hub', op: { kind: 'layer-remove', id: 'L2', version: 5, editor: 'hub' } },
+      ]);
+      expect(sender.sent[2]).toEqual(fresh.sender.sent[0]);
+      expect(await backend.layerRecords('R')).toEqual([open, hidden]);
+      expect(peer.sent).toEqual([]);
+      expect(published).toEqual([]);
+      expect(errors).toEqual([
+        { where: 'authorizeLayer', error: boom },
+        { where: 'authorizeLayer', error: boom },
+        { where: 'authorizeLayer', error: boom },
+      ]);
+      hub.close();
+      fresh.hub.close();
+    },
+  );
+
+  it('denies the same way when the onEvent hook throws', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { hub, backend, sender, peer } = room({
+      authorize: ({ op }) =>
+        op.kind === 'upsert' && op.element.id === 'bad' ? fail('throws') : true,
+      onEvent: () => {
+        throw new Error('host hook');
+      },
+    });
+
+    await expect(
+      hub.handleMessage(
+        'S',
+        envelope('S', { kind: 'batch', ops: [up(shape('a')), up(shape('bad')), up(shape('b'))] }),
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(await storedElement(backend, 'R', 'bad')).toBeUndefined();
+    expect(await storedElement(backend, 'R', 'b')).toEqual(shape('b', 1, { ownerId: 'S' }));
+    expect(frames(peer)).toEqual([
+      { from: 'S', op: { kind: 'batch', ops: [up(shape('a')), up(shape('b'))] } },
+    ]);
+    expect(frames(sender)).toEqual([
+      { from: 'hub', op: { kind: 'remove', id: 'bad', version: 1, editor: 'hub' } },
+    ]);
+    error.mockRestore();
     hub.close();
   });
 });

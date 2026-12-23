@@ -842,16 +842,25 @@ export class SyncHub {
       if (op.kind === 'upsert' && this.resolveAudience) {
         // The hub, not the client, decides the audience; it runs before authorize so a
         // policy sees the authoritative tag.
-        const audience = this.resolveAudience({
-          userId: conn.userId,
-          role: conn.role,
-          room: conn.room,
-          element: op.element,
-          currentElement: current,
-        });
-        // A plain-JS async hook returns a Promise, which `canRead` would see as an unknown tag.
-        if (audience !== undefined && typeof audience !== 'string') {
-          throw new TypeError('SyncHub: `resolveAudience` must return a string or undefined');
+        let audience: string | undefined;
+        try {
+          const resolved: unknown = this.resolveAudience({
+            userId: conn.userId,
+            role: conn.role,
+            room: conn.room,
+            element: op.element,
+            currentElement: current,
+          });
+          // A plain-JS async hook returns a Promise, which `canRead` would see as an unknown tag.
+          if (resolved !== undefined && typeof resolved !== 'string') {
+            Promise.resolve(resolved).catch(() => undefined); // its later rejection is not unhandled
+            throw new TypeError('SyncHub: `resolveAudience` must return a string or undefined');
+          }
+          audience = resolved;
+        } catch (error) {
+          this.emit({ type: 'error', where: 'resolveAudience', error });
+          await this.sendCorrection(conn, from, op, record);
+          return;
         }
         const element: OwnedElement = { ...op.element };
         if (audience === undefined) delete element.audience;
@@ -891,7 +900,7 @@ export class SyncHub {
       }
       if (
         this.authorize &&
-        !(await this.authorize({
+        !(await this.allows('authorize', this.authorize, {
           userId,
           role: conn.role,
           room: conn.room,
@@ -1013,7 +1022,12 @@ export class SyncHub {
     const op: SyncOp = { kind: 'clear' };
     if (
       this.authorize &&
-      !(await this.authorize({ userId: conn.userId, role: conn.role, room: conn.room, op }))
+      !(await this.allows('authorize', this.authorize, {
+        userId: conn.userId,
+        role: conn.role,
+        room: conn.room,
+        op,
+      }))
     ) {
       await this.sendSnapshotCorrection(conn, from);
       return;
@@ -1226,7 +1240,7 @@ export class SyncHub {
     const correction = (): LayerOp =>
       layerRecordToOp(this.layerCorrectionFor(hidden ? undefined : current, record));
     if (this.authorizeLayer) {
-      const allowed = await this.authorizeLayer({
+      const allowed = await this.allows('authorizeLayer', this.authorizeLayer, {
         userId: conn.userId,
         role: conn.role,
         room: conn.room,
@@ -1820,6 +1834,20 @@ export class SyncHub {
       if (!conn) continue;
       const readable = tombstones.filter((_, index) => this.mayRead(conn, audiences[index]));
       this.sendToConnection(conn, from, { kind: 'clear', tombstones: readable });
+    }
+  }
+
+  /** Runs a write hook; a throw or rejection denies the op and is reported. */
+  private async allows<C>(
+    where: 'authorize' | 'authorizeLayer',
+    hook: (ctx: C) => boolean | Promise<boolean>,
+    ctx: C,
+  ): Promise<boolean> {
+    try {
+      return await hook(ctx);
+    } catch (error) {
+      this.emit({ type: 'error', where, error });
+      return false;
     }
   }
 
