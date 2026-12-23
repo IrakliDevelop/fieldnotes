@@ -471,13 +471,20 @@ export class SyncClient {
   /** Forgets layers the hub removed while this client was away longer than its retention. */
   private forgetLayersRemovedWhileAway(op: Extract<SyncOp, { kind: 'snapshot' }>): void {
     if (!this.layerLedger || !this.peerIsHub) return;
+    const rawStoreId: unknown = op.layerStoreId;
+    const storeId =
+      typeof rawStoreId === 'string' && rawStoreId.length > 0 && rawStoreId.length <= 128
+        ? rawStoreId
+        : undefined;
+    // A store id that differs from the last one may mean a lost store: keep everything.
+    if (this.layerLedger.swapLayerStoreId(storeId) !== storeId) return;
     const retention = this.handshake.capabilities?.tombstoneRetentionMs;
     if (typeof retention !== 'number' || !Number.isFinite(retention) || retention <= 0) return;
     const layers = (op.layers ?? []) as readonly unknown[];
-    // A completely empty snapshot means the relay lost its store, so everything is re-pushed.
-    if (op.elements.length === 0 && layers.length === 0 && (op.tombstones ?? []).length === 0) {
-      return;
-    }
+    // Without store ids, a completely empty snapshot means the relay lost its store.
+    const empty =
+      op.elements.length === 0 && layers.length === 0 && (op.tombstones ?? []).length === 0;
+    if (storeId === undefined && empty) return;
     const ids = new Set(layers.filter(isValidLayerRecord).map((record) => record.id));
     for (const { id, version, editor } of this.layerLedger.forgetRemovedWhileAway(ids, retention)) {
       this.safeApplyLayer({ record: { id, version, editor }, source: 'snapshot' });

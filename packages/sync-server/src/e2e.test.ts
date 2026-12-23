@@ -462,7 +462,12 @@ describe('sync-server WebSocket relay (end-to-end)', () => {
     expect(received).toEqual([
       {
         from: 'hub',
-        op: { kind: 'snapshot', to: 'clear', elements: [{ ...shared, ownerId: undefined }] },
+        op: {
+          kind: 'snapshot',
+          to: 'clear',
+          elements: [{ ...shared, ownerId: undefined }],
+          layerStoreId: expect.any(String),
+        },
       },
       { from: 'hub', op: { kind: 'remove', id: hidden.id, version: 1, editor: 'hub' } },
     ]);

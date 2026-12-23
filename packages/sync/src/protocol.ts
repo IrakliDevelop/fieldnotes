@@ -114,6 +114,8 @@ type ElementSyncOp<TElement> =
       to: string;
       elements: TElement[];
       layers?: LayerRecord[];
+      /** Relay's id for this room's layer store; it changes when the store's records are lost. */
+      layerStoreId?: string;
       tombstones?: Tombstone[];
       extensions?: Record<string, { pluginName: string; version: number; data: unknown }>;
     };
