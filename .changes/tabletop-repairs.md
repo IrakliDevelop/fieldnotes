@@ -26,7 +26,7 @@ Roadmap: N31, N32, N36, N49
 
 ## Fixed
 
-- Loading a saved board during a session changed the fog for the game master only. Players now get the loaded fog, also when the board was loaded offline or before the first connection.
+- Loading a saved board during a session changed the fog for the game master only. Players now get the loaded fog, also when the board was loaded while disconnected. A board loaded before the first connection replaces the room's fog, tiles included, only if it holds a different fog generation; with the same generation the room's fog wins, as before.
 - Ctrl+Z after a fog edit undid the edit before it and left the fog alone. Each fog gesture is now one undo step.
 - Undo and redo of a fog edit skip cells that someone else changed since, and an undo of a fog reset does nothing once someone else has changed the fog. Two limits remain: fog edited offline, undo included, replaces whole tiles (128 by 128 cells) on reconnect, and redoing your own reveal shows its cells again if someone else hid them while your undo already had them hidden.
 - A second finger or a cancelled touch during an area template drag placed the half-drawn template. It now places nothing.
