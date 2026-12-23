@@ -802,7 +802,21 @@ export class SelectTool implements Tool {
   }
 
   nudgeSelection(dx: number, dy: number, ctx: ToolContext): boolean {
-    const move = getHierarchyMove(this._selectedIds, ctx.store);
+    return SelectTool.moveElements(this._selectedIds, dx, dy, ctx);
+  }
+
+  /** Moves unlocked elements with their descendants and bound arrows; false when nothing may move. */
+  public static moveElements(
+    ids: readonly string[],
+    dx: number,
+    dy: number,
+    ctx: ToolContext,
+  ): boolean {
+    const movableIds = ids.filter((id) => {
+      const element = ctx.store.getById(id);
+      return element !== undefined && !ctx.isLayerLocked?.(element.layerId);
+    });
+    const move = getHierarchyMove(movableIds, ctx.store);
     if (move.elements.length > 0) {
       moveHierarchyByRoot(
         move,

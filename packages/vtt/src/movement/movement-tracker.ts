@@ -45,6 +45,7 @@ export interface MovementTrackerHost {
   readonly store: ElementStore;
   readonly toolManager: ToolManager;
   readonly historyRecorder: { pause(): void; resume(): void };
+  readonly layerManager?: { isLayerLocked(id: string): boolean };
   registerOverlay(draw: OverlayRenderer): () => void;
   requestOverlayRender(): void;
   setTool(name: string): void;
@@ -216,7 +217,7 @@ function boundaryEdges(polygons: readonly Point[][]): Edge[] {
   return [...edges.values()].filter((e) => e.count === 1).map((e) => e.edge);
 }
 
-/** Measures select drags of host-tracked elements into synced `vtt:movement` records. */
+/** Measures select drags of tracked elements, descendants included, into `vtt:movement` records. */
 export class MovementTracker {
   private readonly options: Required<MovementTrackerOptions>;
   private readonly tracked = new Map<string, MovementTrackOptions>();
@@ -274,7 +275,7 @@ export class MovementTracker {
     );
   }
 
-  /** Counts select drags of `elementId` from now on, against `options.epoch`. */
+  /** Counts select drags moving `elementId` or an ancestor, against `options.epoch`. */
   track(elementId: string, options: MovementTrackOptions): void {
     this.tracked.set(elementId, options);
   }
@@ -328,11 +329,15 @@ export class MovementTracker {
     return () => this.movementListeners.delete(listener);
   }
 
-  /** Lets the user click a destination for `elementId`; false when missing, locked, or unsized. */
+  /**
+   * Lets the user click a destination for `elementId`; false when missing, unsized, locked, or on
+   * a locked layer.
+   */
   startPlacement(elementId: string, kind: MovementKind, options: { hint?: string } = {}): boolean {
     const el = this.host.store.getById(elementId);
-    // Placement moves only `position`, which would leave an arrow's or stroke's points behind.
+    // Placement centers the element on the click, so it needs a size.
     if (!el || el.locked || !('size' in el) || !el.size) return false;
+    if (this.host.layerManager?.isLayerLocked(el.layerId)) return false;
     this.cancelPlacement();
     if (!this.placeTool) {
       this.placeTool = new PlaceTool({
@@ -385,9 +390,14 @@ export class MovementTracker {
     const moves = new Map<string, LiveMove>();
     let labelId: string | null = null;
     let nearest = Infinity;
-    for (const id of info.ids) {
-      const el = this.host.store.getById(id);
-      const origin = info.origins.get(id);
+    const { store } = this.host;
+    const ids = new Set(
+      info.ids.flatMap((id) => [id, ...store.getDescendants(id).map((d) => d.id)]),
+    );
+    for (const id of ids) {
+      const el = store.getById(id);
+      // Descendants have not moved yet: onDragStart runs before the first move.
+      const origin = info.origins.get(id) ?? el?.position;
       if (!this.tracked.has(id) || !el || !origin) continue;
       const start = centerOf(el, origin);
       const footprint = 'size' in el && el.size ? footprintFromSize(el.size, grid.gridSize) : 1;
@@ -643,21 +653,22 @@ export class MovementTracker {
     const placement = this.placement;
     if (!placement) return;
     const el = this.host.store.getById(placement.elementId);
-    if (!el || el.locked) {
+    if (!el || el.locked || ctx.isLayerLocked?.(el.layerId)) {
       this.cancelPlacement();
       return;
     }
-    const size = 'size' in el ? el.size : undefined;
     const end = this.destination(world, el, ctx);
     const start = centerOf(el, el.position);
     const grid = gridMetric(ctx, this.options.diagonalRule);
     const { maxFeet, counts } = placement.kind;
     if (maxFeet !== undefined && this.jumpFeet(start, end, grid) > maxFeet) return;
-    const position = size ? { x: end.x - size.w / 2, y: end.y - size.h / 2 } : end;
-    this.host.store.update(el.id, { position });
+    SelectTool.moveElements([el.id], end.x - start.x, end.y - start.y, ctx);
+    const moved = this.host.store.getById(el.id) ?? el;
+    // The stored center, so the next drag's start equals the trail's end.
+    const to = centerOf(moved, moved.position);
     const tracking = this.tracked.get(el.id);
-    if (tracking) this.recordMove(el, tracking, [start, end], grid, counts);
-    this.endPlacement(true, true, { from: { x: start.x, y: start.y }, to: { x: end.x, y: end.y } });
+    if (tracking) this.recordMove(moved, tracking, [start, to], grid, counts);
+    this.endPlacement(true, true, { from: { x: start.x, y: start.y }, to: { x: to.x, y: to.y } });
   }
 
   private endPlacement(

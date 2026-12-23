@@ -40,9 +40,11 @@ describe('FogManager', () => {
     expect(state.definition.base).toBe('revealed');
   });
 
-  it('initialize pushes a FogResetCommand', () => {
+  it('initialize records a command only when it replaces existing fog', () => {
     const commands: Command[] = [];
     const m = makeManager({ onCommand: (c) => commands.push(c) });
+    m.initialize({ bounds: { x: 0, y: 0, w: 512, h: 512 } });
+    expect(commands).toHaveLength(0);
     m.initialize({ bounds: { x: 0, y: 0, w: 512, h: 512 } });
     expect(commands).toHaveLength(1);
   });
@@ -53,7 +55,7 @@ describe('FogManager', () => {
     const initial = m.initialize({ bounds: { x: 0, y: 0, w: 128, h: 128 } });
     m.reset('revealed');
     const resetGeneration = getState(m).definition.generation;
-    const resetCommand = commands[1];
+    const resetCommand = commands[0];
     expect(resetCommand).toBeDefined();
     resetCommand?.undo(null as never);
     const undoGeneration = getState(m).definition.generation;
@@ -69,7 +71,7 @@ describe('FogManager', () => {
     const m = makeManager({ onCommand: (c) => commands.push(c) });
     m.initialize({ bounds: { x: 0, y: 0, w: 1024, h: 1024 }, cellSize: 1 });
     m.applyRegion({ kind: 'rectangle', from: { x: 10, y: 10 }, to: { x: 50, y: 50 } }, 'reveal');
-    expect(commands).toHaveLength(2);
+    expect(commands).toHaveLength(1);
     const state = getState(m);
     expect(state.tiles.length).toBeGreaterThan(0);
   });
@@ -79,8 +81,8 @@ describe('FogManager', () => {
     const m = makeManager({ onCommand: (c) => commands.push(c) });
     m.initialize({ bounds: { x: 0, y: 0, w: 512, h: 512 }, cellSize: 1 });
     m.applyRegion({ kind: 'rectangle', from: { x: 0, y: 0 }, to: { x: 400, y: 400 } }, 'reveal');
-    expect(commands).toHaveLength(2);
-    const regionCmd = commands[1] as Command;
+    expect(commands).toHaveLength(1);
+    const regionCmd = commands[0] as Command;
     const stateBefore = getState(m);
     expect(stateBefore.tiles.length).toBeGreaterThan(1);
 
@@ -105,7 +107,7 @@ describe('FogManager', () => {
     expect(events).toHaveLength(1);
     expect((events[0] as FogChangeEvent).kind).toBe('tiles');
 
-    const regionCmd = commands[1] as Command;
+    const regionCmd = commands[0] as Command;
     events.length = 0;
     regionCmd.undo(null as never);
     expect(events).toHaveLength(1);
@@ -286,5 +288,55 @@ describe('FogManager', () => {
     const m = makeManager();
     expect(() => m.loadState({ definition: { version: 99 } } as unknown as FogStateV1)).toThrow();
     expect(m.getState()).toBeNull();
+  });
+
+  it.each([
+    {
+      name: 'smaller bounds',
+      change: { bounds: { x: 0, y: 0, w: 256, h: 128 } },
+      origin: undefined,
+      generation: 'test-gen-2',
+    },
+    {
+      name: 'another base',
+      change: { base: 'revealed' as const },
+      origin: 'local',
+      generation: 'test-gen-2',
+    },
+    {
+      name: 'smaller bounds from a remote',
+      change: { bounds: { x: 0, y: 0, w: 256, h: 128 } },
+      origin: 'remote',
+      generation: 'test-gen-1',
+    },
+    { name: 'equal bounds', change: {}, origin: undefined, generation: 'test-gen-1' },
+    {
+      name: 'another cellSize',
+      change: { cellSize: 2 },
+      origin: undefined,
+      generation: 'test-gen-2',
+    },
+    {
+      name: 'larger bounds',
+      change: { bounds: { x: 0, y: 0, w: 512, h: 128 } },
+      origin: undefined,
+      generation: 'test-gen-1',
+    },
+  ])(
+    'a same-generation load with $name ends with generation $generation',
+    ({ change, origin, generation }) => {
+      const m = makeManager();
+      const current = m.initialize({ bounds: { x: 0, y: 0, w: 384, h: 128 }, cellSize: 1 });
+      m.loadState({ definition: { ...current.definition, ...change }, tiles: [] }, { origin });
+      expect(getState(m).definition.generation).toBe(generation);
+    },
+  );
+
+  it('a local load of a generation held earlier but not now gets a new id', () => {
+    const m = makeManager();
+    const first = m.initialize({ bounds: { x: 0, y: 0, w: 128, h: 128 }, cellSize: 1 });
+    m.reset('revealed');
+    m.loadState(first);
+    expect(getState(m).definition.generation).toBe('test-gen-3');
   });
 });
