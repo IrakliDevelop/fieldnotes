@@ -125,16 +125,17 @@ export class GridController {
   }
 
   private mutate(change: () => void): void {
+    this.deps.recorder.begin();
     this.mutating = true;
     try {
-      this.deps.recorder.begin();
       change();
-      this.deps.recorder.commit();
     } finally {
+      // A throwing change still leaves no open step, and listeners hear what did apply.
+      this.deps.recorder.commit();
       this.mutating = false;
+      this.deps.requestRender();
+      this.notify();
     }
-    this.deps.requestRender();
-    this.notify();
   }
 
   private getGridEnvelope(): ExtensionElementEnvelope | null {

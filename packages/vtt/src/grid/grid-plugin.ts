@@ -1,5 +1,5 @@
 import { createServiceKey } from '@fieldnotes/core';
-import type { CanvasElement, PluginStartContext, ViewportPlugin } from '@fieldnotes/core';
+import type { CanvasElement, ViewportPlugin } from '@fieldnotes/core';
 import { GridController } from './grid-controller';
 
 /** Service key for the GridController that createGridPlugin registers on each viewport. */
@@ -12,7 +12,7 @@ const isGrid = (el: CanvasElement): boolean =>
 export function createGridPlugin(): ViewportPlugin {
   return {
     name: 'grid',
-    start(context: PluginStartContext) {
+    start(context) {
       const { viewport, store } = context;
       const controller = new GridController({
         store,
@@ -39,7 +39,6 @@ export function createGridPlugin(): ViewportPlugin {
       ]) {
         context.addDisposer(off);
       }
-      return undefined;
     },
   };
 }

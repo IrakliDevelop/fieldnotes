@@ -154,6 +154,16 @@ describe('GridController', () => {
     expect(vp.historyRecorder.currentTransactionId).toBeNull();
   });
 
+  it('a store change that throws closes the history step and reports the removed grid', () => {
+    const { vp, controller } = setup();
+    controller.add({ cellSize: 40 });
+    const seen: (GridInfo | null)[] = [];
+    controller.onChange((info) => seen.push(info));
+    expect(() => controller.add({ cellSize: Number.NaN })).toThrow('Invalid extension envelope');
+    expect(vp.historyRecorder.currentTransactionId).toBeNull();
+    expect(seen).toEqual([null]);
+  });
+
   it('still accepts the old deps with toolContext and defaultGridSize', () => {
     const { vp } = setup();
     const controller = new GridController({

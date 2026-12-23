@@ -18,9 +18,9 @@ export interface FogBackendService {
   applyPatch(room: string, records: readonly FogTileRecord[]): Promise<FogPatchApplyResult>;
 }
 
+// The brand fields are type-only and lookups use `id`, so no core value import is needed.
 /** Finds the fog backend; Symbol.for keeps one id across separate ESM and CommonJS bundles. */
 export const FogBackendServiceKey = {
   name: 'vtt:fog-backend',
   id: Symbol.for('@fieldnotes/vtt:fog-backend'),
-  // The brand fields are type-only and lookups use `id`, so no core value import is needed.
-} as ServiceKey<FogBackendService>;
+} satisfies Pick<ServiceKey<FogBackendService>, 'id' | 'name'> as ServiceKey<FogBackendService>;
