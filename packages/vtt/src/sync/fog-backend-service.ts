@@ -1,4 +1,4 @@
-import { createServiceKey } from '@fieldnotes/core';
+import type { ServiceKey } from '@fieldnotes/core';
 import type { FogMetaRecord, FogSnapshot, FogTileRecord } from '../fog/fog-sync-types';
 
 export interface FogApplyResult<T> {
@@ -18,4 +18,9 @@ export interface FogBackendService {
   applyPatch(room: string, records: readonly FogTileRecord[]): Promise<FogPatchApplyResult>;
 }
 
-export const FogBackendServiceKey = createServiceKey<FogBackendService>('vtt:fog-backend');
+/** Finds the fog backend; Symbol.for keeps one id across separate ESM and CommonJS bundles. */
+export const FogBackendServiceKey = {
+  name: 'vtt:fog-backend',
+  id: Symbol.for('@fieldnotes/vtt:fog-backend'),
+  // The brand fields are type-only and lookups use `id`, so no core value import is needed.
+} as ServiceKey<FogBackendService>;
