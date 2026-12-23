@@ -54,8 +54,9 @@ export interface HubBackend {
   countLayerRecords?(room: string): Promise<number>;
   /**
    * Identifies the room's layer store; must change whenever its layer records are lost. Every
-   * member sees it, so make it random. A wrapper should forward it, or clients cannot tell a lost
-   * store from expired removals.
+   * member sees it, so make it random, 1 to 128 characters (clients ignore others). Read after
+   * `layerRecords`. A wrapper should forward it, or clients cannot tell a lost store from expired
+   * removals.
    */
   layerStoreId?(room: string): Promise<string | undefined>;
   getService?<T>(key: ServiceKey<T>): T | undefined;

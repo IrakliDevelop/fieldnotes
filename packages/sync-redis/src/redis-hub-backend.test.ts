@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createNote, createServiceKey, createShape } from '@fieldnotes/core';
+import { SYNC_LIMITS } from '@fieldnotes/sync';
 import { fogEncodeBase64, isValidFogMetaRecord } from '@fieldnotes/vtt';
 import {
   createFogBackendPlugin,
@@ -10,7 +11,6 @@ import {
 } from '@fieldnotes/vtt/redis';
 import type { CanvasElement } from '@fieldnotes/core';
 import { RedisHubBackend, type BackendPluginContext, type RedisHashClient } from './index';
-import { SYNC_LIMITS } from '@fieldnotes/sync';
 import type { FogMetaRecord, FogTileRecord, LayerRecord, SyncElement } from '@fieldnotes/sync';
 import type { StoredTombstone } from '@fieldnotes/sync-server';
 import { emulateElementScript } from './test-support/element-scripts-fake';

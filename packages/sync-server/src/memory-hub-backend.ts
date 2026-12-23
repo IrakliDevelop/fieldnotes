@@ -118,11 +118,8 @@ export class MemoryHubBackend implements HubBackend {
   }
 
   async layerStoreId(room: string): Promise<string> {
-    let id = this.layerStoreIds.get(room);
-    if (id === undefined) {
-      id = randomUUID();
-      this.layerStoreIds.set(room, id);
-    }
+    const id = this.layerStoreIds.get(room) ?? randomUUID();
+    this.layerStoreIds.set(room, id);
     return id;
   }
 

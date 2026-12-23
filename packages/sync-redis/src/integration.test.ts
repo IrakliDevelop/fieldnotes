@@ -737,7 +737,9 @@ describe.skipIf(!redisUrl)('RedisHubBackend elements against a real Redis', () =
       expect(ttl).toBeLessThanOrEqual(120);
       await client().expire(layersKey(), 5);
       await backend({ ttlSeconds: 120 }).layerStoreId('R');
-      expect(await client().ttl(layersKey())).toBeLessThanOrEqual(5);
+      const kept = await client().ttl(layersKey());
+      expect(kept).toBeGreaterThan(0);
+      expect(kept).toBeLessThanOrEqual(5);
     });
 
     it('SyncHub with maxLayersPerRoom 1 keeps one record through create/remove churn', async () => {
