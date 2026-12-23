@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { KeyboardActions } from './keyboard-actions';
 import type { KeyboardActionsDeps } from './keyboard-actions';
 import { Camera } from './camera';
@@ -2230,4 +2230,29 @@ describe('KeyboardActions results without the selection deps', () => {
       expect(actions[method]()).toBe(false);
     },
   );
+});
+
+describe('KeyboardActions undo in a shared board', () => {
+  it('drops an undo step a peer label blocks and keeps recording', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    const ctx = makeCtx();
+    const stack = new HistoryStack();
+    const recorder = new HistoryRecorder(ctx.store, stack);
+    const { actions } = makeActions({ ctx, recorder, stack });
+    const box = createShape({ position: { x: 0, y: 0 }, size: { w: 100, h: 60 } });
+    ctx.store.add(box);
+    const label = createBoundText(box, { text: 'peer' });
+    ctx.store.add(label, { origin: 'remote' });
+
+    expect(actions.undo()).toBe(false);
+
+    expect(ctx.store.getById(box.id)).toBeDefined();
+    expect(ctx.store.getById(label.id)).toBeDefined();
+    expect(stack.canUndo).toBe(false);
+    const next = createNote({ position: { x: 300, y: 0 } });
+    ctx.store.add(next);
+    expect(actions.undo()).toBe(true);
+    expect(ctx.store.getById(next.id)).toBeUndefined();
+  });
 });

@@ -266,10 +266,66 @@ describe('MemoryHubBackend', () => {
     expect(await backend.countElements('R')).toBe(0);
   });
 
-  it.each([0, Number.NaN, -1, Infinity])('rejects tombstoneRetentionMs %s', (value) => {
+  describe('layer removals', () => {
+    const def = { id: 'L1', name: 'L', visible: true, locked: false, order: 1, opacity: 1 };
+    const live = (version: number) => ({ id: 'L1', version, editor: 'c', definition: def });
+    const removal = (version: number) => ({ id: 'L1', version, editor: 'c' });
+    const clockedBackend = (start: number) => {
+      const clock = { now: start };
+      const backend = new MemoryHubBackend({ tombstoneRetentionMs: 1_000, now: () => clock.now });
+      return { clock, backend };
+    };
+
+    it('keeps a removal until the retention passes, then drops it and stops counting it', async () => {
+      const { clock, backend } = clockedBackend(10_000);
+      await backend.applyLayerRecord('R', removal(2));
+      clock.now = 11_000;
+      expect(await backend.layerRecords('R')).toEqual([removal(2)]);
+      expect(await backend.countLayerRecords('R')).toBe(1);
+      clock.now = 11_001;
+      expect(await backend.layerRecords('R')).toEqual([]);
+      expect(await backend.countLayerRecords('R')).toBe(0);
+    });
+
+    it('never expires a live layer', async () => {
+      const { clock, backend } = clockedBackend(0);
+      await backend.applyLayerRecord('R', live(1));
+      clock.now = 1_000_000;
+      expect(await backend.layerRecords('R')).toEqual([live(1)]);
+      expect(await backend.countLayerRecords('R')).toBe(1);
+    });
+
+    it('drops the removal stamp when the layer is re-created', async () => {
+      const { clock, backend } = clockedBackend(0);
+      await backend.applyLayerRecord('R', removal(2));
+      await backend.applyLayerRecord('R', live(3));
+      clock.now = 5_000;
+      expect(await backend.layerRecords('R')).toEqual([live(3)]);
+      expect(await backend.getLayerRecord('R', 'L1')).toEqual(live(3));
+    });
+
+    it('exposes the retention it applies', () => {
+      expect(new MemoryHubBackend({ tombstoneRetentionMs: 1_234 }).tombstoneRetentionMs).toBe(
+        1_234,
+      );
+      expect(new MemoryHubBackend().tombstoneRetentionMs).toBe(604_800_000);
+    });
+  });
+
+  it.each([0, Number.NaN, -1, -Infinity])('rejects tombstoneRetentionMs %s', (value) => {
     expect(() => new MemoryHubBackend({ tombstoneRetentionMs: value })).toThrow(
-      new RangeError('tombstoneRetentionMs must be a positive finite number'),
+      new RangeError('tombstoneRetentionMs must be a positive number'),
     );
+  });
+
+  it('keeps removals forever with tombstoneRetentionMs Infinity', async () => {
+    let now = 0;
+    const backend = new MemoryHubBackend({ tombstoneRetentionMs: Infinity, now: () => now });
+    await backend.applyLayerRecord('R', { id: 'L1', version: 2, editor: 'c' });
+    await backend.applyElement('R', { kind: 'remove', tombstone: tomb('e1', 1) }, null);
+    now = Number.MAX_SAFE_INTEGER;
+    expect(await backend.layerRecords('R')).toEqual([{ id: 'L1', version: 2, editor: 'c' }]);
+    expect(await backend.snapshot('R')).toEqual({ elements: [], tombstones: [tomb('e1', 1)] });
   });
 });
 
@@ -278,5 +334,14 @@ describe('createSyncServer tombstoneRetentionMs', () => {
     expect(() =>
       createSyncServer({ backend: new MemoryHubBackend(), tombstoneRetentionMs: 1_000 }),
     ).toThrow('tombstoneRetentionMs applies only to the default backend');
+  });
+
+  it('accepts Infinity for the default backend', async () => {
+    const server = createSyncServer({
+      port: 0,
+      allowAnonymous: true,
+      tombstoneRetentionMs: Infinity,
+    });
+    await server.close();
   });
 });

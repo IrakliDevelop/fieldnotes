@@ -29,13 +29,13 @@ export function useLayers(): UseLayersResult {
   return {
     subscribe,
     createLayer: (name) => layerManager.createLayer(name),
-    removeLayer: (id) => layerManager.removeLayer(id),
+    removeLayer: (id) => viewport.removeLayer(id),
     renameLayer: (id, name) => layerManager.renameLayer(id, name),
     reorderLayer: (id, newOrder) => layerManager.reorderLayer(id, newOrder),
     setVisible: (id, visible) => layerManager.setLayerVisible(id, visible),
     setLocked: (id, locked) => layerManager.setLayerLocked(id, locked),
     setOpacity: (id, opacity) => layerManager.setLayerOpacity(id, opacity),
     setActiveLayer: (id) => layerManager.setActiveLayer(id),
-    moveElement: (elementId, layerId) => layerManager.moveElementToLayer(elementId, layerId),
+    moveElement: (elementId, layerId) => viewport.moveElementToLayer(elementId, layerId),
   };
 }

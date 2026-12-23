@@ -2090,6 +2090,43 @@ describe('Viewport', () => {
         viewport.destroy();
       });
 
+      it('moveElementToLayer records nothing for an unknown layer or element', () => {
+        const viewport = new Viewport(container);
+        const shape = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
+        viewport.store.add(shape);
+        const layer = viewport.layerManager.createLayer('extra');
+        viewport.history.clear();
+
+        viewport.moveElementToLayer(shape.id, 'missing-layer');
+        viewport.moveElementToLayer('missing-element', layer.id);
+
+        expect(viewport.history.undoCount).toBe(0);
+        expect(viewport.store.getById(shape.id)?.layerId).toBe(shape.layerId);
+        viewport.destroy();
+      });
+
+      it('moveElementToLayer calls inside a transaction are one undo step', () => {
+        const viewport = new Viewport(container);
+        const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, index: 'a0' });
+        const b = createShape({ position: { x: 20, y: 0 }, size: { w: 10, h: 10 }, index: 'a1' });
+        viewport.store.add(a);
+        viewport.store.add(b);
+        const layer = viewport.layerManager.createLayer('extra');
+        viewport.history.clear();
+
+        viewport.transaction(() => {
+          viewport.moveElementToLayer(a.id, layer.id);
+          viewport.moveElementToLayer(b.id, layer.id);
+        });
+
+        expect(viewport.store.getById(a.id)?.layerId).toBe(layer.id);
+        expect(viewport.history.undoCount).toBe(1);
+        expect(viewport.undo()).toBe(true);
+        expect(viewport.store.getById(a.id)?.layerId).toBe(a.layerId);
+        expect(viewport.store.getById(b.id)?.layerId).toBe(b.layerId);
+        viewport.destroy();
+      });
+
       it('removeElements ignores missing and duplicate ids and records one undo step', () => {
         const viewport = new Viewport(container);
         const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 }, index: 'a0' });
@@ -2351,6 +2388,36 @@ describe('Viewport', () => {
       const viewport2 = new Viewport(container);
       expect(() => viewport2.loadState(state)).not.toThrow();
       viewport2.destroy();
+      viewport.destroy();
+    });
+
+    it('moves elements on a missing layer to the active layer when given an object', () => {
+      const viewport = new Viewport(container);
+      const note = { ...createNote({ position: { x: 0, y: 0 }, layerId: 'ghost' }), index: 'a0' };
+      viewport.loadState({
+        version: 6,
+        camera: { position: { x: 0, y: 0 }, zoom: 1 },
+        elements: [note],
+        layers: [
+          { id: 'L1', name: 'One', visible: true, locked: false, order: 0, opacity: 1 },
+          { id: 'L2', name: 'Two', visible: true, locked: false, order: 1, opacity: 1 },
+        ],
+        activeLayerId: 'ghost',
+      });
+      expect(viewport.store.getById(note.id)?.layerId).toBe('L1');
+      expect(viewport.layerManager.activeLayerId).toBe('L1');
+      viewport.destroy();
+    });
+
+    it('leaves element layer ids alone when the loaded object has no layers', () => {
+      const viewport = new Viewport(container);
+      const note = { ...createNote({ position: { x: 0, y: 0 }, layerId: 'ghost' }), index: 'a0' };
+      viewport.loadState({
+        version: 6,
+        camera: { position: { x: 0, y: 0 }, zoom: 1 },
+        elements: [note],
+      });
+      expect(viewport.store.getById(note.id)?.layerId).toBe('ghost');
       viewport.destroy();
     });
 

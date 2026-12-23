@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { createServiceKey, createShape } from '@fieldnotes/core';
+import { createNote, createServiceKey, createShape } from '@fieldnotes/core';
 import { fogEncodeBase64, isValidFogMetaRecord } from '@fieldnotes/vtt';
 import {
   createFogBackendPlugin,
@@ -13,7 +13,7 @@ import { RedisHubBackend, type BackendPluginContext, type RedisHashClient } from
 import type { FogMetaRecord, FogTileRecord, LayerRecord, SyncElement } from '@fieldnotes/sync';
 import type { StoredTombstone } from '@fieldnotes/sync-server';
 import { emulateElementScript } from './test-support/element-scripts-fake';
-import { ELEMENT_COUNT_SCRIPT, ELEMENT_MIGRATE_SCRIPT } from './element-scripts';
+import { ELEMENT_MIGRATE_SCRIPT, ELEMENT_WRITE_SCRIPT } from './element-scripts';
 
 interface MetaTileReplacement {
   field: string;
@@ -60,7 +60,6 @@ class FakeRedis implements RedisHashClient {
   async eval(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown> {
     const elementResult = emulateElementScript(this.store, script, options);
     if (elementResult !== undefined) return elementResult;
-    if (script === ELEMENT_COUNT_SCRIPT) return this.store.get(options.keys[0] ?? '')?.size ?? 0;
     const [metaKey, tilesKey] = options.keys;
     if (!metaKey || !tilesKey) throw new Error('missing keys');
     this.beforeEval?.(tilesKey);
@@ -762,6 +761,179 @@ describe('RedisHubBackend element contract', () => {
   });
 });
 
+describe('RedisHubBackend unreadable stored records', () => {
+  const roomKey = 'fieldnotes:room:R';
+  /** Counts write-script runs and calls `between` after each; wrap before building a backend. */
+  function trackWrites(fake: FakeRedis, between: (run: number) => void = () => undefined) {
+    const evaluate = fake.eval.bind(fake);
+    const tracked = { runs: 0 };
+    fake.eval = async (script, options) => {
+      const result = await evaluate(script, options);
+      if (script === ELEMENT_WRITE_SCRIPT) between(++tracked.runs);
+      return result;
+    };
+    return tracked;
+  }
+  const note = (version: number): SyncElement => ({
+    ...createNote({ position: { x: 0, y: 0 }, index: 'a0' }),
+    id: 's',
+    text: '\ud83d',
+    version,
+  });
+  const unreadable = [
+    ['an empty object', '{}'],
+    ['an array', '[]'],
+    ['an invalid element', '{"id":"bad","version":3}'],
+    ['null', 'null'],
+    ['not JSON', 'not json'],
+  ];
+  const clearWrite = (tombstone: StoredTombstone, expected: [string, number][]) => ({
+    kind: 'clear' as const,
+    tombstones: [tombstone],
+    expected: new Map(expected.map(([id, version]) => [id, { version }])),
+  });
+
+  it.each(unreadable)(
+    'upserts over an unreadable stored element (%s) on the second script run',
+    async (_name, raw) => {
+      const fake = new FakeRedis();
+      const writes = trackWrites(fake);
+      const backend = new RedisHubBackend(fake);
+      await backend.applyElement('R', { kind: 'upsert', element: shape('good', 1) }, null);
+      await fake.hSet(roomKey, 'bad', raw);
+      writes.runs = 0;
+      expect(await backend.getRecord('R', 'bad')).toBeUndefined();
+      expect(
+        await backend.applyElement('R', { kind: 'upsert', element: shape('bad', 1) }, null),
+      ).toEqual({ ok: true });
+      expect(writes.runs).toBe(2);
+      expect(await backend.getRecord('R', 'bad')).toEqual({
+        kind: 'element',
+        element: shape('bad', 1),
+      });
+    },
+  );
+
+  it.each(unreadable)('clears past an unreadable stored element (%s)', async (_name, raw) => {
+    const fake = new FakeRedis();
+    const writes = trackWrites(fake);
+    const backend = new RedisHubBackend(fake);
+    await backend.applyElement('R', { kind: 'upsert', element: shape('good', 1) }, null);
+    await fake.hSet(roomKey, 'bad', raw);
+    const { elements } = await backend.snapshot('R');
+    const write = clearWrite(
+      tomb('good', 2),
+      elements.map((e) => [e.id, e.version]),
+    );
+    writes.runs = 0;
+    expect(await backend.applyElement('R', write, null)).toEqual({ ok: true });
+    expect(writes.runs).toBe(2);
+    expect(fake.store.has(roomKey)).toBe(false);
+    expect(await backend.snapshot('R')).toEqual({ elements: [], tombstones: [tomb('good', 2)] });
+  });
+
+  it('upserts over an unreadable stored tombstone', async () => {
+    const fake = new FakeRedis();
+    const backend = new RedisHubBackend(fake);
+    await fake.hSet(`${roomKey}:tombstones`, 'bad', '{"version":5}');
+    expect(await backend.getRecord('R', 'bad')).toBeUndefined();
+    expect(
+      await backend.applyElement('R', { kind: 'upsert', element: shape('bad', 6) }, null),
+    ).toEqual({ ok: true });
+    expect(await backend.getRecord('R', 'bad')).toEqual({
+      kind: 'element',
+      element: shape('bad', 6),
+    });
+  });
+
+  it('updates, removes and clears a valid element whose text cjson cannot decode', async () => {
+    const fake = new FakeRedis();
+    const writes = trackWrites(fake);
+    const backend = new RedisHubBackend(fake);
+    await backend.applyElement('R', { kind: 'upsert', element: note(1) }, null);
+    writes.runs = 0;
+    expect(await backend.applyElement('R', { kind: 'upsert', element: note(2) }, null)).toEqual({
+      ok: false,
+      current: { kind: 'element', element: note(1) },
+    });
+    expect(writes.runs).toBe(1);
+    expect(
+      await backend.applyElement('R', { kind: 'upsert', element: note(2) }, { version: 1 }),
+    ).toEqual({ ok: true });
+    expect(writes.runs).toBe(3);
+    expect(
+      await backend.applyElement('R', { kind: 'remove', tombstone: tomb('s', 3) }, { version: 2 }),
+    ).toEqual({ ok: true });
+    expect(await backend.getRecord('R', 's')).toEqual({
+      kind: 'tombstone',
+      tombstone: tomb('s', 3),
+    });
+    await backend.applyElement(
+      'R',
+      { kind: 'upsert', element: note(4) },
+      { version: 3, editor: 'c1' },
+    );
+    const write = clearWrite(tomb('s', 5), [['s', 4]]);
+    expect(await backend.applyElement('R', write, null)).toEqual({ ok: true });
+    expect(await backend.snapshot('R')).toEqual({ elements: [], tombstones: [tomb('s', 5)] });
+  });
+
+  it('takes one script run for each readable write', async () => {
+    const fake = new FakeRedis();
+    const writes = trackWrites(fake);
+    const backend = new RedisHubBackend(fake);
+    await backend.applyElement('R', { kind: 'upsert', element: shape('a', 1) }, null);
+    await backend.applyElement('R', { kind: 'upsert', element: shape('a', 2) }, { version: 1 });
+    await backend.applyElement('R', { kind: 'upsert', element: shape('b', 1) }, null);
+    await backend.applyElement('R', { kind: 'remove', tombstone: tomb('b', 2) }, { version: 1 });
+    const write = clearWrite(tomb('a', 3), [['a', 2]]);
+    expect(await backend.applyElement('R', write, null)).toEqual({ ok: true });
+    expect(writes.runs).toBe(5);
+  });
+
+  it('refuses the digest write when the record changed after the first run', async () => {
+    const fake = new FakeRedis();
+    const newer = JSON.stringify(shape('bad', 9));
+    trackWrites(fake, (run) => {
+      if (run === 1) fake.store.get(roomKey)?.set('bad', newer);
+    });
+    const backend = new RedisHubBackend(fake);
+    await fake.hSet(roomKey, 'bad', '{}');
+    expect(
+      await backend.applyElement('R', { kind: 'upsert', element: shape('bad', 1) }, null),
+    ).toEqual({ ok: false, current: { kind: 'element', element: shape('bad', 9) } });
+    expect(fake.store.get(roomKey)?.get('bad')).toBe(newer);
+  });
+
+  it('refuses the digest clear when the hash changed after the first run', async () => {
+    const fake = new FakeRedis();
+    const newer = JSON.stringify(shape('good', 9));
+    trackWrites(fake, (run) => {
+      if (run === 1) fake.store.get(roomKey)?.set('good', newer);
+    });
+    const backend = new RedisHubBackend(fake);
+    await fake.hSet(roomKey, 'good', JSON.stringify(shape('good', 1)));
+    await fake.hSet(roomKey, 'bad', '{}');
+    const write = clearWrite(tomb('good', 2), [['good', 1]]);
+    expect(await backend.applyElement('R', write, null)).toEqual({
+      ok: false,
+      current: { kind: 'element', element: shape('good', 9) },
+    });
+    expect(fake.store.get(roomKey)?.get('good')).toBe(newer);
+    expect(fake.store.has('fieldnotes:room:R:tombstones')).toBe(false);
+  });
+
+  it('clears a room where two fields hold one element id', async () => {
+    const fake = new FakeRedis();
+    const backend = new RedisHubBackend(fake);
+    await fake.hSet(roomKey, 'a', JSON.stringify(shape('a', 1)));
+    await fake.hSet(roomKey, 'copy', JSON.stringify(shape('a', 1)));
+    const write = clearWrite(tomb('a', 2), [['a', 1]]);
+    expect(await backend.applyElement('R', write, null)).toEqual({ ok: true });
+    expect(fake.store.has(roomKey)).toBe(false);
+  });
+});
+
 describe('RedisHubBackend room migration', () => {
   const roomKey = 'fieldnotes:room:R';
   const indexOf = (backend: RedisHubBackend, id: string) =>
@@ -1025,6 +1197,78 @@ describe('RedisHubBackend layer records', () => {
     expect(await b.layerRecords('R')).toEqual([record('layer-a', 1)]);
     expect(await b.getLayerRecord('R', 'bad-json')).toBeUndefined();
     expect(await b.getLayerRecord('R', 'bad-shape')).toBeUndefined();
+  });
+
+  const layersKey = 'fieldnotes:room:R:layers';
+  const removal = (id: string, version: number): LayerRecord => ({ id, version, editor: 'A' });
+  const storedIds = (fake: FakeRedis) => [...(fake.store.get(layersKey)?.keys() ?? [])];
+
+  it('drops removals older than the retention from layerRecords and the hash', async () => {
+    const fake = new FakeRedis();
+    const b = new RedisHubBackend(fake, { tombstoneRetentionMs: 1_000 });
+    await b.applyLayerRecord('R', removal('old', 2));
+    await b.applyLayerRecord('R', record('live', 1));
+    vi.setSystemTime(10_900);
+    await b.applyLayerRecord('R', removal('fresh', 2));
+    vi.setSystemTime(11_001);
+
+    expect(await b.layerRecords('R')).toEqual([record('live', 1), removal('fresh', 2)]);
+    expect(storedIds(fake)).toEqual(['live', 'fresh']);
+    expect(await b.getLayerRecord('R', 'fresh')).toEqual(removal('fresh', 2));
+  });
+
+  it('stamps a stored removal without removedAt on first read; it expires one retention later', async () => {
+    const fake = new FakeRedis();
+    const b = new RedisHubBackend(fake, { tombstoneRetentionMs: 1_000 });
+    const old = record('live', 1);
+    const live = { ...old, note: 'x', definition: { ...old.definition, extra: 1 } };
+    await fake.hSet(layersKey, 'gone', JSON.stringify(removal('gone', 3)));
+    await fake.hSet(layersKey, 'live', JSON.stringify(live));
+    vi.setSystemTime(50_000);
+
+    expect(await b.layerRecords('R')).toEqual([removal('gone', 3), live]);
+    expect(JSON.parse(fake.store.get(layersKey)?.get('gone') ?? '')).toEqual({
+      ...removal('gone', 3),
+      removedAt: 50_000,
+    });
+    expect(await b.getLayerRecord('R', 'live')).toEqual(live);
+    vi.setSystemTime(51_000);
+    expect(await b.layerRecords('R')).toEqual([removal('gone', 3), live]);
+    vi.setSystemTime(51_001);
+    expect(await b.layerRecords('R')).toEqual([live]);
+    expect(storedIds(fake)).toEqual(['live']);
+  });
+
+  it.each([
+    ['an expired removal', { ...removal('L', 2), removedAt: 0 }],
+    ['an unstamped removal', removal('L', 2)],
+  ])('keeps a layer re-created over %s after layerRecords read it', async (_name, stored) => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, 'L', JSON.stringify(stored));
+    const recreated = JSON.stringify(record('L', 3));
+    const hGetAll = fake.hGetAll.bind(fake);
+    fake.hGetAll = async (key) => {
+      const result = await hGetAll(key);
+      fake.store.get(layersKey)?.set('L', recreated);
+      return result;
+    };
+    const b = new RedisHubBackend(fake, { tombstoneRetentionMs: 1_000 });
+
+    await b.layerRecords('R');
+
+    expect(fake.store.get(layersKey)?.get('L')).toBe(recreated);
+  });
+
+  it('countLayerRecords counts live layers and kept removals until a removal expires', async () => {
+    const b = new RedisHubBackend(new FakeRedis(), { tombstoneRetentionMs: 1_000 });
+    expect(b.tombstoneRetentionMs).toBe(1_000);
+    expect(await b.countLayerRecords('R')).toBe(0);
+    await b.applyLayerRecord('R', record('live', 1));
+    await b.applyLayerRecord('R', removal('gone', 2));
+    expect(await b.countLayerRecords('R')).toBe(2);
+    vi.setSystemTime(11_001);
+    await b.layerRecords('R');
+    expect(await b.countLayerRecords('R')).toBe(1);
   });
 });
 

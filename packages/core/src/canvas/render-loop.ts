@@ -8,6 +8,7 @@ import type { DomNodeManager } from './dom-node-manager';
 import type { LayerCache, LayerCachePart } from './layer-cache';
 import type { MarginViewport } from './margin-viewport';
 import type { Bounds } from '../core/types';
+import { intersectBounds } from '../core/geometry';
 import type { CanvasElement } from '../elements/types';
 import { getElementVisualBounds, boundsIntersect } from '../elements/element-bounds';
 import { RenderStats } from './render-stats';
@@ -31,14 +32,6 @@ export type OverlayRenderer = (ctx: CanvasRenderingContext2D) => void;
 
 // An element updated again within this window is drawn live instead of re-rasterising its layer.
 const LIVE_IDLE_MS = 250;
-
-function intersection(a: Bounds, b: Bounds): Bounds | null {
-  const x = Math.max(a.x, b.x);
-  const y = Math.max(a.y, b.y);
-  const right = Math.min(a.x + a.w, b.x + b.w);
-  const bottom = Math.min(a.y + a.h, b.y + b.h);
-  return x <= right && y <= bottom ? { x, y, w: right - x, h: bottom - y } : null;
-}
 
 // The NUL prefix keeps run bitmaps apart from layer ids in the shared LayerCache.
 const RUN_KEY_PREFIX = '\u0000run:';
@@ -504,8 +497,8 @@ export class RenderLoop {
     if (clip === undefined) return;
     if (clip) {
       const bounds = getElementVisualBounds(element, this.store.elementRegistry);
-      const visible = bounds ? intersection(bounds, clip) : clip;
-      if (!visible || !intersection(visible, cullingRect)) return;
+      const visible = bounds ? intersectBounds(bounds, clip) : clip;
+      if (!visible || !intersectBounds(visible, cullingRect)) return;
       this.saveTracked(ctx);
       try {
         ctx.beginPath();
@@ -924,8 +917,8 @@ export class RenderLoop {
         continue;
       }
       const clip = this.effectiveClip(element.id);
-      const visible = clip && elBounds ? intersection(elBounds, clip) : elBounds;
-      if (clip === undefined || (clip && (!visible || !intersection(visible, cullingRect)))) {
+      const visible = clip && elBounds ? intersectBounds(elBounds, clip) : elBounds;
+      if (clip === undefined || (clip && (!visible || !intersectBounds(visible, cullingRect)))) {
         this.domNodeManager.hideDomNode(element.id);
       } else {
         this.domNodeManager.syncDomNode(element, order, layerOpacity, clip);

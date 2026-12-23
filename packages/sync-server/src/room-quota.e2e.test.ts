@@ -186,3 +186,40 @@ describe('maxElementsPerRoom options', () => {
     ).toThrow(RangeError);
   });
 });
+
+describe('maxLayersPerRoom options', () => {
+  it('passes maxLayersPerRoom from createSyncServer to the hub', async () => {
+    const events: SyncServerEvent[] = [];
+    const server = createSyncServer({
+      allowAnonymous: true,
+      port: 0,
+      maxLayersPerRoom: 1,
+      onEvent: (event) => events.push(event),
+    });
+    servers.push(server);
+    const sender = await join((server.wss.address() as AddressInfo).port);
+    const layer = (id: string): SyncOp => ({
+      kind: 'layer-upsert',
+      layer: { id, name: id, visible: true, locked: false, order: 0, opacity: 1 },
+      version: 1,
+      editor: 'c',
+    });
+    sender.send(layer('L1'));
+    sender.send(layer('L2'));
+    await vi.waitFor(() =>
+      expect(sender.ops).toContainEqual({
+        kind: 'layer-remove',
+        id: 'L2',
+        version: 1,
+        editor: 'hub',
+      }),
+    );
+    expect(events.filter((event) => event.type === 'layer-quota')).toHaveLength(1);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])('rejects maxLayersPerRoom %s', (value) => {
+    expect(() =>
+      createSyncServer({ allowAnonymous: true, port: 0, maxLayersPerRoom: value }),
+    ).toThrow(RangeError);
+  });
+});

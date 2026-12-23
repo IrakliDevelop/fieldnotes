@@ -32,10 +32,7 @@ export function useLayers(): UseLayersResult {
     [viewport],
   );
 
-  const removeLayer = useCallback(
-    (id: string) => viewport.layerManager.removeLayer(id),
-    [viewport],
-  );
+  const removeLayer = useCallback((id: string) => viewport.removeLayer(id), [viewport]);
 
   const renameLayer = useCallback(
     (id: string, name: string) => viewport.layerManager.renameLayer(id, name),
@@ -68,8 +65,7 @@ export function useLayers(): UseLayersResult {
   );
 
   const moveElement = useCallback(
-    (elementId: string, layerId: string) =>
-      viewport.layerManager.moveElementToLayer(elementId, layerId),
+    (elementId: string, layerId: string) => viewport.moveElementToLayer(elementId, layerId),
     [viewport],
   );
 

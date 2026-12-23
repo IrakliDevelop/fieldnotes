@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { WebSocket as WsClient } from 'ws';
 import type { AddressInfo } from 'net';
 import {
@@ -11,9 +11,18 @@ import {
 import { ElementStore, createShape, type Layer } from '@fieldnotes/core';
 import { createSyncServer, type CreateSyncServerOptions } from './create-sync-server';
 import { MemoryHubBackend } from './memory-hub-backend';
+import type { HubBackend } from './hub-backend';
 import type { Authenticate } from './authenticate';
 
 type Server = ReturnType<typeof createSyncServer>;
+
+// ws throws on a failed connection without an error listener; a browser WebSocket does not.
+class QuietWsClient extends WsClient {
+  constructor(...args: ConstructorParameters<typeof WsClient>) {
+    super(...args);
+    this.on('error', () => undefined);
+  }
+}
 
 async function waitFor(cond: () => boolean | Promise<boolean>, timeoutMs = 2000): Promise<void> {
   const start = Date.now();
@@ -67,7 +76,7 @@ describe('layer-definition sync (end-to-end)', () => {
     const transport = new WebSocketTransport(
       `ws://127.0.0.1:${port}?room=R&user=${userId}${token}${role}`,
       {
-        WebSocket: WsClient as unknown as typeof WebSocket,
+        WebSocket: QuietWsClient as unknown as typeof WebSocket,
         reconnectInitialDelayMs: 20,
         reconnectMaxDelayMs: 50,
       },
@@ -100,6 +109,7 @@ describe('layer-definition sync (end-to-end)', () => {
   }
 
   afterEach(async () => {
+    vi.useRealTimers();
     for (const c of connections) c.stop();
     connections.length = 0;
     for (const c of clients) c.stop();
@@ -143,6 +153,24 @@ describe('layer-definition sync (end-to-end)', () => {
     for (const id of ['layer-map', 'layer-annotations']) {
       expect(late.applied.get(id)?.record).toEqual(live.applied.get(id)?.record);
     }
+  }, 10000);
+
+  it('a layer past maxLayersPerRoom is refused and removed from the sender only', async () => {
+    const backend = new MemoryHubBackend();
+    const { port } = startServer({ backend, maxLayersPerRoom: 2 });
+    const dm = connectPeer(port, 'dm');
+    const peer = connectPeer(port, 'p1');
+    await waitFor(() => dm.received.some((m) => m.includes('"kind":"snapshot"')));
+
+    dm.client.publishLayerUpsert(layerDef('L1'));
+    dm.client.publishLayerUpsert(layerDef('L2'));
+    dm.client.publishLayerUpsert(layerDef('L3'));
+
+    await waitFor(() => dm.applied.has('L3'));
+    expect(dm.applied.get('L3')?.record).toEqual({ id: 'L3', version: 1, editor: 'hub' });
+    await waitFor(() => peer.applied.has('L2'));
+    expect(peer.applied.has('L3')).toBe(false);
+    expect(await backend.getLayerRecord('R', 'L3')).toBeUndefined();
   }, 10000);
 
   it('a client that never opted in keeps element sync working amid layer traffic', async () => {
@@ -198,7 +226,7 @@ describe('layer-definition sync (end-to-end)', () => {
       layers: { applyLayer: (update) => dmApplied.push(update) },
       transportFactory: (url) => {
         const transport = new WebSocketTransport(url, {
-          WebSocket: WsClient as unknown as typeof WebSocket,
+          WebSocket: QuietWsClient as unknown as typeof WebSocket,
           reconnectInitialDelayMs: 20,
           reconnectMaxDelayMs: 50,
         });
@@ -240,6 +268,138 @@ describe('layer-definition sync (end-to-end)', () => {
     // The reconnecting DM and the surviving peer hold identical records.
     const hubRecord = await backend.getLayerRecord('R', 'layer-x');
     expect(peer.applied.get('layer-x')?.record).toEqual(hubRecord);
+  }, 10000);
+
+  it('a client away longer than the retention does not bring back a layer removed meanwhile', async () => {
+    const retention = 300;
+    const valid = new Set<string>(['b-token']);
+    const backend = new MemoryHubBackend({ tombstoneRetentionMs: retention });
+    const authenticate: Authenticate = ({ req }) => {
+      const url = new URL(req.url ?? '', 'http://x');
+      const token = url.searchParams.get('token');
+      const user = url.searchParams.get('user');
+      if (!token || !user || !valid.has(token)) return null;
+      return { userId: user };
+    };
+    const { server, port } = startServer({ backend, authenticate });
+
+    let allowMint = true;
+    let mints = 0;
+    const aApplied: RemoteLayerUpdate[] = [];
+    const managed = createManagedSyncConnection({
+      store: new ElementStore(),
+      clientId: 'a',
+      resolveUrl: () => {
+        if (!allowMint) return null;
+        mints += 1;
+        const token = `a-t-${mints}`;
+        valid.add(token);
+        return `ws://127.0.0.1:${port}?room=R&user=a&token=${encodeURIComponent(token)}`;
+      },
+      layers: { applyLayer: (update) => aApplied.push(update) },
+      transportFactory: (url) => {
+        const transport = new WebSocketTransport(url, {
+          WebSocket: QuietWsClient as unknown as typeof WebSocket,
+          reconnectInitialDelayMs: 20,
+          reconnectMaxDelayMs: 50,
+        });
+        transports.push(transport);
+        return transport;
+      },
+      retryInitialDelayMs: 10,
+      retryMaxDelayMs: 50,
+    });
+    connections.push(managed);
+    await waitFor(() => managed.getStatus() === 'live');
+
+    const b = connectPeer(port, 'b', { token: 'b-token' });
+    await waitFor(() => b.received.some((m) => m.includes('"kind":"snapshot"')));
+    b.client.publishLayerUpsert(layerDef('L'));
+    b.store.add({ ...createShape({ position: { x: 1, y: 1 }, size: { w: 2, h: 2 } }), id: 'el-1' });
+    await waitFor(() => aApplied.some((u) => u.record.id === 'L'));
+
+    allowMint = false;
+    valid.delete('a-t-1');
+    const bSnapshots = b.received.filter((m) => m.includes('"kind":"snapshot"')).length;
+    for (const ws of server.wss.clients) ws.terminate();
+    await waitFor(
+      () => b.received.filter((m) => m.includes('"kind":"snapshot"')).length > bSnapshots,
+    );
+    b.client.publishLayerRemove('L');
+    await waitFor(async () => (await backend.getLayerRecord('R', 'L'))?.version === 2);
+    await new Promise((r) => setTimeout(r, retention + 50));
+    expect((await backend.layerRecords('R')).some((record) => record.id === 'L')).toBe(false);
+    const bFramesBefore = b.received.length;
+
+    allowMint = true;
+    await waitFor(() => managed.getStatus() === 'live');
+    // Fence: a's next op reaches b after anything its return snapshot made it send.
+    managed.publishLayerUpsert(layerDef('fence'));
+    await waitFor(() => b.applied.has('fence'));
+
+    const upsertsOfL = b.received
+      .slice(bFramesBefore)
+      .map((m) => JSON.parse(m) as { op: { kind: string; layer?: { id: string } } })
+      .filter(({ op }) => op.kind === 'layer-upsert' && op.layer?.id === 'L');
+    expect(upsertsOfL).toEqual([]);
+    expect(await backend.getLayerRecord('R', 'L')).toBeUndefined();
+    expect(aApplied.at(-1)).toEqual({
+      record: { id: 'L', version: 1, editor: 'b' },
+      source: 'snapshot',
+    });
+  }, 10000);
+
+  it('a client away 8 days re-pushes its layer to a restarted relay that kept only elements', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    const inner = new MemoryHubBackend();
+    const backend: HubBackend = {
+      snapshot: (r) => inner.snapshot(r),
+      getRecord: (r, id) => inner.getRecord(r, id),
+      applyElement: (r, write, expected) => inner.applyElement(r, write, expected),
+    };
+    const { server, port } = startServer({ backend });
+    const aApplied: RemoteLayerUpdate[] = [];
+    const aReceived: string[] = [];
+    const managed = createManagedSyncConnection({
+      store: new ElementStore(),
+      clientId: 'a',
+      resolveUrl: () => `ws://127.0.0.1:${port}?room=R&user=a`,
+      layers: { applyLayer: (update) => aApplied.push(update) },
+      transportFactory: (url) => {
+        const transport = new WebSocketTransport(url, {
+          WebSocket: QuietWsClient as unknown as typeof WebSocket,
+          reconnectInitialDelayMs: 20,
+          reconnectMaxDelayMs: 50,
+        });
+        transport.onMessage((m) => aReceived.push(m));
+        transports.push(transport);
+        return transport;
+      },
+      retryInitialDelayMs: 10,
+      retryMaxDelayMs: 50,
+    });
+    connections.push(managed);
+    await waitFor(() => managed.getStatus() === 'live');
+    const b = connectPeer(port, 'b');
+    managed.publishLayerUpsert(layerDef('L'));
+    b.store.add({ ...createShape({ position: { x: 1, y: 1 }, size: { w: 2, h: 2 } }), id: 'el-1' });
+    await waitFor(async () => (await inner.getRecord('R', 'el-1'))?.kind === 'element');
+    await waitFor(() => b.applied.has('L'));
+
+    const snapshots = (frames: string[]): number =>
+      frames.filter((m) => m.includes('"kind":"snapshot"')).length;
+    const aSnapshots = snapshots(aReceived);
+    const bSnapshots = snapshots(b.received);
+    await server.close();
+    vi.setSystemTime(Date.now() + 8 * 86_400_000);
+    const appliedBefore = aApplied.length;
+    servers.push(createSyncServer({ port, allowAnonymous: true, backend }));
+
+    const c = connectPeer(port, 'c');
+    await waitFor(() => c.applied.get('L')?.record.definition !== undefined);
+    await waitFor(() => snapshots(aReceived) > aSnapshots && snapshots(b.received) > bSnapshots);
+    expect(c.store.getById('el-1')).toBeDefined();
+    expect(aApplied.slice(appliedBefore).filter((u) => !u.record.definition)).toEqual([]);
   }, 10000);
 
   it('never sends a hidden layer to a player, and its reconnect re-push changes nothing', async () => {

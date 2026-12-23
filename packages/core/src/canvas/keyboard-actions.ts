@@ -2,7 +2,7 @@ import type { ToolManager } from '../tools/tool-manager';
 import type { ToolContext } from '../tools/types';
 import type { SelectTool } from '../tools/select-tool';
 import type { HistoryRecorder } from '../history/history-recorder';
-import type { HistoryStack } from '../history/history-stack';
+import { replayHistory, type HistoryStack } from '../history/history-stack';
 import type { CanvasElement } from '../elements/types';
 import type { Point } from '../core/types';
 import { normalizeConstraintStep } from '../core/constraint-service';
@@ -129,10 +129,7 @@ export class KeyboardActions {
     const ctx = this.deps.getToolContext();
     const stack = this.deps.getHistoryStack();
     if (!stack || !ctx) return false;
-    const recorder = this.deps.getHistoryRecorder();
-    recorder?.pause();
-    const replayed = stack.undo(ctx.store);
-    recorder?.resume();
+    const replayed = replayHistory('undo', stack, ctx.store, this.deps.getHistoryRecorder());
     ctx.requestRender();
     return replayed;
   }
@@ -143,10 +140,7 @@ export class KeyboardActions {
     const ctx = this.deps.getToolContext();
     const stack = this.deps.getHistoryStack();
     if (!stack || !ctx) return false;
-    const recorder = this.deps.getHistoryRecorder();
-    recorder?.pause();
-    const replayed = stack.redo(ctx.store);
-    recorder?.resume();
+    const replayed = replayHistory('redo', stack, ctx.store, this.deps.getHistoryRecorder());
     ctx.requestRender();
     return replayed;
   }

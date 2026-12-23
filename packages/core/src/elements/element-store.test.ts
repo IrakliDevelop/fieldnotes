@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { ElementStore } from './element-store';
+import { ElementStore, forkStore } from './element-store';
 import * as strokeCache from './stroke-cache';
 import { getElementBounds } from './element-bounds';
 import { ElementRegistry } from './element-registry';
@@ -1831,6 +1831,60 @@ describe('ElementStore', () => {
         'far-away',
       ]);
     });
+
+    describe.each([
+      ['horizontal', { x: 40, y: 80 }, { x: 160, y: 80 }, { x: 100, y: 80 }],
+      ['vertical', { x: 100, y: 40 }, { x: 100, y: 140 }, { x: 100, y: 90 }],
+    ])('a %s flat element inside a frame', (_axis, from, to, probe) => {
+      it.each([
+        [
+          'stroke',
+          (parentId: string) =>
+            createStroke({
+              points: [
+                { ...from, pressure: 1 },
+                { ...to, pressure: 1 },
+              ],
+              parentId,
+            }),
+        ],
+        ['arrow', (parentId: string) => createArrow({ from, to, parentId })],
+        [
+          'line shape',
+          (parentId: string) =>
+            createShape({
+              shape: 'line',
+              position: from,
+              size: { w: to.x - from.x, h: to.y - from.y },
+              parentId,
+            }),
+        ],
+      ])('is returned for a point on the %s', (_kind, make) => {
+        const store = new ElementStore();
+        const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 } });
+        store.add(frame);
+        const element = make(frame.id);
+        store.add(element);
+
+        expect(store.queryPoint(probe).map((el) => el.id)).toContain(element.id);
+      });
+    });
+
+    it('omits a flat stroke in a frame that lies wholly outside the frame clip', () => {
+      const store = new ElementStore();
+      const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 } });
+      store.add(frame);
+      const stroke = createStroke({
+        points: [
+          { x: 40, y: 200, pressure: 1 },
+          { x: 160, y: 200, pressure: 1 },
+        ],
+        parentId: frame.id,
+      });
+      store.add(stroke);
+
+      expect(store.queryPoint({ x: 100, y: 200 })).toEqual([]);
+    });
   });
 
   describe('queryRect', () => {
@@ -3261,5 +3315,78 @@ describe('ElementStore order keys and versions', () => {
     expect(store.getVersion('cousin')).toBe(0);
     expect(store.getById('grandchild')?.index).toBe('a2');
     expect(store.getById('cousin')?.index).toBe('a5');
+  });
+});
+
+describe('forkStore', () => {
+  it('copies the elements without sharing later changes or listeners', () => {
+    const store = new ElementStore();
+    const a = createShape({ position: { x: 0, y: 0 }, size: { w: 10, h: 10 } });
+    const b = createShape({ position: { x: 50, y: 0 }, size: { w: 10, h: 10 } });
+    store.add(a);
+    store.add(b);
+    const events: string[] = [];
+    store.on('remove', ({ id }) => events.push(id));
+
+    const fork = forkStore(store);
+    fork.remove(a.id);
+    fork.update(b.id, { position: { x: 70, y: 0 } });
+
+    expect(fork.getById(a.id)).toBeUndefined();
+    expect(fork.elementRegistry).toBe(store.elementRegistry);
+    expect(store.getById(a.id)).toBeDefined();
+    expect(store.getById(b.id)?.position).toEqual({ x: 50, y: 0 });
+    expect(events).toEqual([]);
+  });
+});
+
+describe('ElementStore.remove hierarchy checks', () => {
+  it('removes a child leaf and keeps its parent', () => {
+    const store = new ElementStore();
+    store.add(makeNote({ id: 'parent' }));
+    store.add(makeNote({ id: 'child', parentId: 'parent' }));
+
+    store.remove('child');
+
+    expect(store.snapshot().map((el) => el.id)).toEqual(['parent']);
+  });
+
+  it('throws on removing a parent whose child is on the same layer and leaves the store as it was', () => {
+    const store = new ElementStore();
+    store.add(makeNote({ id: 'parent' }));
+    store.add(makeNote({ id: 'child', parentId: 'parent' }));
+    const removed = vi.fn();
+    store.on('remove', removed);
+
+    expect(() => store.remove('parent')).toThrow(
+      'Invalid hierarchy: missing, cyclic, cross-layer, full-canvas, or over-depth parent relationship',
+    );
+
+    expect(store.snapshot().map((el) => el.id)).toEqual(['parent', 'child']);
+    expect(removed).not.toHaveBeenCalled();
+  });
+
+  it('still rejects a local remove while a remote edit left an orphan', () => {
+    const store = new ElementStore();
+    store.add(makeNote({ id: 'other' }));
+    store.add(makeNote({ id: 'orphan', parentId: 'missing' }), { origin: 'remote' });
+
+    expect(() => store.remove('other')).toThrow(/Invalid hierarchy/);
+
+    expect(store.getById('other')).toBeDefined();
+  });
+
+  it('removes a frame after its children', () => {
+    const store = new ElementStore();
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 200 } });
+    store.add(frame);
+    store.add(makeNote({ id: 'a', parentId: frame.id }));
+    store.add(makeNote({ id: 'b', parentId: frame.id }));
+
+    store.remove('a');
+    store.remove('b');
+    store.remove(frame.id);
+
+    expect(store.count).toBe(0);
   });
 });

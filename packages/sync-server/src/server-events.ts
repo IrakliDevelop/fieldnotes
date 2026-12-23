@@ -36,6 +36,7 @@ export type SyncServerEvent =
     })
   | (Base & { type: 'backpressure'; connectionId: string; room: string; bufferedBytes: number })
   | (Base & { type: 'quota'; connectionId: string; room: string; count: number })
+  | (Base & { type: 'layer-quota'; connectionId: string; room: string; count: number })
   | (Base & { type: 'room-open'; room: string })
   | (Base & { type: 'room-idle-evicted'; room: string })
   | (Base & { type: 'error'; where: string; error: unknown });

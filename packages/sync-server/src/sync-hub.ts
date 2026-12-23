@@ -52,6 +52,7 @@ import type { AuthorityOptions } from './authority-types';
 import { createEmitter, type EmitServerEvent, type SyncServerEvent } from './server-events';
 import {
   DEFAULT_MAX_JSON_DEPTH,
+  DEFAULT_MAX_LAYERS_PER_ROOM,
   DEFAULT_MAX_MESSAGE_BYTES,
   DEFAULT_MAX_PRESENCE_BYTES,
   DEFAULT_MAX_PRESENCE_LANES,
@@ -105,7 +106,7 @@ export interface SyncHubOptions {
   maxPresenceLanes?: number;
   /** Largest `presence.data` payload relayed, in UTF-8 bytes of its JSON encoding. */
   maxPresenceBytes?: number;
-  /** Sustained element ops per second per connection, single or batched; over budget closes 4408. */
+  /** Sustained element and layer ops per second per connection, single or batched; over budget closes 4408. */
   opsPerSecond?: number;
   /** Element op spike allowance per connection. */
   opBurst?: number;
@@ -120,6 +121,12 @@ export interface SyncHubOptions {
    * Approximate across server instances: two can both accept the last create.
    */
   maxElementsPerRoom?: number;
+  /**
+   * Layer records a room may hold, counting removed layers until their removal expires; a new
+   * layer past it is refused. Default 1000. Approximate across server instances, like
+   * `maxElementsPerRoom`.
+   */
+  maxLayersPerRoom?: number;
   /** Receives operational events; see `SyncServerEvent`. */
   onEvent?: (event: SyncServerEvent) => void;
 }
@@ -217,11 +224,42 @@ function isLayerOp(op: SyncOp): op is LayerOp {
   return op.kind === 'layer-upsert' || op.kind === 'layer-remove';
 }
 
+function knownLayerFields({ id, name, visible, locked, order, opacity }: Layer): Layer {
+  return { id, name, visible, locked, order, opacity };
+}
+
+// Rebuilt from known fields so unknown ones are never stored or relayed.
 function layerOpToRecord(op: LayerOp): LayerRecord {
   return op.kind === 'layer-upsert'
-    ? { id: op.layer.id, version: op.version, editor: op.editor, definition: op.layer }
+    ? {
+        id: op.layer.id,
+        version: op.version,
+        editor: op.editor,
+        definition: knownLayerFields(op.layer),
+      }
     : { id: op.id, version: op.version, editor: op.editor };
 }
+
+function trimLayerRecord({ id, version, editor, definition }: LayerRecord): LayerRecord {
+  return definition
+    ? { id, version, editor, definition: knownLayerFields(definition) }
+    : { id, version, editor };
+}
+
+type LayerStore = Required<
+  Pick<HubBackend, 'layerRecords' | 'getLayerRecord' | 'applyLayerRecord'>
+> &
+  Pick<HubBackend, 'countLayerRecords' | 'tombstoneRetentionMs'>;
+
+function isLayerStore(backend: HubBackend): backend is HubBackend & LayerStore {
+  return (
+    backend.layerRecords !== undefined &&
+    backend.getLayerRecord !== undefined &&
+    backend.applyLayerRecord !== undefined
+  );
+}
+
+const LAYER_SWEEP_INTERVAL_MS = 10_000;
 
 function layerRecordToOp(record: LayerRecord): LayerOp {
   return record.definition
@@ -327,7 +365,11 @@ export class SyncHub {
   private readonly resolveAudience?: ResolveAudience;
   private readonly resolvePresenceAudience?: ResolvePresenceAudience;
   private readonly allowImageSrc?: AllowImageSrc;
-  private readonly memoryLayers = new Map<string, Map<string, LayerRecord>>();
+  private readonly layerStore: LayerStore;
+  /** Set when the backend stores no layers; evicted with the room. */
+  private readonly ownLayerStore?: MemoryHubBackend;
+  private readonly maxLayersPerRoom: number;
+  private readonly layerSweptAt = new Map<string, number>();
   private readonly maxJsonDepth: number;
   private readonly presenceThrottleMs: number;
   private readonly maxPresenceLanes: number;
@@ -361,6 +403,13 @@ export class SyncHub {
   constructor(options: SyncHubOptions = {}) {
     this.emit = createEmitter(options.onEvent);
     this.backend = options.backend ?? new MemoryHubBackend();
+    if (isLayerStore(this.backend)) {
+      this.layerStore = this.backend;
+    } else {
+      // Its layers die with the process while elements may persist, so it expires no removal.
+      this.ownLayerStore = new MemoryHubBackend({ tombstoneRetentionMs: Infinity });
+      this.layerStore = this.ownLayerStore;
+    }
     this.pluginRegistry = new ServerPluginRegistry(options.plugins ?? []);
     this.gates = new RoomElementGates(this.pluginRegistry.plugins);
     this.instanceId = options.instanceId ?? generateInstanceId();
@@ -438,6 +487,10 @@ export class SyncHub {
       }
       this.quota = { max: maxElementsPerRoom, count };
     }
+    this.maxLayersPerRoom = requirePositiveIntegerOrInfinity(
+      'maxLayersPerRoom',
+      options.maxLayersPerRoom ?? DEFAULT_MAX_LAYERS_PER_ROOM,
+    );
     if (options.canRead && !options.resolvePresenceAudience) {
       throw new Error(
         'SyncHub: `canRead` requires `resolvePresenceAudience` (pass `() => undefined` to send presence to everyone)',
@@ -570,6 +623,7 @@ export class SyncHub {
       members.delete(connId);
       if (members.size === 0) {
         this.rooms.delete(room);
+        this.layerSweptAt.delete(room);
         // An active room operation retains the lane across disconnect/reconnect.
         const queue = this.roomQueues.get(room);
         if (queue?.idle) this.roomQueues.delete(room);
@@ -664,11 +718,13 @@ export class SyncHub {
         const admission = this.legacyAdmissionTimers.get(conn.id);
         if (admission?.conn === conn) clearTimeout(admission.timer);
         this.legacyAdmissionTimers.delete(conn.id);
+        const { tombstoneRetentionMs } = this.layerStore;
         this.sendToConnection(conn, HUB_FROM, {
           kind: 'capabilities',
           capabilities: {
             ...createCurrentCapabilities(this.pluginRegistry.extensionKinds),
             ...(this.opBatching ? { opBatching: 1 } : {}),
+            ...(Number.isFinite(tombstoneRetentionMs) ? { tombstoneRetentionMs } : {}),
           },
         });
         return;
@@ -678,7 +734,10 @@ export class SyncHub {
           await this.refuseProtocol(conn);
         return;
       }
-      const opCost = env.op.kind === 'batch' ? env.op.ops.length : Number(isFanoutOp(env.op));
+      const opCost =
+        env.op.kind === 'batch'
+          ? env.op.ops.length
+          : Number(isFanoutOp(env.op) || isLayerOp(env.op));
       if (opCost > 0 && !this.opLimiters.get(connId)?.take(Date.now(), opCost)) {
         this.emit({ type: 'limit', kind: 'op-rate', connectionId: conn.id, room: conn.room });
         conn.close?.(4408);
@@ -842,16 +901,25 @@ export class SyncHub {
       if (op.kind === 'upsert' && this.resolveAudience) {
         // The hub, not the client, decides the audience; it runs before authorize so a
         // policy sees the authoritative tag.
-        const audience = this.resolveAudience({
-          userId: conn.userId,
-          role: conn.role,
-          room: conn.room,
-          element: op.element,
-          currentElement: current,
-        });
-        // A plain-JS async hook returns a Promise, which `canRead` would see as an unknown tag.
-        if (audience !== undefined && typeof audience !== 'string') {
-          throw new TypeError('SyncHub: `resolveAudience` must return a string or undefined');
+        let audience: string | undefined;
+        try {
+          const resolved: unknown = this.resolveAudience({
+            userId: conn.userId,
+            role: conn.role,
+            room: conn.room,
+            element: op.element,
+            currentElement: current,
+          });
+          // A plain-JS async hook returns a Promise, which `canRead` would see as an unknown tag.
+          if (resolved !== undefined && typeof resolved !== 'string') {
+            Promise.resolve(resolved).catch(() => undefined); // its later rejection is not unhandled
+            throw new TypeError('SyncHub: `resolveAudience` must return a string or undefined');
+          }
+          audience = resolved;
+        } catch (error) {
+          this.emit({ type: 'error', where: 'resolveAudience', error });
+          await this.sendCorrection(conn, from, op, record);
+          return;
         }
         const element: OwnedElement = { ...op.element };
         if (audience === undefined) delete element.audience;
@@ -891,7 +959,7 @@ export class SyncHub {
       }
       if (
         this.authorize &&
-        !(await this.authorize({
+        !(await this.allows('authorize', this.authorize, {
           userId,
           role: conn.role,
           room: conn.room,
@@ -1013,7 +1081,12 @@ export class SyncHub {
     const op: SyncOp = { kind: 'clear' };
     if (
       this.authorize &&
-      !(await this.authorize({ userId: conn.userId, role: conn.role, room: conn.room, op }))
+      !(await this.allows('authorize', this.authorize, {
+        userId: conn.userId,
+        role: conn.role,
+        room: conn.room,
+        op,
+      }))
     ) {
       await this.sendSnapshotCorrection(conn, from);
       return;
@@ -1219,6 +1292,7 @@ export class SyncHub {
     // could push a record every peer obeys. Dropped like any invalid frame.
     if (op.editor === HUB_FROM) return;
     const record = layerOpToRecord(op);
+    const trimmed = layerRecordToOp(record);
     const current = await this.getLayerRecord(conn.room, record.id);
     // A sender who may not read the stored record gets the answer an unknown id gets.
     const hidden =
@@ -1226,11 +1300,11 @@ export class SyncHub {
     const correction = (): LayerOp =>
       layerRecordToOp(this.layerCorrectionFor(hidden ? undefined : current, record));
     if (this.authorizeLayer) {
-      const allowed = await this.authorizeLayer({
+      const allowed = await this.allows('authorizeLayer', this.authorizeLayer, {
         userId: conn.userId,
         role: conn.role,
         room: conn.room,
-        op,
+        op: trimmed,
         currentRecord: current,
       });
       if (!allowed) {
@@ -1243,10 +1317,23 @@ export class SyncHub {
       this.sendToConnection(conn, HUB_FROM, correction());
       return;
     }
+    // Not stored, as it would only renew or fill the cap; answered as a hidden id is.
+    if (!current && !record.definition) {
+      this.sendToConnection(conn, HUB_FROM, correction());
+      return;
+    }
     if (current && !isNewerLayerRecord(record, current)) {
       // Stale under (version, editor): converge the sender, do not broadcast.
       this.sendToConnection(conn, HUB_FROM, correction());
       return;
+    }
+    if (!current) {
+      const count = await this.layerCountAtCap(conn.room);
+      if (count !== undefined) {
+        this.emit({ type: 'layer-quota', connectionId: conn.id, room: conn.room, count });
+        this.sendToConnection(conn, HUB_FROM, correction());
+        return;
+      }
     }
     // Publish-then-apply (S7): nothing is stored until fanout has taken the op, so a failed
     // publication can never leave this instance holding a record its peers lack. The guarantee
@@ -1260,18 +1347,18 @@ export class SyncHub {
           o: this.instanceId,
           room: conn.room,
           from: conn.id,
-          op,
+          op: trimmed,
           ...(this.canReadLayer ? { prevLayer: prev } : {}),
         }),
       );
-      await this.applyLayerRecord(conn.room, record);
+      await this.layerStore.applyLayerRecord(conn.room, record);
     } catch (error) {
       // Same correction the denied path sends: the room's record, or a tombstone when there
       // is none, so the sender's optimistic edit disappears instead of lingering unshared.
       this.sendToConnection(conn, HUB_FROM, correction());
       throw error;
     }
-    this.relayLayerOpToRoom(conn.room, conn.id, conn.id, op, prev ?? undefined);
+    this.relayLayerOpToRoom(conn.room, conn.id, conn.id, trimmed, prev ?? undefined);
   }
 
   /**
@@ -1285,42 +1372,32 @@ export class SyncHub {
     return current ?? { id: record.id, version: record.version, editor: HUB_FROM };
   }
 
-  private layerBackend(): Required<
-    Pick<HubBackend, 'layerRecords' | 'getLayerRecord' | 'applyLayerRecord'>
-  > | null {
-    const { layerRecords, getLayerRecord, applyLayerRecord } = this.backend;
-    if (!layerRecords || !getLayerRecord || !applyLayerRecord) return null;
-    return {
-      layerRecords: layerRecords.bind(this.backend),
-      getLayerRecord: getLayerRecord.bind(this.backend),
-      applyLayerRecord: applyLayerRecord.bind(this.backend),
-    };
-  }
-
   private async getLayerRecords(room: string): Promise<LayerRecord[]> {
-    const backend = this.layerBackend();
-    if (backend) return backend.layerRecords(room);
-    return [...(this.memoryLayers.get(room)?.values() ?? [])];
+    return (await this.layerStore.layerRecords(room)).map(trimLayerRecord);
   }
 
   private async getLayerRecord(room: string, id: string): Promise<LayerRecord | undefined> {
-    const backend = this.layerBackend();
-    if (backend) return backend.getLayerRecord(room, id);
-    return this.memoryLayers.get(room)?.get(id);
+    const record = await this.layerStore.getLayerRecord(room, id);
+    return record && trimLayerRecord(record);
   }
 
-  private async applyLayerRecord(room: string, record: LayerRecord): Promise<void> {
-    const backend = this.layerBackend();
-    if (backend) {
-      await backend.applyLayerRecord(room, record);
-      return;
+  /** The room's layer record count when a new layer would exceed the cap, else undefined. */
+  private async layerCountAtCap(room: string): Promise<number | undefined> {
+    const max = this.maxLayersPerRoom;
+    if (max === Infinity) return undefined;
+    const store = this.layerStore;
+    const atCap = (count: number): number | undefined => (count >= max ? count : undefined);
+    // layerRecords() drops expired removals, so its length is the count after a sweep.
+    if (!store.countLayerRecords) return atCap((await store.layerRecords(room)).length);
+    const count = await store.countLayerRecords(room);
+    const now = Date.now();
+    // Sweeps are rate-limited because they read every record.
+    if (count < max || now - (this.layerSweptAt.get(room) ?? -Infinity) < LAYER_SWEEP_INTERVAL_MS) {
+      return atCap(count);
     }
-    let map = this.memoryLayers.get(room);
-    if (!map) {
-      map = new Map();
-      this.memoryLayers.set(room, map);
-    }
-    map.set(record.id, record);
+    // Only member rooms: the entry is dropped when the last member leaves or the room evicts.
+    if (this.rooms.has(room)) this.layerSweptAt.set(room, now);
+    return atCap((await store.layerRecords(room)).length);
   }
 
   private mayReadOwnerId(conn: Connection): boolean {
@@ -1823,6 +1900,20 @@ export class SyncHub {
     }
   }
 
+  /** Runs a write hook; a throw or rejection denies the op and is reported. */
+  private async allows<C>(
+    where: 'authorize' | 'authorizeLayer',
+    hook: (ctx: C) => boolean | Promise<boolean>,
+    ctx: C,
+  ): Promise<boolean> {
+    try {
+      return await hook(ctx);
+    } catch (error) {
+      this.emit({ type: 'error', where, error });
+      return false;
+    }
+  }
+
   private async sendCorrection(
     conn: Connection,
     from: string,
@@ -1949,7 +2040,8 @@ export class SyncHub {
       return;
     }
     if (isLayerOp(op)) {
-      void this.applyFanoutLayerOp(env.room, op).catch(() => {
+      const trimmed = layerRecordToOp(layerOpToRecord(op));
+      void this.applyFanoutLayerOp(env.room, trimmed).catch(() => {
         /* a broken backend must not break the fanout relay */
       });
       if (!this.rooms.has(env.room)) this.scheduleIdleEviction(env.room);
@@ -1957,9 +2049,9 @@ export class SyncHub {
       let prev: Layer | undefined;
       if (this.canReadLayer && env.prevLayer !== undefined && env.prevLayer !== null) {
         if (!isValidLayerDefinition(env.prevLayer)) return;
-        prev = env.prevLayer;
+        prev = knownLayerFields(env.prevLayer);
       }
-      this.relayLayerOpToRoom(env.room, undefined, env.from, op, prev);
+      this.relayLayerOpToRoom(env.room, undefined, env.from, trimmed, prev);
       return;
     }
     if (
@@ -2027,7 +2119,8 @@ export class SyncHub {
           // A connection may have joined while the eviction waited behind queued work.
           if (this.rooms.has(room)) return;
           this.emit({ type: 'room-idle-evicted', room });
-          this.memoryLayers.delete(room);
+          this.layerSweptAt.delete(room);
+          await this.ownLayerStore?.evictRoom(room);
           this.gates.drop(room);
           for (const plugin of this.pluginRegistry.plugins) {
             try {
@@ -2053,7 +2146,8 @@ export class SyncHub {
     const record = layerOpToRecord(op);
     const current = await this.getLayerRecord(room, record.id);
     if (current && !isNewerLayerRecord(record, current)) return;
-    await this.applyLayerRecord(room, record);
+    if (!current && (await this.layerCountAtCap(room)) !== undefined) return;
+    await this.layerStore.applyLayerRecord(room, record);
   }
 
   close(): void {

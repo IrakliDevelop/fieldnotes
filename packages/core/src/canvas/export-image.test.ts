@@ -1465,6 +1465,55 @@ describe('exportImage — rendering paths', () => {
     vi.restoreAllMocks();
   });
 
+  it.each([
+    ['horizontal', { x: 40, y: 80 }, { x: 160, y: 80 }],
+    ['vertical', { x: 100, y: 40 }, { x: 100, y: 140 }],
+  ])('paints a %s line shape inside a frame', async (_axis, from, to) => {
+    const ctx = mockGetContext();
+    const strokedStyles: unknown[] = [];
+    vi.mocked(ctx.stroke).mockImplementation(() => strokedStyles.push(ctx.strokeStyle));
+    const store = new ElementStore();
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 } });
+    store.add(frame);
+    store.add(
+      createShape({
+        shape: 'line',
+        position: from,
+        size: { w: to.x - from.x, h: to.y - from.y },
+        strokeColor: '#123456',
+        parentId: frame.id,
+      }),
+    );
+
+    await exportImage(store);
+    expect(strokedStyles).toContain('#123456');
+    vi.restoreAllMocks();
+  });
+
+  it('skips a flat stroke in a frame that lies wholly outside the frame clip', async () => {
+    const ctx = mockGetContext();
+    const strokedStyles: unknown[] = [];
+    vi.mocked(ctx.stroke).mockImplementation(() => strokedStyles.push(ctx.strokeStyle));
+    vi.mocked(ctx.fill).mockImplementation(() => strokedStyles.push(ctx.fillStyle));
+    const store = new ElementStore();
+    const frame = createFrame({ position: { x: 0, y: 0 }, size: { w: 200, h: 150 } });
+    store.add(frame);
+    store.add(
+      createStroke({
+        points: [
+          { x: 40, y: 200, pressure: 1 },
+          { x: 160, y: 200, pressure: 1 },
+        ],
+        color: '#123456',
+        parentId: frame.id,
+      }),
+    );
+
+    await exportImage(store);
+    expect(strokedStyles).not.toContain('#123456');
+    vi.restoreAllMocks();
+  });
+
   it('renders notes via note-canvas-renderer', async () => {
     const ctx = mockGetContext();
     const store = new ElementStore();

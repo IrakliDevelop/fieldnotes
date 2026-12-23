@@ -238,6 +238,81 @@ test('draws a horizontal arrow inside a frame on the board', async ({ page }, te
   expect(errors).toEqual([]);
 });
 
+test('clicks a horizontal arrow and erases a horizontal stroke inside a frame', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chrome', 'desktop mouse coverage');
+  const { canvasPage, errors } = await openCanvas(page);
+  const points = await page.evaluate(() => {
+    const viewport = (window as unknown as Record<string, unknown>).__fieldnotes_viewport as {
+      store: { add: (element: unknown) => void };
+      layerManager: { activeLayerId: string };
+      camera: { worldToScreen(point: { x: number; y: number }): { x: number; y: number } };
+    };
+    const layerId = viewport.layerManager.activeLayerId;
+    const frameId = 'e2e-flat-frame';
+    const base = { index: 'a1', version: 1, locked: false, layerId, parentId: frameId };
+    viewport.store.add({
+      id: frameId,
+      type: 'extension',
+      extensionType: 'core:frame',
+      position: { x: 100, y: 100 },
+      size: { w: 240, h: 200 },
+      index: 'a0',
+      version: 1,
+      locked: false,
+      layerId,
+      dataVersion: 1,
+      data: { title: 'Flat', color: '#64748b' },
+    });
+    viewport.store.add({
+      ...base,
+      id: 'e2e-flat-arrow',
+      type: 'arrow',
+      position: { x: 0, y: 0 },
+      from: { x: 130, y: 200 },
+      to: { x: 310, y: 200 },
+      bend: 0,
+      color: '#ff00ff',
+      width: 2,
+    });
+    viewport.store.add({
+      ...base,
+      id: 'e2e-flat-stroke',
+      type: 'stroke',
+      index: 'a2',
+      position: { x: 0, y: 0 },
+      points: [
+        { x: 130, y: 260, pressure: 0.5 },
+        { x: 310, y: 260, pressure: 0.5 },
+      ],
+      color: '#00aa00',
+      width: 2,
+      opacity: 1,
+    });
+    return {
+      arrow: viewport.camera.worldToScreen({ x: 220, y: 200 }),
+      stroke: viewport.camera.worldToScreen({ x: 220, y: 260 }),
+    };
+  });
+  const box = await canvasPage.wrapper().boundingBox();
+  if (!box) throw new Error('Wrapper not found');
+
+  await canvasPage.selectTool('select');
+  await page.mouse.click(box.x + points.arrow.x, box.y + points.arrow.y);
+  await expect.poll(async () => (await state(page)).selectedIds).toEqual(['e2e-flat-arrow']);
+
+  await canvasPage.selectTool('eraser');
+  await page.mouse.click(box.x + points.stroke.x, box.y + points.stroke.y);
+  await page.waitForFunction(() => {
+    const viewport = (window as unknown as Record<string, unknown>).__fieldnotes_viewport as {
+      store: { getById: (id: string) => unknown };
+    };
+    return viewport.store.getById('e2e-flat-stroke') === undefined;
+  });
+  expect(errors).toEqual([]);
+});
+
 test('clips a long frame title to its header bounds', async ({ page }) => {
   const { errors } = await openCanvas(page);
   const result = await page.evaluate(() => {

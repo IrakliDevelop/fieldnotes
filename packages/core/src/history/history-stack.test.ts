@@ -202,8 +202,9 @@ describe('HistoryStack', () => {
     }
   });
 
-  it('clears bound-text replay suppression when a command throws', () => {
+  it('drops a step whose command throws, warns, and clears bound-text replay suppression', () => {
     setTextMeasurer(() => 100);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       const stack = new HistoryStack();
       const store = new ElementStore();
@@ -220,11 +221,16 @@ describe('HistoryStack', () => {
         },
       });
 
-      expect(() => stack.undo(store)).toThrow('failed replay');
+      expect(stack.undo(store)).toBe(false);
+      expect(stack.canUndo).toBe(false);
+      expect(stack.canRedo).toBe(false);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0]).toContainEqual(new Error('failed replay'));
       store.add(createBoundText(host, { text: 'one two three' }));
       const resizedHost = store.getById(host.id);
       expect(resizedHost?.type === 'shape' ? resizedHost.size.h : undefined).toBeGreaterThan(30);
     } finally {
+      warn.mockRestore();
       setTextMeasurer(null);
     }
   });

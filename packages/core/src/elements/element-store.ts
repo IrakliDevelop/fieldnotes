@@ -2,6 +2,7 @@ import { EventBus, isExternalChange } from '../core/event-bus';
 import { generateKeyBetween } from '../core/fractional-index';
 import type { Bounds, Point } from '../core/types';
 import { Quadtree } from '../core/quadtree';
+import { intersectBounds } from '../core/geometry';
 import {
   boundsIntersect,
   getArrowEndBounds,
@@ -25,6 +26,7 @@ import {
   ElementHierarchy,
   validateAddedElement,
   validateHierarchy,
+  validateRemovedElement,
 } from './element-hierarchy';
 
 export const BOUND_TEXT_GEOMETRY_KEYS: Record<'shape' | 'arrow' | 'extension', readonly string[]> =
@@ -149,7 +151,21 @@ export function replayWithoutDerivation<T>(store: ElementStore, run: () => T): T
   }
 }
 
+/** A listener-free copy for rehearsing a history step; its spatial index stays empty. */
+export let forkStore: (store: ElementStore) => ElementStore;
+
 export class ElementStore {
+  // A static block reaches the private fields without adding a public method.
+  static {
+    forkStore = (store) => {
+      store.refreshRegistry();
+      const fork = new ElementStore(store.registry);
+      fork.elements = new Map(store.elements);
+      fork.hierarchyKnownValid = store.hierarchyKnownValid;
+      return fork;
+    };
+  }
+
   private elements = new Map<string, CanvasElement>();
   private bus = new EventBus<ElementStoreEvents>();
   private layerOrderMap = new Map<string, number>();
@@ -816,9 +832,14 @@ export class ElementStore {
     this.refreshRegistry();
     const element = this.elements.get(id);
     if (!element) return;
-    const candidate = new Map(this.elements);
-    candidate.delete(id);
-    this.validateCandidate(candidate, meta);
+    const childrenChecked = this.strict(meta) && this.hierarchyKnownValid;
+    if (childrenChecked) {
+      validateRemovedElement(id, this.elements);
+    } else {
+      const candidate = new Map(this.elements);
+      candidate.delete(id);
+      this.validateCandidate(candidate, meta);
+    }
     this.resetHierarchy();
     this._versions.delete(id);
 
@@ -827,7 +848,8 @@ export class ElementStore {
     this.spatialIndex.remove(id);
     const projectionChanged =
       element.parentId !== undefined ||
-      [...this.elements.values()].some((child) => child.parentId === element.id);
+      (!childrenChecked &&
+        [...this.elements.values()].some((child) => child.parentId === element.id));
     invalidateElbowRoutes(this, {
       previous: element,
       previousBounds: this.indexBounds(element),
@@ -954,13 +976,8 @@ export class ElementStore {
       if (clip) {
         const bounds = getElementVisualBounds(el, this.registry);
         if (bounds) {
-          const left = Math.max(bounds.x, clip.x);
-          const top = Math.max(bounds.y, clip.y);
-          const right = Math.min(bounds.x + bounds.w, clip.x + clip.w);
-          const bottom = Math.min(bounds.y + bounds.h, clip.y + clip.h);
-          if (left >= right || top >= bottom) continue;
-          if (!boundsIntersect(rect, { x: left, y: top, w: right - left, h: bottom - top }))
-            continue;
+          const visible = intersectBounds(bounds, clip);
+          if (!visible || !boundsIntersect(rect, visible)) continue;
         } else if (!boundsIntersect(rect, clip)) {
           continue;
         }

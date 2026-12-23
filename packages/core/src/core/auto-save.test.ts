@@ -594,6 +594,38 @@ describe('AutoSave', () => {
       expect(save).not.toHaveBeenCalled();
     });
 
+    it('loads a save whose active layer and element layer were deleted, and keeps saving', async () => {
+      const adapter = new MemoryAdapter();
+      const note = { ...makeNote('kept'), index: 'a0', layerId: 'deleted' };
+      const layers = [
+        { id: 'L1', name: 'Layer 1', visible: true, locked: false, order: 0, opacity: 1 },
+      ];
+      await adapter.save(
+        'k',
+        JSON.stringify({
+          version: 6,
+          camera: { position: { x: 0, y: 0 }, zoom: 1 },
+          elements: [note],
+          layers,
+          activeLayerId: 'deleted',
+        }),
+      );
+      const onError = vi.fn();
+      autoSave = new AutoSave(store, camera, { key: 'k', adapter, onError });
+
+      const state = await autoSave.load();
+
+      expect(state?.elements.map((el) => [el.id, el.layerId])).toEqual([[note.id, 'L1']]);
+      expect(state?.activeLayerId).toBe('L1');
+      expect(onError).not.toHaveBeenCalled();
+      autoSave.start();
+      const later = makeNote('later');
+      store.add(later);
+      await vi.advanceTimersByTimeAsync(1000);
+      const saved = JSON.parse((await adapter.load('k')) ?? '{}') as { elements: { id: string }[] };
+      expect(saved.elements.map((el) => el.id)).toEqual([later.id]);
+    });
+
     it('clear() re-enables saving after a failed load', async () => {
       const adapter = new MemoryAdapter();
       await adapter.save('k', 'not json');

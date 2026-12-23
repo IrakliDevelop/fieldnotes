@@ -43,6 +43,8 @@ export interface SyncCapabilities {
   readonly authority?: 1;
   readonly authorityExtensions?: readonly AuthorityExtensionManifestEntry[];
   readonly opBatching?: 1;
+  /** How long the relay keeps a layer removal, in ms; absent means forever. */
+  readonly tombstoneRetentionMs?: number;
 }
 
 /**
