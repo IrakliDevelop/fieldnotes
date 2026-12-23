@@ -16,6 +16,14 @@ import type { Authenticate } from './authenticate';
 
 type Server = ReturnType<typeof createSyncServer>;
 
+// ws throws on a failed connection without an error listener; a browser WebSocket does not.
+class QuietWsClient extends WsClient {
+  constructor(...args: ConstructorParameters<typeof WsClient>) {
+    super(...args);
+    this.on('error', () => undefined);
+  }
+}
+
 async function waitFor(cond: () => boolean | Promise<boolean>, timeoutMs = 2000): Promise<void> {
   const start = Date.now();
   for (;;) {
@@ -68,7 +76,7 @@ describe('layer-definition sync (end-to-end)', () => {
     const transport = new WebSocketTransport(
       `ws://127.0.0.1:${port}?room=R&user=${userId}${token}${role}`,
       {
-        WebSocket: WsClient as unknown as typeof WebSocket,
+        WebSocket: QuietWsClient as unknown as typeof WebSocket,
         reconnectInitialDelayMs: 20,
         reconnectMaxDelayMs: 50,
       },
@@ -218,7 +226,7 @@ describe('layer-definition sync (end-to-end)', () => {
       layers: { applyLayer: (update) => dmApplied.push(update) },
       transportFactory: (url) => {
         const transport = new WebSocketTransport(url, {
-          WebSocket: WsClient as unknown as typeof WebSocket,
+          WebSocket: QuietWsClient as unknown as typeof WebSocket,
           reconnectInitialDelayMs: 20,
           reconnectMaxDelayMs: 50,
         });
@@ -291,7 +299,7 @@ describe('layer-definition sync (end-to-end)', () => {
       layers: { applyLayer: (update) => aApplied.push(update) },
       transportFactory: (url) => {
         const transport = new WebSocketTransport(url, {
-          WebSocket: WsClient as unknown as typeof WebSocket,
+          WebSocket: QuietWsClient as unknown as typeof WebSocket,
           reconnectInitialDelayMs: 20,
           reconnectMaxDelayMs: 50,
         });
@@ -351,6 +359,7 @@ describe('layer-definition sync (end-to-end)', () => {
     };
     const { server, port } = startServer({ backend });
     const aApplied: RemoteLayerUpdate[] = [];
+    const aReceived: string[] = [];
     const managed = createManagedSyncConnection({
       store: new ElementStore(),
       clientId: 'a',
@@ -358,10 +367,11 @@ describe('layer-definition sync (end-to-end)', () => {
       layers: { applyLayer: (update) => aApplied.push(update) },
       transportFactory: (url) => {
         const transport = new WebSocketTransport(url, {
-          WebSocket: WsClient as unknown as typeof WebSocket,
+          WebSocket: QuietWsClient as unknown as typeof WebSocket,
           reconnectInitialDelayMs: 20,
           reconnectMaxDelayMs: 50,
         });
+        transport.onMessage((m) => aReceived.push(m));
         transports.push(transport);
         return transport;
       },
@@ -376,6 +386,10 @@ describe('layer-definition sync (end-to-end)', () => {
     await waitFor(async () => (await inner.getRecord('R', 'el-1'))?.kind === 'element');
     await waitFor(() => b.applied.has('L'));
 
+    const snapshots = (frames: string[]): number =>
+      frames.filter((m) => m.includes('"kind":"snapshot"')).length;
+    const aSnapshots = snapshots(aReceived);
+    const bSnapshots = snapshots(b.received);
     await server.close();
     vi.setSystemTime(Date.now() + 8 * 86_400_000);
     const appliedBefore = aApplied.length;
@@ -383,6 +397,7 @@ describe('layer-definition sync (end-to-end)', () => {
 
     const c = connectPeer(port, 'c');
     await waitFor(() => c.applied.get('L')?.record.definition !== undefined);
+    await waitFor(() => snapshots(aReceived) > aSnapshots && snapshots(b.received) > bSnapshots);
     expect(c.store.getById('el-1')).toBeDefined();
     expect(aApplied.slice(appliedBefore).filter((u) => !u.record.definition)).toEqual([]);
   }, 10000);
