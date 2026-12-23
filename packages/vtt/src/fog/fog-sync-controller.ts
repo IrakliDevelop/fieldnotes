@@ -225,7 +225,6 @@ export class FogSyncController {
     if (isExternal(event.origin)) return;
     const state = this.manager.getState();
     if (event.kind === 'definition' || event.kind === 'reset' || event.kind === 'disable') {
-      const previousGeneration = this.ledger.getMeta()?.definition?.generation;
       const meta: FogMetaRecord = {
         version: (this.ledger.getMeta()?.version ?? 0) + 1,
         editor: this.clientId,
@@ -246,21 +245,12 @@ export class FogSyncController {
       pend.metaMustReplay = true;
       pend.state = state;
       this.pending = pend;
-      if (state && previousGeneration !== state.definition.generation) {
-        for (const tile of state.tiles) {
-          const record: FogTileRecord = {
-            generation: state.definition.generation,
-            x: tile.x,
-            y: tile.y,
-            version: 1,
-            editor: this.clientId,
-            data: tile.data,
-          };
-          this.ledger.applyTile(record);
-          const key = `${tile.x},${tile.y}`;
-          pend.tiles.set(key, record);
-          pend.mustReplayTiles.add(key);
-        }
+      if (!state) return;
+      for (const record of this.changedTiles(state)) {
+        this.ledger.applyTile(record);
+        const key = `${record.x},${record.y}`;
+        pend.tiles.set(key, record);
+        pend.mustReplayTiles.add(key);
       }
       return;
     }
@@ -326,7 +316,6 @@ export class FogSyncController {
 
     if (event.kind === 'definition' || event.kind === 'reset') {
       if (!state) return;
-      const previousGeneration = this.ledger.getMeta()?.definition?.generation;
       this.metaRollback ??= this.ledger.snapshot();
       const meta: FogMetaRecord = {
         version: (this.ledger.getMeta()?.version ?? 0) + 1,
@@ -336,15 +325,8 @@ export class FogSyncController {
       this.ledger.applyMeta(meta);
       this.rememberMeta(meta, state);
       this.sendOp({ kind: 'fog-meta', record: meta });
-      if (previousGeneration !== state.definition.generation && state.tiles.length > 0) {
-        const tiles = state.tiles.map((tile) => ({
-          generation: state.definition.generation,
-          x: tile.x,
-          y: tile.y,
-          version: 1,
-          editor: this.clientId,
-          data: tile.data,
-        }));
+      const tiles = this.changedTiles(state);
+      if (tiles.length > 0) {
         for (const tile of tiles) this.ledger.applyTile(tile);
         this.rememberTiles(tiles, state);
         this.sendTileBatches(tiles);
@@ -561,6 +543,7 @@ export class FogSyncController {
 
   private replayPending(pending: PendingFogEdits): void {
     const pendingMeta = pending.meta;
+    const previousGeneration = this.ledger.getMeta()?.definition?.generation;
 
     let acceptedMeta: FogMetaRecord | undefined;
     if (pendingMeta) {
@@ -575,7 +558,18 @@ export class FogSyncController {
 
     const acceptedTiles: FogTileRecord[] = [];
     const activeGeneration = this.ledger.getMeta()?.definition?.generation;
-    for (const tile of pending.tiles.values()) {
+    const state = pending.state;
+    // A new generation starts from an empty ledger, so every tile of the loaded state is news.
+    const tiles =
+      acceptedMeta && state && activeGeneration !== previousGeneration
+        ? state.tiles.map((tile) => ({
+            generation: state.definition.generation,
+            ...tile,
+            version: 1,
+            editor: this.clientId,
+          }))
+        : pending.tiles.values();
+    for (const tile of tiles) {
       if (!activeGeneration || tile.generation !== activeGeneration) continue;
       const currentVersion = this.ledger.getRecord(tile.x, tile.y)?.version ?? 0;
       const rebased = {
@@ -591,6 +585,30 @@ export class FogSyncController {
   }
 
   // ── Helpers ──
+
+  private changedTiles(state: FogStateV1): FogTileRecord[] {
+    const { generation } = state.definition;
+    const stateTiles = new Map(state.tiles.map((tile) => [`${tile.x},${tile.y}`, tile]));
+    const coords = new Map<string, { x: number; y: number }>(stateTiles);
+    for (const record of this.ledger.snapshot()?.tiles ?? []) {
+      coords.set(`${record.x},${record.y}`, record);
+    }
+    const changed: FogTileRecord[] = [];
+    for (const [key, { x, y }] of coords) {
+      const data = stateTiles.get(key)?.data;
+      const record = this.ledger.getRecord(x, y);
+      if (record?.data === data) continue;
+      changed.push({
+        generation,
+        x,
+        y,
+        version: (record?.version ?? 0) + 1,
+        editor: this.clientId,
+        ...(data === undefined ? {} : { data }),
+      });
+    }
+    return changed;
+  }
 
   private publishState(state: FogStateV1 | null): void {
     const meta: FogMetaRecord = {

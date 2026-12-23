@@ -1,6 +1,7 @@
 import type { Bounds } from '@fieldnotes/core';
 import type {
   FogBase,
+  FogDefinitionV1,
   FogChangeEvent,
   FogOperation,
   FogPatch,
@@ -47,6 +48,7 @@ export class FogManager {
   private readonly onCommand: ((command: Command) => void) | undefined;
   private readonly changeListeners = new Set<ChangeListener>();
   private readonly viewListeners = new Set<ViewListener>();
+  private readonly heldGenerations = new Set<string>();
   constructor(options: FogManagerOptions = {}) {
     this.idFactory = options.idFactory ?? defaultIdFactory;
     this.onCommand = options.onCommand;
@@ -84,6 +86,7 @@ export class FogManager {
 
     const before = this.state;
     this.state = newState;
+    this.heldGenerations.add(generation);
 
     const command = new FogResetCommand(this, before, newState);
     this.onCommand?.(command);
@@ -95,7 +98,14 @@ export class FogManager {
   loadState(state: FogStateV1 | null, meta?: { origin?: string }): void {
     if (state !== null) {
       validateFogState(state);
-      this.state = structuredClone(state) as FogStateV1;
+      const next = structuredClone(state) as FogStateV1;
+      const local = meta?.origin === undefined || meta.origin === 'local';
+      // A local load must not reuse a generation whose peers hold tiles it cannot replace.
+      this.state =
+        local && this.reusesGeneration(next.definition)
+          ? { ...next, definition: { ...next.definition, generation: this.idFactory() } }
+          : next;
+      this.heldGenerations.add(this.state.definition.generation);
     } else {
       this.state = null;
     }
@@ -125,11 +135,7 @@ export class FogManager {
       tiles: [],
     });
 
-    const shrinks =
-      bounds.x > def.bounds.x ||
-      bounds.y > def.bounds.y ||
-      bounds.x + bounds.w < def.bounds.x + def.bounds.w ||
-      bounds.y + bounds.h < def.bounds.y + def.bounds.h;
+    const shrinks = !containsBounds(bounds, def.bounds);
     const nextDefinition = {
       ...def,
       bounds: { ...bounds },
@@ -156,6 +162,7 @@ export class FogManager {
       definition: nextDefinition,
       tiles,
     };
+    this.heldGenerations.add(nextDefinition.generation);
 
     const command = new FogResetCommand(this, before, this.state);
     this.onCommand?.(command);
@@ -172,6 +179,7 @@ export class FogManager {
       definition: { ...this.state.definition, base, generation },
       tiles: [],
     };
+    this.heldGenerations.add(generation);
 
     const command = new FogResetCommand(this, before, this.state);
     this.onCommand?.(command);
@@ -254,6 +262,16 @@ export class FogManager {
     this.viewListeners.clear();
   }
 
+  private reusesGeneration(next: FogDefinitionV1): boolean {
+    const current = this.state?.definition;
+    if (current?.generation !== next.generation) return this.heldGenerations.has(next.generation);
+    return (
+      current.cellSize !== next.cellSize ||
+      current.base !== next.base ||
+      !containsBounds(next.bounds, current.bounds)
+    );
+  }
+
   private collectTiles(changed: readonly FogTileV1[]): FogTileV1[] {
     if (!this.state) return [];
     const result: FogTileV1[] = [];
@@ -292,4 +310,13 @@ export class FogManager {
       }
     }
   }
+}
+
+function containsBounds(outer: Bounds, inner: Bounds): boolean {
+  return (
+    outer.x <= inner.x &&
+    outer.y <= inner.y &&
+    outer.x + outer.w >= inner.x + inner.w &&
+    outer.y + outer.h >= inner.y + inner.h
+  );
 }

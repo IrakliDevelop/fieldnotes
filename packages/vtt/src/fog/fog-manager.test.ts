@@ -287,4 +287,39 @@ describe('FogManager', () => {
     expect(() => m.loadState({ definition: { version: 99 } } as unknown as FogStateV1)).toThrow();
     expect(m.getState()).toBeNull();
   });
+  it.each([
+    {
+      name: 'smaller bounds',
+      change: { bounds: { x: 0, y: 0, w: 256, h: 128 } },
+      origin: undefined,
+      generation: 'test-gen-2',
+    },
+    {
+      name: 'another base',
+      change: { base: 'revealed' as const },
+      origin: 'local',
+      generation: 'test-gen-2',
+    },
+    {
+      name: 'smaller bounds from a remote',
+      change: { bounds: { x: 0, y: 0, w: 256, h: 128 } },
+      origin: 'remote',
+      generation: 'test-gen-1',
+    },
+    { name: 'equal bounds', change: {}, origin: undefined, generation: 'test-gen-1' },
+    {
+      name: 'larger bounds',
+      change: { bounds: { x: 0, y: 0, w: 512, h: 128 } },
+      origin: undefined,
+      generation: 'test-gen-1',
+    },
+  ])(
+    'a same-generation load with $name ends with generation $generation',
+    ({ change, origin, generation }) => {
+      const m = makeManager();
+      const current = m.initialize({ bounds: { x: 0, y: 0, w: 384, h: 128 }, cellSize: 1 });
+      m.loadState({ definition: { ...current.definition, ...change }, tiles: [] }, { origin });
+      expect(getState(m).definition.generation).toBe(generation);
+    },
+  );
 });
