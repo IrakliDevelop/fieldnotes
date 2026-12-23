@@ -78,10 +78,10 @@ All of these are per connection unless the table says otherwise. The [sync-serve
 | 4400 | `room required` or `invalid room`     | No `room`, a `room` that is not 1 to 64 letters, digits, `_` or `-`, or a request target that does not parse as a URL                                                             |
 | 4401 | `unauthorized`                        | `authenticate` returned `null` or threw, or the token's `expiresAt` passed                                                                                                        |
 | 4403 | `forbidden`                           | The `framePolicy` hook returned `false`, or in an authority room the driver's `readEvidence` answered `forbidden` for a change being replayed to the socket                       |
-| 4406 | `upgrade required`                    | The client sent another frame before its capabilities, sent old or changed capabilities, or sent none within 5 seconds                                                            |
+| 4406 | `upgrade required`                    | The client sent old or changed capabilities, or sent none within 5 seconds. In an authority room, also another frame before its capabilities                                      |
 | 4408 | `rate limit exceeded`                 | Message, byte, element op or snapshot rate                                                                                                                                        |
 | 4408 | `authentication queue limit exceeded` | Too much sent while `authenticate` ran                                                                                                                                            |
-| 4429 | `too many connections`                | `maxConnectionsPerIp` or `maxConnectionsPerRoom`                                                                                                                                  |
+| 4429 | `too many connections`                | `maxConnectionsPerIp` or `maxConnectionsPerRoom` reached, or `clientAddress` threw                                                                                                |
 
 `WebSocketTransport` from `@fieldnotes/sync` does not reconnect after a code from 4000 to 4999. Before the upgrade, `allowedOrigins` refuses a browser from another origin with HTTP 403.
 

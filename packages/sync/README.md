@@ -48,7 +48,11 @@ referenced by an `https:` URL.
 elementEnvelope: true, elementHierarchy: 1 }` when a transport starts. The hierarchy marker is
 required. There is no protocol-2 fallback or wire translation.
 
-All durable outbound operations queue until matching capabilities complete negotiation. Inbound
+All durable outbound operations are held until matching capabilities complete negotiation, and again
+from the moment the transport reports a close until the hub admits the client on the next connection.
+Element ops are held per element, newest state only. Other ops are held up to `capabilityQueueLimit`
+(1,000 by default); past it the oldest is dropped and reported through `reportError`. Clearing the
+store while disconnected sends a remove for each element the client knew about. Inbound
 substantive frames before matching capabilities are ignored or refused. Presence before admission is
 not queued. Extension operations are sent only to peers that advertise their extension kind; an
 unsupported kind fails explicitly rather than silently dropping domain data. `SyncOp`,
@@ -93,7 +97,13 @@ alone. An admitted hub without that marker and peer-to-peer sync use individual 
 
 Batching stops when the transport reports a close and resumes after the next hub handshake.
 `WebSocketTransport` implements the optional `SyncTransport.onClose(handler)`; custom transports
-should implement it too, so ops buffered while disconnected go as single ops.
+should implement it too, together with `onReconnect`, so edits made while disconnected are held for the
+next admission.
+
+`createManagedSyncConnection` keeps one `SyncClient` until it is stopped, denied or unsupported, and
+replaces the transport after a 4xxx close. Edits made in between are held and sent. Held edits go out in
+one burst, so a backlog over the hub's rate limits closes the connection and loses what the hub had not
+accepted.
 
 A hub may reply `unsupported` (protocol version, minimum version, reason) before closing with
 `4406`. `SyncClient` stops, and a managed connection settles `'unsupported'` and exposes the reason
