@@ -2,7 +2,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildElements, isFrameElement, setTextMeasurer } from '@fieldnotes/core';
 import type { CanvasElement, ElementSkeleton } from '@fieldnotes/core';
-import { MermaidError } from './errors';
 import { parseMermaid } from './import';
 
 // Every character is 8 px wide, so sizes below are worked out by hand.
@@ -237,19 +236,6 @@ describe('parseMermaid', () => {
 
   it.each([4, 200])('accepts font size %d', (fontSize) => {
     expect(parseMermaid('flowchart\nA', { fontSize }).kind).toBe('flowchart');
-  });
-
-  it('rejects a sequence diagram for now with its position', () => {
-    const error = (() => {
-      try {
-        parseMermaid('%% c\nsequenceDiagram\nA->>B: hi');
-      } catch (e) {
-        return e;
-      }
-    })();
-    expect(error).toBeInstanceOf(MermaidError);
-    expect(error).toMatchObject({ line: 2, column: 1, found: 'sequenceDiagram' });
-    expect(String(error)).toContain('not supported yet');
   });
 
   it('returns the kind and what was ignored', () => {

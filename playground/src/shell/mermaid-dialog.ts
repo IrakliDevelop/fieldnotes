@@ -29,7 +29,7 @@ export function openMermaidDialog(
   title.textContent = 'Import Mermaid';
   const label = document.createElement('label');
   label.htmlFor = 'mermaid-dialog-text';
-  label.textContent = 'Flowchart text';
+  label.textContent = 'Mermaid text';
   const text = document.createElement('textarea');
   text.id = 'mermaid-dialog-text';
   text.rows = 12;

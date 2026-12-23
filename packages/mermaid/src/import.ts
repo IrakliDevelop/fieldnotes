@@ -1,7 +1,9 @@
 import type { ElementSkeleton, InsertElementsOptions, Viewport } from '@fieldnotes/core';
 import { flowchartSkeletons } from './flowchart';
 import { parseFlowchart } from './flowchart-parser';
-import { failAt, readHeader } from './scanner';
+import { readHeader } from './scanner';
+import { sequenceSkeletons } from './sequence';
+import { parseSequence } from './sequence-parser';
 import type { MermaidApproximation, MermaidNotice } from './types';
 
 /** Options for `parseMermaid` and `importMermaid`. */
@@ -31,10 +33,10 @@ export function parseMermaid(text: string, options: MermaidOptions = {}): Mermai
   if (!(Number.isFinite(fontSize) && fontSize >= 4 && fontSize <= 200)) {
     throw new RangeError('fontSize must be a finite number from 4 to 200.');
   }
-  const header = readHeader(text);
-  if (header.keyword === 'sequenceDiagram') {
-    const message = 'Sequence diagrams are not supported yet; import a flowchart.';
-    failAt(header.index + 1, header.start + 1, message, header.keyword);
+  if (readHeader(text).keyword === 'sequenceDiagram') {
+    const seq = parseSequence(text);
+    const { skeletons, approximated } = sequenceSkeletons(seq, fontSize);
+    return { kind: 'sequence', skeletons, ignored: seq.ignored, approximated };
   }
   const chart = parseFlowchart(text);
   const { skeletons, approximated } = flowchartSkeletons(chart, fontSize);

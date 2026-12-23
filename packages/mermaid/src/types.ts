@@ -65,3 +65,26 @@ export interface Flowchart {
   ignored: MermaidNotice[];
   approximated: MermaidApproximation[];
 }
+
+/** A sequence participant; `label` is its alias, or its id when it has none. */
+export interface SequenceParticipant {
+  id: string;
+  label: string;
+  actor: boolean;
+}
+
+export type NotePlacement = 'left of' | 'right of' | 'over';
+
+/** One row of a sequence diagram, top to bottom; a `block` row opens what an `end` row closes. */
+export type SequenceRow =
+  | { kind: 'message'; from: string; to: string; label: string; dashed: boolean; line: number }
+  | { kind: 'note'; placement: NotePlacement; ids: string[]; text: string; line: number }
+  | { kind: 'block' | 'section'; keyword: string; text: string; line: number }
+  | { kind: 'end'; line: number };
+
+export interface Sequence {
+  participants: SequenceParticipant[];
+  rows: SequenceRow[];
+  ignored: MermaidNotice[];
+  approximated: MermaidApproximation[];
+}

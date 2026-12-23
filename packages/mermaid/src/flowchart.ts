@@ -38,7 +38,7 @@ const ESCAPES = new Map([
 ]);
 
 /** The HTML `buildElements` makes of plain text, so sizes are measured on what core lays out. */
-function toHtml(text: string): string {
+export function toHtml(text: string): string {
   return text
     .split('\n')
     .map((line) => line.replace(/[&<>"']/g, (char) => ESCAPES.get(char) ?? char))
@@ -51,7 +51,7 @@ function kindOf(shape: FlowShape): ShapeKind {
 }
 
 /** A size core will not grow when it lays out `label`: one line up to the width limit, then wrapped. */
-function shapeSize(kind: ShapeKind, label: string, fontSize: number): Size {
+export function shapeSize(kind: ShapeKind, label: string, fontSize: number): Size {
   const html = toHtml(label);
   const inner = Math.min(MAX_INNER, Math.max(MIN_INNER, measureText(html, fontSize, null).w));
   const textHeight = (width: number) => measureText(html, fontSize, width).h;
