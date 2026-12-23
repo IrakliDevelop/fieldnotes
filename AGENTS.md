@@ -28,6 +28,9 @@ then open only the handbook pages relevant to the task.
   do not become exports incidentally.
 - Keep serialization backward-compatible and versioned. Treat persisted canvas state and the sync
   protocol as public contracts.
+- Feature PRs do not bump versions or edit `CHANGELOG.md`: they add a note in `.changes/`, and a
+  release PR ships many at once. Breaking API changes are allowed when the note lists them; see
+  `docs/agents/workflow.md`.
 - A user gesture is one undo step. Keep tool mutations inside history transactions.
 - Avoid `any`, non-null assertions, and unchecked indexed access. Use type-only imports.
 - Co-locate focused Vitest tests with source. Add a discriminating regression test for behavior

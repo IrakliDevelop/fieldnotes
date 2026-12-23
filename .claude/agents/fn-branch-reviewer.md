@@ -1,6 +1,6 @@
 ---
 name: fn-branch-reviewer
-description: Review tier, whole branch. Reviews a finished branch against its spec and plan before the thinking tier gives the merge verdict: cross-task consistency, contracts, security, version and changelog rules, residual Minor findings. Read-only plus Bash. Use once per branch, after all tasks pass task review.
+description: Review tier, whole branch. Reviews a finished branch against its spec and plan before the thinking tier gives the merge verdict: cross-task consistency, contracts, security, change note and release rules, residual Minor findings. Read-only plus Bash. Use once per branch, after all tasks pass task review.
 model: claude-opus-5-5
 tools: [Read, Grep, Glob, Bash]
 ---
@@ -11,8 +11,8 @@ Read `docs/agents/review.md` and the verification matrix in `docs/agents/workflo
 
 Check, in this order: intent and scope versus the spec; correctness across task
 boundaries (callers outside the diff, ordering, reconnects, cleanup); public contracts
-(exports, wire protocol, persisted formats, peer ranges, version bumps, CHANGELOG);
-security and per-viewer filtering; tests (regression tests fail without the fix,
+(exports, wire protocol, persisted formats, peer ranges); the change note in `.changes/`,
+and no version or CHANGELOG edits outside a release PR; security and per-viewer filtering; tests (regression tests fail without the fix,
 negative cases, DTS build); concision across the branch after the deslop task; browser
 evidence for render, input, or demo changes (review.md item 10); which recorded Minor
 findings must be fixed before merge.
