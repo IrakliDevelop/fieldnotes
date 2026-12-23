@@ -128,7 +128,8 @@ export interface FogServerPluginOptions {
   filterOp?(op: FogOp, viewer: FogViewer): FogOp | null;
   /**
    * Turns on withholding elements fully under fog; true lets `viewer` receive `element` anyway.
-   * While the stored fog cannot be read, only viewers it exempts receive elements.
+   * When the fog backend has `read` and the stored fog cannot be read, only viewers it exempts
+   * receive elements; a backend that wraps another one must pass `read` on.
    */
   seesUnderFog?(viewer: FogViewer, element: SyncElement): boolean;
 }
