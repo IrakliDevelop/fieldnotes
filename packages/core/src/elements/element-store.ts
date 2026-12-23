@@ -956,12 +956,14 @@ export class ElementStore {
   }
 
   private reorder(id: string, below: string | null, above: string | null): void {
+    // No key fits (it throws, or above a maximum key it returns `below`): leave the order unchanged.
     let index: string;
     try {
       index = generateKeyBetween(below, above);
     } catch {
-      return; // no key fits (128-character limit): leave the order unchanged
+      return;
     }
+    if (index === below) return;
     this.update(id, { index });
   }
 

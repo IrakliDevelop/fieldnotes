@@ -102,9 +102,12 @@ export function updateBoundArrow(
 
   const updates: Partial<ArrowElement> = {};
 
+  // A loaded or remote arrow may name a target that cannot be bound: drop it, keep the point.
   if (arrow.fromBinding) {
     const el = getElement(arrow.fromBinding.elementId);
-    if (el) {
+    if (el && !isBindable(el)) {
+      updates.fromBinding = undefined;
+    } else if (el) {
       const center = getElementCenter(el);
       updates.from = center;
       updates.position = center;
@@ -113,9 +116,8 @@ export function updateBoundArrow(
 
   if (arrow.toBinding) {
     const el = getElement(arrow.toBinding.elementId);
-    if (el) {
-      updates.to = getElementCenter(el);
-    }
+    if (el && !isBindable(el)) updates.toBinding = undefined;
+    else if (el) updates.to = getElementCenter(el);
   }
 
   return Object.keys(updates).length > 0 ? updates : null;
@@ -128,12 +130,17 @@ export function clearStaleBindings(
   const updates: Partial<ArrowElement> = {};
   let hasUpdates = false;
 
-  if (arrow.fromBinding && !store.getById(arrow.fromBinding.elementId)) {
+  const unusable = (id: string): boolean => {
+    const el = store.getById(id);
+    return !el || !isBindable(el);
+  };
+
+  if (arrow.fromBinding && unusable(arrow.fromBinding.elementId)) {
     updates.fromBinding = undefined;
     hasUpdates = true;
   }
 
-  if (arrow.toBinding && !store.getById(arrow.toBinding.elementId)) {
+  if (arrow.toBinding && unusable(arrow.toBinding.elementId)) {
     updates.toBinding = undefined;
     hasUpdates = true;
   }

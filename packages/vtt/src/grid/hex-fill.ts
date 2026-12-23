@@ -1,5 +1,5 @@
 import type { Point } from '@fieldnotes/core';
-import type { HexOrientation } from '../elements/types';
+import type { HexOrientation, TemplateElement } from '../elements/types';
 
 interface HexCoord {
   col: number;
@@ -315,6 +315,41 @@ export function getHexCellsInSquare(
     }
   }
   return cells;
+}
+
+// Past this range in cells a template draws its geometric shape: the cell count grows with its square.
+const MAX_TEMPLATE_HEX_RANGE = 200;
+
+/** Hex cells a template covers around `center`, or null when it must be drawn geometrically. */
+export function getTemplateHexCells(
+  template: Pick<TemplateElement, 'templateShape' | 'angle' | 'radius' | 'width'>,
+  center: Point,
+  cellSize: number,
+  orientation: HexOrientation,
+): Point[] | null {
+  if (!(cellSize > 0)) return null;
+  const snapUnit = Math.sqrt(3) * cellSize;
+  const radiusCells = template.radius / snapUnit;
+  const widthCells = (template.width ?? 0) / snapUnit;
+  const range =
+    template.templateShape === 'rectangle'
+      ? radiusCells + Math.max(widthCells, 0) / 2
+      : radiusCells;
+  if (!(range <= MAX_TEMPLATE_HEX_RANGE)) return null;
+
+  const { angle } = template;
+  switch (template.templateShape) {
+    case 'circle':
+      return getHexCellsInRadius(center, radiusCells, cellSize, orientation);
+    case 'cone':
+      return getHexCellsInCone(center, angle, radiusCells, cellSize, orientation);
+    case 'line':
+      return getHexCellsInLine(center, angle, radiusCells, cellSize, orientation);
+    case 'square':
+      return getHexCellsInSquare(center, radiusCells, cellSize, orientation);
+    case 'rectangle':
+      return getHexCellsInRectangle(center, angle, radiusCells, widthCells, cellSize, orientation);
+  }
 }
 
 export function drawHexPath(

@@ -12,23 +12,28 @@ export interface SquareGridLines {
   horizontals: number[];
 }
 
+// A grid from a hostile or broken file can have any finite cellSize; past these caps it draws nothing.
+const MAX_GRID_LINES = 10_000;
+const MAX_GRID_CELLS = 1_000_000;
+
+// Negative counts pass a bare product check and would leave one loop unbounded.
+const fitsCellCap = (rows: number, cols: number): boolean =>
+  rows > 0 && cols > 0 && rows * cols <= MAX_GRID_CELLS;
+
 export function getSquareGridLines(bounds: VisibleBounds, cellSize: number): SquareGridLines {
-  if (cellSize <= 0) return { verticals: [], horizontals: [] };
-
   const verticals: number[] = [];
-  const startX = Math.floor(bounds.minX / cellSize) * cellSize;
-  const endX = Math.ceil(bounds.maxX / cellSize) * cellSize;
-  for (let x = startX; x <= endX; x += cellSize) {
-    verticals.push(x);
-  }
-
   const horizontals: number[] = [];
-  const startY = Math.floor(bounds.minY / cellSize) * cellSize;
-  const endY = Math.ceil(bounds.maxY / cellSize) * cellSize;
-  for (let y = startY; y <= endY; y += cellSize) {
-    horizontals.push(y);
-  }
+  if (cellSize <= 0) return { verticals, horizontals };
 
+  const startX = Math.floor(bounds.minX / cellSize);
+  const countX = Math.ceil(bounds.maxX / cellSize) - startX + 1;
+  const startY = Math.floor(bounds.minY / cellSize);
+  const countY = Math.ceil(bounds.maxY / cellSize) - startY + 1;
+  if (!(countX <= MAX_GRID_LINES && countY <= MAX_GRID_LINES)) return { verticals, horizontals };
+
+  // Counting from 0 ends even where `start + i` no longer advances in floating point.
+  for (let i = 0; i < countX; i++) verticals.push((startX + i) * cellSize);
+  for (let i = 0; i < countY; i++) horizontals.push((startY + i) * cellSize);
   return { verticals, horizontals };
 }
 
@@ -70,13 +75,16 @@ export function getHexCenters(
     const rowH = hexH * 0.75;
 
     const startRow = Math.floor((bounds.minY - circumradius) / rowH);
-    const endRow = Math.ceil((bounds.maxY + circumradius) / rowH);
+    const rows = Math.ceil((bounds.maxY + circumradius) / rowH) - startRow + 1;
     const startCol = Math.floor((bounds.minX - hexW) / hexW);
-    const endCol = Math.ceil((bounds.maxX + hexW) / hexW);
+    const cols = Math.ceil((bounds.maxX + hexW) / hexW) - startCol + 1;
+    if (!fitsCellCap(rows, cols)) return centers;
 
-    for (let row = startRow; row <= endRow; row++) {
+    for (let i = 0; i < rows; i++) {
+      const row = startRow + i;
       const offsetX = row % 2 !== 0 ? hexW / 2 : 0;
-      for (let col = startCol; col <= endCol; col++) {
+      for (let j = 0; j < cols; j++) {
+        const col = startCol + j;
         centers.push({
           x: col * hexW + offsetX,
           y: row * rowH,
@@ -89,13 +97,16 @@ export function getHexCenters(
     const colW = hexW * 0.75;
 
     const startCol = Math.floor((bounds.minX - circumradius) / colW);
-    const endCol = Math.ceil((bounds.maxX + circumradius) / colW);
+    const cols = Math.ceil((bounds.maxX + circumradius) / colW) - startCol + 1;
     const startRow = Math.floor((bounds.minY - hexH) / hexH);
-    const endRow = Math.ceil((bounds.maxY + hexH) / hexH);
+    const rows = Math.ceil((bounds.maxY + hexH) / hexH) - startRow + 1;
+    if (!fitsCellCap(rows, cols)) return centers;
 
-    for (let col = startCol; col <= endCol; col++) {
+    for (let i = 0; i < cols; i++) {
+      const col = startCol + i;
       const offsetY = col % 2 !== 0 ? hexH / 2 : 0;
-      for (let row = startRow; row <= endRow; row++) {
+      for (let j = 0; j < rows; j++) {
+        const row = startRow + j;
         centers.push({
           x: col * colW,
           y: row * hexH + offsetY,
@@ -149,8 +160,19 @@ export function renderHexGrid(
 ): void {
   if (cellSize <= 0) return;
 
+  const pointy = orientation === 'pointy';
+  const colW = pointy ? Math.sqrt(3) * cellSize : 1.5 * cellSize;
+  const rowH = pointy ? 1.5 * cellSize : Math.sqrt(3) * cellSize;
+  const marginX = pointy ? colW : cellSize;
+  const marginY = pointy ? cellSize : rowH;
+  const startRow = Math.floor((bounds.minY - marginY) / rowH);
+  const rows = Math.ceil((bounds.maxY + marginY) / rowH) - startRow + 1;
+  const startCol = Math.floor((bounds.minX - marginX) / colW);
+  const cols = Math.ceil((bounds.maxX + marginX) / colW) - startCol + 1;
+  if (!fitsCellCap(rows, cols)) return;
+
   // Vertex offsets, computed once rather than per hex
-  const angleOffset = orientation === 'pointy' ? -Math.PI / 2 : 0;
+  const angleOffset = pointy ? -Math.PI / 2 : 0;
   const ox0 = cellSize * Math.cos(angleOffset);
   const oy0 = cellSize * Math.sin(angleOffset);
   const ox1 = cellSize * Math.cos(Math.PI / 3 + angleOffset);
@@ -169,19 +191,12 @@ export function renderHexGrid(
   ctx.beginPath();
 
   // Inline center iteration — zero allocations per hex
-  if (orientation === 'pointy') {
-    const hexW = Math.sqrt(3) * cellSize;
-    const rowH = 1.5 * cellSize;
-
-    const startRow = Math.floor((bounds.minY - cellSize) / rowH);
-    const endRow = Math.ceil((bounds.maxY + cellSize) / rowH);
-    const startCol = Math.floor((bounds.minX - hexW) / hexW);
-    const endCol = Math.ceil((bounds.maxX + hexW) / hexW);
-
-    for (let row = startRow; row <= endRow; row++) {
-      const offX = row % 2 !== 0 ? hexW / 2 : 0;
-      for (let col = startCol; col <= endCol; col++) {
-        const cx = col * hexW + offX;
+  if (pointy) {
+    for (let i = 0; i < rows; i++) {
+      const row = startRow + i;
+      const offX = row % 2 !== 0 ? colW / 2 : 0;
+      for (let j = 0; j < cols; j++) {
+        const cx = (startCol + j) * colW + offX;
         const cy = row * rowH;
         // Upper-left, upper-right and right edges; neighbours draw the other three
         ctx.moveTo(cx + ox5, cy + oy5);
@@ -191,19 +206,12 @@ export function renderHexGrid(
       }
     }
   } else {
-    const hexH = Math.sqrt(3) * cellSize;
-    const colW = 1.5 * cellSize;
-
-    const startCol = Math.floor((bounds.minX - cellSize) / colW);
-    const endCol = Math.ceil((bounds.maxX + cellSize) / colW);
-    const startRow = Math.floor((bounds.minY - hexH) / hexH);
-    const endRow = Math.ceil((bounds.maxY + hexH) / hexH);
-
-    for (let col = startCol; col <= endCol; col++) {
-      const offY = col % 2 !== 0 ? hexH / 2 : 0;
-      for (let row = startRow; row <= endRow; row++) {
+    for (let i = 0; i < cols; i++) {
+      const col = startCol + i;
+      const offY = col % 2 !== 0 ? rowH / 2 : 0;
+      for (let j = 0; j < rows; j++) {
         const cx = col * colW;
-        const cy = row * hexH + offY;
+        const cy = (startRow + j) * rowH + offY;
         // Top, upper-right and lower-right edges; neighbours draw the other three
         ctx.moveTo(cx + ox4, cy + oy4);
         ctx.lineTo(cx + ox5, cy + oy5);
@@ -333,13 +341,15 @@ export function renderHexGridTiled(
   const { tileW, tileH } = tile;
 
   const startCol = Math.floor(bounds.minX / tileW) - 1;
-  const endCol = Math.ceil(bounds.maxX / tileW) + 1;
+  const cols = Math.ceil(bounds.maxX / tileW) + 1 - startCol + 1;
   const startRow = Math.floor(bounds.minY / tileH) - 1;
-  const endRow = Math.ceil(bounds.maxY / tileH) + 1;
+  const rows = Math.ceil(bounds.maxY / tileH) + 1 - startRow + 1;
+  if (!fitsCellCap(rows, cols)) return;
 
-  for (let row = startRow; row <= endRow; row++) {
-    for (let col = startCol; col <= endCol; col++) {
-      ctx.drawImage(tile.canvas as CanvasImageSource, col * tileW, row * tileH, tileW, tileH);
+  for (let i = 0; i < rows; i++) {
+    const y = (startRow + i) * tileH;
+    for (let j = 0; j < cols; j++) {
+      ctx.drawImage(tile.canvas as CanvasImageSource, (startCol + j) * tileW, y, tileW, tileH);
     }
   }
 }

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { FogManager } from './fog-manager';
 import type { FogChangeEvent, FogStateV1 } from './types';
 import type { Command } from '@fieldnotes/core';
-import { encodeBase64, createTileBytes } from './tile-codec';
+import { encodeBase64, createTileBytes, decodeBase64, getBit } from './tile-codec';
 
 function makeManager(options?: { onCommand?: (cmd: Command) => void }) {
   let genId = 0;
@@ -331,6 +331,24 @@ describe('FogManager', () => {
       expect(getState(m).definition.generation).toBe(generation);
     },
   );
+
+  it('noteConcealed for another generation keeps redo and reset undo working', () => {
+    const commands: Command[] = [];
+    const m = makeManager({ onCommand: (c) => commands.push(c) });
+    m.initialize({ bounds: { x: 0, y: 0, w: 128, h: 128 }, cellSize: 1 });
+    m.applyRegion({ kind: 'rectangle', from: { x: 10, y: 10 }, to: { x: 20, y: 20 } }, 'reveal');
+    const [reveal] = commands;
+    reveal?.undo(null as never);
+
+    m.noteConcealed('other', [{ x: 0, y: 0, mask: encodeBase64(createTileBytes(true)) }]);
+    reveal?.execute(null as never);
+    const revealed = () => getBit(decodeBase64(getState(m).tiles[0]?.data ?? ''), 15, 15);
+    expect(revealed()).toBe(true);
+
+    m.reset('covered');
+    commands[1]?.undo(null as never);
+    expect(revealed()).toBe(true);
+  });
 
   it('a local load of a generation held earlier but not now gets a new id', () => {
     const m = makeManager();

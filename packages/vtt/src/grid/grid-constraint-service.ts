@@ -13,7 +13,7 @@ export class GridConstraintService implements PointConstraintService {
 
   readonly constrainPoint = (point: Point, options?: ConstraintOptions): Point => {
     const info = this.getGridInfo();
-    if (!info) return point;
+    if (!info || !(info.cellSize > 0)) return point;
 
     if (info.gridType === 'hex') {
       return snapToHexCenter(point, info.cellSize, info.hexOrientation);
@@ -24,7 +24,7 @@ export class GridConstraintService implements PointConstraintService {
     let footprint: Footprint | undefined;
     if (options?.footprint) {
       footprint = { w: options.footprint.width, h: options.footprint.height };
-    } else if (options?.elementSize && info.cellSize > 0) {
+    } else if (options?.elementSize) {
       footprint = {
         w: Math.max(1, Math.round(options.elementSize.w / info.cellSize)),
         h: Math.max(1, Math.round(options.elementSize.h / info.cellSize)),

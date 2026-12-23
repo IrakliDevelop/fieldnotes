@@ -7,7 +7,7 @@ import type {
   Point,
 } from '@fieldnotes/core';
 import type { TemplateElement, TemplateRenderStyle, TemplateShape } from '../elements/types';
-import { renderTemplate, emitTemplateSvg } from './template-renderer';
+import { renderTemplate, emitTemplateSvg, drawnTemplateSize } from './template-renderer';
 
 function isEnum(value: unknown, allowed: readonly string[]): boolean {
   return typeof value === 'string' && allowed.includes(value);
@@ -316,7 +316,7 @@ export const templateElementTypeDefinition: ElementTypeDefinition<TemplateElemen
 
 function getTemplateBounds(el: TemplateElement): Bounds {
   const { x: cx, y: cy } = el.position;
-  const r = el.radius;
+  const r = drawnTemplateSize(el.radius);
 
   switch (el.templateShape) {
     case 'circle':
@@ -382,7 +382,7 @@ function getTemplateBounds(el: TemplateElement): Bounds {
     }
 
     case 'rectangle': {
-      const halfW = (el.width ?? 0) / 2;
+      const halfW = drawnTemplateSize(el.width ?? 0) / 2;
       const cos = Math.cos(el.angle);
       const sin = Math.sin(el.angle);
       const perpX = -sin * halfW;

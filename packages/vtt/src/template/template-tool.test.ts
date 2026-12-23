@@ -34,6 +34,8 @@ function recordingCtx(): { ctx: CanvasRenderingContext2D; paths: Point[][] } {
     arc: noop,
     closePath: noop,
     fill: noop,
+    fillRect: noop,
+    strokeRect: noop,
     stroke: noop,
     save: noop,
     restore: noop,
@@ -130,6 +132,43 @@ describe('TemplateTool', () => {
     tool.renderOverlay(canvas);
 
     expect(arc).toHaveBeenCalledWith(1000, 390, 200, 0, Math.PI * 2);
+  });
+
+  it.each([
+    ['circle', 'arc'],
+    ['cone', 'arc'],
+    ['square', 'fillRect'],
+    ['line', 'quad'],
+    ['rectangle', 'quad'],
+  ] as const)('previews a %s over 200 hex cells geometrically', (templateShape, drawn) => {
+    const { ctx } = hexGridContext(false);
+    const tool = new TemplateTool({ templateShape });
+    tool.onPointerDown(pointer(0, 0), ctx);
+    tool.onPointerMove(pointer(201 * hexW, 0), ctx);
+
+    const { ctx: canvas, paths } = recordingCtx();
+    const sizes: Record<string, number[]> = { arc: [], fillRect: [] };
+    Object.assign(canvas, {
+      arc: (_x: number, _y: number, r: number) => sizes.arc?.push(r),
+      fillRect: (_x: number, _y: number, w: number) => sizes.fillRect?.push(w),
+    });
+    tool.renderOverlay(canvas);
+
+    expect(paths.filter((p) => p.length >= 6)).toEqual([]);
+    if (drawn === 'quad') expect(paths.some((p) => p.length === 4)).toBe(true);
+    else expect(sizes[drawn]?.[0]).toBeCloseTo(201 * hexW, 6);
+  });
+
+  it('previews hex cells for a circle of 199 cells', () => {
+    const { ctx } = hexGridContext(false);
+    const tool = new TemplateTool({ templateShape: 'circle' });
+    tool.onPointerDown(pointer(0, 0), ctx);
+    tool.onPointerMove(pointer(199 * hexW, 0), ctx);
+
+    const { ctx: canvas, paths } = recordingCtx();
+    tool.renderOverlay(canvas);
+
+    expect(paths.some((p) => p.length === 119_401 * 6)).toBe(true);
   });
 
   it('snaps the origin and radius to the hex grid when grid snapping is active', () => {

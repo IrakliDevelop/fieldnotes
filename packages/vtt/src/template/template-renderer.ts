@@ -1,15 +1,7 @@
 import { pickBaseFields } from '@fieldnotes/core';
-import type { BoardStrings, CanvasElement } from '@fieldnotes/core';
+import type { BoardStrings, CanvasElement, Point } from '@fieldnotes/core';
 import type { GridElement, TemplateElement, HexOrientation } from '../elements/types';
-import {
-  getHexCellsInRadius,
-  getHexCellsInCone,
-  getHexCellsInLine,
-  getHexCellsInSquare,
-  getHexCellsInRectangle,
-  getHexCellCenter,
-  drawHexPath,
-} from '../grid/hex-fill';
+import { getTemplateHexCells, getHexCellCenter, drawHexPath } from '../grid/hex-fill';
 import { renderTemplateFeetLabel } from './template-measure';
 import { getHexVertices, getSquareGridLines, getHexCenters } from '../grid/grid-renderer';
 
@@ -20,6 +12,14 @@ function esc(s: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+// Stored sizes stay untouched; infinite bounds would make the quadtree lose every element.
+const MAX_TEMPLATE_SIZE = 1e9;
+
+/** A template radius or width as bounded and drawn: clamped to 0..1e9. */
+export function drawnTemplateSize(value: number): number {
+  return Math.min(Math.max(value, 0), MAX_TEMPLATE_SIZE);
 }
 
 const n = (v: number): string => (Number.isFinite(v) ? `${Math.round(v * 1000) / 1000}` : '0');
@@ -51,8 +51,21 @@ export function renderTemplate(
 ): void {
   const grid = findGridInStore(allElements);
   if (grid && grid.gridType === 'hex' && template.renderStyle !== 'geometric') {
-    renderHexTemplate(ctx, template, grid.cellSize, grid.hexOrientation, adapt, strings);
-    return;
+    const center = getHexCellCenter(template.position, grid.cellSize, grid.hexOrientation);
+    const cells = getTemplateHexCells(template, center, grid.cellSize, grid.hexOrientation);
+    if (cells) {
+      renderHexTemplate(
+        ctx,
+        template,
+        cells,
+        center,
+        grid.cellSize,
+        grid.hexOrientation,
+        adapt,
+        strings,
+      );
+      return;
+    }
   }
   renderGeometricTemplate(ctx, template, adapt, strings);
 }
@@ -64,7 +77,7 @@ function renderGeometricTemplate(
   strings: BoardStrings | undefined,
 ): void {
   const { x: cx, y: cy } = template.position;
-  const r = template.radius;
+  const r = drawnTemplateSize(template.radius);
 
   ctx.save();
   ctx.globalAlpha = template.opacity;
@@ -115,7 +128,7 @@ function renderGeometricTemplate(
     }
 
     case 'rectangle': {
-      const halfW = (template.width ?? 0) / 2;
+      const halfW = drawnTemplateSize(template.width ?? 0) / 2;
       const cos = Math.cos(template.angle);
       const sin = Math.sin(template.angle);
       const perpX = -sin * halfW;
@@ -135,7 +148,7 @@ function renderGeometricTemplate(
   if (template.radiusFeet != null && template.radiusFeet > 0) {
     renderTemplateFeetLabel(ctx, {
       position: template.position,
-      radius: template.radius,
+      radius: r,
       angle: template.angle,
       templateShape: template.templateShape,
       feet: template.radiusFeet,
@@ -150,43 +163,13 @@ function renderGeometricTemplate(
 function renderHexTemplate(
   ctx: CanvasRenderingContext2D,
   template: TemplateElement,
+  cells: readonly Point[],
+  center: Point,
   cellSize: number,
   orientation: HexOrientation,
   adapt: (color: string) => string,
   strings: BoardStrings | undefined,
 ): void {
-  const snapUnit = Math.sqrt(3) * cellSize;
-  const radiusCells = template.radius / snapUnit;
-  const center = getHexCellCenter(template.position, cellSize, orientation);
-
-  let cells: { x: number; y: number }[];
-  switch (template.templateShape) {
-    case 'circle':
-      cells = getHexCellsInRadius(center, radiusCells, cellSize, orientation);
-      break;
-    case 'cone':
-      cells = getHexCellsInCone(center, template.angle, radiusCells, cellSize, orientation);
-      break;
-    case 'line':
-      cells = getHexCellsInLine(center, template.angle, radiusCells, cellSize, orientation);
-      break;
-    case 'square':
-      cells = getHexCellsInSquare(center, radiusCells, cellSize, orientation);
-      break;
-    case 'rectangle': {
-      const widthCells = (template.width ?? 0) / snapUnit;
-      cells = getHexCellsInRectangle(
-        center,
-        template.angle,
-        radiusCells,
-        widthCells,
-        cellSize,
-        orientation,
-      );
-      break;
-    }
-  }
-
   ctx.save();
   ctx.globalAlpha = template.opacity;
 
@@ -240,14 +223,20 @@ export function emitTemplateSvg(
 ): string {
   const grid = findGridInStore(allElements);
   if (grid && grid.gridType === 'hex') {
-    return emitHexTemplateSvg(template, grid, adapt);
+    const cells = getTemplateHexCells(
+      template,
+      template.position,
+      grid.cellSize,
+      grid.hexOrientation,
+    );
+    if (cells) return emitHexTemplateSvg(template, cells, grid, adapt);
   }
   return emitGeometricTemplateSvg(template, adapt);
 }
 
 function emitGeometricTemplateSvg(t: TemplateElement, adapt: (color: string) => string): string {
   const { x: cx, y: cy } = t.position;
-  const r = t.radius;
+  const r = drawnTemplateSize(t.radius);
   const fill = esc(adapt(t.fillColor));
   const stroke = esc(adapt(t.strokeColor));
   const sw = n(t.strokeWidth);
@@ -287,7 +276,7 @@ function emitGeometricTemplateSvg(t: TemplateElement, adapt: (color: string) => 
       return `<polygon points="${pts}" ${attrs} />`;
     }
     case 'rectangle': {
-      const halfW = (t.width ?? 0) / 2;
+      const halfW = drawnTemplateSize(t.width ?? 0) / 2;
       const cos = Math.cos(t.angle);
       const sin = Math.sin(t.angle);
       const perpX = -sin * halfW;
@@ -307,43 +296,11 @@ function emitGeometricTemplateSvg(t: TemplateElement, adapt: (color: string) => 
 
 function emitHexTemplateSvg(
   t: TemplateElement,
+  cells: readonly Point[],
   grid: GridElement,
   adapt: (color: string) => string,
 ): string {
-  const cellSize = grid.cellSize;
-  const orientation = grid.hexOrientation;
-  const snapUnit = Math.sqrt(3) * cellSize;
-  const radiusCells = t.radius / snapUnit;
-  const center = t.position;
-
-  let cells: { x: number; y: number }[];
-  switch (t.templateShape) {
-    case 'circle':
-      cells = getHexCellsInRadius(center, radiusCells, cellSize, orientation);
-      break;
-    case 'cone':
-      cells = getHexCellsInCone(center, t.angle, radiusCells, cellSize, orientation);
-      break;
-    case 'line':
-      cells = getHexCellsInLine(center, t.angle, radiusCells, cellSize, orientation);
-      break;
-    case 'square':
-      cells = getHexCellsInSquare(center, radiusCells, cellSize, orientation);
-      break;
-    case 'rectangle': {
-      const widthCells = (t.width ?? 0) / snapUnit;
-      cells = getHexCellsInRectangle(
-        center,
-        t.angle,
-        radiusCells,
-        widthCells,
-        cellSize,
-        orientation,
-      );
-      break;
-    }
-  }
-
+  const { cellSize, hexOrientation: orientation } = grid;
   let d = '';
   for (const cell of cells) {
     const verts = getHexVertices(cell.x, cell.y, cellSize, orientation);

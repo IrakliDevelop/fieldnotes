@@ -1,6 +1,7 @@
-import { createTileBytes, decodeBase64, encodeBase64 } from './tile-codec';
-import type { FogStateV1 } from './types';
-import { FOG_TILE_CELLS } from './types';
+import type { FogConcealTile } from './fog-conceal';
+import { createTileBytes, decodeBase64, encodeBase64, tileIntersectsBounds } from './tile-codec';
+import type { FogDefinitionV1, FogStateV1 } from './types';
+import { FOG_MAX_TILES, FOG_TILE_CELLS } from './types';
 
 /** Per-cell serial of the last foreign change, keyed by tile. */
 export type FogStamps = Map<string, Uint32Array>;
@@ -45,4 +46,34 @@ export function stampChangedCells(
     }
   }
   return changed;
+}
+
+/**
+ * Stamps the masked cells of tiles inside the bounds; returns false, adding nothing more, when
+ * that would track more than FOG_MAX_TILES tiles.
+ */
+export function stampMaskedCells(
+  stamps: FogStamps,
+  tiles: readonly FogConcealTile[],
+  definition: FogDefinitionV1,
+  serial: number,
+): boolean {
+  for (const tile of tiles) {
+    if (!tileIntersectsBounds(tile.x, tile.y, definition)) continue;
+    const key = fogTileKey(tile.x, tile.y);
+    let cells = stamps.get(key);
+    if (!cells) {
+      if (stamps.size >= FOG_MAX_TILES) return false;
+      cells = new Uint32Array(FOG_TILE_CELLS * FOG_TILE_CELLS);
+      stamps.set(key, cells);
+    }
+    const mask = decodeBase64(tile.mask);
+    for (let i = 0; i < mask.length; i++) {
+      const bits = mask[i] as number;
+      for (let bit = 0; bits !== 0 && bit < 8; bit++) {
+        if (bits & (0x80 >> bit)) cells[i * 8 + bit] = serial;
+      }
+    }
+  }
+  return true;
 }
