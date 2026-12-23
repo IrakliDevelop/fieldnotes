@@ -250,6 +250,22 @@ describe('layoutGraph named cases', () => {
     expect(boxOf(layoutGraph(input), 'B')[axis]).toBe(at);
   });
 
+  it.each([
+    [1, 120],
+    [3, 144],
+    [12, 240],
+  ])(
+    'TB: %i labelled edges from one node widen the gap 12 px for each after the first, up to 10',
+    (n, at) => {
+      const targets = Array.from({ length: n }, (_, k) => `B${k}`);
+      const input = graph('TB', {
+        nodes: [node('A', 100, 40), ...targets.map((id) => node(id, 100, 40))],
+        edges: targets.map((to) => ({ from: 'A', to, label: { w: 50, h: 20 } })),
+      });
+      expect(boxOf(layoutGraph(input), 'B0').y).toBe(at);
+    },
+  );
+
   it('TB: a cycle still gets one rank per node', () => {
     const input = graph('TB', {
       nodes: [node('A'), node('B'), node('C')],

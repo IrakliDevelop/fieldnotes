@@ -58,8 +58,9 @@ export function openMermaidDialog(
     text.removeAttribute('aria-describedby');
   };
   // Set on the next frame, so a repeated message is a new change that screen readers announce.
-  const showError = (message: string): void => {
-    text.setAttribute('aria-invalid', 'true');
+  // A busy board is not a fault in the text, so only parse errors mark it invalid.
+  const showError = (message: string, invalid = true): void => {
+    if (invalid) text.setAttribute('aria-invalid', 'true');
     text.setAttribute('aria-describedby', error.id);
     requestAnimationFrame(() => {
       error.textContent = message;
@@ -71,7 +72,7 @@ export function openMermaidDialog(
     void importMermaid(viewport, text.value).then(
       ({ ids, ignored, approximated }) => {
         if (ids.length === 0) {
-          showError(BUSY);
+          showError(BUSY, false);
           return;
         }
         const { store } = viewport;

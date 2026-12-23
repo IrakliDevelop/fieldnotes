@@ -91,3 +91,19 @@ test('announces the same error again and marks the text invalid while it shows',
   expect(id).toBeTruthy();
   await expect(text).toHaveAttribute('aria-describedby', id ?? '');
 });
+
+test('a busy board shows its message without marking the text invalid', async ({ page }) => {
+  await gotoBlank(page);
+  const dialog = await openDialog(page);
+  await dialog.getByLabel('Flowchart text').fill('flowchart TD\nA --> B');
+  // An open transaction makes the board busy while the import runs.
+  await page.evaluate(() =>
+    window.__playground.viewport.transaction(() =>
+      document.querySelector<HTMLButtonElement>('.mermaid-dialog button[type="submit"]')?.click(),
+    ),
+  );
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Nothing was imported. Finish what you are doing on the board and try again.',
+  );
+  await expect(dialog.getByLabel('Flowchart text')).not.toHaveAttribute('aria-invalid');
+});

@@ -48,6 +48,8 @@ const NODE_GAP = 40;
 const COMPONENT_GAP = 80;
 const LOOP_SPACE = 60;
 const SWEEPS = 6;
+const ROW_ROOM = 12;
+const MAX_EXTRA_ROWS = 10;
 
 /** Sizes and positions along the direction (`a`) and across it (`c`). */
 interface AC {
@@ -140,6 +142,7 @@ function layer(sizes: readonly AC[], links: readonly Link[], budget: { dummies: 
   const up: number[][] = sizes.map(() => []);
   const down: number[][] = sizes.map(() => []);
   const labelGap = new Array<number>(ranks).fill(0);
+  const labelled = new Array<number>(ranks).fill(0);
   const join = (u: number, v: number) => {
     get(down, u).push(v);
     get(up, v).push(u);
@@ -148,6 +151,10 @@ function layer(sizes: readonly AC[], links: readonly Link[], budget: { dummies: 
     const { label, line } = get(links, i);
     const [ru, rv] = [get(rank, u), get(rank, v)];
     if (rv - ru === 1 && label) labelGap[ru] = Math.max(get(labelGap, ru), label.a);
+    if (label) {
+      labelled[ru] = get(labelled, ru) + 1;
+      if (rv - 1 > ru) labelled[rv - 1] = get(labelled, rv - 1) + 1;
+    }
     budget.dummies += rv - ru - 1;
     if (budget.dummies > MAX_DUMMY_NODES) {
       const message = `The flowchart needs more than ${MAX_DUMMY_NODES} bends to draw its long links; shorten or remove some links.`;
@@ -203,7 +210,9 @@ function layer(sizes: readonly AC[], links: readonly Link[], budget: { dummies: 
       pos[v] = { a: a + (get(thick, r) - s.a) / 2, c };
       c += s.c + NODE_GAP;
     }
-    a += get(thick, r) + RANK_GAP + get(labelGap, r);
+    // Each labelled link after the first that leaves or enters a gap gets its own row there.
+    const rows = Math.min(MAX_EXTRA_ROWS, Math.max(0, get(labelled, r) - 1));
+    a += get(thick, r) + RANK_GAP + get(labelGap, r) + ROW_ROOM * rows;
   });
   return {
     pos: pos.slice(0, n),

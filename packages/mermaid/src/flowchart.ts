@@ -24,6 +24,8 @@ const MIN_ARROW_LABEL = 24;
 const PARALLEL_BEND = 60;
 const LOOP_BEND = 30;
 const LOOP_REACH = 40;
+// How far a group end steps aside from a node's centre line.
+const END_SHIFT = 24;
 // Later parallel links and loops reuse the widest bend instead of growing without end.
 const MAX_BEND_STEPS = 5;
 
@@ -172,12 +174,24 @@ export function flowchartSkeletons(
 
   const approximated = [...chart.approximated];
   const vertical = chart.direction === 'TB' || chart.direction === 'BT';
-  // A group end is a free point on its box, nearest the other end's centre.
+  // A group end is a free point on its box, nearest the other end's centre, but off the centre
+  // lines of the group's own nodes, where their links run.
   const end = (at: FlowEdgeEnd, other: FlowEdgeEnd): SkeletonEnd => {
     if (at.kind === 'node') return { id: at.id };
     const b = box(at.id);
-    const p = centre(box(other.id));
-    return { x: clamp(p.x, b.x, b.x + b.w), y: clamp(p.y, b.y, b.y + b.h) };
+    const o = centre(box(other.id));
+    const p = { x: clamp(o.x, b.x, b.x + b.w), y: clamp(o.y, b.y, b.y + b.h) };
+    const axis = p.y === b.y || p.y === b.y + b.h ? 'x' : 'y';
+    const mid = centre(b)[axis];
+    for (const n of nodes) {
+      const nb = box(n.id);
+      const c = centre(nb)[axis];
+      const inside =
+        nb.x >= b.x && nb.y >= b.y && nb.x + nb.w <= b.x + b.w && nb.y + nb.h <= b.y + b.h;
+      if (inside && Math.abs(c - p[axis]) < END_SHIFT / 2)
+        p[axis] = c + (c < mid ? END_SHIFT : -END_SHIFT);
+    }
+    return p;
   };
   // Where core starts and ends an arrow: a bound end's centre, or the free point.
   const point = (at: SkeletonEnd) => ('id' in at ? centre(box(at.id)) : at);

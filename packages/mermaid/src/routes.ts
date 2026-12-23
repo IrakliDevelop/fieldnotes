@@ -5,14 +5,17 @@ import type { Box, Point, Size } from './layout';
 import type { FlowDirection } from './types';
 
 const CLEARANCE = 12;
-// Half the layout's 60 px rank gap; shorter offsets are tried when something sits there.
-const ROW_OFFSETS = [30, 16, 8];
+// Rows (parts across the direction) and lanes (parts along it) keep these distances apart.
+const ROW_GAP = 8;
+const LANE_GAP = 12;
+const ROW_TRIES = 10;
 const OUTSIDE = 24;
+// Where a node's links leave and enter at its centre; labels keep off it.
+const STUB = 12;
+/** Box tests routing may spend; past it the remaining links keep core's path. */
+export const ROUTE_BUDGET = 3_000_000;
 
-/**
- * A box on the board. Core reroutes free parts of an elbow arrow around nodes, frames, titles and
- * labels; `header` is the top of a frame, which a lane crosses only when there is no other.
- */
+/** A box core reroutes free parts of an elbow arrow around; rows also keep off frame headers. */
 export interface Obstacle {
   readonly box: Box;
   readonly owner: string;
@@ -27,7 +30,6 @@ export interface RouteLink {
   readonly toBox: EndBox;
   /** Whether each end is bound to a node, so core trims the path at its box. */
   readonly bound: readonly [boolean, boolean];
-  /** The node or group ids at its ends. */
   readonly ends: readonly [string, string];
   /** Its ends and the groups around them, whose nodes and frames it may touch. */
   readonly owners: ReadonlySet<string>;
@@ -37,14 +39,45 @@ export interface RouteLink {
   readonly bends: readonly Point[];
 }
 
-/**
- * Gives each long link whose plain path or label would meet a box three fixed segments: a row
- * past its source, a lane, and a row before its target. `undefined` keeps core's own path.
- */
+/** One straight part of a placed link; `stub` names the node, end and point it leaves or enters. */
+interface Run {
+  readonly p: Point;
+  readonly q: Point;
+  readonly link: number;
+  readonly stub?: string;
+}
+
+const flat = (r: Run) => r.p.y === r.q.y;
+const box = (r: Run) => segmentBox(r.p, r.q);
+/** Length the spans [a0, a0 + aw] and [b0, b0 + bw] share. */
+const overlap = (a0: number, aw: number, b0: number, bw: number) =>
+  Math.min(a0 + aw, b0 + bw) - Math.max(a0, b0);
+
+/** Length two parallel runs closer than `gap` share, or 0. */
+function shared(r: Run, s: Run, gap: number): number {
+  const [a, b] = [box(r), box(s)];
+  if (flat(r) !== flat(s) || Math.abs(flat(r) ? a.y - b.y : a.x - b.x) >= gap) return 0;
+  return flat(r) ? overlap(a.x, a.w, b.x, b.w) : overlap(a.y, a.h, b.y, b.h);
+}
+
+/** A run inside or on the border of a box for more than 2 px. */
+function touches(r: Run, b: Box): boolean {
+  const s = box(r);
+  if (flat(r)) return s.y >= b.y && s.y <= b.y + b.h && overlap(s.x, s.w, b.x, b.w) > 2;
+  return s.x >= b.x && s.x <= b.x + b.w && overlap(s.y, s.h, b.y, b.h) > 2;
+}
+
+/** A run passing through the inside of a label. */
+const through = (r: Run, b: Box) =>
+  overlaps(box(r), b) &&
+  (flat(r) ? r.p.y > b.y && r.p.y < b.y + b.h : r.p.x > b.x && r.p.x < b.x + b.w);
+
+/** Core's path for each elbow link, or fixed segments (row, lane, row) so links and labels stay apart. */
 export function routeLinks(
   direction: FlowDirection,
   obstacles: readonly Obstacle[],
   links: readonly RouteLink[],
+  budget = ROUTE_BUDGET,
 ): (ArrowFixedSegment[] | undefined)[] {
   const vertical = direction === 'TB' || direction === 'BT';
   const flip = direction === 'BT' || direction === 'RL' ? -1 : 1;
@@ -54,197 +87,232 @@ export function routeLinks(
     vertical ? { x: c, y: flip * a } : { x: flip * a, y: c };
   const span = (b: Box) => {
     const [p, q] = [ca(b), ca({ x: b.x + b.w, y: b.y + b.h })];
-    return {
-      c0: Math.min(p.c, q.c),
-      c1: Math.max(p.c, q.c),
-      a0: Math.min(p.a, q.a),
-      a1: Math.max(p.a, q.a),
-    };
+    const [c0, a0] = [Math.min(p.c, q.c), Math.min(p.a, q.a)];
+    return { c0, a0, c1: Math.max(p.c, q.c), a1: Math.max(p.a, q.a) };
   };
+  const isRow = (r: Run) => flat(r) === vertical;
   const all = obstacles.map((o) => ({ ...o, s: span(o.box) }));
   type Placed = (typeof all)[number];
-  const cMin = Math.min(...all.map((o) => o.s.c0));
-  const cMax = Math.max(...all.map((o) => o.s.c1));
-  const labels: Box[] = [];
-  const freeParts: Segment[] = [];
-  const lanes: { c: number; a0: number; a1: number }[] = [];
-  const isFree = (seg: Segment, kept: readonly Placed[]) =>
-    !kept.some((o) => o.kind !== 'header' && crosses(seg, o.box)) &&
-    !labels.some((b) => crosses(seg, b));
-  const placeable = (label: Box, link: RouteLink, solid: readonly Placed[], margin: number) =>
-    ![link.fromBox, link.toBox].some((b, i) => link.bound[i] && overlaps(label, b, margin)) &&
-    !solid.some((o) => o.kind !== 'label' && overlaps(label, o.box, margin)) &&
-    !solid.some((o) => o.kind === 'label' && overlaps(label, o.box)) &&
-    !labels.some((b) => overlaps(label, b)) &&
-    !freeParts.some((seg) => crosses(seg, label));
-  const trimmed = (link: RouteLink, points: Point[]) =>
-    trim(points, link.bound[0] ? link.fromBox : null, link.bound[1] ? link.toBox : null);
-
-  // How many links touch each end on its upper (-1) or lower (1) side, keyed "id side".
-  const touching = new Map<string, number>();
-  for (const link of links) {
-    const [p, q] = [ca(link.from), ca(link.to)];
-    if (p.a === q.a) continue;
-    const down = q.a > p.a ? 1 : -1;
-    for (const key of [`${link.ends[0]} ${down}`, `${link.ends[1]} ${-down}`])
-      touching.set(key, (touching.get(key) ?? 0) + 1);
+  // One link being placed, with the boxes it must keep clear of.
+  interface Job {
+    i: number;
+    link: RouteLink;
+    kept: readonly Placed[];
   }
+  const nodes = all.filter((o) => o.kind === 'node');
+  const [cMin, cMax] = [Math.min(...all.map((o) => o.s.c0)), Math.max(...all.map((o) => o.s.c1))];
+  // Every node's centre column just past its two sides along the direction.
+  const stubs: Run[] = nodes.flatMap(({ s }) => {
+    const c = (s.c0 + s.c1) / 2;
+    const run = (a: number, b: number) => ({ p: point(c, a), q: point(c, b), link: -1 });
+    return [run(s.a0 - STUB, s.a0), run(s.a1, s.a1 + STUB)];
+  });
+  const runs: Run[] = [];
+  // Parts core may reroute; a label placed near one later would move it off its own label.
+  const loose: Segment[] = [];
+  const labels = obstacles.filter((o) => o.kind === 'label').map((o) => ({ box: o.box, link: -1 }));
+  const result: (ArrowFixedSegment[] | undefined)[] = links.map(() => undefined);
+  let spent = 0;
 
-  const route = (link: RouteLink, kept: readonly Placed[], solid: readonly Placed[]) => {
-    const inflate = CLEARANCE + link.width / 2;
-    const row = (end: Point, b: Box, side: number) => {
-      const s = span(b);
-      const edge = side > 0 ? s.a1 : s.a0;
-      let gap = 2 * (ROW_OFFSETS[0] ?? 0);
-      for (const { s: o } of solid) {
-        const d = side > 0 ? o.a0 - edge : edge - o.a1;
-        if (o.c1 > s.c0 && o.c0 < s.c1 && d >= 0) gap = Math.min(gap, d);
-      }
-      const e = ca(end);
-      return [gap / 2, ...ROW_OFFSETS.filter((o) => o < gap / 2)]
-        .map((o) => edge + side * o)
-        .filter((r) => isFree({ p: end, q: point(e.c, r), inflate }, kept));
-    };
-    // A forward link leaves below its source and enters above its target; a back link uses, at
-    // each end, the side fewer other links touch.
-    const [p, q] = [ca(link.from), ca(link.to)];
-    const side = (id: string, toward: number) => {
-      if (q.a > p.a) return toward;
-      // This back link itself touches its source's upper side and its target's lower side.
-      const up = (touching.get(`${id} -1`) ?? 0) - (toward > 0 ? 1 : 0);
-      const down = (touching.get(`${id} 1`) ?? 0) - (toward > 0 ? 0 : 1);
-      // On a tie it leaves and enters on the sides that face each other.
-      if (up === down) return toward > 0 ? -1 : 1;
-      return up < down ? -1 : 1;
-    };
-    const rows3 = row(link.to, link.toBox, side(link.ends[1], -1));
-    for (const row1 of row(link.from, link.fromBox, side(link.ends[0], 1))) {
-      for (const row3 of rows3) {
-        const fixed = through(link, solid, row1, row3);
-        if (fixed) return fixed;
-      }
-    }
-    return undefined;
+  // Labelled links leaving or entering each node.
+  const touching = new Map<string, number>();
+  const add = (key: string) => touching.set(key, (touching.get(key) ?? 0) + 1);
+  for (const link of links.filter((l) => l.label))
+    [`${link.ends[0]} out`, `${link.ends[1]} in`].forEach(add);
+
+  // The cut path as runs; the first and last are stubs.
+  const lay = (i: number, link: RouteLink, path: Point[]) => {
+    const cut = trim(path, link.bound[0] ? link.fromBox : null, link.bound[1] ? link.toBox : null);
+    const mine: Run[] = cut.slice(1).map((q, j) => {
+      const p = cut[j] ?? q;
+      const end = j === 0 ? 0 : j === cut.length - 2 ? 1 : undefined;
+      const at = end === 0 ? p : q;
+      const node = end !== undefined && link.bound[end] ? link.ends[end] : undefined;
+      return { p, q, link: i, ...(node ? { stub: `${node} ${end} ${at.x} ${at.y}` } : {}) };
+    });
+    return { mine, label: link.label && labelAt(cut, link.label) };
   };
 
-  const through = (link: RouteLink, solid: readonly Placed[], row1: number, row3: number) => {
+  // Whether a run meets a box, a label, or another link it may not share with.
+  const blocked = (r: Run, { link, kept }: Job, routed: boolean) => {
+    // Its own ends too: a path reaches a node or a group only at its end point.
+    const ends = [link.fromBox, link.toBox];
+    // A lane keeps 12 px across from other nodes, not along.
+    const m = CLEARANCE - 1;
+    const aside = (b: Box) =>
+      flat(r) ? { ...b, y: b.y - m, h: b.h + 2 * m } : { ...b, x: b.x - m, w: b.w + 2 * m };
+    const wall = (o: Placed) =>
+      o.kind !== 'frame' && (o.kind !== 'header' || isRow(r)) && touches(r, o.box);
+    // Unlabelled links from one source or into one target may share a trunk.
+    const kin = (them?: RouteLink) =>
+      !link.label &&
+      !them?.label &&
+      (them?.ends[0] === link.ends[0] || them?.ends[1] === link.ends[1]);
+    const other = (s: Run) =>
+      !kin(links[s.link]) &&
+      !(r.stub && r.stub === s.stub) &&
+      shared(r, s, isRow(r) ? ROW_GAP : LANE_GAP) > 2;
+    return (
+      kept.some(wall) ||
+      ends.some((b) => touches(r, b)) ||
+      labels.some((l) => through(r, l.box)) ||
+      (routed &&
+        !isRow(r) &&
+        nodes.some((o) => !link.owners.has(o.owner) && overlaps(box(r), aside(o.box)))) ||
+      runs.some(other)
+    );
+  };
+
+  // Checks a path for link `i` against everything placed; returns its runs and label when it fits.
+  const fits = (job: Job, path: Point[], free: Segment[], routed: boolean) => {
+    const { link, kept } = job;
+    const { mine, label } = lay(job.i, link, path);
+    spent += (free.length + mine.length) * (kept.length + labels.length + runs.length);
+    // Core reroutes a free part around anything near it, which would take it off its label.
+    const near = (f: Segment) =>
+      kept.some((o) => o.kind !== 'header' && crosses(f, o.box)) ||
+      labels.some((l) => crosses(f, l.box));
+    if (free.some(near) || mine.some((r) => blocked(r, job, routed))) return undefined;
+    if (!label) return { mine, label, free };
+    spent += all.length + labels.length + runs.length + stubs.length;
+    const margin = (o: Placed) => (routed && o.kind === 'node' ? CLEARANCE : 0);
+    const clear =
+      !all.some((o) => o.kind !== 'frame' && overlaps(label, o.box, margin(o))) &&
+      !labels.some((l) => overlaps(label, l.box)) &&
+      ![...runs, ...stubs].some((r) => through(r, label)) &&
+      !loose.some((f) => crosses(f, label));
+    return clear ? { mine, label, free } : undefined;
+  };
+
+  const route = (job: Job, sides: readonly [number, number]) => {
+    const { link } = job;
     const inflate = CLEARANCE + link.width / 2;
     const [p, q] = [ca(link.from), ca(link.to)];
-    const [a0, a1] = [Math.min(row1, row3), Math.max(row1, row3)];
+    // Rows 8 px apart from half the free space outwards; a labelled link's nearest the node first.
+    const rows = (b: Box, side: number) => {
+      const s = span(b);
+      const edge = side > 0 ? s.a1 : s.a0;
+      // The free space past the edge, or a plain rank gap when nothing lies beyond.
+      const ahead = nodes
+        .filter(({ s: o }) => o.c1 > s.c0 && o.c0 < s.c1)
+        .map(({ s: o }) => (side > 0 ? o.a0 - edge : edge - o.a1))
+        .filter((d) => d >= 0);
+      const gap = ahead.length > 0 ? Math.min(...ahead) : 60;
+      const offset = (k: number) =>
+        link.label ? ROW_GAP * (k + 1) : gap / 2 + ROW_GAP * Math.ceil(k / 2) * (k % 2 ? 1 : -1);
+      return Array.from({ length: ROW_TRIES }, (_, k) => offset(k))
+        .filter((o) => o >= ROW_GAP && o <= gap - ROW_GAP)
+        .map((o) => ({ at: edge + side * o, o }));
+    };
     const half = link.label ? (vertical ? link.label.w : link.label.h) / 2 : 0;
     const ref = (p.c + q.c) / 2;
     const byRef = (x: number, y: number) => Math.abs(x - ref) - Math.abs(y - ref);
-    const across = ({ s }: Placed) => s.a0 < a1 && a0 < s.a1;
-    const lane = (margin: number) => {
-      const blocked = [
-        ...[...solid, ...labels.map((b) => ({ s: span(b) }))]
-          .filter(({ s }) => s.a0 < a1 && a0 < s.a1)
-          .map(({ s }) => [s.c0 - margin, s.c1 + margin]),
-        ...lanes
-          .filter((l) => l.a0 < a1 && a0 < l.a1)
-          .map((l) => [l.c - CLEARANCE, l.c + CLEARANCE]),
+    // The free coordinates nearest `ref` between nodes (with room for the label) and other lanes.
+    const lanes = (a0: number, a1: number) => {
+      const crossing = (m: { a0: number; a1: number }) => m.a0 < a1 && a0 < m.a1;
+      const room = half + CLEARANCE;
+      const blocks = [
+        ...nodes.filter(({ s }) => crossing(s)).map(({ s }) => [s.c0 - room, s.c1 + room]),
+        ...runs
+          .filter((r) => !isRow(r) && crossing(span(box(r))))
+          .map((r) => [ca(r.p).c - LANE_GAP, ca(r.p).c + LANE_GAP]),
       ].sort((x, y) => (x[0] ?? 0) - (y[0] ?? 0));
       // Overlapping intervals merge, so the edges of the one holding `ref` are free.
       let [lo, hi] = [-Infinity, -Infinity];
-      for (const [from = 0, to = 0] of blocked) {
+      for (const [from = 0, to = 0] of blocks) {
         if (from < hi) hi = Math.max(hi, to);
         else if (lo < ref && ref < hi) break;
         else [lo, hi] = [from, to];
       }
       return lo < ref && ref < hi ? [lo, hi].sort(byRef) : [ref];
     };
-    const middle = Math.floor(link.bends.length / 2);
-    const candidates = [
-      ...link.bends
-        .map((b, i) => ({ c: ca(b).c, d: Math.abs(i - middle) }))
-        .sort((x, y) => x.d - y.d)
-        .map((b) => b.c),
-      ...lane(CLEARANCE),
-      ...lane(half + CLEARANCE),
-      ...[cMin - OUTSIDE - half, cMax + OUTSIDE + half].sort(byRef),
-    ];
-    const ends = [link.fromBox, link.toBox].filter((_, i) => link.bound[i]);
-    for (const c of candidates) {
-      // Lanes keep their distance from boxes and from each other.
-      const near = ({ s }: Placed) => s.c0 - CLEARANCE < c && c < s.c1 + CLEARANCE;
-      if (solid.some((o) => across(o) && near(o))) continue;
-      if (lanes.some((l) => l.a0 < a1 && a0 < l.a1 && Math.abs(l.c - c) < CLEARANCE)) continue;
-      const corners = [point(p.c, row1), point(c, row1), point(c, row3), point(q.c, row3)];
-      const [r0, r1, r2, r3] = corners;
-      if (!r0 || !r1 || !r2 || !r3) continue;
-      // Rows keep their distance from other boxes and stay off their own ends.
-      const rows = [segmentBox(r0, r1), segmentBox(r2, r3)];
-      if (rows.some((r) => solid.some((o) => overlaps(r, o.box, CLEARANCE)))) continue;
-      if (rows.some((r) => ends.some((b) => overlaps(r, b)))) continue;
-      const label =
-        link.label && labelAt(trimmed(link, [link.from, ...corners, link.to]), link.label);
-      if (label && !placeable(label, link, solid, CLEARANCE)) continue;
-      lanes.push({ c, a0, a1 });
-      freeParts.push({ p: link.from, q: r0, inflate }, { p: r3, q: link.to, inflate });
-      if (label) labels.push(label);
-      const [along, side] = vertical ? (['y', 'x'] as const) : (['x', 'y'] as const);
-      return [
-        { axis: along, value: flip * row1 },
-        { axis: side, value: c },
-        { axis: along, value: flip * row3 },
-      ];
+    // The layout's dummies, from the middle one out.
+    const mid = Math.floor(link.bends.length / 2);
+    const bends = [...link.bends.slice(mid), ...link.bends.slice(0, mid).reverse()];
+    const dummies = bends.map((b) => ca(b).c);
+    const forward = q.a > p.a && sides[0] > 0 && sides[1] < 0;
+    const [starts, ends] = [rows(link.fromBox, sides[0]), rows(link.toBox, sides[1])];
+    const [along, across] = vertical ? (['y', 'x'] as const) : (['x', 'y'] as const);
+    const outside = [cMin - OUTSIDE - half, cMax + OUTSIDE + half].sort(byRef);
+    // Lanes near the link on every pair of rows first; lanes outside the drawing only after.
+    for (const far of [false, true]) {
+      for (const { at: row1, o: o1 } of starts) {
+        for (const { at: row3, o: o3 } of ends) {
+          // A forward link in one gap goes down, never back up.
+          if (forward && row3 < row1) continue;
+          // The lane where the path is as long before it as after, so the label sits at its middle.
+          const balanced = (p.c + q.c + Math.sign(q.c - p.c) * (o3 - o1)) / 2;
+          const here = lanes(Math.min(row1, row3), Math.max(row1, row3));
+          // A labelled link keeps off its ends' columns, where other links leave and enter.
+          const near = link.label
+            ? [balanced, ...dummies, ...here]
+            : [...dummies, balanced, ...here, q.c, p.c];
+          for (const c of new Set(far ? outside : near)) {
+            if (spent > budget) return undefined;
+            const [c0, c3] = [point(p.c, row1), point(q.c, row3)];
+            const ends2 = [
+              [link.from, c0],
+              [c3, link.to],
+            ] as const;
+            const free = ends2.map(([m, n]) => ({ p: m, q: n, inflate }));
+            const path = [link.from, c0, point(c, row1), point(c, row3), c3, link.to];
+            const placed = fits(job, path, free, true);
+            if (!placed) continue;
+            const fixed = [row1, c, row3].map((value, k) => ({
+              axis: k === 1 ? across : along,
+              value: k === 1 ? value : flip * value,
+            }));
+            return { placed, fixed };
+          }
+        }
+      }
     }
     return undefined;
   };
 
-  const attempt = (link: RouteLink) => {
+  // Tries core's plain path, then routes on the given sides; registers what fits.
+  const place = (i: number, link: RouteLink, others: boolean) => {
     // A title is its own element, so core avoids it unless the link ends on its group.
-    const kept = all.filter((o) =>
-      o.kind === 'title' ? !link.ends.includes(o.owner) : !link.owners.has(o.owner),
-    );
-    // Fixed parts and labels stay off these, the headers of frames around the ends too; frames
-    // themselves may be crossed.
-    const solid = all.filter(
-      (o) => o.kind === 'header' || (o.kind !== 'frame' && kept.includes(o)),
-    );
+    const own = (o: Placed) =>
+      o.kind === 'title'
+        ? link.ends.includes(o.owner)
+        : o.kind !== 'header' && link.owners.has(o.owner);
+    const kept = all.filter((o) => !own(o));
     const inflate = CLEARANCE + link.width / 2;
     const plain = plainPath(link.from, link.to);
-    const label = link.label && labelAt(trimmed(link, plain), link.label);
-    const parts = plain.slice(1).map((q, i) => ({ p: plain[i] ?? q, q, inflate }));
-    const fits = () =>
-      parts.every((seg) => isFree(seg, kept)) && (!label || placeable(label, link, solid, 0));
-    const keep = () => {
-      freeParts.push(...parts);
-      if (label) labels.push(label);
-    };
-    return { kept, solid, parts, label, fits, keep };
-  };
-  const fixedFor = (link: RouteLink, kept: readonly Placed[], solid: readonly Placed[]) =>
-    route(link, kept, solid) ??
-    route(
-      link,
-      kept,
-      solid.filter((o) => o.kind !== 'header'),
-    );
-
-  const plains = new Map<number, ReturnType<typeof attempt>>();
-  const result = links.map((link, i) => {
-    const plain = attempt(link);
-    if (plain.fits()) {
-      plain.keep();
-      plains.set(i, plain);
-      return undefined;
+    const free = plain.slice(1).map((q, j) => ({ p: plain[j] ?? q, q, inflate }));
+    // A labelled link in a fan nests on its own rows, so it leaves the gap's middle to the others.
+    const many = (key: string) => (touching.get(key) ?? 0) > 1;
+    const fan = link.label && (many(`${link.ends[0]} out`) || many(`${link.ends[1]} in`));
+    const job = { i, link, kept };
+    let placed = spent > budget || fan ? undefined : fits(job, plain, free, false);
+    // Every link leaves past its source's far side and enters before its target's near side, so a
+    // back link keeps off the sides its cycle uses; the three other pairs only in the second pass.
+    for (const k of placed ? [] : others ? [1, 2, 3] : [0]) {
+      if (spent > budget) break;
+      const found = route(job, [k & 1 ? -1 : 1, k & 2 ? 1 : -1]);
+      if (!found) continue;
+      placed = found.placed;
+      result[i] = found.fixed;
+      break;
     }
-    const fixed = fixedFor(link, plain.kept, plain.solid);
-    if (!fixed && plain.label) labels.push(plain.label);
-    return fixed;
-  });
-  // A later label can land on an earlier plain path; core would then reroute it, so route it now.
-  for (const [i, plain] of plains) {
-    const link = links[i];
-    if (!link) continue;
-    const without = <T>(list: T[], items: readonly (T | undefined)[]) =>
-      list.splice(0, list.length, ...list.filter((x) => !items.includes(x)));
-    without(freeParts, plain.parts);
-    without(labels, [plain.label]);
-    const fixed = plain.fits() ? undefined : fixedFor(link, plain.kept, plain.solid);
-    if (fixed) result[i] = fixed;
-    else plain.keep();
-  }
+    if (!placed && !others) return false;
+    // Unplaced links keep core's path; they still take up room.
+    const final = placed ?? { ...lay(i, link, plain), free };
+    runs.push(...final.mine);
+    loose.push(...final.free);
+    if (final.label) labels.push({ box: final.label, link: i });
+    return true;
+  };
+
+  // Forward links first, the widest first so nearer ones nest inside; misfits retry after.
+  const order = links
+    .map((link, i) => {
+      const [p, q] = [ca(link.from), ca(link.to)];
+      return { link, i, back: q.a < p.a ? 1 : 0, d: Math.abs(q.c - p.c) };
+    })
+    .sort((x, y) => x.back - y.back || y.d - x.d || x.i - y.i);
+  const later = order.filter(({ i, link }) => !place(i, link, false));
+  for (const { i, link } of later) place(i, link, true);
   return result;
 }

@@ -1,7 +1,7 @@
-// Copies of core's arrow geometry, which core does not export: elbow-routing.ts (buildAuthoredElbowPath
-// without fixed segments, trimRoute, cutStart, trimEndpoint, containsPoint, crossesObstacle) and
-// arrow-geometry.ts (getArrowLabelAnchor, getArrowControlPoint, getExitT). routes.test.ts checks
-// them against core's own drawing through exportSvg.
+// Copies of core's unexported arrow geometry: elbow-routing.ts (plain buildAuthoredElbowPath,
+// trimRoute, cutStart, trimEndpoint, containsPoint, crossesObstacle) and arrow-geometry.ts
+// (getArrowLabelAnchor, getArrowControlPoint, getExitT); routes.test.ts checks them through exportSvg.
+// Core's box rule for diamonds without a size is left out: imported nodes always have one.
 import type { Box, Point, Size } from './layout';
 
 /** An arrow end's box; a diamond is cut on its outline, as core does. */
