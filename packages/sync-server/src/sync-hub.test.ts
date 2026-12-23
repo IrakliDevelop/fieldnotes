@@ -3406,6 +3406,96 @@ describe('layer-definition sync', () => {
     hub.close();
   });
 
+  it('corrects a sender whose layer write lost to a newer stored record and relays nothing', async () => {
+    const backend = new MemoryHubBackend();
+    const apply = backend.applyLayerRecord.bind(backend);
+    const newer = { id: 'layer-x', version: 3, editor: 'other', definition: layerDef() };
+    backend.applyLayerRecord = async (room, record) => {
+      await apply(room, newer);
+      return apply(room, record);
+    };
+    const hub = new SyncHub({ backend });
+    const a = makeConn('A', 'R');
+    const b = makeConn('B', 'R');
+    admit(hub, a);
+    admit(hub, b);
+
+    await hub.handleMessage('A', envelope('clientA', layerUpsert(2, 'clientA', { name: 'Late' })));
+
+    expect(parsed(a)).toEqual([{ from: 'hub', op: layerUpsert(3, 'other') }]);
+    expect(b.sent).toEqual([]);
+    expect(await backend.getLayerRecord('R', 'layer-x')).toEqual(newer);
+    hub.close();
+  });
+
+  function plainLayerBackend(beforeWrite?: (record: LayerRecord) => Promise<void>): HubBackend {
+    const layers = new Map<string, LayerRecord>();
+    return {
+      snapshot: async () => ({ elements: [], tombstones: [] }),
+      getRecord: async () => undefined,
+      applyElement: async () => ({ ok: true }),
+      layerRecords: async () => [...layers.values()],
+      getLayerRecord: async (_room, id) => layers.get(id),
+      applyLayerRecord: async (_room, record): Promise<void> => {
+        await beforeWrite?.(record);
+        layers.set(record.id, record);
+      },
+    };
+  }
+
+  it('stores and relays through a backend whose applyLayerRecord resolves to nothing', async () => {
+    const backend = plainLayerBackend();
+    const hub = new SyncHub({ backend });
+    const a = makeConn('A', 'R');
+    const b = makeConn('B', 'R');
+    admit(hub, a);
+    admit(hub, b);
+
+    await hub.handleMessage('A', envelope('clientA', layerUpsert(1, 'clientA')));
+
+    expect(parsed(b)).toEqual([{ from: 'A', op: layerUpsert(1, 'clientA') }]);
+    expect(a.sent).toEqual([]);
+    expect(await backend.getLayerRecord?.('R', 'layer-x')).toEqual({
+      id: 'layer-x',
+      version: 1,
+      editor: 'clientA',
+      definition: layerDef(),
+    });
+    hub.close();
+  });
+
+  it('keeps a newer local layer op over a slower earlier fanout write on a plain backend', async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const backend = plainLayerBackend(async (record) => {
+      if (record.version === 1) await gate;
+    });
+    const fanout = new InMemoryHubFanout();
+    const hub1 = new SyncHub({ fanout, instanceId: 'i1' });
+    const hub2 = new SyncHub({ backend, fanout, instanceId: 'i2' });
+    const a = makeConn('A', 'R');
+    const b = makeConn('B', 'R');
+    admit(hub1, a);
+    admit(hub2, b);
+
+    await hub1.handleMessage('A', envelope('clientA', layerUpsert(1, 'clientA')));
+    const local = hub2.handleMessage('B', envelope('clientB', layerUpsert(2, 'clientB')));
+    // Let every unblocked step run before the fanout write finishes.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    await local;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(await backend.getLayerRecord?.('R', 'layer-x')).toMatchObject({
+      version: 2,
+      editor: 'clientB',
+    });
+    hub1.close();
+    hub2.close();
+  });
+
   it('a failed layer publish persists nothing and corrects the sender', async () => {
     const error = new Error('fanout unavailable');
     const fanout = {
@@ -6301,6 +6391,27 @@ describe('layer read filter (canReadLayer)', () => {
     expect(frames(bad)).toEqual([
       { from: 'sender', op: { kind: 'layer-remove', id: 'L1', version: 2, editor: 'sender' } },
     ]);
+    hub.close();
+  });
+
+  it('answers a sender whose write lost to a hidden newer record as an unknown id', async () => {
+    const backend = new MemoryHubBackend();
+    const apply = backend.applyLayerRecord.bind(backend);
+    backend.applyLayerRecord = async (room, record) => {
+      // Another relay stores a newer hidden record between this hub's read and its write.
+      await apply(room, { id: 'L1', version: 3, editor: 'dm', definition: def('DM Secret') });
+      return apply(room, record);
+    };
+    const { hub, dm, pl } = dmRoom({ backend });
+    await apply('R', { id: 'L1', version: 1, editor: 'dm', definition: def('Open') });
+
+    await hub.handleMessage('pl', envelope('pl', upsert(2, 'pl', 'Open')));
+
+    expect(frames(pl)).toEqual([
+      { from: 'hub', op: { kind: 'layer-remove', id: 'L1', version: 2, editor: 'hub' } },
+    ]);
+    expect(has(pl, 'DM Secret')).toBe(false);
+    expect(dm.sent).toEqual([]);
     hub.close();
   });
 });

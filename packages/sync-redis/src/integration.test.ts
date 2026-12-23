@@ -688,6 +688,87 @@ describe.skipIf(!redisUrl)('RedisHubBackend elements against a real Redis', () =
       expect(await client().hGet(layersKey(), 'L')).toBe(recreated);
     });
 
+    it.each([
+      ['an older upsert under a newer removal', removal('L', 3), live('L', 2)],
+      ['an older removal under a newer upsert', live('L', 3), removal('L', 2)],
+    ])('keeps a newer record stored between the read and %s', async (_name, newer, older) => {
+      await client().hSet(layersKey(), 'L', JSON.stringify(live('L', 1)));
+      const newerRaw = JSON.stringify(newer);
+      const inner = hashClient(client());
+      const racing: RedisHashClient = {
+        ...inner,
+        hGet: async (key, field) => {
+          const result = await inner.hGet(key, field);
+          await client().hSet(layersKey(), 'L', newerRaw);
+          return result;
+        },
+      };
+
+      const stored = await new RedisHubBackend(racing, { keyPrefix }).applyLayerRecord('R', older);
+
+      expect(stored).toEqual(newer);
+      expect(await client().hGet(layersKey(), 'L')).toBe(newerRaw);
+    });
+
+    it('a hub whose fanout read went stale cannot overwrite a newer layer stored by another hub', async () => {
+      vi.useRealTimers();
+      await client().hSet(layersKey(), 'L', JSON.stringify(live('L', 1)));
+      let release = (): void => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let held = false;
+      const inner = hashClient(client());
+      const holding: RedisHashClient = {
+        ...inner,
+        hGet: async (key, field) => {
+          const result = await inner.hGet(key, field);
+          if (!held) {
+            held = true;
+            await gate;
+          }
+          return result;
+        },
+      };
+      const backendB = new RedisHubBackend(holding, { keyPrefix });
+      const applyB = backendB.applyLayerRecord.bind(backendB);
+      let staleApplied: (pending: Promise<unknown>) => void = () => undefined;
+      const staleApply = new Promise<Promise<unknown>>((resolve) => {
+        staleApplied = resolve;
+      });
+      backendB.applyLayerRecord = (room, record) => {
+        const pending = applyB(room, record);
+        if (record.version === 2) staleApplied(pending);
+        return pending;
+      };
+      const fanout = new InMemoryHubFanout();
+      const hubA = new SyncHub({ backend: backend(), fanout, instanceId: 'hub-a' });
+      const hubB = new SyncHub({ backend: backendB, fanout, instanceId: 'hub-b' });
+      const a: RecordingConnection = { id: 'A', room: 'R', sent: [], send: () => undefined };
+      hubA.addConnection(a);
+      await admit(hubA, a);
+      const send = (version: number) =>
+        hubA.handleMessage(
+          'A',
+          JSON.stringify({
+            from: 'A',
+            op: { kind: 'layer-upsert', layer: live('L', 1).definition, version, editor: 'A' },
+          }),
+        );
+
+      await send(2);
+      await send(3);
+      release();
+      await await staleApply;
+
+      expect(JSON.parse((await client().hGet(layersKey(), 'L')) ?? '')).toMatchObject({
+        version: 3,
+        editor: 'A',
+      });
+      hubA.close();
+      hubB.close();
+    });
+
     it('countLayerRecords counts live layers and kept removals until a removal expires', async () => {
       const hub = retained();
       expect(await hub.countLayerRecords('R')).toBe(0);

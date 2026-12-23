@@ -1259,6 +1259,67 @@ describe('RedisHubBackend layer records', () => {
     expect(fake.store.get(layersKey)?.get('L')).toBe(recreated);
   });
 
+  it.each([
+    ['a newer upsert', 'an older upsert', record('L', 3), record('L', 2), record('L', 3)],
+    [
+      'a newer removal',
+      'an older upsert',
+      { ...removal('L', 3), removedAt: 9_000 },
+      record('L', 2),
+      removal('L', 3),
+    ],
+    ['a newer upsert', 'an older removal', record('L', 3), removal('L', 2), record('L', 3)],
+    [
+      'an equal version by a higher editor',
+      'a lower editor',
+      record('L', 2, 'B'),
+      record('L', 2, 'A'),
+      record('L', 2, 'B'),
+    ],
+  ])('keeps %s over %s and resolves to it', async (_newer, _older, stored, older, expected) => {
+    const fake = new FakeRedis();
+    const raw = JSON.stringify(stored);
+    await fake.hSet(layersKey, 'L', raw);
+    const b = new RedisHubBackend(fake);
+
+    expect(await b.applyLayerRecord('R', older)).toEqual(expected);
+    expect(fake.store.get(layersKey)?.get('L')).toBe(raw);
+  });
+
+  it('keeps a newer record stored between its read and its write', async () => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, 'L', JSON.stringify(record('L', 1)));
+    const newer = JSON.stringify(record('L', 3));
+    const hGet = fake.hGet.bind(fake);
+    fake.hGet = async (key, field) => {
+      const result = await hGet(key, field);
+      fake.store.get(layersKey)?.set('L', newer);
+      return result;
+    };
+    const b = new RedisHubBackend(fake);
+
+    expect(await b.applyLayerRecord('R', record('L', 2))).toEqual(record('L', 3));
+    expect(fake.store.get(layersKey)?.get('L')).toBe(newer);
+  });
+
+  it('writes over an unreadable stored layer value', async () => {
+    const fake = new FakeRedis();
+    await fake.hSet(layersKey, 'L', '{nope');
+    const b = new RedisHubBackend(fake);
+
+    expect(await b.applyLayerRecord('R', record('L', 1))).toBeUndefined();
+    expect(await b.getLayerRecord('R', 'L')).toEqual(record('L', 1));
+  });
+
+  it('resolves to nothing when the stored layer record has the same stamp', async () => {
+    const fake = new FakeRedis();
+    const b = new RedisHubBackend(fake);
+    await b.applyLayerRecord('R', record('L', 2));
+
+    expect(await b.applyLayerRecord('R', record('L', 2))).toBeUndefined();
+    expect(await b.getLayerRecord('R', 'L')).toEqual(record('L', 2));
+  });
+
   it('countLayerRecords counts live layers and kept removals until a removal expires', async () => {
     const b = new RedisHubBackend(new FakeRedis(), { tombstoneRetentionMs: 1_000 });
     expect(b.tombstoneRetentionMs).toBe(1_000);
