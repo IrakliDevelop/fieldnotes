@@ -79,7 +79,7 @@ describe('FogLedger', () => {
     ledger.applyMeta(metaRecord(1, 'alice'));
     const r = ledger.applyTile(tileRecord(0, 0, 1, 'alice'));
     expect(r.accepted).toBe(true);
-    expect(ledger.getTile(0, 0)?.data).toBe(NON_BASE_TILE);
+    expect(ledger.getRecord(0, 0)?.data).toBe(NON_BASE_TILE);
   });
 
   it('rejects tile with wrong generation', () => {
@@ -102,7 +102,7 @@ describe('FogLedger', () => {
     const ledger = new FogLedger();
     ledger.applyMeta(metaRecord(1, 'alice'));
     ledger.applyTile(tileRecord(0, 0, 1, 'alice'));
-    expect(ledger.getTile(0, 0)).toBeDefined();
+    expect(ledger.getRecord(0, 0)?.data).toBe(NON_BASE_TILE);
 
     const tombstone: FogTileRecord = {
       generation: 'gen-1',
@@ -112,7 +112,7 @@ describe('FogLedger', () => {
       editor: 'alice',
     };
     ledger.applyTile(tombstone);
-    expect(ledger.getTile(0, 0)).toBeUndefined();
+    expect(ledger.getRecord(0, 0)?.data).toBeUndefined();
   });
 
   it('snapshot round-trips through loadSnapshot', () => {
@@ -134,7 +134,7 @@ describe('FogLedger', () => {
     ledger.applyMeta(metaRecord(1, 'alice'));
     const record = tileRecord(0, 0, 1, 'alice');
     ledger.applyTile(record);
-    const retrieved = ledger.getTile(0, 0);
+    const retrieved = ledger.getRecord(0, 0);
     expect(retrieved).toBe(record);
   });
 
@@ -233,11 +233,7 @@ describe('FogLedger', () => {
 
   it('authoritative records replace newer local records but still enforce generation and bounds', () => {
     const ledger = new FogLedger();
-    ledger.applyMeta(metaRecord(9, 'local'));
-    ledger.applyTile(tileRecord(0, 0, 9, 'local'));
-
-    ledger.applyMetaAuthoritative(metaRecord(1, 'hub'));
-    expect(ledger.getMeta()?.version).toBe(1);
+    ledger.loadSnapshot({ meta: metaRecord(1, 'hub'), tiles: [tileRecord(0, 0, 9, 'local')] });
     expect(ledger.applyAuthoritative(tileRecord(0, 0, 1, 'hub'))).toBe(true);
     expect(ledger.getRecord(0, 0)?.version).toBe(1);
     expect(ledger.applyAuthoritative(tileRecord(5, 0, 1, 'hub'))).toBe(false);
@@ -246,7 +242,7 @@ describe('FogLedger', () => {
 
   it('rejects a semantically invalid authoritative tile', () => {
     const ledger = new FogLedger();
-    ledger.applyMetaAuthoritative(metaRecord(1, 'hub'));
+    ledger.loadSnapshot({ meta: metaRecord(1, 'hub'), tiles: [] });
     const baseOnly = fogEncodeBase64(new Uint8Array(2048));
 
     expect(ledger.applyAuthoritative(tileRecord(0, 0, 1, 'hub', 'gen-1', baseOnly))).toBe(false);

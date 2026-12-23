@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { FogManager } from './fog-manager';
 import type { FogChangeEvent, FogStateV1 } from './types';
 import type { Command } from '@fieldnotes/core';
-import { encodeBase64, createTileBytes, decodeBase64, getBit } from './tile-codec';
+import { encodeBase64, createTileBytes, decodeBase64 } from './tile-codec';
+import { getBit } from '../test-support/get-bit';
 
 function makeManager(options?: { onCommand?: (cmd: Command) => void }) {
   let genId = 0;

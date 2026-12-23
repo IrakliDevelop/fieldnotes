@@ -145,5 +145,3 @@ export function getCachedProceduralTile(style: ResolvedProceduralStyle): Procedu
 export function clearProceduralTileCache(): void {
   tileCache.clear();
 }
-
-export { TILE_PX as PROCEDURAL_TILE_PX };

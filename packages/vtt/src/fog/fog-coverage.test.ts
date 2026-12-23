@@ -8,8 +8,9 @@ import { createMovementRecord, movementRecordTypeDefinition } from '../movement/
 import { templateElementTypeDefinition } from '../template/template-definition';
 import { isCoveredByFog, isElementCoveredByFog } from './fog-coverage';
 import type { FogSnapshot, FogTileRecord } from './fog-sync-types';
-import { createTileBytes, decodeBase64, encodeBase64, getBit, setBit } from './tile-codec';
+import { createTileBytes, decodeBase64, encodeBase64, setBit } from './tile-codec';
 import type { FogBase, FogDefinitionV1 } from './types';
+import { getBit } from '../test-support/get-bit';
 
 function snap(base: FogBase, tiles: readonly FogTileRecord[] = []): FogSnapshot {
   return {

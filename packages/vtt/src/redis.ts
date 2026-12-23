@@ -1,8 +1,10 @@
 import { createScriptRunner } from '@fieldnotes/sync-redis';
 import type { BackendSyncPlugin, RedisHashClient, ScriptRunner } from '@fieldnotes/sync-redis';
 import {
+  FOG_MAX_TILES,
   isValidFogMetaRecord,
   isValidFogSnapshot,
+  isValidFogTileRecord,
   type FogMetaRecord,
   type FogSnapshot,
   type FogTileRecord,
@@ -64,37 +66,59 @@ class RedisFogBackend implements FogBackendService {
   }
 
   async snapshot(room: string): Promise<FogSnapshot | undefined> {
+    const { data } = await this.load(room);
+    return data === 'unreadable' ? undefined : data;
+  }
+
+  async read(room: string): Promise<FogSnapshot | 'unreadable' | undefined> {
+    const { data, damaged } = await this.load(room);
+    // On a revealed base a skipped tile would reveal the cells it hid.
+    return damaged && data !== 'unreadable' && data?.meta.definition?.base === 'revealed'
+      ? 'unreadable'
+      : data;
+  }
+
+  private async load(
+    room: string,
+  ): Promise<{ data: FogSnapshot | 'unreadable' | undefined; damaged?: boolean }> {
     const metaRaw = await this.client.hGet(this.metaKey(room), 'current');
-    if (metaRaw === null) return undefined;
+    if (metaRaw === null) return { data: undefined };
     let meta: unknown;
     try {
       meta = JSON.parse(metaRaw);
     } catch {
-      return undefined;
+      return { data: 'unreadable' };
     }
-    if (!isValidFogMetaRecord(meta)) return undefined;
-    if (!meta.definition) return { meta, tiles: [] };
+    if (!isValidFogMetaRecord(meta)) return { data: 'unreadable' };
+    if (!meta.definition) return { data: { meta, tiles: [] } };
     const stored = await this.client.hGetAll(this.tilesKey(room));
     const tiles: FogTileRecord[] = [];
-    const seen = new Set<string>();
-    for (const raw of Object.values(stored)) {
+    let damaged = false;
+    for (const [field, raw] of Object.entries(stored)) {
       let tile: unknown;
       try {
         tile = JSON.parse(raw);
       } catch {
+        damaged = true;
         continue;
       }
-      if (!isValidFogSnapshot({ meta, tiles: [tile] })) continue;
-      const valid = tile as FogTileRecord;
-      if (!tileIntersectsDefinition(valid.x, valid.y, meta.definition)) continue;
-      const key = `${valid.x},${valid.y}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      tiles.push(valid);
-      if (tiles.length === 256) break;
+      // Hash fields are unique, so this also dedupes; storedTile and the Lua refuse misfiled records too.
+      if (!isValidFogTileRecord(tile) || field !== `${tile.x},${tile.y}`) {
+        damaged = true;
+        continue;
+      }
+      // Settings and tiles are two reads, so a tile of another generation is normal, not damage.
+      if (tile.generation !== meta.definition.generation) continue;
+      if (!tileIntersectsDefinition(tile.x, tile.y, meta.definition)) continue;
+      if (!isValidFogSnapshot({ meta, tiles: [tile] })) {
+        damaged = true;
+        continue;
+      }
+      // Keeps scanning past the limit so a later damaged tile is still seen.
+      if (tiles.length < FOG_MAX_TILES) tiles.push(tile);
     }
     const snapshot = { meta, tiles };
-    return isValidFogSnapshot(snapshot) ? snapshot : undefined;
+    return { data: isValidFogSnapshot(snapshot) ? snapshot : 'unreadable', damaged };
   }
 
   async applyMeta(room: string, record: FogMetaRecord): Promise<FogApplyResult<FogMetaRecord>> {

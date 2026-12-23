@@ -4,6 +4,7 @@ import type { GridElement, TemplateElement, HexOrientation } from '../elements/t
 import { getTemplateHexCells, getHexCellCenter, drawHexPath } from '../grid/hex-fill';
 import { renderTemplateFeetLabel } from './template-measure';
 import { getHexVertices, getSquareGridLines, getHexCenters } from '../grid/grid-renderer';
+import { drawnTemplateSize } from './template-data';
 
 function esc(s: string): string {
   return s
@@ -12,14 +13,6 @@ function esc(s: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
-
-// Stored sizes stay untouched; infinite bounds would make the quadtree lose every element.
-const MAX_TEMPLATE_SIZE = 1e9;
-
-/** A template radius or width as bounded and drawn: clamped to 0..1e9. */
-export function drawnTemplateSize(value: number): number {
-  return Math.min(Math.max(value, 0), MAX_TEMPLATE_SIZE);
 }
 
 const n = (v: number): string => (Number.isFinite(v) ? `${Math.round(v * 1000) / 1000}` : '0');

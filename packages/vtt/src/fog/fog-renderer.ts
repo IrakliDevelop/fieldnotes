@@ -266,8 +266,8 @@ export class FogRenderer {
         }
 
         if (data) {
-          if (safetyColor) this.renderTileForExport(ctx, data, tx, ty, def, safetyColor);
-          this.renderTileForExport(ctx, data, tx, ty, def, fogColor);
+          if (safetyColor) this.renderTile(ctx, data, tx, ty, def, safetyColor);
+          this.renderTile(ctx, data, tx, ty, def, fogColor);
           if (proceduralStyle) {
             this.renderTileProceduralOverlay(ctx, data, tx, ty, def, proceduralStyle);
           }
@@ -511,17 +511,6 @@ export class FogRenderer {
         }
       }
     }
-  }
-
-  private renderTileForExport(
-    ctx: CanvasRenderingContext2D,
-    data: string,
-    tx: number,
-    ty: number,
-    def: FogStateV1['definition'],
-    color: string,
-  ): void {
-    this.renderTile(ctx, data, tx, ty, def, color);
   }
 }
 

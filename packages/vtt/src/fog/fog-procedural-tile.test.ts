@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ResolvedProceduralStyle } from './fog-style';
 import {
-  PROCEDURAL_TILE_PX,
   clearProceduralTileCache,
   generateProceduralTile,
   getCachedProceduralTile,
@@ -27,9 +26,9 @@ afterEach(() => {
 describe('generateProceduralTile', () => {
   it('produces tile data of correct dimensions', () => {
     const tile = generateProceduralTile(makeStyle());
-    expect(tile.width).toBe(PROCEDURAL_TILE_PX);
-    expect(tile.height).toBe(PROCEDURAL_TILE_PX);
-    expect(tile.data.length).toBe(PROCEDURAL_TILE_PX * PROCEDURAL_TILE_PX * 4);
+    expect(tile.width).toBe(128);
+    expect(tile.height).toBe(128);
+    expect(tile.data.length).toBe(128 * 128 * 4);
   });
 
   it('same seed produces identical output', () => {
@@ -53,7 +52,7 @@ describe('generateProceduralTile', () => {
 
   it.each([1, 2, 3, 4])('produces seamless edge continuity at detail %i', (detail) => {
     const tile = generateProceduralTile(makeStyle({ detail }));
-    const w = PROCEDURAL_TILE_PX;
+    const w = 128;
     const tolerance = 30;
 
     for (let i = 0; i < w; i++) {
