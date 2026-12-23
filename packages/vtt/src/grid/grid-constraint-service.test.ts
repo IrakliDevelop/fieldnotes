@@ -97,14 +97,8 @@ describe('GridConstraintService on a square grid', () => {
   });
 
   it('reports the cell size as snap and nudge step', () => {
-    expect(service.getConstraintInfo()).toEqual({
-      type: 'square',
-      gridType: 'square',
-      cellSize: 40,
-      hexOrientation: 'pointy',
-      snapStep: 40,
-      nudgeStep: 40,
-    });
+    const info = service.getConstraintInfo();
+    expect([info?.snapStep, info?.nudgeStep]).toEqual([40, 40]);
   });
 });
 

@@ -50,6 +50,15 @@ describe('isValidFogMetaRecord', () => {
 });
 
 describe('isCanonicalFogTileData', () => {
+  // 2048 bytes end in a 2-byte group: the last data character holds 4 data bits and 2 padding bits.
+  it.each([
+    ['a clear last byte (last data character A)', ALL_CLEAR, 'AA='],
+    ['a set last byte (last data character 8)', tileData((i) => (i === 2047 ? 0xff : 0)), 'P8='],
+  ])('accepts data with %s', (_name, data, ending) => {
+    expect(data.endsWith(ending)).toBe(true);
+    expect(isCanonicalFogTileData(data)).toBe(true);
+  });
+
   it.each([
     ['one byte short', DATA.slice(1)],
     ['without the padding character', `${DATA.slice(0, -1)}A`],
@@ -85,16 +94,51 @@ describe('isValidFogSnapshot', () => {
     expect(isValidFogSnapshot({ meta, tiles: [tile, { ...tile, x: 1, y: 1 }] })).toBe(true);
   });
 
+  // 17x16 tiles of 1280 world units; base records carry no data.
+  const wide = { ...definition, bounds: { x: 0, y: 0, w: 17 * 1280, h: 16 * 1280 } };
+  const distinctTiles = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      ...tile,
+      x: i % 17,
+      y: Math.floor(i / 17),
+      data: undefined,
+    }));
+
+  it.each([
+    [256, true],
+    [257, false],
+  ])('with %i distinct in-bounds tiles is %s', (count, expected) => {
+    const wideMeta = { ...meta, definition: wide };
+    expect(isValidFogSnapshot({ meta: wideMeta, tiles: distinctTiles(count) })).toBe(expected);
+  });
+
+  // Tiles 1 and 2 on each axis; data-less records so validateFogTile's own bounds check stays out.
+  const boxed = {
+    ...meta,
+    definition: { ...definition, bounds: { x: 1280, y: 1280, w: 2560, h: 2560 } },
+  };
+  const at = (x: number, y: number) => ({ ...tile, x, y, data: undefined });
+
+  it.each([
+    ['left', at(0, 1), at(1, 1)],
+    ['top', at(1, 0), at(1, 1)],
+    ['right', at(3, 1), at(2, 1)],
+    ['bottom', at(1, 3), at(1, 2)],
+  ])(
+    'rejects the tile touching the %s edge from outside, accepts the one inside',
+    (_side, outside, inside) => {
+      expect(isValidFogSnapshot({ meta: boxed, tiles: [outside] })).toBe(false);
+      expect(isValidFogSnapshot({ meta: boxed, tiles: [inside] })).toBe(true);
+    },
+  );
+
   it.each([
     ['null', null],
     ['an invalid meta', { meta: { ...meta, version: 0 }, tiles: [] }],
     ['tiles that are not an array', { meta, tiles: {} }],
-    ['more than 256 tiles', { meta, tiles: Array.from({ length: 257 }, () => tile) }],
     ['tiles without a definition', { meta: { version: 1, editor: 'gm' }, tiles: [tile] }],
     ['an invalid tile', { meta, tiles: [{ ...tile, version: 0 }] }],
     ['a tile of another generation', { meta, tiles: [{ ...tile, generation: 'g0' }] }],
-    ['a tile right of the bounds', { meta, tiles: [{ ...tile, x: 2 }] }],
-    ['a tile above the bounds', { meta, tiles: [{ ...tile, y: -1 }] }],
     ['a tile that only repeats the base', { meta, tiles: [{ ...tile, data: ALL_CLEAR }] }],
     ['the same coordinate twice', { meta, tiles: [tile, { ...tile, editor: 'gm2' }] }],
   ])('rejects %s', (_name, snap) => {

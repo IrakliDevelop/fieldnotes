@@ -336,11 +336,21 @@ describe('createFogServerPlugin across relay instances', () => {
   class SharedBackend extends MemoryHubBackend {
     readonly sharedAcrossInstances = true;
     readonly ledger = new FogLedger();
+    readonly stores: string[] = [];
     private readonly fog: FogBackendService = {
       snapshot: async () => this.ledger.snapshot(),
-      applyMeta: async (_room, record) => this.ledger.applyMeta(record),
-      applyTile: async (_room, record) => this.ledger.applyTile(record),
-      applyPatch: async (_room, records) => this.ledger.applyPatch(records),
+      applyMeta: async (_room, record) => {
+        this.stores.push('meta');
+        return this.ledger.applyMeta(record);
+      },
+      applyTile: async (_room, record) => {
+        this.stores.push('tile');
+        return this.ledger.applyTile(record);
+      },
+      applyPatch: async (_room, records) => {
+        this.stores.push('patch');
+        return this.ledger.applyPatch(records);
+      },
     };
 
     getService<T>(key: ServiceKey<T>): T | undefined {
@@ -350,18 +360,12 @@ describe('createFogServerPlugin across relay instances', () => {
 
   // Players get fog metas but no tile data: no patches and no conceals.
   function instance(bus: InMemoryHubFanout, instanceId: string, backend = new MemoryHubBackend()) {
-    const hub = new SyncHub({
-      instanceId,
-      fanout: bus,
-      backend,
-      plugins: [
-        createFogServerPlugin({
-          authorize: ({ role }) => role === 'gm',
-          filterSnapshot: (snapshot) => snapshot,
-          filterOp: (op, { role }) => (op.kind === 'fog-meta' || role === 'gm' ? op : null),
-        }),
-      ],
+    const plugin = createFogServerPlugin({
+      authorize: ({ role }) => role === 'gm',
+      filterSnapshot: (snapshot) => snapshot,
+      filterOp: (op, { role }) => (op.kind === 'fog-meta' || role === 'gm' ? op : null),
     });
+    const hub = new SyncHub({ instanceId, fanout: bus, backend, plugins: [plugin] });
     hubs.push(hub);
     const send = (conn: FakeConn, op: SyncOp) =>
       hub.handleMessage(conn.id, JSON.stringify({ from: conn.id, op }));
@@ -376,7 +380,7 @@ describe('createFogServerPlugin across relay instances', () => {
       sent.length = 0;
       return conn;
     };
-    return { send, join };
+    return { send, join, plugin };
   }
 
   function seen(conn: FakeConn): string[] {
@@ -422,7 +426,6 @@ describe('createFogServerPlugin across relay instances', () => {
 
   it('keeps fog it received from another instance for a later joiner, until the room is evicted', async () => {
     const bus = new InMemoryHubFanout();
-    const plugin = createFogServerPlugin({ allowAnyWriter: true });
     const a = instance(bus, 'A');
     const b = instance(bus, 'B');
     const gm = await a.join('gm', 'gm');
@@ -432,9 +435,8 @@ describe('createFogServerPlugin across relay instances', () => {
     await settle(b);
 
     expect(await fogSnapshot(b)).toEqual({ meta: defineFog.record, tiles: reveal.tiles });
-    expect((await process(plugin, defineFog)).accepted).not.toBeNull();
-    plugin.evictRoom?.('R');
-    expect(await plugin.snapshot?.('R', new MemoryHubBackend())).toBeUndefined();
+    b.plugin.evictRoom?.('R');
+    expect(await fogSnapshot(b)).toBeUndefined();
   });
 
   it('drops a stale meta or patch from another instance without relaying it', async () => {
@@ -483,5 +485,6 @@ describe('createFogServerPlugin across relay instances', () => {
 
     expect(seen(gm2)).toEqual(['fog-meta v2', 'fog-patch v1']);
     expect(backend.ledger.snapshot()).toEqual({ meta: defineFog.record, tiles: reveal.tiles });
+    expect(backend.stores).toEqual(['meta', 'patch']);
   });
 });

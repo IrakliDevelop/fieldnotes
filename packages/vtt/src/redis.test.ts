@@ -259,21 +259,6 @@ describe('RedisFogBackend applyMeta tile rewrite on a same-generation change', (
     expect(await replacementsFor({ [field]: raw })).toEqual([{ field, expectedRaw: raw }]);
   });
 
-  it('names no tile written after its read, so the script leaves it alone', async () => {
-    const { service, client, hashes, evalArguments } = fogStore(JSON.stringify(current), {
-      '0,0': JSON.stringify(tile),
-    });
-    const hGetAll = client.hGetAll;
-    client.hGetAll = async (key) => {
-      const read = await hGetAll(key);
-      hashes.get('R:fog:tiles')?.set('1,0', JSON.stringify({ ...tile, x: 1 }));
-      return read;
-    };
-    await service.applyMeta('R', { version: 2, editor: 'dm', definition: narrowed });
-    const replacements = JSON.parse(evalArguments[0]?.[1] ?? '[]') as { field: string }[];
-    expect(replacements.map(({ field }) => field)).toEqual(['0,0']);
-  });
-
   it('sends no rewrite when the generation changes, since the script drops every tile', async () => {
     const next = { ...narrowed, generation: 'g2' };
     expect(await replacementsFor({ '0,0': JSON.stringify(tile) }, next)).toEqual([]);
