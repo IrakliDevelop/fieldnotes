@@ -56,7 +56,6 @@ export function createLocalLibrary(
   let lastText: string | null = null;
   let unbacked: string | null = null;
   let base: readonly LibraryItem[] = [];
-
   const pending: [Error, LocalLibraryErrorReason][] = [];
 
   const report = (reason: LocalLibraryErrorReason, error: Error): void => {
@@ -191,13 +190,13 @@ function readKey(key: string, lastText: string | null, registry?: ElementRegistr
   }
   if (text === null) return { kind: 'absent' };
   if (text === lastText) return { kind: 'unchanged' };
-  const items = parseLibrary(text, registry);
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
     return { kind: 'unreadable', text };
   }
+  const items = parseLibrary(text, registry);
   if (items) return { kind: 'ok', text, items, lossy: lost(raw, items) };
   return { kind: isNewer(raw) ? 'newer' : 'unreadable', text };
 }

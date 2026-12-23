@@ -10,6 +10,11 @@ async function open(page: Page): Promise<void> {
   await page.waitForFunction(() => window.__playground !== undefined);
 }
 
+async function reload(page: Page): Promise<void> {
+  await page.reload();
+  await page.waitForFunction(() => window.__playground !== undefined);
+}
+
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -202,6 +207,15 @@ const ids = (page: Page): Promise<string[]> =>
       .sort(),
   );
 
+async function expectSaved(page: Page, saved: readonly string[]): Promise<void> {
+  await expect
+    .poll(async () => {
+      const json = await stored(page);
+      return json !== null && saved.every((id) => json.includes(id));
+    })
+    .toBe(true);
+}
+
 // Toasts expire after 3 s, so log every one shown instead of sampling the zone.
 async function logToasts(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -245,20 +259,12 @@ test('edits survive reload', async ({ page }, testInfo) => {
   const before = await count(page);
   await drawStroke(page, testInfo);
   await expect.poll(() => count(page)).toBe(before + 1);
-  const ids = await page.evaluate(() =>
-    window.__playground.viewport.store.getAll().map((el) => el.id),
-  );
+  const saved = await ids(page);
   const hierarchy = await sampleHierarchy(page);
 
-  await expect
-    .poll(async () => {
-      const json = await stored(page);
-      return json !== null && ids.every((id) => json.includes(id));
-    })
-    .toBe(true);
+  await expectSaved(page, saved);
 
-  await page.reload();
-  await page.waitForFunction(() => window.__playground !== undefined);
+  await reload(page);
   await expect.poll(() => count(page)).toBe(before + 1);
   expect(await sampleHierarchy(page)).toEqual(hierarchy);
 });
@@ -285,19 +291,8 @@ test('IndexedDB failure falls back', async ({ page }, testInfo) => {
     indexedDB.open = () => {
       throw new Error('blocked');
     };
-    // Toasts expire after 3 s, so log every one shown instead of sampling the zone.
-    const log: string[] = [];
-    Object.assign(window, { toastLog: log });
-    new MutationObserver((records) => {
-      for (const record of records) {
-        for (const node of record.addedNodes) {
-          if (node instanceof HTMLElement && node.classList.contains('toast')) {
-            log.push(node.textContent ?? '');
-          }
-        }
-      }
-    }).observe(document, { childList: true, subtree: true });
   });
+  await logToasts(page);
   await open(page);
   await expectSample(page);
   const before = await count(page);
@@ -307,12 +302,7 @@ test('IndexedDB failure falls back', async ({ page }, testInfo) => {
   // Wait past AutoSave's 1 s debounce so a failing save would have had its chance to toast.
   await page.waitForTimeout(1500);
 
-  const toasts = await page.evaluate(() =>
-    (Reflect.get(window, 'toastLog') as string[]).filter((t) =>
-      t.includes('Saving is unavailable'),
-    ),
-  );
-  expect(toasts).toHaveLength(1);
+  expect((await toasts(page)).filter((t) => t.includes('Saving is unavailable'))).toHaveLength(1);
   expect(errors).toEqual([]);
 });
 
@@ -462,19 +452,13 @@ test('an unreadable saved board falls back to the sample', async ({ page }, test
   await expectSample(page);
   await store(page, '{"version": "nope"');
 
-  await page.reload();
-  await page.waitForFunction(() => window.__playground !== undefined);
+  await reload(page);
   await expectSample(page);
   expect(await stored(page, 'scene:whiteboard:unreadable')).toBe('{"version": "nope"');
 
   await drawStroke(page, testInfo);
   const edited = await ids(page);
-  await expect
-    .poll(async () => {
-      const json = await stored(page);
-      return json !== null && edited.every((id) => json.includes(id));
-    })
-    .toBe(true);
+  await expectSaved(page, edited);
   expect(await toasts(page)).toContain("Couldn't restore your board. A copy was kept.");
   expect(errors).toEqual([]);
 });
@@ -490,8 +474,7 @@ test('a board saved by a newer version is never overwritten', async ({ page }, t
   });
   await store(page, newer);
 
-  await page.reload();
-  await page.waitForFunction(() => window.__playground !== undefined);
+  await reload(page);
   await expectSample(page);
   const before = await count(page);
   await drawStroke(page, testInfo);
@@ -518,8 +501,7 @@ test('a corrupt board whose copy cannot be kept is never overwritten', async ({
   await store(page, '{"kept": "earlier"', 'scene:whiteboard:unreadable');
   await store(page, '{"version": "nope"');
 
-  await page.reload();
-  await page.waitForFunction(() => window.__playground !== undefined);
+  await reload(page);
   await expectSample(page);
   const before = await count(page);
   await drawStroke(page, testInfo);
@@ -545,12 +527,7 @@ test('a board whose read failed once is not overwritten', async ({ page }, testI
   await expectSample(page);
   await drawStroke(page, testInfo);
   const original = await ids(page);
-  await expect
-    .poll(async () => {
-      const json = await stored(page);
-      return json !== null && original.every((id) => json.includes(id));
-    })
-    .toBe(true);
+  await expectSaved(page, original);
 
   // Init scripts run on every navigation, so a sessionStorage flag limits the failure to one read.
   await page.addInitScript(() => {
@@ -564,8 +541,7 @@ test('a board whose read failed once is not overwritten', async ({ page }, testI
     };
   });
   await page.evaluate(() => sessionStorage.setItem('fail-read', '1'));
-  await page.reload();
-  await page.waitForFunction(() => window.__playground !== undefined);
+  await reload(page);
   await expectSample(page);
   const fallback = await count(page);
   await drawStroke(page, testInfo, 520);
@@ -576,8 +552,7 @@ test('a board whose read failed once is not overwritten', async ({ page }, testI
     (await toasts(page)).filter((t) => t.includes('Saving is unavailable in this browser')),
   ).toHaveLength(1);
 
-  await page.reload();
-  await page.waitForFunction(() => window.__playground !== undefined);
+  await reload(page);
   await expect.poll(() => ids(page)).toEqual(original);
 });
 
