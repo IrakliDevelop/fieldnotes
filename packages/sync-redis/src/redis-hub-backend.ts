@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { assignLegacyOrder, type ServiceKey } from '@fieldnotes/core';
 import {
   isValidElement,
@@ -15,6 +16,9 @@ import {
   ELEMENT_SNAPSHOT_SCRIPT,
   ELEMENT_WRITE_SCRIPT,
   FIELD_REPLACE_SCRIPT,
+  LAYER_COUNT_SCRIPT,
+  LAYER_STORE_ID_FIELD,
+  LAYER_STORE_ID_SCRIPT,
   TOMBSTONE_EXPIRE_SCRIPT,
 } from './element-scripts';
 import { createScriptRunner, type ScriptRunner } from './script-runner';
@@ -38,6 +42,7 @@ export class RedisHubBackend implements HubBackend {
   private readonly services = new Map<symbol, unknown>();
   private readonly pluginDisposers: (() => void)[] = [];
   private readonly expire: ((key: string) => Promise<unknown>) | undefined;
+  private readonly ttlSeconds: number | undefined;
   private readonly pluginRoomKeys: ((roomKey: string) => readonly string[])[] = [];
   private readonly runScript: ScriptRunner;
   readonly tombstoneRetentionMs: number;
@@ -57,6 +62,7 @@ export class RedisHubBackend implements HubBackend {
     }
     this.expire =
       ttlSeconds === undefined || !expire ? undefined : (key) => expire(key, ttlSeconds);
+    this.ttlSeconds = ttlSeconds;
     this.client = client;
     this.runScript = createScriptRunner(client);
     this.tombstoneRetentionMs = tombstoneRetentionMs;
@@ -224,6 +230,7 @@ export class RedisHubBackend implements HubBackend {
     const expired: string[] = [];
     const stamps: string[] = [];
     for (const [id, raw] of Object.entries(map)) {
+      if (id === LAYER_STORE_ID_FIELD) continue;
       const stored = decode(raw, isValidLayerRecord);
       if (!stored) continue;
       const { removedAt, record } = splitRemovedAt(stored);
@@ -247,6 +254,7 @@ export class RedisHubBackend implements HubBackend {
   }
 
   async getLayerRecord(room: string, id: string): Promise<LayerRecord | undefined> {
+    if (id === LAYER_STORE_ID_FIELD) return undefined;
     const stored = decode(await this.client.hGet(this.layersKey(room), id), isValidLayerRecord);
     return stored && splitRemovedAt(stored).record;
   }
@@ -258,12 +266,22 @@ export class RedisHubBackend implements HubBackend {
   }
 
   async countLayerRecords(room: string): Promise<number> {
-    const count = await this.runScript(ELEMENT_COUNT_SCRIPT, {
+    const count = await this.runScript(LAYER_COUNT_SCRIPT, {
       keys: [this.layersKey(room)],
-      arguments: [],
+      arguments: [LAYER_STORE_ID_FIELD],
     });
     if (typeof count !== 'number') throw new Error('Redis returned an invalid layer count');
     return count;
+  }
+
+  /** The room's layer store id, kept in its layers hash so it is lost exactly with the layers. */
+  async layerStoreId(room: string): Promise<string | undefined> {
+    const ttl = this.ttlSeconds === undefined ? [] : [String(this.ttlSeconds)];
+    const id = await this.runScript(LAYER_STORE_ID_SCRIPT, {
+      keys: [this.layersKey(room)],
+      arguments: [LAYER_STORE_ID_FIELD, randomUUID(), ...ttl],
+    });
+    return typeof id === 'string' && id.length > 0 && id.length <= 128 ? id : undefined;
   }
 
   dispose(): void {

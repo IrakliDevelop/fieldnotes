@@ -699,6 +699,47 @@ describe.skipIf(!redisUrl)('RedisHubBackend elements against a real Redis', () =
       expect(await hub.countLayerRecords('R')).toBe(1);
     });
 
+    it('gives two backends racing on a first read one layer store id', async () => {
+      const [first, second] = await Promise.all([
+        backend().layerStoreId('R'),
+        backend().layerStoreId('R'),
+      ]);
+      expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+      expect(second).toBe(first);
+    });
+
+    it('changes the layer store id when the room keys are deleted', async () => {
+      const hub = backend();
+      await hub.applyLayerRecord('R', live('live', 1));
+      const id = await hub.layerStoreId('R');
+      const keys = await client().keys(`${keyPrefix}*`);
+      await client().del(keys);
+
+      const next = await hub.layerStoreId('R');
+      expect(next).toMatch(/^[0-9a-f-]{36}$/);
+      expect(next).not.toBe(id);
+      expect(await hub.layerRecords('R')).toEqual([]);
+    });
+
+    it('countLayerRecords leaves out the layer store id', async () => {
+      const hub = backend();
+      await hub.layerStoreId('R');
+      expect(await hub.countLayerRecords('R')).toBe(0);
+      await hub.applyLayerRecord('R', live('live', 1));
+      expect(await hub.countLayerRecords('R')).toBe(1);
+      expect(await hub.layerRecords('R')).toEqual([live('live', 1)]);
+    });
+
+    it('expires an id-only layers hash with ttlSeconds and keeps an existing expiry', async () => {
+      await backend({ ttlSeconds: 120 }).layerStoreId('R');
+      const ttl = await client().ttl(layersKey());
+      expect(ttl).toBeGreaterThan(0);
+      expect(ttl).toBeLessThanOrEqual(120);
+      await client().expire(layersKey(), 5);
+      await backend({ ttlSeconds: 120 }).layerStoreId('R');
+      expect(await client().ttl(layersKey())).toBeLessThanOrEqual(5);
+    });
+
     it('SyncHub with maxLayersPerRoom 1 keeps one record through create/remove churn', async () => {
       vi.useRealTimers();
       const hub = new SyncHub({ backend: backend(), maxLayersPerRoom: 1 });
