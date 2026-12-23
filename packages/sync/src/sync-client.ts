@@ -112,8 +112,8 @@ export interface LayerSyncOptions {
    */
   applyLayer: (update: RemoteLayerUpdate) => void;
   /**
-   * Versioned record state shared across successive clients over one store
-   * (e.g. managed-connection rebuilds). Defaults to a fresh ledger.
+   * Versioned record state shared across successive clients over one store.
+   * Defaults to a fresh ledger.
    */
   ledger?: LayerLedger;
 }
@@ -134,9 +134,8 @@ export interface SyncClientOptions {
   resolveLocalOnly?: ResolveLocalOnly;
   /**
    * Ids the hub is known to have seen. The client mutates the set as it
-   * learns; pass one shared set to successive clients over the same store
-   * (e.g. across managed-connection rebuilds) to keep `hubKnown`
-   * classification accurate.
+   * learns; pass one shared set to successive clients over the same store to
+   * keep `hubKnown` classification accurate.
    */
   hubKnownIds?: Set<string>;
   /**
@@ -376,6 +375,7 @@ export class SyncClient {
     this.unsubscribers.forEach((u) => u());
     this.unsubscribers = [];
     this.clearHeld();
+    this.offline = false;
   }
 
   dispose(): void {
@@ -668,7 +668,13 @@ export class SyncClient {
       }
       batch.length = 0;
     };
-    for (const op of pending) {
+    // A close during the release resets the handshake; hold the unsent ops for the next admission.
+    const closed = (index: number): boolean => {
+      if (this.handshake.complete) return false;
+      for (const op of [...batch, ...pending.slice(index)]) this.hold(op);
+      return true;
+    };
+    for (const [index, op] of pending.entries()) {
       if (this.batchingPeer && op.kind === 'upsert') {
         batch.push(op);
         continue;
@@ -682,14 +688,16 @@ export class SyncClient {
         batch.push({ kind: 'remove', id: op.id, version: op.version, editor: op.editor });
         continue;
       }
+      if (closed(index)) return;
       flushBatch();
+      if (closed(index)) return;
       try {
         this.sendNegotiated(op);
       } catch {
         // Lossy for this peer; the remaining queue still ships.
       }
     }
-    flushBatch();
+    if (!closed(pending.length)) flushBatch();
   }
 
   private sendNegotiated(op: SyncOp): void {

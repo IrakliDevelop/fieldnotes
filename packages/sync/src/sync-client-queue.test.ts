@@ -46,10 +46,16 @@ function setup(
   let receive: (message: string) => void = () => undefined;
   let reconnect: () => void = () => undefined;
   let closed: () => void = () => undefined;
+  let closeOnNextOp = false;
   const echoes: string[] = [];
   const transport: SyncTransport = {
     send: (raw) => {
-      frames.push({ at: Date.now(), raw, op: (JSON.parse(raw) as { op: SyncOp }).op });
+      const op = (JSON.parse(raw) as { op: SyncOp }).op;
+      frames.push({ at: Date.now(), raw, op });
+      if (closeOnNextOp && op.kind !== 'capabilities') {
+        closeOnNextOp = false;
+        closed();
+      }
       const reply = echoes.shift();
       if (options.echo && reply !== undefined) receive(reply);
     },
@@ -98,6 +104,8 @@ function setup(
     sentKinds,
     reconnect: () => reconnect(),
     socketClosed: () => closed(),
+    /** The socket closes right after writing the next non-capabilities frame. */
+    closeAfterNextOp: () => (closeOnNextOp = true),
     queueEcho: (from: string, op: SyncOp) => echoes.push(JSON.stringify({ from, op })),
   };
 }
@@ -847,5 +855,49 @@ describe('SyncClient offline hold', () => {
     deliver('hub', { kind: 'snapshot', to: 'A', elements: [] });
 
     expect(store.getById('x')).toMatchObject({ position: { x: 9, y: 0 } });
+  });
+
+  it.each([
+    ['with', true, ['capabilities', 'batch:n1:n2:n3', 'request-snapshot']],
+    ['without', false, ['capabilities', 'upsert:n1', 'upsert:n2', 'upsert:n3', 'request-snapshot']],
+  ])(
+    'sends the held ops a close interrupted on the next admission, %s opBatching',
+    (_, opBatching, expected) => {
+      const { store, client, capabilities, frames, reconnect, socketClosed, closeAfterNextOp } =
+        setup({ layers: true });
+      capabilities('hub', opBatching);
+
+      socketClosed();
+      client.publishLayerUpsert(layerDef('v1'));
+      for (const id of ['n1', 'n2', 'n3']) store.add(shape(id, 1, 'A'));
+      vi.advanceTimersByTime(50);
+      reconnect();
+      closeAfterNextOp();
+      capabilities('hub', opBatching);
+      expect(frames.filter(({ op }) => op.kind === 'layer-upsert')).toHaveLength(1);
+
+      reconnect();
+      const before = frames.length;
+      capabilities('hub', opBatching);
+      expect(sentOps(frames.slice(before))).toEqual(expected);
+    },
+  );
+
+  it('sends a clear, not removes, for a clear after stop and start before admission', () => {
+    const { store, client, deliver, capabilities, frames, socketClosed } = setup();
+    capabilities('hub');
+    deliver('hub', { kind: 'snapshot', to: 'A', elements: [shape('k')] });
+
+    socketClosed();
+    client.stop();
+    client.start();
+    const before = frames.length;
+    store.clear();
+    vi.advanceTimersByTime(50);
+    capabilities('hub');
+
+    const sent = sentOps(frames.slice(before));
+    expect(sent).toContain('clear');
+    expect(sent).not.toContain('remove:k');
   });
 });

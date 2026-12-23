@@ -389,9 +389,19 @@ describe('sync-server authentication (end-to-end)', () => {
   function settle(port: number, headers: Record<string, string> = {}): Promise<number> {
     const socket = new WsClient(`ws://127.0.0.1:${port}?room=R`, { headers });
     rawSockets.push(socket);
-    // A rejected socket upgrades before it closes, so staying open for a beat means admitted.
+    // A rejected socket upgrades before it closes, so only the hub's capabilities reply means admitted.
     return new Promise<number>((resolve) => {
-      socket.once('open', () => setTimeout(() => resolve(0), 150));
+      socket.once('open', () =>
+        socket.send(
+          JSON.stringify({
+            from: 'raw',
+            op: { kind: 'capabilities', capabilities: createCurrentCapabilities([]) },
+          }),
+        ),
+      );
+      socket.on('message', (data) => {
+        if (String(data).includes('"kind":"capabilities"')) resolve(0);
+      });
       socket.once('close', (code) => resolve(code));
       socket.once('error', () => undefined);
     });
