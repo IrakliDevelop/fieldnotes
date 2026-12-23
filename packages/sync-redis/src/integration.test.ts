@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect } from 'vitest';
 import { createClient } from 'redis';
-import { createShape, ElementStore } from '@fieldnotes/core';
+import { createNote, createShape, ElementStore } from '@fieldnotes/core';
 import {
   createSyncServer,
   InMemoryHubFanout,
@@ -434,6 +434,102 @@ describe.skipIf(!redisUrl)('RedisHubBackend elements against a real Redis', () =
       elements: [],
       tombstones: expect.arrayContaining([tomb('a', 2), tomb('b', 4)]),
     });
+  });
+
+  const unreadable: [string, string | Buffer][] = [
+    ['an empty object', '{}'],
+    ['an array', '[]'],
+    ['an invalid element', '{"id":"bad","version":3}'],
+    ['null', 'null'],
+    ['not JSON', 'not json'],
+    ['invalid UTF-8', Buffer.from([0x7b, 0xff, 0xfe, 0x7d])],
+  ];
+
+  it.each(unreadable)('upserts over an unreadable stored element (%s)', async (_name, raw) => {
+    const hub = backend();
+    await hub.applyElement('R', { kind: 'upsert', element: realShape('good', 1) }, null);
+    await client().hSet(`${keyPrefix}R`, 'bad', raw);
+    expect(await hub.getRecord('R', 'bad')).toBeUndefined();
+    expect(
+      await hub.applyElement('R', { kind: 'upsert', element: realShape('bad', 1) }, null),
+    ).toEqual({ ok: true });
+    expect(await hub.getRecord('R', 'bad')).toEqual({
+      kind: 'element',
+      element: realShape('bad', 1),
+    });
+  });
+
+  it.each(unreadable)('clears past an unreadable stored element (%s)', async (_name, raw) => {
+    const hub = backend();
+    await hub.applyElement('R', { kind: 'upsert', element: realShape('good', 1) }, null);
+    await client().hSet(`${keyPrefix}R`, 'bad', raw);
+    const { elements } = await hub.snapshot('R');
+    const tombstone = { id: 'good', version: 2, editor: 'gm', removedAt: Date.now() };
+    const clear = {
+      kind: 'clear' as const,
+      tombstones: [tombstone],
+      expected: new Map(elements.map((e) => [e.id, { version: e.version }])),
+    };
+    expect(await hub.applyElement('R', clear, null)).toEqual({ ok: true });
+    expect(await client().hGetAll(`${keyPrefix}R`)).toEqual({});
+    expect(await hub.snapshot('R')).toEqual({ elements: [], tombstones: [tombstone] });
+  });
+
+  it('upserts over an unreadable stored tombstone', async () => {
+    const hub = backend();
+    await client().hSet(`${keyPrefix}R:tombstones`, 'bad', '{"version":5}');
+    expect(await hub.getRecord('R', 'bad')).toBeUndefined();
+    expect(
+      await hub.applyElement('R', { kind: 'upsert', element: realShape('bad', 6) }, null),
+    ).toEqual({ ok: true });
+    expect(await hub.getRecord('R', 'bad')).toEqual({
+      kind: 'element',
+      element: realShape('bad', 6),
+    });
+  });
+
+  it('updates, removes and clears a valid element whose text cjson cannot decode', async () => {
+    const hub = backend();
+    const note = (version: number): SyncElement => ({
+      ...createNote({ position: { x: 0, y: 0 }, index: 'a0' }),
+      id: 's',
+      text: '\ud83d',
+      version,
+    });
+    const removedAt = Date.now();
+    const tombstone = (version: number) => ({ id: 's', version, editor: 'gm', removedAt });
+    expect(await hub.applyElement('R', { kind: 'upsert', element: note(1) }, null)).toEqual({
+      ok: true,
+    });
+    expect(await hub.applyElement('R', { kind: 'upsert', element: note(2) }, null)).toEqual({
+      ok: false,
+      current: { kind: 'element', element: note(1) },
+    });
+    expect(
+      await hub.applyElement('R', { kind: 'upsert', element: note(2) }, { version: 1 }),
+    ).toEqual({ ok: true });
+    expect(
+      await hub.applyElement('R', { kind: 'remove', tombstone: tombstone(3) }, { version: 2 }),
+    ).toEqual({ ok: true });
+    expect(await hub.getRecord('R', 's')).toEqual({ kind: 'tombstone', tombstone: tombstone(3) });
+    expect(
+      await hub.applyElement(
+        'R',
+        { kind: 'upsert', element: note(4) },
+        { version: 3, editor: 'gm' },
+      ),
+    ).toEqual({ ok: true });
+    expect(await hub.applyElement('R', { kind: 'upsert', element: note(5) }, null)).toEqual({
+      ok: false,
+      current: { kind: 'element', element: note(4) },
+    });
+    const clear = {
+      kind: 'clear' as const,
+      tombstones: [tombstone(5)],
+      expected: new Map([['s', { version: 4 }]]),
+    };
+    expect(await hub.applyElement('R', clear, null)).toEqual({ ok: true });
+    expect(await hub.snapshot('R')).toEqual({ elements: [], tombstones: [tombstone(5)] });
   });
 
   it('countElements counts live elements only, through removes and clears', async () => {
