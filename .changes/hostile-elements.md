@@ -19,7 +19,7 @@ Roadmap: N37, and the fog redo limit left by N32
 ## Fixed
 
 - Redo of a fog reveal showed cells that another game master had hidden in the meantime.
-- A grid, area template or movement path with a tiny cell size or a huge radius froze the board, from a file or from another member. Drawing is now limited to 10,000 lines per axis, 1,000,000 hexes and 10,000 tinted path cells; past that, that part is not drawn. A hex template of more than 200 cells in radius is drawn as a plain shape.
+- A grid, area template or movement path with a tiny cell size or a huge radius froze the board, from a file or from another member. Grids are now drawn with at most 10,000 lines per axis or 1,000,000 hexes, and not at all past that. A movement path keeps its tinted cells up to 10,000 cell steps, on a square grid counted once for every cell of the token's footprint; past that only the path and its distance are drawn. A hex template of more than 200 cells in radius is drawn as a plain shape.
 - A fog definition with a tiny cell size could freeze the relay while it checked which elements a player may see.
 - An element with the maximum order key made every later add on its layer throw.
 - Moving a stroke that an arrow was bound to threw an error.
