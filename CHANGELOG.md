@@ -8,6 +8,51 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### Sync server 0.35.0 — read filtering needs write rules
+
+**Security**
+
+- With `canRead` or a fog `seesUnderFog` gate but no `authorize`, any room member could change or
+  clear elements hidden from them. With `canRead` but no server-side `resolveAudience`, the relay
+  stored the audience tag the client sent, so a member who knew a hidden element's id could make it
+  visible. Both hooks were optional, and the README's read-filtering example left them out. The hub
+  now throws at startup without them.
+- `canRead` and `canReadOwnerId` admit only an exact `true`. A plain-JavaScript async hook returned a
+  promise, which counted as a yes.
+- With `canReadLayer` but no `authorizeLayer`, any member who knew a hidden layer's id could rename
+  or remove it. The hub now refuses a layer write from a member who cannot read the stored layer. A
+  host's `authorizeLayer` still decides when set.
+- `request-snapshot` and `clear` had no limit of their own, though each reads the whole room. They
+  now share a budget per connection.
+
+**Breaking**
+
+- `canRead` without `resolveAudience` throws (`createSyncServer` and `SyncHub`). Fix: decide the
+  audience on the relay, as in the README's read-filtering example. `({ element }) => element.audience`
+  keeps the client's tag, which `authorize` must then check.
+- `canRead`, or a plugin with `elementReadGate`, without `authorize` throws. Fix: pass a write
+  policy, or `() => true` to let every member write. With any `authorize`, only an element's owner or
+  the user who deleted it may re-create a deleted id. `createSyncServer` needs `authenticate` for
+  `authorize`, so neither works with `allowAnonymous: true` any more.
+- A `canRead` or `canReadOwnerId` that returns a truthy value other than `true` now denies. Fix:
+  return a boolean.
+- A connection that sends more than 30 `request-snapshot` or `clear` ops at once, or more than two
+  per second after that, closes with `4408`. `SyncClient` sends one or the other on connecting and
+  on loading a board, and the VTT fog client after a corrected fog definition. Fix for a client that
+  needs more: raise `snapshotBurst` and `snapshotsPerSecond`.
+
+**Added**
+
+- `snapshotsPerSecond` (default 2) and `snapshotBurst` (default 30) on `createSyncServer` and
+  `SyncHub`, and the `limit` event kind `snapshot-rate`.
+
+**Fixed**
+
+- A `canRead` or `canReadOwnerId` that throws for one viewer denies that viewer; before, the members
+  after it missed the op.
+- A `resolveAudience` that returns something other than a string or `undefined` fails the op like a
+  throw; before, the element was stored with an unusable audience.
+
 ### Core 0.116.3 — canvas image redraws
 
 **Fixed**

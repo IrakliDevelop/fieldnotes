@@ -9,6 +9,9 @@ export const DEFAULT_MESSAGE_BURST = 240;
 /** Sustained element ops per connection, counting each op of a batch. */
 export const DEFAULT_OPS_PER_SECOND = 2000;
 export const DEFAULT_OP_BURST = 4000;
+/** Sustained snapshot requests and clears per connection; each one reads the whole room. */
+export const DEFAULT_SNAPSHOTS_PER_SECOND = 2;
+export const DEFAULT_SNAPSHOT_BURST = 30;
 export const DEFAULT_PRESENCE_THROTTLE_MS = 50;
 /** Largest `presence.data` payload (UTF-8 bytes of its JSON) the hub relays. */
 export const DEFAULT_MAX_PRESENCE_BYTES = SYNC_LIMITS.maxPresenceBytes;

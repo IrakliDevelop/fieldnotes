@@ -96,6 +96,10 @@ export interface CreateSyncServerOptions {
   opsPerSecond?: number;
   /** Element op spike allowance per connection. */
   opBurst?: number;
+  /** Sustained snapshot requests and clears per second per connection; over budget closes 4408. */
+  snapshotsPerSecond?: number;
+  /** Snapshot request and clear spike allowance per connection. */
+  snapshotBurst?: number;
   presenceThrottleMs?: number;
   maxPresenceLanes?: number;
   maxPresenceBytes?: number;
@@ -270,6 +274,8 @@ export function createSyncServer(options: CreateSyncServerOptions = {}): {
     maxPresenceBytes: options.maxPresenceBytes,
     opsPerSecond,
     opBurst,
+    snapshotsPerSecond: options.snapshotsPerSecond,
+    snapshotBurst: options.snapshotBurst,
     roomIdleTimeoutMs: options.roomIdleTimeoutMs,
     maxElementsPerRoom,
     onEvent: options.onEvent,

@@ -60,14 +60,14 @@ The client tags each element from the layer it is on:
 
 ::code{example="multiplayer" region="client-rules"}
 
-A client can send any tag, so the relay's `resolveAudience` decides the tag it stores. Here a GM's tag is kept, and a player's element keeps its stored tag or becomes `shared`. Without `resolveAudience` on the relay, `authorize` has to check the tag itself.
+A client can send any tag, so the relay's `resolveAudience` decides the tag it stores. Here a GM's tag is kept, and a player's element keeps its stored tag or becomes `shared`. If yours returns `element.audience` for players too, `authorize` has to check the tag itself.
 
 If your `resolveAudience` sets audiences per element, give [the text inside a shape or on an
 arrow](/docs/tools-and-input/#mouse-touch-and-pen) the same audience as that shape or arrow. When
 one person edits that text while another moves or resizes the shape or arrow, the text can stay out
 of place until someone edits either one again.
 
-With `canRead` set, the relay also needs `canReadLayer` and `resolvePresenceAudience`, and throws without them. `canReadLayer({ userId, role, room, layer })` decides whether a viewer receives a layer and its name. Keep it in step with `canRead`: here players receive neither the GM layer nor the elements on it. `resolvePresenceAudience` gives each cursor an audience, here `gm` for a GM's cursor, so players don't see where the GM is working. Return the same audience for every frame of one kind from one role. If a cursor's audience changes partway through, a player who stops receiving it keeps the last one they saw on screen.
+With `canRead` set, the relay also needs `authorize`, `resolveAudience`, `canReadLayer` and `resolvePresenceAudience`, and throws without them. `canRead` hides an element but does not protect it, so `authorize` has to stop players from clearing the room or changing elements they can't see. `canReadLayer({ userId, role, room, layer })` decides whether a viewer receives a layer and its name. Keep it in step with `canRead`: here players receive neither the GM layer nor the elements on it. `resolvePresenceAudience` gives each cursor an audience, here `gm` for a GM's cursor, so players don't see where the GM is working. Return the same audience for every frame of one kind from one role. If a cursor's audience changes partway through, a player who stops receiving it keeps the last one they saw on screen.
 
 When an element moves to an audience a viewer can't read, that viewer receives a remove, and when it moves back, an add. A layer works the same way with `canReadLayer`. With several relay instances, each one filters for its own connections, so all of them need the same hooks, and all of them need the same version of `@fieldnotes/sync-server`.
 

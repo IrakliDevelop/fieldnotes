@@ -24,7 +24,7 @@ export interface AuthorizeLayerContext {
 
 /**
  * Authorizes layer-definition edits. Without a hook every room member may
- * edit layer definitions. A denied edit is answered with an authoritative
+ * edit the layer definitions `canReadLayer` lets it read. A denied edit is answered with an authoritative
  * hub correction to the sender only, so the sender's local ledger converges
  * back to the room state.
  */
@@ -37,6 +37,7 @@ export interface ReadContext {
   audience: string | undefined;
 }
 
+/** Decides whether a viewer may receive elements with `audience`; a throw denies. */
 export type CanRead = (ctx: ReadContext) => boolean;
 
 /** Decides whether a viewer may receive a layer definition, live, in snapshots and in corrections; a throw denies. */
@@ -91,7 +92,7 @@ export interface ResolveAudienceContext {
  * Decides the authoritative `audience` of an upserted element. The returned
  * value replaces whatever the client asserted (`undefined` clears the field)
  * before `authorize`, storage and relay, so a client can neither hide content
- * by tagging it nor reveal content by retagging it. Without a hook the
- * client's tag passes through and `authorize` must check it.
+ * by tagging it nor reveal content by retagging it. Required with `canRead`;
+ * a returned promise or other non-string rejects the op.
  */
 export type ResolveAudience = (ctx: ResolveAudienceContext) => string | undefined;

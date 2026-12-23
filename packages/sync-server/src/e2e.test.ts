@@ -8,6 +8,7 @@ import { MemoryHubBackend } from './memory-hub-backend';
 import { createSyncServer } from './create-sync-server';
 import type { CanRead } from './authorize';
 import { v2Remove, v2Shape } from './test-support/v2-ops';
+import { trustClients } from './test-support/trust-clients';
 
 type Server = ReturnType<typeof createSyncServer>;
 
@@ -390,6 +391,7 @@ describe('sync-server WebSocket relay (end-to-end)', () => {
     await backend.applyElement('R', { kind: 'upsert', element: shared }, null);
 
     const server = createSyncServer({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       port: 0,
@@ -442,6 +444,7 @@ describe('sync-server WebSocket relay (end-to-end)', () => {
     const canRead: CanRead = ({ role, audience }) => audience !== 'dm' || role === 'dm';
     const backend = new MemoryHubBackend();
     const server = createSyncServer({
+      ...trustClients,
       resolvePresenceAudience: () => undefined,
       canReadLayer: () => true,
       port: 0,

@@ -5,11 +5,12 @@ group: Guides
 order: 11
 ---
 
-This page starts from the relay in [Multiplayer](/docs/multiplayer/). Every option on this page is a `createSyncServer` option and needs `@fieldnotes/sync-server` 0.34.0 or newer.
+This page starts from the relay in [Multiplayer](/docs/multiplayer/). Every option on this page is a `createSyncServer` option and needs `@fieldnotes/sync-server` 0.35.0 or newer.
 
 ## Before you expose it
 
 - [`authenticate`](/docs/multiplayer/#sign-people-in), returning a stable `userId` and a `role`. `allowAnonymous: true` lets anyone who can reach the port join any room.
+- [`authorize`](/docs/multiplayer/#decide-who-may-change-what), deciding who may change, delete and clear elements. Without it any member can clear the room.
 - [`allowedOrigins`](/docs/multiplayer/#sign-people-in), listing the origins your app is served from.
 - [`resolveAudience`](/docs/multiplayer/#send-each-person-only-what-they-may-see), so the relay decides each element's audience instead of trusting the tag a client sends.
 - [`canRead`, `canReadLayer` and `resolvePresenceAudience`](/docs/multiplayer/#send-each-person-only-what-they-may-see), if some people must not see some elements, layers or cursors.
@@ -55,6 +56,7 @@ All of these are per connection unless the table says otherwise. The [sync-serve
 | `messagesPerSecond`, `messageBurst`             | 120, 240                                                  | closes with 4408                                          |
 | `bytesPerSecond`, `byteBurst`                   | 4 MiB, 8 MiB                                              | closes with 4408                                          |
 | `opsPerSecond`, `opBurst`                       | 2000, 4000 element ops                                    | closes with 4408                                          |
+| `snapshotsPerSecond`, `snapshotBurst`           | 2, 30 snapshot requests and clears                        | closes with 4408                                          |
 | `maxPendingAuthMessages`, `maxPendingAuthBytes` | 100, 2 MiB held while `authenticate` runs                 | closes with 4408                                          |
 | `maxConnectionsPerIp`                           | 64 per address                                            | the new socket closes with 4429                           |
 | `maxConnectionsPerRoom`                         | 256 per room, sockets waiting for `authenticate` included | the new socket closes with 4429                           |
@@ -77,7 +79,7 @@ All of these are per connection unless the table says otherwise. The [sync-serve
 | 4401 | `unauthorized`                        | `authenticate` returned `null` or threw, or the token's `expiresAt` passed                                                                                                        |
 | 4403 | `forbidden`                           | The `framePolicy` hook returned `false`, or in an authority room the driver's `readEvidence` answered `forbidden` for a change being replayed to the socket                       |
 | 4406 | `upgrade required`                    | The client sent another frame before its capabilities, sent old or changed capabilities, or sent none within 5 seconds                                                            |
-| 4408 | `rate limit exceeded`                 | Message, byte or element op rate                                                                                                                                                  |
+| 4408 | `rate limit exceeded`                 | Message, byte, element op or snapshot rate                                                                                                                                        |
 | 4408 | `authentication queue limit exceeded` | Too much sent while `authenticate` ran                                                                                                                                            |
 | 4429 | `too many connections`                | `maxConnectionsPerIp` or `maxConnectionsPerRoom`                                                                                                                                  |
 
@@ -87,17 +89,17 @@ All of these are per connection unless the table says otherwise. The [sync-serve
 
 `onEvent` receives one event per connection opened or closed, refusal, limit and error. Each event has a `type` and a timestamp `at`:
 
-| `type`              | Fields                                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `connection-open`   | `connectionId`, `room`, `userId`, `role`                                                                               |
-| `connection-close`  | the same, plus `code`, `reason` and `durationMs`                                                                       |
-| `rejected`          | `stage` (`origin`, `room`, `cap`, `auth`, `capabilities` or `expired`), `code`, and `room` once the room name is valid |
-| `limit`             | `kind` (`message-rate`, `byte-rate`, `op-rate`, `message-size` or `auth-queue`), `connectionId`, `room`                |
-| `backpressure`      | `connectionId`, `room`, `bufferedBytes`                                                                                |
-| `quota`             | `connectionId`, `room`, `count`                                                                                        |
-| `room-open`         | `room`, when the first connection joins a room on this instance (authority rooms excluded)                             |
-| `room-idle-evicted` | `room`, when `roomIdleTimeoutMs` frees it                                                                              |
-| `error`             | `where`, `error`                                                                                                       |
+| `type`              | Fields                                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `connection-open`   | `connectionId`, `room`, `userId`, `role`                                                                                 |
+| `connection-close`  | the same, plus `code`, `reason` and `durationMs`                                                                         |
+| `rejected`          | `stage` (`origin`, `room`, `cap`, `auth`, `capabilities` or `expired`), `code`, and `room` once the room name is valid   |
+| `limit`             | `kind` (`message-rate`, `byte-rate`, `op-rate`, `snapshot-rate`, `message-size` or `auth-queue`), `connectionId`, `room` |
+| `backpressure`      | `connectionId`, `room`, `bufferedBytes`                                                                                  |
+| `quota`             | `connectionId`, `room`, `count`                                                                                          |
+| `room-open`         | `room`, when the first connection joins a room on this instance (authority rooms excluded)                               |
+| `room-idle-evicted` | `room`, when `roomIdleTimeoutMs` frees it                                                                                |
+| `error`             | `where`, `error`                                                                                                         |
 
 This hook counts every event and logs it, with only the message of an error:
 

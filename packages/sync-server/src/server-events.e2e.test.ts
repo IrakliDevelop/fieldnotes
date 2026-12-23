@@ -10,6 +10,7 @@ import {
 import { createSyncServer, type CreateSyncServerOptions } from './create-sync-server';
 import type { AuthResult } from './authenticate';
 import type { SyncServerEvent } from './server-events';
+import { trustClients } from './test-support/trust-clients';
 
 type Server = ReturnType<typeof createSyncServer>;
 
@@ -78,6 +79,7 @@ describe('sync-server events (end-to-end)', () => {
 
   function startServer(options: Partial<CreateSyncServerOptions>) {
     const server = createSyncServer({
+      ...trustClients,
       port: 0,
       authenticate,
       allowedOrigins: ['https://app.example'],
@@ -131,6 +133,7 @@ describe('sync-server events (end-to-end)', () => {
       byteBurst: 60_000,
       opsPerSecond: 10,
       opBurst: 10,
+      snapshotBurst: 2,
       roomIdleTimeoutMs: 50,
       maxElementsPerRoom: 2,
     });
@@ -198,6 +201,12 @@ describe('sync-server events (end-to-end)', () => {
     for (let i = 0; i < 3; i++) bytes.socket.send('x'.repeat(30_000));
     expect((await bytes.closed).code).toBe(4408);
 
+    const snapshots = await join(port, 'player-snapshots');
+    for (let i = 0; i < 5; i++) {
+      snapshots.socket.send(JSON.stringify({ from: 'c', op: { kind: 'request-snapshot' } }));
+    }
+    expect((await snapshots.closed).code).toBe(4408);
+
     const ops = await join(port, 'player-ops');
     for (let i = 0; i < 15; i++) ops.socket.send(upsertFrame(`op-${i}`, 'x'));
     expect((await ops.closed).code).toBe(4408);
@@ -226,6 +235,7 @@ describe('sync-server events (end-to-end)', () => {
       'message-size',
       'message-rate',
       'byte-rate',
+      'snapshot-rate',
       'op-rate',
     ]);
     expect(ofType('quota')[0]).toStrictEqual({
@@ -249,6 +259,7 @@ describe('sync-server events (end-to-end)', () => {
       'player-big',
       'player-burst',
       'player-bytes',
+      'player-snapshots',
       'player-ops',
     ]);
     const playerOpen = opens.find((event) => event.userId === 'player-main');

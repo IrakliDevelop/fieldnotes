@@ -58,6 +58,8 @@ import {
   DEFAULT_OP_BURST,
   DEFAULT_OPS_PER_SECOND,
   DEFAULT_PRESENCE_THROTTLE_MS,
+  DEFAULT_SNAPSHOT_BURST,
+  DEFAULT_SNAPSHOTS_PER_SECOND,
   MessageRateLimiter,
   hasJsonDepthAtMost,
   requirePositiveIntegerOrInfinity,
@@ -107,6 +109,10 @@ export interface SyncHubOptions {
   opsPerSecond?: number;
   /** Element op spike allowance per connection. */
   opBurst?: number;
+  /** Sustained snapshot requests and clears per second per connection; over budget closes 4408. */
+  snapshotsPerSecond?: number;
+  /** Snapshot request and clear spike allowance per connection. */
+  snapshotBurst?: number;
   /** Opt-in: drops hub, backend and plugin per-room memory after a room has had no local connection for this long. */
   roomIdleTimeoutMs?: number;
   /**
@@ -330,6 +336,9 @@ export class SyncHub {
   private readonly opsPerSecond: number;
   private readonly opBurst: number;
   private readonly opLimiters = new Map<string, MessageRateLimiter>();
+  private readonly snapshotsPerSecond: number;
+  private readonly snapshotBurst: number;
+  private readonly snapshotLimiters = new Map<string, MessageRateLimiter>();
   private readonly opBatching: boolean;
   /**
    * Presence throttle state keyed by connection, then by lane. A lane is the
@@ -387,6 +396,17 @@ export class SyncHub {
       throw new RangeError('opBurst must be a positive finite number');
     }
     this.opBurst = opBurst;
+    const snapshotsPerSecond = options.snapshotsPerSecond ?? DEFAULT_SNAPSHOTS_PER_SECOND;
+    if (!Number.isFinite(snapshotsPerSecond) || snapshotsPerSecond <= 0) {
+      throw new RangeError('snapshotsPerSecond must be a positive finite number');
+    }
+    this.snapshotsPerSecond = snapshotsPerSecond;
+    const snapshotBurst = options.snapshotBurst ?? DEFAULT_SNAPSHOT_BURST;
+    // A burst below 1 would refuse the snapshot every client asks for on joining.
+    if (!Number.isFinite(snapshotBurst) || snapshotBurst < 1) {
+      throw new RangeError('snapshotBurst must be a finite number of at least 1');
+    }
+    this.snapshotBurst = snapshotBurst;
     const maxMessageBytes = options.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES;
     if (!(maxMessageBytes > 0)) {
       throw new RangeError('maxMessageBytes must be a positive number');
@@ -432,6 +452,16 @@ export class SyncHub {
     if (options.canRead && !options.canReadLayer) {
       throw new Error(
         'SyncHub: `canRead` requires `canReadLayer` (pass `() => true` to send every layer to everyone)',
+      );
+    }
+    if (options.canRead && !options.resolveAudience) {
+      throw new Error(
+        "SyncHub: `canRead` requires `resolveAudience` (pass `({ element }) => element.audience` to keep the client's tag and check it in `authorize`)",
+      );
+    }
+    if ((options.canRead || this.gates.active) && !options.authorize) {
+      throw new Error(
+        'SyncHub: `canRead` or a plugin with `elementReadGate` requires `authorize` (pass `() => true` to let every member change and clear elements they cannot see)',
       );
     }
     this.roomIdleTimeoutMs = roomIdleTimeoutMs;
@@ -495,6 +525,10 @@ export class SyncHub {
     this.removeConnection(conn.id);
     this.conns.set(conn.id, admitted);
     this.opLimiters.set(conn.id, new MessageRateLimiter(this.opsPerSecond, this.opBurst));
+    this.snapshotLimiters.set(
+      conn.id,
+      new MessageRateLimiter(this.snapshotsPerSecond, this.snapshotBurst),
+    );
     clearTimeout(this.idleTimers.get(conn.room));
     this.idleTimers.delete(conn.room);
     let set = this.rooms.get(conn.room);
@@ -528,6 +562,7 @@ export class SyncHub {
     if (admission) clearTimeout(admission.timer);
     this.legacyAdmissionTimers.delete(connId);
     this.opLimiters.delete(connId);
+    this.snapshotLimiters.delete(connId);
     const room = conn.room;
     this.gates.forgetConnection(room, connId);
     const hadPresence = this.presenceConnections.delete(connId);
@@ -601,6 +636,15 @@ export class SyncHub {
     if (!env) return Promise.resolve();
     if (!options && !this.peerCapabilities.has(conn.id) && env.op.kind !== 'capabilities') {
       this.legacyAdmissionPoisoned.add(conn.id);
+      return Promise.resolve();
+    }
+    // Both read the whole room, and a denied clear is answered with a snapshot. Charged on arrival,
+    // since a budget taken from the queue would refill while each slow snapshot runs.
+    const readsRoom = env.op.kind === 'request-snapshot' || env.op.kind === 'clear';
+    if (readsRoom && !this.snapshotLimiters.get(connId)?.take()) {
+      this.emit({ type: 'limit', kind: 'snapshot-rate', connectionId: conn.id, room: conn.room });
+      conn.close?.(4408);
+      this.removeCurrentConnection(conn);
       return Promise.resolve();
     }
     const perform = async () => {
@@ -816,6 +860,10 @@ export class SyncHub {
           element: op.element,
           currentElement: current,
         });
+        // A plain-JS async hook returns a Promise, which `canRead` would see as an unknown tag.
+        if (audience !== undefined && typeof audience !== 'string') {
+          throw new TypeError('SyncHub: `resolveAudience` must return a string or undefined');
+        }
         const element: OwnedElement = { ...op.element };
         if (audience === undefined) delete element.audience;
         else element.audience = audience;
@@ -1184,13 +1232,10 @@ export class SyncHub {
     const record = layerOpToRecord(op);
     const current = await this.getLayerRecord(conn.room, record.id);
     // A sender who may not read the stored record gets the answer an unknown id gets.
+    const hidden =
+      current?.definition !== undefined && !this.mayReadLayer(conn, current.definition);
     const correction = (): LayerOp =>
-      layerRecordToOp(
-        this.layerCorrectionFor(
-          current?.definition && !this.mayReadLayer(conn, current.definition) ? undefined : current,
-          record,
-        ),
-      );
+      layerRecordToOp(this.layerCorrectionFor(hidden ? undefined : current, record));
     if (this.authorizeLayer) {
       const allowed = await this.authorizeLayer({
         userId: conn.userId,
@@ -1205,6 +1250,9 @@ export class SyncHub {
         this.sendToConnection(conn, HUB_FROM, correction());
         return;
       }
+    } else if (hidden) {
+      this.sendToConnection(conn, HUB_FROM, correction());
+      return;
     }
     if (current && !isNewerLayerRecord(record, current)) {
       // Stale under (version, editor): converge the sender, do not broadcast.
@@ -1288,7 +1336,14 @@ export class SyncHub {
 
   private mayReadOwnerId(conn: Connection): boolean {
     if (!this.canReadOwnerId) return false;
-    return this.canReadOwnerId({ userId: conn.userId, role: conn.role, room: conn.room });
+    try {
+      // `=== true` so a plain-JS async hook (a truthy Promise) fails closed.
+      return (
+        this.canReadOwnerId({ userId: conn.userId, role: conn.role, room: conn.room }) === true
+      );
+    } catch {
+      return false;
+    }
   }
 
   private mayReadLayer(conn: Connection, layer: Layer): boolean {
@@ -1305,7 +1360,14 @@ export class SyncHub {
 
   private mayRead(conn: Connection, audience: string | undefined): boolean {
     if (!this.canRead) return true;
-    return this.canRead({ userId: conn.userId, role: conn.role, room: conn.room, audience });
+    try {
+      // `=== true` so a plain-JS async hook (a truthy Promise) fails closed.
+      return (
+        this.canRead({ userId: conn.userId, role: conn.role, room: conn.room, audience }) === true
+      );
+    } catch {
+      return false;
+    }
   }
 
   // Unloaded gates deny, so a member who joins mid-load gets no element by off-queue fanout.

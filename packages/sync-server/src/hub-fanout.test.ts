@@ -5,6 +5,7 @@ import { InMemoryHubFanout } from './hub-fanout';
 import { MemoryHubBackend } from './memory-hub-backend';
 import { SyncHub, type Connection } from './sync-hub';
 import type { CanRead, CanReadLayer, ResolvePresenceAudience } from './authorize';
+import { trustClients } from './test-support/trust-clients';
 
 describe('InMemoryHubFanout', () => {
   it('delivers a published payload to all subscribed handlers', () => {
@@ -68,6 +69,7 @@ describe('presence audience across instances', () => {
     const bus = new InMemoryHubFanout();
     const remoteHook = vi.fn(resolvePresenceAudience);
     const origin = new SyncHub({
+      ...trustClients,
       canReadLayer: () => true,
       instanceId: 'A',
       fanout: bus,
@@ -76,6 +78,7 @@ describe('presence audience across instances', () => {
       presenceThrottleMs: 0,
     });
     const remote = new SyncHub({
+      ...trustClients,
       canReadLayer: () => true,
       instanceId: 'B',
       fanout: bus,

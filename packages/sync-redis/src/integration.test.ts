@@ -551,6 +551,7 @@ describe.skipIf(!redisUrl)('RedisHubBackend elements against a real Redis', () =
           fanout,
           authenticate,
           authorize,
+          resolveAudience: ({ element }) => element.audience,
           resolvePresenceAudience: () => undefined,
           canReadLayer: () => true,
           ...options,

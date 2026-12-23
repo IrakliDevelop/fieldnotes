@@ -93,7 +93,11 @@ afterEach(() => {
 });
 
 function makeHub(options: SyncHubOptions): SyncHub {
-  const hub = new SyncHub({ resolvePresenceAudience: () => undefined, ...options });
+  const hub = new SyncHub({
+    authorize: () => true,
+    resolvePresenceAudience: () => undefined,
+    ...options,
+  });
   hubs.push(hub);
   return hub;
 }
@@ -267,6 +271,14 @@ describe('element read gate', () => {
     expect(() => createSyncServer({ port: 0, allowAnonymous: true, plugins: [plugin] })).toThrow(
       message,
     );
+  });
+
+  it('refuses a gate plugin without authorize', () => {
+    const { plugin } = gatePlugin(new Set());
+
+    expect(
+      () => new SyncHub({ plugins: [plugin], resolvePresenceAudience: () => undefined }),
+    ).toThrow(/a plugin with `elementReadGate` requires `authorize`/);
   });
 
   it('relays presence to every member when a gate plugin returns an audience without canRead', async () => {
@@ -1143,7 +1155,8 @@ describe('first gate load', () => {
     // The first load finishes only after the snapshot request is queued behind it.
     const loaded = new Promise<ElementReadGate>((resolve) => (release = () => resolve(allowAll)));
     const server = createSyncServer({
-      allowAnonymous: true,
+      authenticate: () => ({ userId: 'u1' }),
+      authorize: () => true,
       port: 0,
       backend,
       plugins: [{ name: 'gate', elementReadGate: () => loaded }],
@@ -1196,7 +1209,8 @@ describe('reconnect while a reconcile is pending', () => {
     const backend = new CountingBackend();
     await backend.applyElement('R', { kind: 'upsert', element: el('e', 10, 1) }, null);
     const server = createSyncServer({
-      allowAnonymous: true,
+      authenticate: () => ({ userId: 'u1' }),
+      authorize: () => true,
       port: 0,
       backend,
       plugins: [switchablePlugin(new Set())],
