@@ -4,6 +4,7 @@ import type { ViewportHarness } from '../test-helpers/viewport-harness';
 import { createViewportHarness } from '../test-helpers/viewport-harness';
 import { drag, tap } from '../test-helpers/pointer-helpers';
 import type { SelectTool } from '../tools/select-tool';
+import { createNote } from '../elements/element-factory';
 
 describe('Integration: layers', () => {
   let h: ViewportHarness;
@@ -187,5 +188,53 @@ describe('Integration: layers', () => {
     expect(layer2Order).toBeGreaterThanOrEqual(layer1Order);
 
     expect(indexOf(idA)).toBeGreaterThan(indexOf(idB));
+  });
+  it('undoing a layer creation leaves an existing active layer that accepts shapes and round-trips', () => {
+    const lm = h.viewport.layerManager;
+    const first = lm.activeLayerId;
+    const created = lm.createLayer('Layer 2');
+    lm.setActiveLayer(created.id);
+
+    expect(h.viewport.undo()).toBe(true);
+
+    expect(lm.getLayer(created.id)).toBeUndefined();
+    expect(lm.activeLayerId).toBe(first);
+    const id = h.viewport.addImage('data:image/png;base64,abc', { x: 0, y: 0 }, { w: 50, h: 50 });
+    expect(h.viewport.store.getById(id)?.layerId).toBe(first);
+
+    const json = h.viewport.exportJSON();
+    h.viewport.loadJSON(json);
+    expect(lm.getLayers().map((l) => l.id)).toEqual([first]);
+    expect(h.viewport.store.getById(id)?.layerId).toBe(first);
+  });
+
+  it('undoing a layer creation keeps a remote element that was added on it', () => {
+    const lm = h.viewport.layerManager;
+    const first = lm.activeLayerId;
+    const created = lm.createLayer('Layer 2');
+    lm.setActiveLayer(created.id);
+    const note = createNote({ position: { x: 0, y: 0 }, layerId: created.id });
+    h.viewport.store.add(note, { origin: 'remote' });
+
+    expect(h.viewport.undo()).toBe(true);
+
+    expect(lm.getLayer(created.id)).toBeUndefined();
+    expect(h.viewport.store.getById(note.id)?.layerId).toBe(first);
+  });
+
+  it('redoing a layer removal keeps a remote element added on it since', () => {
+    const lm = h.viewport.layerManager;
+    const first = lm.activeLayerId;
+    const removed = lm.createLayer('Layer 2');
+    h.viewport.history.clear();
+    h.viewport.removeLayer(removed.id);
+    expect(h.viewport.undo()).toBe(true);
+    const note = createNote({ position: { x: 0, y: 0 }, layerId: removed.id });
+    h.viewport.store.add(note, { origin: 'remote' });
+
+    expect(h.viewport.redo()).toBe(true);
+
+    expect(lm.getLayer(removed.id)).toBeUndefined();
+    expect(h.viewport.store.getById(note.id)?.layerId).toBe(first);
   });
 });

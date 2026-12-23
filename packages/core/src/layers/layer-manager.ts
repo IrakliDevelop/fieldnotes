@@ -21,14 +21,7 @@ export class LayerManager {
     private readonly store: ElementStore,
     private readonly layerName: (n: number) => string = (n) => `Layer ${String(n)}`,
   ) {
-    const defaultLayer: Layer = {
-      id: createId('layer'),
-      name: layerName(1),
-      visible: true,
-      locked: false,
-      order: 0,
-      opacity: 1.0,
-    };
+    const defaultLayer = this.createDefaultLayer();
     this.layers.set(defaultLayer.id, defaultLayer);
     this._activeLayerId = defaultLayer.id;
     this.syncLayerOrder();
@@ -81,10 +74,7 @@ export class LayerManager {
       throw new Error('Cannot remove the last layer');
     }
     if (this._activeLayerId === id) {
-      const remaining = [...this.layers.values()]
-        .filter((l) => l.id !== id)
-        .sort((a, b) => b.order - a.order);
-      const fallback = remaining[0];
+      const fallback = this.findRemainingLayer(id);
       if (fallback) this._activeLayerId = fallback.id;
     }
     moveHierarchyToLayer(
@@ -152,6 +142,10 @@ export class LayerManager {
     for (const layer of layers) {
       this.layers.set(layer.id, { ...layer });
     }
+    if (this.layers.size === 0) {
+      const defaultLayer = this.createDefaultLayer();
+      this.layers.set(defaultLayer.id, defaultLayer);
+    }
     const first = this.getLayers()[0];
     if (first) this._activeLayerId = first.id;
     this.syncLayerOrder();
@@ -178,6 +172,15 @@ export class LayerManager {
 
   removeLayerDirect(id: string, meta?: EventMeta): void {
     const layer = this.layers.get(id);
+    // Add the replacement first so listeners never see zero layers.
+    if (layer && this.layers.size === 1) {
+      const replacement = this.createDefaultLayer();
+      this._activeLayerId = replacement.id;
+      this.addLayerDirect(replacement, meta);
+    } else if (id === this._activeLayerId) {
+      const fallback = this.findRemainingLayer(id);
+      if (fallback) this._activeLayerId = fallback.id;
+    }
     this.layers.delete(id);
     this.syncLayerOrder();
     if (layer) this.bus.emit('remove', { ...layer }, meta);
@@ -190,6 +193,10 @@ export class LayerManager {
     const previous = { ...layer };
     Object.assign(layer, props);
     if ('order' in props) this.syncLayerOrder();
+    if (id === this._activeLayerId && isUsable(previous) && !isUsable(layer)) {
+      const fallback = this.findFallbackLayer(id);
+      if (fallback) this._activeLayerId = fallback.id;
+    }
     this.bus.emit('update', { previous, current: { ...layer } }, meta);
     this.bus.emit('change', null);
   }
@@ -202,9 +209,33 @@ export class LayerManager {
     this.store.setLayerOrder(order);
   }
 
+  private createDefaultLayer(): Layer {
+    return {
+      id: createId('layer'),
+      name: this.layerName(1),
+      visible: true,
+      locked: false,
+      order: 0,
+      opacity: 1.0,
+    };
+  }
+
+  private findRemainingLayer(excludeId: string): Layer | undefined {
+    return (
+      this.findFallbackLayer(excludeId) ??
+      [...this.layers.values()]
+        .filter((l) => l.id !== excludeId)
+        .sort((a, b) => b.order - a.order)[0]
+    );
+  }
+
   private findFallbackLayer(excludeId: string): Layer | undefined {
     return [...this.layers.values()]
-      .filter((l) => l.id !== excludeId && l.visible && !l.locked)
+      .filter((l) => l.id !== excludeId && isUsable(l))
       .sort((a, b) => b.order - a.order)[0];
   }
+}
+
+function isUsable(layer: Layer): boolean {
+  return layer.visible && !layer.locked;
 }

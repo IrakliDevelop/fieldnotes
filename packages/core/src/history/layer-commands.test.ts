@@ -3,6 +3,7 @@ import { ElementStore } from '../elements/element-store';
 import { LayerManager } from '../layers/layer-manager';
 import { CreateLayerCommand, RemoveLayerCommand, UpdateLayerCommand } from './layer-commands';
 import type { Layer } from '../layers/types';
+import { createNote } from '../elements/element-factory';
 
 function setup() {
   const store = new ElementStore();
@@ -27,6 +28,33 @@ describe('CreateLayerCommand', () => {
     cmd.undo(store);
     expect(manager.getLayers()).toHaveLength(1);
   });
+
+  it('undo moves a remote element off the created layer onto the active layer', () => {
+    const { store, manager } = setup();
+    const first = manager.activeLayerId;
+    const layer = manager.createLayer('Created');
+    manager.setActiveLayer(layer.id);
+    const note = createNote({ position: { x: 0, y: 0 }, layerId: layer.id });
+    store.add(note, { origin: 'remote' });
+
+    new CreateLayerCommand(manager, layer).undo(store);
+
+    expect(manager.getLayer(layer.id)).toBeUndefined();
+    expect(manager.activeLayerId).toBe(first);
+    expect(store.getById(note.id)?.layerId).toBe(first);
+  });
+
+  it('undo keeps the created layer when it is the only one left', () => {
+    const { store, manager } = setup();
+    const first = manager.activeLayerId;
+    const layer = manager.createLayer('Created');
+    manager.removeLayer(first);
+
+    new CreateLayerCommand(manager, layer).undo(store);
+
+    expect(manager.getLayers().map((l) => l.id)).toEqual([layer.id]);
+    expect(manager.activeLayerId).toBe(layer.id);
+  });
 });
 
 describe('RemoveLayerCommand', () => {
@@ -46,6 +74,22 @@ describe('RemoveLayerCommand', () => {
     expect(manager.getLayers()).toHaveLength(1);
     cmd.undo(store);
     expect(manager.getLayers()).toHaveLength(2);
+  });
+
+  it('redo moves a remote element added on the restored layer onto the active layer', () => {
+    const { store, manager } = setup();
+    const first = manager.activeLayerId;
+    const layer = manager.createLayer('Removed');
+    const cmd = new RemoveLayerCommand(manager, layer);
+    cmd.execute(store);
+    cmd.undo(store);
+    const note = createNote({ position: { x: 0, y: 0 }, layerId: layer.id });
+    store.add(note, { origin: 'remote' });
+
+    cmd.execute(store);
+
+    expect(manager.getLayer(layer.id)).toBeUndefined();
+    expect(store.getById(note.id)?.layerId).toBe(first);
   });
 });
 
