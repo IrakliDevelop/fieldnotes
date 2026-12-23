@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createShape, type ServiceKey } from '@fieldnotes/core';
+import { createCurrentCapabilities, type SyncElement, type SyncOp } from '@fieldnotes/sync';
 import { RedisHubBackend, type RedisHashClient } from '@fieldnotes/sync-redis';
+import { MemoryHubBackend, SyncHub, type Connection } from '@fieldnotes/sync-server';
 import {
   createFogBackendPlugin,
   FOG_META_LWW_SCRIPT,
@@ -7,6 +10,7 @@ import {
   type FogBackendService,
 } from './redis';
 import { fogEncodeBase64 } from './index';
+import { createFogServerPlugin } from './server';
 
 describe('createFogBackendPlugin roomKeys', () => {
   it('declares the fog meta and tiles keys', () => {
@@ -107,9 +111,13 @@ function fogStore(meta: string | undefined, tiles: Record<string, string>) {
     },
     hDel: async (key, field) => Number(hashes.get(key)?.delete(field) ?? false),
     del: async (key) => Number(hashes.delete(key)),
-    eval: async (script) => {
+    eval: async (script, options) => {
       scripts.push(script);
-      return [0, 0];
+      if (script !== FOG_META_LWW_SCRIPT) return [0, 0];
+      // Accepts every meta write, as the real script does over a missing or corrupt record.
+      hashes.set('R:fog:meta', new Map([['current', options.arguments[0] ?? '']]));
+      hashes.delete('R:fog:tiles');
+      return [1];
     },
   };
   let service: FogBackendService | undefined;
@@ -187,6 +195,14 @@ describe('RedisFogBackend snapshot', () => {
       const { service } = fogStore(JSON.stringify(meta), { '1,0': misfiled });
       expect((await service.snapshot('R'))?.tiles).toEqual([]);
     });
+
+    it('where no tile is stored under a revealed base, so the base applies', async () => {
+      const open = { ...meta, definition: { ...definition, base: 'revealed' as const } };
+      // Hides every cell: serving it would cover a tile the base reveals.
+      const hiding = JSON.stringify({ ...tile, data: fogEncodeBase64(new Uint8Array(2048)) });
+      const { service } = fogStore(JSON.stringify(open), { '1,0': hiding });
+      expect((await service.snapshot('R'))?.tiles).toEqual([]);
+    });
   });
 });
 
@@ -204,3 +220,177 @@ describe('RedisFogBackend applyPatch without a usable definition', () => {
     expect(hashes.get('R:fog:tiles')?.size).toBe(0);
   });
 });
+
+const corruptMetas = [
+  ['not JSON', '{"version":1,'],
+  ['of an invalid shape', JSON.stringify({ version: 0, editor: 'gm' })],
+] as const;
+
+describe('RedisFogBackend read', () => {
+  it.each(corruptMetas)('reports a meta record that is %s as unreadable', async (_name, meta) => {
+    const { service } = fogStore(meta, {});
+    expect(await service.read?.('R')).toBe('unreadable');
+    expect(await service.snapshot('R')).toBeUndefined();
+  });
+
+  it('reports a room that never had fog as having none', async () => {
+    const { service } = fogStore(undefined, {});
+    expect(await service.read?.('R')).toBeUndefined();
+  });
+});
+
+describe('fog element gate over the Redis fog backend', () => {
+  interface FakeConn extends Connection {
+    readonly sent: string[];
+  }
+  const hubs: SyncHub[] = [];
+  afterEach(() => {
+    for (const hub of hubs.splice(0)) hub.close();
+  });
+
+  // Covered base over world 0..2000: `inside` is under fog, `outside` is past its bounds.
+  const fog = { ...definition, bounds: { x: 0, y: 0, w: 2000, h: 2000 } };
+  const shape = (id: string, x: number): SyncElement => ({
+    ...createShape({ index: 'a0', position: { x, y: 10 }, size: { w: 40, h: 40 } }),
+    id,
+  });
+  const inside = shape('inside', 10);
+  const outside = shape('outside', 2500);
+
+  function seen(conn: FakeConn): string[] {
+    return conn.sent.map((message) => {
+      const { from, op } = JSON.parse(message) as { from: string; op: SyncOp };
+      if (op.kind === 'upsert') return `${from}: upsert ${op.element.id}`;
+      if (op.kind === 'remove') return `${from}: remove ${op.id}`;
+      if (op.kind === 'snapshot') return `${from}: snapshot ${op.elements.map((e) => e.id)}`;
+      return `${from}: ${op.kind}`;
+    });
+  }
+
+  async function room(meta: string | undefined) {
+    const { service } = fogStore(meta, {});
+    const hub = new SyncHub({
+      backend: new FogHubBackend(service),
+      plugins: [
+        createFogServerPlugin({
+          authorize: ({ role }) => role === 'gm',
+          seesUnderFog: (viewer) => viewer.role === 'gm',
+        }),
+      ],
+      authorize: () => true,
+      resolvePresenceAudience: () => undefined,
+    });
+    hubs.push(hub);
+    const send = (conn: FakeConn, op: SyncOp) =>
+      hub.handleMessage(conn.id, JSON.stringify({ from: conn.id, op }));
+    const join = async (id: string, role: string): Promise<FakeConn> => {
+      const sent: string[] = [];
+      const conn: FakeConn = { id, room: 'R', userId: id, role, sent, send: (m) => sent.push(m) };
+      hub.addConnection(conn);
+      await send(conn, { kind: 'capabilities', capabilities: createCurrentCapabilities([]) });
+      return conn;
+    };
+    const gm = await join('gm', 'gm');
+    // A queued snapshot request runs after any reconcile scheduled before it.
+    const flush = async () => {
+      await send(gm, { kind: 'request-snapshot' });
+      gm.sent.pop();
+    };
+    return { send, join, gm, flush };
+  }
+
+  async function joinedSnapshot(r: Awaited<ReturnType<typeof room>>, id: string, role: string) {
+    const conn = await r.join(id, role);
+    await r.send(conn, { kind: 'request-snapshot' });
+    return seen(conn).filter((line) => line.startsWith('hub: snapshot'));
+  }
+
+  it.each(corruptMetas)(
+    'relays no live element op to a player while the meta record is %s',
+    async (_name, meta) => {
+      const r = await room(meta);
+      const gm2 = await r.join('gm2', 'gm');
+      const p1 = await r.join('p1', 'player');
+      gm2.sent.length = 0;
+      p1.sent.length = 0;
+
+      await r.send(r.gm, { kind: 'upsert', element: inside });
+      await r.send(r.gm, { kind: 'upsert', element: outside });
+      await r.flush();
+
+      expect(seen(p1)).toEqual([]);
+      expect(seen(gm2)).toEqual(['gm: upsert inside', 'gm: upsert outside']);
+    },
+  );
+
+  it.each(corruptMetas)(
+    'sends a joining player no element while the meta record is %s',
+    async (_name, meta) => {
+      const r = await room(meta);
+      await r.send(r.gm, { kind: 'upsert', element: inside });
+      await r.send(r.gm, { kind: 'upsert', element: outside });
+
+      expect(await joinedSnapshot(r, 'p1', 'player')).toEqual(['hub: snapshot ']);
+      expect(await joinedSnapshot(r, 'gm2', 'gm')).toEqual(['hub: snapshot inside,outside']);
+    },
+  );
+
+  it.each([
+    ['never had fog', undefined],
+    ['had its fog turned off', JSON.stringify({ version: 3, editor: 'gm' })],
+  ])('sends every element to everyone in a room that %s', async (_name, meta) => {
+    const r = await room(meta);
+    const p1 = await r.join('p1', 'player');
+    p1.sent.length = 0;
+
+    await r.send(r.gm, { kind: 'upsert', element: inside });
+    await r.flush();
+
+    expect(seen(p1)).toEqual(['gm: upsert inside']);
+    expect(await joinedSnapshot(r, 'p2', 'player')).toEqual(['hub: snapshot inside']);
+  });
+
+  it('follows a definition the game master sends over a corrupt record, for connected players too', async () => {
+    const r = await room('{"version":1,');
+    const p1 = await r.join('p1', 'player');
+    await r.send(r.gm, { kind: 'upsert', element: inside });
+    await r.send(r.gm, { kind: 'upsert', element: outside });
+    await r.flush();
+    p1.sent.length = 0;
+
+    await r.send(r.gm, { kind: 'fog-meta', record: { version: 2, editor: 'gm', definition: fog } });
+    await r.flush();
+
+    expect(seen(p1)).toEqual(['gm: fog-meta', 'hub: upsert outside']);
+    expect(await joinedSnapshot(r, 'p2', 'player')).toEqual(['hub: snapshot outside']);
+  });
+
+  it('gives the gate the new state each time the fog turns corrupt, readable or absent', async () => {
+    const { service, hashes } = fogStore(undefined, {});
+    const plugin = createFogServerPlugin({
+      allowAnyWriter: true,
+      seesUnderFog: (viewer) => viewer.role === 'gm',
+    });
+    const player = { room: 'R', userId: 'p1', role: 'player' };
+    const readable = JSON.stringify({ version: 2, editor: 'gm', definition: fog });
+    const allowed: unknown[] = [];
+    for (const meta of [undefined, '{"version":1,', readable, '{"version":1,', readable]) {
+      if (meta === undefined) hashes.delete('R:fog:meta');
+      else hashes.set('R:fog:meta', new Map([['current', meta]]));
+      const gate = await plugin.elementReadGate?.('R', new FogHubBackend(service));
+      allowed.push(gate?.(outside, player));
+    }
+
+    expect(allowed).toEqual([true, false, true, false, true]);
+  });
+});
+
+class FogHubBackend extends MemoryHubBackend {
+  constructor(private readonly fog: FogBackendService) {
+    super();
+  }
+
+  getService<T>(key: ServiceKey<T>): T | undefined {
+    return key.id === FogBackendServiceKey.id ? (this.fog as T) : undefined;
+  }
+}

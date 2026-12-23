@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createNote, createShape } from '@fieldnotes/core';
+import type { ServiceKey } from '@fieldnotes/core';
 import type { SyncElement, SyncOp } from '@fieldnotes/sync';
 import { MemoryHubBackend } from '@fieldnotes/sync-server';
 import type { ServerOpContext, ServerSyncPlugin } from '@fieldnotes/sync-server';
@@ -8,6 +9,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createFogServerPlugin } from './server';
 import type { FogOp, FogServerPluginOptions } from './server';
 import { createTileBytes, encodeBase64, setBit } from './fog/tile-codec';
+import type { FogSnapshot } from './fog/fog-sync-types';
+import { FogBackendServiceKey, type FogBackendService } from './sync/fog-backend-service';
 
 const MISSING_WRITER =
   'createFogServerPlugin: pass `authorize`, or `allowAnyWriter: true` to let every member change the fog';
@@ -215,6 +218,53 @@ describe('createFogServerPlugin with seesUnderFog', () => {
 
     expect(read(covered, viewer)).toBe(true);
     expect(read(covered, { room: 'R' })).toBe(true);
+  });
+});
+
+describe('createFogServerPlugin over a custom FogBackendService without read', () => {
+  const fogMeta = {
+    version: 2,
+    editor: 'alice',
+    definition: {
+      version: 1 as const,
+      generation: 'g1',
+      bounds: { x: 0, y: 0, w: 2000, h: 2000 },
+      cellSize: 10,
+      tileCells: 128 as const,
+      base: 'covered' as const,
+    },
+  };
+  const element: SyncElement = createShape({
+    index: 'a0',
+    position: { x: 100, y: 100 },
+    size: { w: 40, h: 40 },
+  });
+
+  class CustomBackend extends MemoryHubBackend {
+    constructor(private readonly fog: FogBackendService) {
+      super();
+    }
+
+    getService<T>(key: ServiceKey<T>): T | undefined {
+      return key.id === FogBackendServiceKey.id ? (this.fog as T) : undefined;
+    }
+  }
+
+  it.each<[string, FogSnapshot | undefined, boolean]>([
+    ['admits an element when its snapshot has no fog', undefined, true],
+    ['withholds a covered element under its snapshot', { meta: fogMeta, tiles: [] }, false],
+  ])('%s', async (_, data, allowed) => {
+    const fog: FogBackendService = {
+      snapshot: async () => data,
+      applyMeta: async () => ({ accepted: false }),
+      applyTile: async () => ({ accepted: false }),
+      applyPatch: async () => ({ accepted: [], corrections: [] }),
+    };
+    const plugin = createFogServerPlugin({ allowAnyWriter: true, seesUnderFog: () => false });
+
+    const gate = await plugin.elementReadGate?.('R', new CustomBackend(fog));
+
+    expect(gate?.(element, viewer)).toBe(allowed);
   });
 });
 

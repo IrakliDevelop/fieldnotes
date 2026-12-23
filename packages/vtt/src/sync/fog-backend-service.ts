@@ -13,6 +13,8 @@ export interface FogPatchApplyResult {
 
 export interface FogBackendService {
   snapshot(room: string): Promise<FogSnapshot | undefined>;
+  /** Like `snapshot`, but tells a stored fog that cannot be read apart from no fog. */
+  read?(room: string): Promise<FogSnapshot | 'unreadable' | undefined>;
   applyMeta(room: string, record: FogMetaRecord): Promise<FogApplyResult<FogMetaRecord>>;
   applyTile(room: string, record: FogTileRecord): Promise<FogApplyResult<FogTileRecord>>;
   applyPatch(room: string, records: readonly FogTileRecord[]): Promise<FogPatchApplyResult>;

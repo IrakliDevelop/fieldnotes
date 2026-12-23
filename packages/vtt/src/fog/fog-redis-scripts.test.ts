@@ -5,9 +5,12 @@ import {
   tileIntersectsDefinition,
 } from './fog-redis-scripts';
 import { isValidFogMetaRecord } from './fog-sync-types';
+import { encodeBase64 } from './tile-codec';
 
 const tile = (x: number) => ({ generation: 'g', x, y: 0, version: 1, editor: 'dm' });
 const raw = (x: number) => JSON.stringify(tile(x));
+// Final sextet 'B' sets a padding bit: the right length, decodable, but not canonical.
+const paddingBitsSet = `${encodeBase64(new Uint8Array(2048).fill(0xff)).slice(0, -2)}B=`;
 
 describe('parseFogRedisMetaResult', () => {
   const parse = (reply: unknown) => parseFogRedisMetaResult(reply, isValidFogMetaRecord);
@@ -76,6 +79,10 @@ describe('parseFogRedisPatchResult', () => {
     ['an unparseable record', [1, '{"x":', 0]],
     ['a record with version 0', [1, JSON.stringify({ ...tile(0), version: 0 }), 0]],
     ['a non-canonical tile payload', [0, 1, JSON.stringify({ ...tile(0), data: 'AB=' })]],
+    [
+      'a full-length tile payload with padding bits set',
+      [1, JSON.stringify({ ...tile(0), data: paddingBitsSet }), 0],
+    ],
   ])('throws on %s instead of returning it', (_name, reply) => {
     expect(() => parseFogRedisPatchResult(reply)).toThrow('invalid fog patch record');
   });

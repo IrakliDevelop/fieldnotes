@@ -64,15 +64,20 @@ class RedisFogBackend implements FogBackendService {
   }
 
   async snapshot(room: string): Promise<FogSnapshot | undefined> {
+    const data = await this.read(room);
+    return data === 'unreadable' ? undefined : data;
+  }
+
+  async read(room: string): Promise<FogSnapshot | 'unreadable' | undefined> {
     const metaRaw = await this.client.hGet(this.metaKey(room), 'current');
     if (metaRaw === null) return undefined;
     let meta: unknown;
     try {
       meta = JSON.parse(metaRaw);
     } catch {
-      return undefined;
+      return 'unreadable';
     }
-    if (!isValidFogMetaRecord(meta)) return undefined;
+    if (!isValidFogMetaRecord(meta)) return 'unreadable';
     if (!meta.definition) return { meta, tiles: [] };
     const stored = await this.client.hGetAll(this.tilesKey(room));
     const tiles: FogTileRecord[] = [];
@@ -92,7 +97,7 @@ class RedisFogBackend implements FogBackendService {
       if (tiles.length === 256) break;
     }
     const snapshot = { meta, tiles };
-    return isValidFogSnapshot(snapshot) ? snapshot : undefined;
+    return isValidFogSnapshot(snapshot) ? snapshot : 'unreadable';
   }
 
   async applyMeta(room: string, record: FogMetaRecord): Promise<FogApplyResult<FogMetaRecord>> {
