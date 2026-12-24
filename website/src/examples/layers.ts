@@ -14,7 +14,7 @@ export function mapLayers(viewport: Viewport): void {
   // #region move
   const ids = viewport.getSelectedIds();
   viewport.transaction(() => {
-    for (const id of ids) viewport.layerManager.moveElementToLayer(id, mapId);
+    for (const id of ids) viewport.moveElementToLayer(id, mapId);
   });
   // #endregion move
 }

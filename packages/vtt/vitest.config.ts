@@ -18,10 +18,11 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       thresholds: {
-        lines: 79,
-        branches: 71,
-        functions: 85,
+        lines: 90,
+        branches: 85,
+        functions: 90,
       },
+      exclude: ['src/test-support/**'],
     },
   },
 });

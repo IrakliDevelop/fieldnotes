@@ -48,11 +48,13 @@
 - Keyboard navigation of the board, announcements for screen readers, reduced motion, focus rings and image alt text
 - Translations: strings tables for the board and the editor interface that switch language while the board is open, and a board and editor interface that lay out right to left
 - A library panel in @fieldnotes/ui: drag or tap saved items onto the board, add the selection as an item, and import Field Notes and Excalidraw libraries
+- Undo in shared boards applies a whole step or nothing, and boards saved on a missing layer open again
+- Saved libraries survive a newer version, damaged data and two open tabs
+- Fog edits can be undone, loading a board updates everyone's fog, teleported tokens and frames take their arrows and contents along, and dragging a frame counts movement for the tokens inside
 
 ## Next
 
-- I'm fixing bugs that lose work: edits made while offline, undo after you add a layer or someone else changes the board, and saved boards that can't be read back.
-- After that, importing Mermaid diagrams.
+- Importing Mermaid diagrams.
 
 ## Not built yet
 

@@ -64,13 +64,6 @@ export function createTileBytes(fill: boolean): Uint8Array {
   return bytes;
 }
 
-export function getBit(bytes: Uint8Array, col: number, row: number): boolean {
-  const index = row * FOG_TILE_CELLS + col;
-  const byteIndex = index >> 3;
-  const bitIndex = 7 - (index & 7);
-  return (((bytes[byteIndex] as number) >> bitIndex) & 1) === 1;
-}
-
 export function setBit(bytes: Uint8Array, col: number, row: number, value: boolean): void {
   const index = row * FOG_TILE_CELLS + col;
   const byteIndex = index >> 3;

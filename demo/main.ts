@@ -50,8 +50,10 @@ import {
   toPathPresence,
   registerVttElementTypes,
   createFogPlugin,
+  FogTool,
+  createGridPlugin,
+  GridControllerKey,
   TemplateTool,
-  GridController,
   createGrid,
   gridElementTypeDefinition,
   MovementTracker,
@@ -59,7 +61,9 @@ import {
   toMovementPresence,
   DEFAULT_MOVEMENT_BANDS_COLORS,
 } from '@fieldnotes/vtt';
+import { createFogClientPlugin } from '@fieldnotes/vtt/sync';
 import type {
+  FogOperation,
   MeasurePresence,
   PathPresence,
   PathEmission,
@@ -109,23 +113,17 @@ const fogPlugin = createFogPlugin({
 const viewport = new Viewport(container, {
   background: { pattern: 'dots', spacing: 24 },
   theme: queryTheme ?? { base: 'light', tokens: { pattern: '#c0c0c0' } },
-  plugins: [fogPlugin, ...defaultFeatures(), minimapFeature()],
+  plugins: [fogPlugin, createGridPlugin(), ...defaultFeatures(), minimapFeature()],
   onImageError: ({ src }) => {
     console.warn('Image failed to load:', src);
     showToast('image-error-toast', 'Image failed to load');
   },
 });
 
-const gridController = new GridController({
-  store: viewport.store,
-  recorder: viewport.historyRecorder,
-  requestRender: () => viewport.requestRender(),
-  getActiveLayerId: () => viewport.layerManager.activeLayerId,
-  toolContext: viewport.toolContext,
-  defaultGridSize: 24,
-  elementRegistry: viewport.elementRegistry,
-  constraintService: viewport.constraintProxy,
-});
+const gridService = viewport.getService(GridControllerKey);
+if (!gridService) throw new Error('Missing grid plugin');
+// A separate const keeps the narrowed type inside hoisted functions.
+const gridController = gridService;
 
 const searchParams = new URLSearchParams(location.search);
 const sampleParam = searchParams.has('sample');
@@ -231,8 +229,12 @@ function showToast(id: string, message: string): void {
   (document.getElementById('toast-container') ?? document.body).appendChild(toast);
 }
 
+// Tabs share one autosave key, so the last tab to save wins.
 const autoSave = new AutoSave(viewport.store, viewport.camera, {
   layerManager: viewport.layerManager,
+  pluginStateManager: viewport.plugins,
+  // Saves on plugin state changes too, such as the fog.
+  changeEmitters: [{ onChange: (listener) => viewport.onStateChange(listener) }],
   adapter: new IndexedDBAdapter(),
   onError: (error) => {
     console.error('Auto-save failed', error);
@@ -872,6 +874,9 @@ guideBtn?.addEventListener('click', () => {
 const syncBtn = document.getElementById('sync-toggle') as HTMLButtonElement | null;
 let syncClient: SyncClient | null = null;
 let syncTransport: BroadcastChannelTransport | null = null;
+// One fog plugin and client id for the page: a new plugin would forget fog hidden while Sync was off.
+const syncClientId = crypto.randomUUID();
+const fogSync = createFogClientPlugin({ manager: fogPlugin.manager });
 
 syncBtn?.addEventListener('click', () => {
   if (syncClient) {
@@ -884,7 +889,12 @@ syncBtn?.addEventListener('click', () => {
     syncBtn.classList.remove('active');
   } else {
     syncTransport = new BroadcastChannelTransport('fieldnotes-demo-sync');
-    syncClient = new SyncClient({ store: viewport.store, transport: syncTransport });
+    syncClient = new SyncClient({
+      store: viewport.store,
+      transport: syncTransport,
+      clientId: syncClientId,
+      plugins: [fogSync],
+    });
     syncClient.start();
     syncBtn.textContent = 'Sync: On';
     syncBtn.setAttribute('aria-pressed', 'true');
@@ -1210,6 +1220,59 @@ function syncGridPanelFromStore() {
 }
 
 syncGridPanelFromStore();
+
+const fogTool = new FogTool(fogPlugin.manager);
+viewport.toolManager.register(fogTool);
+const fogToggleBtn = document.getElementById('fog-toggle');
+const fogRevealBtn = document.getElementById('fog-reveal');
+const fogHideBtn = document.getElementById('fog-hide');
+const fogViewSelect = document.getElementById('fog-view') as HTMLSelectElement | null;
+
+function setButtonPressed(button: HTMLElement | null, pressed: boolean) {
+  button?.setAttribute('aria-pressed', String(pressed));
+  button?.classList.toggle('active', pressed);
+}
+
+function syncFogPanel() {
+  const fogOn = fogPlugin.manager.getState() !== null;
+  if (fogToggleBtn) fogToggleBtn.textContent = fogOn ? 'Fog: On' : 'Fog: Off';
+  setButtonPressed(fogToggleBtn, fogOn);
+  const brush = viewport.toolManager.activeTool?.name === 'fog' && fogTool.getOptions().operation;
+  setButtonPressed(fogRevealBtn, brush === 'reveal');
+  setButtonPressed(fogHideBtn, brush === 'conceal');
+}
+
+function applyFogView() {
+  fogPlugin.manager.setViewMode(fogViewSelect?.value === 'player' ? 'player' : 'editor');
+}
+
+function useFogBrush(operation: FogOperation) {
+  fogTool.setOptions({ operation });
+  setActiveTool('fog');
+  syncFogPanel();
+}
+
+fogToggleBtn?.addEventListener('click', () => {
+  if (fogPlugin.manager.getState()) {
+    fogPlugin.manager.disable();
+    return;
+  }
+  const rect = viewport.domLayer.getBoundingClientRect();
+  const from = viewport.camera.screenToWorld({ x: 0, y: 0 });
+  const to = viewport.camera.screenToWorld({ x: rect.width, y: rect.height });
+  fogPlugin.manager.initialize({
+    bounds: { x: from.x, y: from.y, w: to.x - from.x, h: to.y - from.y },
+  });
+  applyFogView();
+});
+fogRevealBtn?.addEventListener('click', () => useFogBrush('reveal'));
+fogHideBtn?.addEventListener('click', () => useFogBrush('conceal'));
+fogViewSelect?.addEventListener('change', applyFogView);
+fogPlugin.manager.on('change', syncFogPanel);
+viewport.toolManager.onChange(syncFogPanel);
+// The view mode is separate from the fog state, so fog restored or synced later is drawn too.
+applyFogView();
+syncFogPanel();
 
 viewport.logPerformance(2000);
 

@@ -347,6 +347,8 @@ When the grid plugin replaces the service implementation, the proxy's `_setImpl(
 
 `GridController.syncContext()` becomes the grid plugin's responsibility.
 
+**Update (vtt 0.24.0):** `createGridPlugin()` registers the controller and follows the store. The controller no longer writes to `ToolContext`; `syncContext()` only notifies its listeners.
+
 ### Preserving existing APIs
 
 #### `Viewport.setSnapToGrid(enabled: boolean)`

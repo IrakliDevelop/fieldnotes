@@ -24,19 +24,18 @@ export type {
 export { gridElementTypeDefinition } from './grid/grid-definition';
 export { GridController } from './grid/grid-controller';
 export type { GridInfo, GridControllerDeps } from './grid/grid-controller';
+export { createGridPlugin, GridControllerKey } from './grid/grid-plugin';
 export { GridConstraintService } from './grid/grid-constraint-service';
 export { pathDistanceCells, gridDistanceCells } from './grid/grid-metric';
 export type { DiagonalRule, GridMetric, PathDistance } from './grid/grid-metric';
 export {
   renderSquareGrid,
   renderHexGrid,
-  renderHexGridTiled,
-  createHexGridTile,
   getSquareGridLines,
   getHexVertices,
   getHexCenters,
 } from './grid/grid-renderer';
-export type { VisibleBounds, SquareGridLines, HexVertex, HexGridTile } from './grid/grid-renderer';
+export type { VisibleBounds, SquareGridLines, HexVertex } from './grid/grid-renderer';
 export {
   getHexDistance,
   getHexCellsInRadius,
@@ -201,6 +200,5 @@ export type {
   FogSyncManager,
   FogSyncControllerOptions,
   FogSyncControllerEvents,
-  FogSyncSessionSnapshot,
   FogSyncOp,
 } from './fog/fog-sync-types';

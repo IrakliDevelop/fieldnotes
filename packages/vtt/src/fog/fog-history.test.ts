@@ -5,9 +5,10 @@ import type { SyncOp } from '@fieldnotes/sync';
 import { createFogPlugin } from './fog-plugin';
 import { FogManager } from './fog-manager';
 import { FogTool } from './fog-tool';
-import { decodeBase64, getBit, validateFogState } from './tile-codec';
+import { decodeBase64, validateFogState } from './tile-codec';
 import type { FogChangeEvent, FogRegion, FogStateV1 } from './types';
 import { createFogClientPlugin } from '../sync';
+import { getBit } from '../test-support/get-bit';
 
 const cleanups: (() => void)[] = [];
 

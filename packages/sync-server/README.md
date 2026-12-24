@@ -82,8 +82,10 @@ the newer write per element (higher version; on a tie, the editor that sorts lat
 - Element ops that claim `editor: 'hub'`, and clears sent as `from: 'hub'`, are dropped; only the
   hub authors those.
 
-Tombstones are kept for 7 days by default. Set `tombstoneRetentionMs` on `createSyncServer` (for
-the default backend) or on your backend's constructor; passing it together with `backend` throws.
+Tombstones are kept for 7 days by default, for elements and for removed layers. Set
+`tombstoneRetentionMs` on `createSyncServer` (for the default backend) or on your backend's
+constructor; passing it together with `backend` throws. `Infinity` on `createSyncServer` and
+`MemoryHubBackend` keeps them forever.
 
 ```ts
 createSyncServer({ port: 8080, authenticate, tombstoneRetentionMs: 24 * 60 * 60 * 1000 });
@@ -102,13 +104,30 @@ interface HubBackend {
     write: ElementWrite, // upsert, remove (tombstone) or clear
     expectedVersion: number | null, // null: no record may exist
   ): Promise<{ ok: true } | { ok: false; current: HubRecord | undefined }>;
-  // optional layer, service and evictRoom methods unchanged
+  tombstoneRetentionMs?: number;
+  layerStoreId?(room: string): Promise<string | undefined>;
+  countLayerRecords?(room: string): Promise<number>;
+  applyLayerRecord?(room: string, record: LayerRecord): Promise<LayerRecord | void>;
+  // other optional layer, service and evictRoom methods unchanged
 }
 ```
 
 `applyElement` writes only when the stored record's version equals `expectedVersion`; a `clear`
 instead requires its `expected` map to match every stored element. Drop expired tombstones when
 building a snapshot. `get` and `apply` are gone.
+
+The optional layer members:
+
+- `applyLayerRecord` must not replace a stored record that is newer by (version, editor); it writes
+  nothing and resolves to that record instead. A backend that resolves to nothing must still refuse
+  older writes atomically to be safe with several relays.
+- `tombstoneRetentionMs`: expose it when the backend expires layer removals, or wraps one that does.
+  Without it, a returning client can bring a removed layer back.
+- `layerStoreId(room)`: return a random id of 1 to 128 characters that changes when the room's layer records are lost, for
+  example after a restart of an in-memory store. A client that was away for a long time keeps its
+  layers when the id changed. Every member sees the id. A wrapper should forward it.
+- `countLayerRecords(room)` serves [`maxLayersPerRoom`](#layer-quota). Without it the hub reads all
+  layer records for each new layer.
 
 ## Batched element ops (0.29.0)
 
@@ -125,7 +144,7 @@ The hub advertises `opBatching` only when a full batch fits its limits: `maxMess
 `maxMessageBytes` is a `SyncHub` option that `createSyncServer` passes for you; a direct `SyncHub`
 adapter whose transport caps frames below 1 MiB must pass it, or the hub still advertises batching.
 
-Each element op, single or batched, also counts against a per-connection op budget: `opsPerSecond`
+Each element op, single or batched, and each layer op also counts against a per-connection op budget: `opsPerSecond`
 (default 2,000) and `opBurst` (default 4,000), on both `createSyncServer` and `SyncHub`. Going over
 closes the connection with `4408`. Clients flush up to 20 times per second, so a drag of more than
 about 100 elements needs a higher `opsPerSecond`.
@@ -362,10 +381,11 @@ await server.close();
 - `rejected` (`stage`: `origin`, `room`, `cap`, `auth`, `capabilities` or `expired`, with the close
   code or HTTP status, and `room` once the room name is valid)
 - `limit` (`kind`: `message-rate`, `byte-rate`, `op-rate`, `snapshot-rate`, `message-size` or `auth-queue`)
-- `backpressure` (`bufferedBytes`) and `quota` (`count`), described under
+- `backpressure` (`bufferedBytes`), `quota` (`count`) and `layer-quota` (`count`), described under
   [Resource limits](#resource-limits)
 - `room-open` and `room-idle-evicted` (`room`)
-- `error` (`where` and the raw `error`)
+- `error` (`where` and the raw `error`); a throwing `authorize`, `resolveAudience` or
+  `authorizeLayer` is reported here too, with the hook's name in `where`
 
 ```ts
 createSyncServer({
@@ -415,7 +435,7 @@ createSyncServer({ port: 8080, authenticate, healthPath: '/healthz' });
 ## Resource limits
 
 The reference server bounds work and memory per connection by default. Oversized WebSocket messages
-close with code `1009`; message-rate, byte-rate, element-op, snapshot and pending-auth queue
+close with code `1009`; message-rate, byte-rate, element and layer op, snapshot and pending-auth queue
 violations close with code `4408`; a socket over the per-address or per-room connection cap closes with `4429`; a
 connection that falls more than `maxBufferedBytes` behind closes with `1013`.
 Messages with excessive JSON nesting, and presence payloads over `maxPresenceBytes`, are dropped.
@@ -499,6 +519,16 @@ two instances can both accept the last create.
 Not covered: plugin `broadcast` and extension ops, and authority rooms. A finite quota also lets a
 writer who reaches it infer how many elements the room holds, including ones `canRead` hides from
 them.
+
+### Layer quota
+
+`maxLayersPerRoom` (1000 by default) caps the layers in a room, including removed ones until their
+removal expires after `tombstoneRetentionMs`. A new layer past the limit is not stored or relayed,
+the sender gets a correction that removes it, and the server emits a `layer-quota` event. Changes to
+existing layers still pass. Because removals count, a member who may create layers can use up the
+limit by creating and removing them, and new layers are then refused until those removals expire. Use
+`authorizeLayer` to decide who may create layers. Across several instances the limit is approximate.
+The value must be a positive safe integer or `Infinity`, which turns the limit off.
 
 ### Per-frame policy
 
@@ -855,7 +885,7 @@ elements unprotected: with them any member can reveal, change or clear what `can
   `resolveAudience({ userId, role, room, element, currentElement }) => string | undefined` makes the
   hub the authority: its return value replaces the client's tag (`undefined` clears it) before
   `authorize`, storage and relay. A returned promise or other non-string counts as a throw: the op is
-  not stored, and the rest of its batch is not processed.
+  denied, the sender gets a correction, and the rest of its batch goes through.
   A hook that returns `element.audience` for a sender you do not trust leaves the check to
   `authorize`, which **must** then reject an `upsert` whose `op.element.audience` the sender may not
   write to, and one whose audience differs from `currentElement.audience` unless the sender may
@@ -1030,5 +1060,5 @@ pnpm --filter @fieldnotes/sync-server pack --pack-destination <directory>
 
 The `prepack` script rebuilds core, sync, then the server. Inspect each current archive's runtime
 files and type declarations. With owner approval, publish the coordinated releases in dependency
-order: core 0.100.0, sync 0.30.0, sync-server 0.30.0, then sync-redis 0.15.0. Packing verifies an
+order: core, sync, sync-server, then sync-redis. Packing verifies an
 archive locally; it does not publish or establish registry availability.

@@ -26,7 +26,7 @@ npm install @fieldnotes/core @fieldnotes/vtt
 
 ::code{example="tabletop-maps" region="grid"}
 
-`GridController` keeps one grid on the board. `add` replaces any grid already there, `update` changes its type or cell size, and `remove` takes it away, each as one undo step. While a grid is on the board, the measure and template tools snap to it.
+`createGridPlugin()` keeps one grid on the board, and `getService(GridControllerKey)` returns its controller. `add` replaces any grid already there, `update` changes its type or cell size, and `remove` takes it away, each as one undo step. With `viewport.setSnapToGrid(true)`, the measure and template tools snap to it.
 
 ## Paint the fog
 
@@ -34,7 +34,7 @@ npm install @fieldnotes/core @fieldnotes/vtt
 
 - `initialize` covers the area in fog (`base: 'covered'`) or leaves it clear (`'revealed'`), in cells of `cellSize` board units. On a shared board only the game master calls it, and players receive the fog from the relay.
 - Fog is not drawn until `setViewMode` picks a view. `'editor'` draws it translucent, so the game master still sees the map, and `'player'` draws it solid.
-- The game master paints with the fog tool. `operation` is `'reveal'` or `'conceal'`, and `shape` is `'brush'` (sized by `radius`), `'rectangle'` or `'polygon'`. `fogTool.setOptions({ operation: 'conceal' })` switches.
+- The game master paints with the fog tool. `operation` is `'reveal'` or `'conceal'`, and `shape` is `'brush'` (sized by `radius`), `'rectangle'` or `'polygon'`. `fogTool.setOptions({ operation: 'conceal' })` switches. Each stroke is one undo step, and undo leaves cells alone that another game master changed since.
 - The fog is saved with the board in `exportJSON()`, and an [export](/docs/export/) draws it as the current view shows it.
 
 ## Share the fog

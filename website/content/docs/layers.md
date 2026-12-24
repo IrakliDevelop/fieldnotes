@@ -23,11 +23,11 @@ A layer lock differs from an element lock (`arrange.toggle-lock`, mod+Shift+L): 
 
 ## Move elements between layers
 
-`moveElementToLayer(elementId, layerId)` moves one element. Wrapped in a transaction, a batch of moves is one undo step:
+`viewport.moveElementToLayer(elementId, layerId)` moves one element, and everything inside it, in one undo step. To move several in one step, wrap the calls in a transaction:
 
 ::code{example="layers" region="move"}
 
-`viewport.removeLayer(id)` removes a layer and moves its elements to the active layer, in one undo step. Removing the active layer first makes the top remaining layer active. Removing the last layer throws.
+`viewport.removeLayer(id)` removes a layer and moves its elements to the active layer, in one undo step. Removing the active layer first makes the top visible, unlocked layer active. Removing the last layer throws.
 
 ## Show the layer list
 

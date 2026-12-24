@@ -552,6 +552,19 @@
       </label>
       <input type="color" id="grid-color" value="#000000" title="Grid color" style="width:28px;height:28px;padding:2px;border:1px solid #ddd;border-radius:4px;cursor:pointer;">
     </div>
+    <details id="fog-controls">
+      <summary style="cursor:pointer;">Fog</summary>
+      <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+        <button id="fog-toggle" aria-pressed="false" title="Cover the visible area with fog">Fog: Off</button>
+        <button id="fog-reveal" aria-pressed="false" title="Brush that reveals fog">Reveal</button>
+        <button id="fog-hide" aria-pressed="false" title="Brush that hides with fog">Hide</button>
+        <select id="fog-view" aria-label="Fog view">
+          <option value="editor" selected>Game master</option>
+          <option value="player">Player</option>
+        </select>
+      </div>
+      <p style="margin:6px 0 0;max-width:300px;color:#666;">Without a relay, the player tab still receives everything under the fog.</p>
+    </details>
   </div>
   <input type="file" id="image-file" accept="image/*" style="display: none">
   <div id="layers-panel">

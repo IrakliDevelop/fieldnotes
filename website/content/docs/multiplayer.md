@@ -45,7 +45,7 @@ With `allowAnonymous: true` instead of `authenticate`, every connection joins, a
 
 ## Decide who may change what
 
-`authorize` runs before the relay applies each upsert, remove or clear. A denied change is not stored and is sent to no one, and the sender gets a correction that puts their board back. `createSyncServer` throws when `authorize` is set without `authenticate`, because ownership needs a `userId` that stays the same across reconnects.
+`authorize` runs before the relay applies each upsert, remove or clear. A denied change is not stored and is sent to no one, and the sender gets a correction that puts their board back. `createSyncServer` throws when `authorize` is set without `authenticate`, because ownership needs a `userId` that stays the same across reconnects. If `authorize` or `resolveAudience` throws, the relay treats that change as denied and reports the error through `onEvent`.
 
 The relay stamps each new element with its creator's `userId` as `ownerId`, keeps it through edits and ignores any `ownerId` a client sends, so `authorize` can trust `currentElement.ownerId`. It removes `ownerId` from everything it sends, unless `canReadOwnerId` allows that viewer to see it.
 
