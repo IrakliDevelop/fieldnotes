@@ -18,6 +18,7 @@ Every package is under the MIT licence, with no licence key and no watermark. [H
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | [`@fieldnotes/core`](packages/core)               | Vanilla TypeScript canvas engine — zero framework deps                                   |
 | [`@fieldnotes/ui`](packages/ui)                   | Toolbar, zoom bar, theme switch, format panel and layers panel for a board, in plain DOM |
+| [`@fieldnotes/mermaid`](packages/mermaid)         | Mermaid flowcharts and sequence diagrams as editable shapes and arrows                   |
 | [`@fieldnotes/react`](packages/react)             | React bindings — components, hooks, portal embedding                                     |
 | [`@fieldnotes/vue`](packages/vue)                 | Vue 3.5+ bindings — components, composables, teleport embedding                          |
 | [`@fieldnotes/svelte`](packages/svelte)           | Svelte 5 bindings — components, store helpers, snippet embedding                         |

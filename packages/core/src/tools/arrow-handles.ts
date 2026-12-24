@@ -214,9 +214,9 @@ export function captureArrowHandleDrag(
     lastWritten: {},
     fixedIndex,
     axis: from.x === to.x ? 'x' : 'y',
-    insertIndex: route.segments
-      .slice(0, index)
-      .filter((segment) => segment?.fixedIndex !== undefined).length,
+    insertIndex:
+      (route.hiddenFixedBefore ?? 0) +
+      route.segments.slice(0, index).filter((segment) => segment.fixedIndex !== undefined).length,
   };
 }
 
