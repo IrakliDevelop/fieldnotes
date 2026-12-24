@@ -203,7 +203,9 @@ describe.skipIf(!redisUrl)('fog server plugin over a real Redis', () => {
     await r.flush(gm);
 
     expect(await redis.command(['HEXISTS', `${prefix}R:fog:tiles`, '1,0'])).toBe(0);
-    expect(seen(p1)).toEqual(['gm: fog-meta', 'hub: upsert beyond', 'hub: upsert inside']);
+    // Redis returns hash fields in no fixed order, so neither do the upserts.
+    expect(seen(p1)[0]).toBe('gm: fog-meta');
+    expect(seen(p1).slice(1).sort()).toEqual(['hub: upsert beyond', 'hub: upsert inside']);
     expect(await r.joinedSnapshot('p3', 'player')).toEqual(['hub: snapshot beyond,inside']);
   });
 

@@ -275,7 +275,7 @@ interface HubBackend {
   // Layers
   layerRecords?(room: string): Promise<LayerRecord[]>;
   getLayerRecord?(room: string, id: string): Promise<LayerRecord | undefined>;
-  applyLayerRecord?(room: string, record: LayerRecord): Promise<void>;
+  applyLayerRecord?(room: string, record: LayerRecord): Promise<LayerRecord | void>;
 
   getService?<T>(key: ServiceKey<T>): T | undefined;
   evictRoom?(room: string): Promise<void>;

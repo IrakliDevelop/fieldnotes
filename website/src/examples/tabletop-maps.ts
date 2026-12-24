@@ -3,8 +3,9 @@ import { SyncClient, type SyncTransport } from '@fieldnotes/sync';
 import { createSyncServer, type Authenticate } from '@fieldnotes/sync-server';
 import {
   createFogPlugin,
+  createGridPlugin,
   FogTool,
-  GridController,
+  GridControllerKey,
   MeasureTool,
   registerVttElementTypes,
   TemplateTool,
@@ -19,7 +20,7 @@ export function table(isGm: boolean, transport: SyncTransport): void {
   const fogPlugin = createFogPlugin();
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- // #hide
   const viewport = new Viewport(document.getElementById('board')!, {
-    plugins: [fogPlugin, ...defaultFeatures()],
+    plugins: [fogPlugin, createGridPlugin(), ...defaultFeatures()],
     tools: [
       new SelectTool(),
       new HandTool(),
@@ -31,17 +32,8 @@ export function table(isGm: boolean, transport: SyncTransport): void {
   // #endregion table
 
   // #region grid
-  const grid = new GridController({
-    store: viewport.store,
-    recorder: viewport.historyRecorder,
-    requestRender: () => viewport.requestRender(),
-    getActiveLayerId: () => viewport.layerManager.activeLayerId,
-    toolContext: viewport.toolContext,
-    defaultGridSize: 48,
-    elementRegistry: viewport.elementRegistry,
-    constraintService: viewport.constraintProxy,
-  });
-  grid.add({ gridType: 'hex', hexOrientation: 'pointy', cellSize: 48 });
+  const grid = viewport.getService(GridControllerKey);
+  grid?.add({ gridType: 'hex', hexOrientation: 'pointy', cellSize: 48 });
   // #endregion grid
 
   // #region fog

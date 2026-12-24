@@ -8,6 +8,363 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### Core 0.117.0 — undo in shared boards
+
+**Breaking**
+
+- `viewport.undo()`, `viewport.redo()`, `HistoryStack.undo()` and `HistoryStack.redo()` no longer throw
+  when a command throws. They drop the step, log one `console.warn` and return `false`. Fix: check
+  the return value instead of catching.
+- `parseState` and `viewport.loadJSON` repair a board whose `activeLayerId` or element `layerId`
+  names no layer in the file. Before, they rejected it. Fix for a host that used the error to refuse
+  such files: compare the ids itself.
+- `layerManager.removeLayerDirect` on the last layer puts an empty default layer in its place, and
+  `loadSnapshot([])` leaves one default layer. The manager never has zero layers, and `create` fires
+  for the replacement with the caller's `origin`.
+
+**Added**
+
+- `viewport.moveElementToLayer(elementId, layerId)` moves an element and its descendants to another
+  layer as one undo step.
+- `SelectTool.moveElements(ids, dx, dy, ctx)` moves unlocked elements with their children and bound
+  arrows, and returns `false` when nothing may move.
+
+**Changed**
+
+- Removing the active layer makes the top visible, unlocked layer active. Before, it could pick a
+  hidden or locked one. `updateLayerDirect` also moves the active layer when it hides or locks it,
+  if another layer is visible and unlocked.
+- Undoing "Add layer", or redoing a layer removal, moves elements other people put on that layer to
+  the active layer. The last layer stays.
+- Undoing a change puts back only the fields that change touched. Before, undoing a move also put
+  back the old colour if someone else had recoloured the element since.
+- Arrow keys no longer move a selected element whose layer was locked after it was selected.
+- `generateKeyBetween(a, null)` and `generateNKeysBetween(a, null, n)` return the maximum key when no
+  key fits above `a`. Before, they threw. The keys of `generateNKeysBetween` stop increasing once
+  they reach it. Elements with equal keys are ordered by id.
+- An arrow bound to an element that cannot be bound, such as a stroke or a frame, drops that binding
+  when the element moves. The arrow end stays where it was.
+- Undo and redo of large additions and deletions are faster: redoing the deletion of 500 elements on
+  a 5,000-element board went from about 880 ms to about 17 ms in a local benchmark.
+
+**Fixed**
+
+- Undoing "Add layer" left the board on a layer that no longer existed. New elements went to that
+  layer, and the saved board did not open again. The board now switches to an existing layer, and
+  boards already saved in that state open with all their elements.
+- Undo and redo in a shared board could throw, apply half of a step and stop recording later
+  changes, for example after someone labelled a shape you had added. A step now applies whole or
+  changes nothing, and recording continues.
+- Undoing a deletion brings the element back even when someone has since deleted the frame or shape
+  it was in. It comes back outside any frame.
+- Exactly horizontal or vertical arrows, strokes and lines inside a frame could not be clicked or
+  erased, and lines were missing from SVG and PNG exports.
+- An element with the maximum order key made every later add on its layer throw.
+- Moving a stroke that an arrow was bound to threw an error.
+
+### UI 0.7.0 — saved libraries are never overwritten unread
+
+**Breaking**
+
+- `library.set(items)` merges with what other tabs changed since the last read. Before, it replaced
+  the stored list. An unchanged item that another tab removed is dropped, an unchanged item that
+  another tab changed takes its version, and items other tabs added are kept, so `set([])` may not
+  leave an empty list. An item whose `id` is already taken gets the id `<id>~2`, `<id>~3` and so on.
+  Fix: read `library.items`, or the list a subscriber gets, after `set`, and do not reuse the list
+  you passed. With one tab and unique ids nothing changes.
+
+**Added**
+
+- `createLocalLibrary` takes `onError(error, reason)`, where `reason` is a `LocalLibraryErrorReason`:
+  `newer-version`, `unreadable`, `read-failed` or `write-failed`. It is called once per reason until
+  the next successful save. The first read reports before `createLocalLibrary` returns, so do not
+  use the returned library in that call.
+- While a library has a subscriber, it follows changes made in other tabs.
+
+**Fixed**
+
+- A library saved by a newer version read as empty and the next change overwrote it. It is now left
+  as it is, and changes stay in memory.
+- A damaged library, or one with items this app cannot read, was overwritten by the next change. The
+  old text is now copied to `<key>:unreadable` first. When that key already holds a different text,
+  nothing is saved until the app removes it; Field Notes never clears it.
+- One failed read of a library no longer leads to the stored list being replaced.
+- Two open tabs dropped the items added in the other one.
+
+### Sync 0.35.0 — restarts without a relay, layers after a long absence
+
+**Added**
+
+- `session` on the `capabilities` op: an optional string that changes each time a client starts or
+  reconnects. Older clients and relays ignore it.
+- `LayerLedger.swapLayerStoreId(id)`, used by `SyncClient` to remember the layer store id of the last
+  snapshot.
+
+**Changed**
+
+- A snapshot from another client no longer removes local elements it lacks. They are kept and sent
+  to the others, unless `resolveLocalOnly` discards them. Snapshots from the relay still remove them.
+- When a relay's layer store id did not change, the client drops removed layers also if the room is
+  completely empty. Before, it sent them back.
+
+**Fixed**
+
+- A client that stayed open but was offline for about as long as the relay keeps removals no longer
+  brings back a layer someone removed in the meantime. It drops the layer and tells the app through
+  `applyLayer`. Layers created while away are still sent, and when the relay has lost its layers in
+  the meantime, the client keeps its own and sends them again.
+- Without a relay, a client that stopped and started again with the same `clientId`, or a page that
+  reloaded with a stored one, never synced again. All open clients need this version: next to an
+  older one, a restarted client still does not sync.
+- With three or more clients and no relay, elements could disappear from a client that had just
+  joined.
+- Without a relay, a client that cleared its board before its first snapshot, then stopped and
+  started, ignored the board it received.
+
+Without a relay, an element deleted on a client while it is stopped comes back when it starts again.
+
+### Sync server 0.36.0 — layer limits and layers that survive a lost store
+
+**Breaking**
+
+- A room holds at most 1000 layers by default, counting removed layers until their removal expires. A
+  new layer past that is refused and the sender's copy is removed. Fix: set `maxLayersPerRoom` higher,
+  or to `Infinity` for the old behaviour.
+- Layer ops count against `opsPerSecond` and `opBurst`, one each. Fix for a host that set these very
+  low: raise them.
+- Layer removals expire after `tombstoneRetentionMs` (7 days by default) in `MemoryHubBackend`. They
+  used to stay forever. With a custom backend that has no layer methods, the hub still keeps them in
+  its own memory until the room is evicted or the relay restarts, and they count toward
+  `maxLayersPerRoom`.
+- The relay stores and forwards only the layer fields it knows (`id`, `name`, `visible`, `locked`,
+  `order`, `opacity`). Fix: keep other data about a layer in your own store.
+- `SyncHub.handleMessage` no longer rejects when `authorize`, `resolveAudience` or `authorizeLayer`
+  throws. Fix: listen for the `error` event in `onEvent`; `where` is the hook's name. `authorize` and
+  `authorizeLayer` are also no longer called with the hub as `this`.
+
+**Added**
+
+- `maxLayersPerRoom` on `createSyncServer` and `SyncHub`, and a `layer-quota` event (`connectionId`,
+  `room`, `count`) for each refused layer.
+- Optional `tombstoneRetentionMs` and `countLayerRecords(room)` on `HubBackend`. A custom backend that
+  expires layer removals, or wraps one that does, must expose `tombstoneRetentionMs`; otherwise a
+  returning client can bring a removed layer back. Without `countLayerRecords` the hub reads all layer
+  records for each new layer.
+- Optional `layerStoreId(room)` on `HubBackend`: a random id that changes when the room's layer
+  records are lost. The relay sends it to every member on the `snapshot` op. `MemoryHubBackend`
+  provides it. A custom backend that expires layer removals should provide it too, and a wrapper
+  should forward it.
+- `tombstoneRetentionMs: Infinity` on `createSyncServer` and `MemoryHubBackend` keeps removals forever.
+- The relay's capabilities frame carries `tombstoneRetentionMs` when the backend stores layers and
+  sets it to a finite value.
+
+**Changed**
+
+- `HubBackend.applyLayerRecord` may resolve to the newer stored record when it refuses a write.
+  Custom backends that resolve to nothing keep working, but they must still refuse older writes
+  atomically to be safe with several relays.
+
+**Fixed**
+
+- With several relays on one Redis, a layer change that arrived late could replace a newer one, so a
+  renamed or removed layer could come back after a reload.
+- One member could fill a room with layer data without reaching any limit.
+- A throwing `authorize`, `resolveAudience` or `authorizeLayer` now denies that one op: the sender
+  gets a correction, the rest of its batch goes through, and the relay emits an `error` event.
+  Before, the sender kept a change nobody else had, and the rest of its batch was dropped. A
+  rejected promise from an async `resolveAudience` could also stop the process.
+- Removing a layer the relay does not know is answered the same way as removing one hidden by
+  `canReadLayer`, so the answer no longer shows which ids exist.
+
+Upgrade browser clients to `@fieldnotes/sync` 0.35.0 before or together with the relay. An older
+client that returns after the relay dropped a removal still sends the layer again. A new client
+works with an older relay. The first time an upgraded client returns to an upgraded relay it keeps
+all its layers, so a layer removed during that one absence can come back.
+
+### Sync Redis 0.17.0 — layer races, expiry and unreadable records
+
+**Breaking**
+
+- The `@fieldnotes/sync-server` peer floor rises to `>=0.36.0 <1.0.0`. Fix: upgrade both together.
+- Layer removals expire after `tombstoneRetentionMs` (7 days by default). They used to stay forever.
+
+**Added**
+
+- `RedisHubBackend` provides `layerStoreId(room)`. It stores the id as one extra field in the room's
+  layers hash, also for a room without layers, and the hash follows `ttlSeconds` like the other room
+  keys. A script that reads the hash directly should skip fields whose value is not JSON. A Redis
+  restored from an older dump keeps its id, so clients cannot tell that it lacks layers written
+  after the dump.
+
+**Fixed**
+
+- A layer change that arrived late from another relay could replace a newer one. Now the newer
+  change stays.
+- A record in Redis that the relay could not read blocked clearing the room and any write to that
+  element. The same happened to a valid element whose text contained half of an emoji. Now
+  the room clears and writes to that element go through.
+
+Upgrade all relays that share a Redis together, `sync-server` and `sync-redis` both. An older relay
+can still overwrite a newer layer. Rooms already in Redis stay readable. Layer removals stored by
+older versions start their 7 days when a client next joins the room, so a room that already holds
+1000 or more layer records takes no new layers until they expire, unless `maxLayersPerRoom` is raised.
+
+### VTT 0.24.0 — fog undo, fog storage fixes and a grid plugin
+
+**Security**
+
+- Damaged fog settings in Redis showed players every element, although `seesUnderFog` was set. The
+  relay now withholds elements from everybody whom `seesUnderFog` does not exempt until the fog is
+  set up again. Until then players see an empty board.
+- A damaged fog tile in Redis showed players the elements it hid when the fog starts out revealed.
+  The relay now withholds every element in that case too.
+- A fog tile that Redis held under the wrong coordinate could replace the right one and show players
+  a hidden area.
+- Redo of a fog reveal showed cells that another game master had hidden in the meantime.
+
+**Breaking**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.117.0 <1.0.0`.
+- **Without a `filterOp`, every member receives the outline of each hide**, including a hide over fog
+  that was already hidden, which was not sent before. Fix: pass a `filterOp` (with `filterSnapshot`)
+  if players must not learn it.
+- Fog edits are undo steps on every viewport that uses `createFogPlugin`. Fix for a board that should
+  start with an empty history: edit the fog before you create the viewport, or call
+  `viewport.history.clear()` after the setup.
+- A `FogManager` created with `onCommand` keeps its fog edits out of the viewport's undo history. Fix:
+  leave `onCommand` out to get them there.
+- `FogManager.initialize` on a board without fog no longer produces a command. Fix: listen to
+  `manager.on('change', …)`.
+- Dragging a frame counts as movement for every tracked token inside it. Fix: call
+  `tracker.untrack(id)` for tokens that must not count.
+- `createHexGridTile`, `renderHexGridTiled` and the type `HexGridTile` are gone. Fix: use
+  `renderHexGrid`.
+- `FogManager.applyTilesDirect` and `FogManager.restoreHistoryState` are gone. Fix: use
+  `applyPatchDirect({ tiles })`, and `loadState(state)` with a new `definition.generation`.
+- `FogSyncControllerOptions.sessionSnapshot`, the type `FogSyncSessionSnapshot`,
+  `FogSyncController.isEnabled` and `FogSyncController.snapshotSession` (`@fieldnotes/vtt/sync`) are
+  gone. Fix: keep one
+  `createFogClientPlugin` for as long as the client id lives. It remembers edits made while
+  disconnected.
+- `FogLedger.getTile` and `FogLedger.applyMetaAuthoritative` (`@fieldnotes/vtt/server`) are gone. Fix: read tiles from
+  `snapshot()`.
+
+**Added**
+
+- `createGridPlugin()` builds the `GridController` of a viewport. Get it with
+  `viewport.getService(GridControllerKey)`. Its `onChange` listeners also hear about a grid that
+  changed through undo, a loaded board or another member. `new GridController({...})` still works.
+- Game master clients tell each other which fog cells they hid, in a new sync message of the kind
+  `vtt:fog-conceal`. `createFogClientPlugin` and `createFogServerPlugin` handle it. It carries a mask
+  of the hidden cells and no fog tiles.
+- `FogManager.on('command', listener)` receives each undoable fog edit.
+- `MovementTrackerHost` takes an optional `layerManager`. `Viewport` already has it; a custom host
+  passes it so that `startPlacement` refuses elements on a locked layer.
+- `FogBackendService` may have a `read(room)` method that answers `'unreadable'` when the relay cannot
+  tell from the stored fog what is hidden. The type is in `@fieldnotes/vtt/redis`. A backend without
+  `read` works as before, so it does not get the two damaged-fog fixes.
+
+**Changed**
+
+- The relay calls `authorize` for a `vtt:fog-conceal` message with a `fog-patch` that hides the named
+  cells and a `current` that shows them revealed. A member who may not hide fog cannot send it. The
+  relay also calls `filterOp` with such a patch, and a viewer receives the message only if `filterOp`
+  returns it unchanged.
+- Setting up fog on a board that has none is not an undo step, so one Ctrl+Z too many does not show
+  players the map. After `disable()` and a new `initialize()`, undo does not bring the old fog back.
+- After a reconnect in a room where another game master has changed the fog, undo and redo of your
+  earlier fog edits can hide cells but no longer show them, and undo of an earlier fog reset does
+  nothing.
+- `FogManager.setBounds` with the current bounds does nothing. Loading a board whose fog generation
+  was used before can give the fog a new generation id.
+- `GridControllerDeps.toolContext` and `defaultGridSize` were never read. They are optional and
+  deprecated. `GridController.add` without the `vtt:grid` element type throws before it removes the
+  old grid.
+- The CommonJS build of `@fieldnotes/vtt/server` no longer contains canvas drawing code.
+
+**Fixed**
+
+- A relay that loads vtt with `require` never stored fog in Redis. It kept the fog in memory without
+  an error, so a restart, or a relay that joined later, had none. Relays that use `import` were not
+  affected.
+- Loading a saved board during a session changed the fog for the game master only. Players now get
+  the loaded fog, also when the board was loaded while disconnected. A board loaded before the first
+  connection replaces the room's fog only if it holds a different fog generation; with the same
+  generation the room's fog wins, as before.
+- Ctrl+Z after a fog edit undid the edit before it and left the fog alone. Each fog gesture is now one
+  undo step. Undo and redo skip cells that someone else changed since, and an undo of a fog reset
+  does nothing once someone else has changed the fog.
+- A grid, area template or movement path with a tiny cell size or a huge radius froze the board, and
+  a fog definition with a tiny cell size could freeze the relay. Grids are now drawn with at most
+  10,000 lines per axis or 1,000,000 hexes, and not at all past that. A movement path tints cells up
+  to 10,000 cell steps, and a hex template of more than 200 cells in radius is drawn as a plain shape.
+- A second finger or a cancelled touch during an area template drag placed the half-drawn template.
+  It now places nothing.
+- A teleported token left its bound arrows behind, and a teleported frame its contents. Both now move
+  along, in one undo step. A token on a locked layer can no longer be teleported.
+- A grid change that threw left its undo step open, so the next edit was undone together with it.
+
+Known limits: a reveal made at the same moment as another game master's hide, or a redo pressed while
+disconnected, can still show the cells. A hide made offline does not cover cells that someone revealed
+meanwhile, and a hide message lost with a dying connection is not sent again. Fog edited offline, undo included, replaces whole tiles (128 by 128 cells) on reconnect.
+Rooms that use the fog authority extension do not carry the conceal message, so there the redo behaves
+as before. Exporting a whole board that holds a template of an absurd size is still refused.
+
+Upgrade every relay that shares a Redis, then the game masters' clients. Players on a relay that still
+runs the old version can receive hidden elements. A host that wraps the Redis `FogBackendService` in an
+object of its own has to pass `read` on, or damaged fog still shows players hidden elements:
+
+```ts
+read: (room) => (inner.read ? inner.read(room) : inner.snapshot(room)),
+```
+
+Relays that load vtt with `require` and keep fog in Redis must all be restarted together, and then the
+game master sets the fog up again. Until that is done, `seesUnderFog` withholds nothing in those rooms.
+
+### React 0.23.1 — layer changes as one undo step
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.117.0 <1.0.0`.
+
+**Fixed**
+
+- `removeLayer` and `moveElement` from the `useLayers` hook took one undo step per element. Each call is
+  now one step.
+
+### Vue 0.7.1 — layer changes as one undo step
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.117.0 <1.0.0`.
+
+**Fixed**
+
+- `removeLayer` and `moveElement` from the `useLayers` composable took one undo step per element. Each call is
+  now one step.
+
+### Svelte 0.7.1 — layer changes as one undo step
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.117.0 <1.0.0`.
+
+**Fixed**
+
+- `removeLayer` and `moveElement` from the `useLayers` helper took one undo step per element. Each call is
+  now one step.
+
+### Angular 0.7.1 — layer changes as one undo step
+
+**Changed**
+
+- The `@fieldnotes/core` peer floor rises to `>=0.117.0 <1.0.0`.
+
+**Fixed**
+
+- `removeLayer` and `moveElement` from the `injectLayers` helper took one undo step per element. Each call is
+  now one step.
+
 ### Sync 0.34.1 — edits made while disconnected
 
 **Fixed**

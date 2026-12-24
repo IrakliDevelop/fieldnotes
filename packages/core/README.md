@@ -459,7 +459,7 @@ layerManager.setLayerVisible(background.id, false); // hide
 layerManager.setLayerLocked(background.id, true); // prevent selection/editing
 
 // Move elements between layers
-layerManager.moveElementToLayer(elementId, notes.id);
+viewport.moveElementToLayer(elementId, notes.id); // one undo step
 
 // Reorder layers
 layerManager.reorderLayer(tokens.id, 5); // higher order = renders on top
