@@ -3,7 +3,7 @@
 Turns Mermaid flowchart and sequence diagram text into editable shapes, frames, notes and arrows
 on a [Field Notes](https://github.com/IrakliDevelop/fieldnotes) board.
 
-Requires `@fieldnotes/core >=0.116.2 <1.0.0`. No runtime dependencies.
+Requires `@fieldnotes/core >=0.118.0 <1.0.0`. No runtime dependencies.
 
 ## Importing a diagram
 

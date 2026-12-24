@@ -38,10 +38,11 @@ Core:
 
 ## Upgrade order
 
-- `@fieldnotes/mermaid` needs the core version that ships this note, for `fixedSegments`. The release pull request sets its first version and raises its core peer floor from `>=0.116.2` to that version, in `package.json` and in its README. The first publish of the package needs `--access public`.
+- `@fieldnotes/mermaid` needs `fixedSegments`, which core 0.117.0 does not have. Its core peer floor is `>=0.118.0`, the next core minor. If the release gives core another version, change the floor in `packages/mermaid/package.json` and its README.
+- The release pull request sets the package's first version, 0.1.0. Publish core first, then `@fieldnotes/mermaid` with `--access public`.
 
 ## Docs
 
 - `README.md`, `docs/agents/architecture.md` and `docs/wiki/packages/README.md` already list the package. Add it to the website's package list once it is on npm.
 - `website/content/docs/`, where `createElements` is described: `ArrowSkeleton.fixedSegments` lists up to 16 `{ axis, value }` entries, which hold segments of an elbow arrow at an x or y.
-- `website/content/roadmap.md`, Built: Import Mermaid flowcharts and sequence diagrams as editable shapes and arrows.
+- `website/content/roadmap.md`, Built: Import Mermaid flowcharts and sequence diagrams as editable shapes and arrows. Remove "Importing Mermaid diagrams." from Next, which `website/src/lib/roadmap.test.ts` and `website/e2e/pages.e2e.ts` also hold.

@@ -49,7 +49,7 @@
     "fieldnotes"
   ],
   "peerDependencies": {
-    "@fieldnotes/core": ">=0.116.2 <1.0.0"
+    "@fieldnotes/core": ">=0.118.0 <1.0.0"
   },
   "devDependencies": {
     "@fieldnotes/core": "workspace:*",
