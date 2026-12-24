@@ -285,6 +285,20 @@ describe('parseSequence rejections', () => {
 });
 
 describe('parseSequence limits', () => {
+  it('says a long line is too long without repeating its number', () => {
+    expect(rejection(`sequenceDiagram\n${'A'.repeat(2_001)}`)).toMatchObject({
+      message: 'The line is longer than 2000 characters; split it.',
+      line: 2,
+      column: 2_001,
+    });
+  });
+
+  it('names what the row limit counts', () => {
+    expect(rejection(`sequenceDiagram\n${'A->>B: x\n'.repeat(501)}`).message).toBe(
+      'The diagram has more than 500 messages, notes, blocks and block sections (else, and, option) together; split it.',
+    );
+  });
+
   const people = (n: number) => Array.from({ length: n }, (_, i) => `participant P${i}`).join('\n');
 
   it.each([

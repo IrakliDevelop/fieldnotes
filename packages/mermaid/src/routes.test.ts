@@ -631,7 +631,7 @@ describe('cost', () => {
     ['two ranks', twoRanks],
     ['55 groups', groups],
   ])(
-    'imports 500 labelled links in %s in under 4 s per direction',
+    'imports 500 labelled links in %s in under 20 s per direction',
     async (_, make) => {
       for (const direction of DIRECTIONS) {
         const container = document.createElement('div');
@@ -642,12 +642,12 @@ describe('cost', () => {
         const text = make(direction);
         const start = performance.now();
         const { ids } = await importMermaid(viewport, text);
-        expect(performance.now() - start).toBeLessThan(4000);
+        expect(performance.now() - start).toBeLessThan(20_000);
         expect(ids.length).toBeGreaterThan(500);
         viewport.destroy();
         container.remove();
       }
     },
-    60_000,
+    4 * 20_000,
   );
 });

@@ -84,8 +84,9 @@ export function openMermaidDialog(
         const { w, h } = viewport.getCanvasSize();
         if (box) viewport.camera.fitToContent(box, w, h);
         dialog.close();
+        const lines = new Set(ignored.map((notice) => notice.line)).size;
         const notes = [
-          ...(ignored.length ? [`${count(ignored.length, 'line', 'lines')} ignored`] : []),
+          ...(lines ? [`${count(lines, 'line', 'lines')} ignored`] : []),
           ...(approximated.length
             ? [`${count(approximated.length, 'part', 'parts')} drawn differently`]
             : []),
@@ -96,7 +97,7 @@ export function openMermaidDialog(
         showError(
           cause instanceof MermaidError
             ? `Line ${cause.line}, column ${cause.column}: ${cause.message}`
-            : `The diagram could not be drawn: ${String(cause)}`,
+            : `The diagram could not be drawn: ${cause instanceof Error ? cause.message : String(cause)}`,
         );
       },
     );

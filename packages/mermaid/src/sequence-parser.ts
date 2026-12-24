@@ -254,7 +254,7 @@ function count(c: Cursor, st: State, start: number, found: string): void {
   if (st.count++ < MAX_EDGES) return;
   fail(
     c,
-    `The diagram has more than ${MAX_EDGES} messages, notes and blocks; split it.`,
+    `The diagram has more than ${MAX_EDGES} messages, notes, blocks and block sections (else, and, option) together; split it.`,
     found,
     start,
   );

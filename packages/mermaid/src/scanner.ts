@@ -308,7 +308,7 @@ export function readHeader(text: string): MermaidHeader {
   const lines = text.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
   lines.forEach((line, index) => {
     if (line.length <= MAX_LINE_LENGTH) return;
-    const message = `Line ${index + 1} is longer than ${MAX_LINE_LENGTH} characters; split it.`;
+    const message = `The line is longer than ${MAX_LINE_LENGTH} characters; split it.`;
     failAt(index + 1, MAX_LINE_LENGTH + 1, message, charAt(line, MAX_LINE_LENGTH));
   });
   const ignored: MermaidNotice[] = [];

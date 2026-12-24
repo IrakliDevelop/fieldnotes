@@ -71,6 +71,27 @@ test('imports a sequence diagram as one group and undoes it in one step', async 
   await expect.poll(() => elementCount(page)).toBe(0);
 });
 
+test('counts ignored lines, not the notices on them', async ({ page }) => {
+  await gotoBlank(page);
+  const dialog = await openDialog(page);
+  await dialog.getByLabel('Mermaid text').fill('flowchart TD\nA:::c --> B:::c');
+  await dialog.getByRole('button', { name: 'Import' }).click();
+  await expect(page.locator('[data-chrome="toast"]')).toHaveText(
+    'Diagram imported. 1 line ignored.',
+  );
+});
+
+test('shows a failure that is not in the text by its message alone', async ({ page }) => {
+  await gotoBlank(page);
+  const dialog = await openDialog(page);
+  await page.evaluate(() => {
+    window.__playground.viewport.createElements = () => Promise.reject(new Error('boom'));
+  });
+  await dialog.getByLabel('Mermaid text').fill('flowchart TD\nA --> B');
+  await dialog.getByRole('button', { name: 'Import' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('The diagram could not be drawn: boom');
+});
+
 test('Escape closes the dialog and returns focus to the menu button', async ({ page }) => {
   await gotoBlank(page);
   const dialog = await openDialog(page);
