@@ -301,6 +301,16 @@ The panel announces inserts, adds, removes and imports through `viewport.announc
 never been written, and `registry` goes to `parseLibrary` when the list is read. A full or blocked
 store keeps the list in memory.
 
+A stored list from a newer version is never overwritten: the library starts empty and changes stay
+in memory. A damaged list, or one with items `parseLibrary` drops, is copied to `<key>:unreadable`
+before the first save. When that key already holds a different text, nothing is saved until your app
+removes it. Pass `onError(error, reason)` to tell the user; the reasons are `newer-version`,
+`unreadable`, `read-failed` and `write-failed`. Images with a `blob:` source are not kept across a
+reload.
+
+Changes from other tabs are merged by item id, so read the list a subscriber gets after `set` and do
+not reuse the one you passed.
+
 ```ts
 import { createLocalLibrary, mountEditor } from '@fieldnotes/ui';
 

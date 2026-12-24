@@ -26,7 +26,7 @@ template fill with `setOptions`.
 pnpm add @fieldnotes/vtt @fieldnotes/core
 ```
 
-Requires `@fieldnotes/core` `>=0.115.0 <1.0.0` (peer dependency).
+Requires `@fieldnotes/core` `>=0.117.0 <1.0.0` (peer dependency).
 
 ## Register element types
 
@@ -61,6 +61,9 @@ const viewport = new Viewport(container, { plugins: [fogPlugin] });
 const fogTool = new FogTool(fogManager, { operation: 'reveal' });
 viewport.toolManager.register(fogTool);
 ```
+
+Fog edits join the viewport's undo history, one step per gesture. Setting up fog on a board that has
+none is not a step. Undo skips cells that another person changed since.
 
 ### Fog sync
 
@@ -101,6 +104,11 @@ or the join snapshot would bypass the redaction.
 A hub older than 0.32.0 never calls `filterOp`, so it sends live fog ops to every viewer
 unfiltered.
 
+When a game master hides cells, the other clients also get a message with a mask of those cells, so
+that their redo does not show them again. The relay asks `authorize` and `filterOp` about it as a
+`fog-patch` that hides the cells, and a viewer gets it only if `filterOp` returns the patch unchanged.
+Without `filterOp`, every member receives the outline of each hide.
+
 Without `seesUnderFog`, fog is a display aid: every client in the room receives the elements under
 it. Pass `seesUnderFog(viewer, element)` and the relay stops sending an element that is fully under
 fog to a viewer, unless the hook returns `true` for that viewer and element. The option withholds
@@ -136,13 +144,22 @@ presence audience takes effect only when the hub also has `canRead`, so pass bot
 drag of a hidden token from players.
 `isCoveredByFog(snapshot, bounds)` from `@fieldnotes/vtt/server` is the coverage check on its own.
 
+When the fog stored in Redis is damaged, the relay cannot tell what it hides. With `seesUnderFog` it
+then sends no elements to the viewers the hook does not exempt, until the fog is set up again. A
+backend that wraps the one from `createFogBackendPlugin()` has to pass its `read` method on to get
+this:
+
+```typescript
+read: (room) => (inner.read ? inner.read(room) : inner.snapshot(room)),
+```
+
 ### Managed authority fog
 
 Managed authority rooms opt in with `createFogAuthorityClientExtension()` from
 `@fieldnotes/vtt/sync` and `createFogAuthorityServerExtension()` from
 `@fieldnotes/vtt/server`. These adapters require the managed-authority APIs shipped by
 `@fieldnotes/sync` and `@fieldnotes/sync-server` 0.26.0. The package peer ranges are
-`@fieldnotes/core` `>=0.115.0 <1.0.0`, `@fieldnotes/sync` `>=0.28.0 <1.0.0`,
+`@fieldnotes/core` `>=0.117.0 <1.0.0`, `@fieldnotes/sync` `>=0.28.0 <1.0.0`,
 `@fieldnotes/sync-server` `>=0.33.0 <1.0.0`, and `@fieldnotes/sync-redis` `>=0.14.0 <1.0.0`;
 the three sync peers are optional. The exact checkpoint requirement is `fog/fog/1`, and the
 server owns `fog-meta` and `fog-patch` only when the factory is installed.
@@ -180,6 +197,9 @@ viewport.toolManager.register(measure);
 `MovementTracker` counts how far tracked tokens are dragged with the select tool and stores the
 feet spent in a synced `vtt:movement` record, one per token (`registerVttElementTypes()` registers
 the type). A record from another epoch counts as empty, so a new turn id starts a new count.
+
+Dragging a frame counts for the tracked tokens inside it, once each. Teleporting or nudging a frame
+does not.
 
 ```typescript
 import {
@@ -263,8 +283,18 @@ createSyncServer({
 Grid snapping, constraint services, and distance metrics supporting square, hex, and custom grids.
 
 ```typescript
-import { GridController, GridConstraintService, pathDistanceCells } from '@fieldnotes/vtt';
+import { Viewport } from '@fieldnotes/core';
+import { createGridPlugin, GridControllerKey, registerVttElementTypes } from '@fieldnotes/vtt';
+
+registerVttElementTypes();
+const viewport = new Viewport(container, { plugins: [createGridPlugin()] });
+const grid = viewport.getService(GridControllerKey);
+grid?.add({ gridType: 'square', cellSize: 40 });
 ```
+
+`grid.onChange(listener)` also reports a grid that changed through undo, a loaded board or another
+member. `GridController`, `GridConstraintService` and `pathDistanceCells` are exported for use without
+the plugin.
 
 ## Template
 

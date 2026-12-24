@@ -15,6 +15,10 @@ other. The same `SyncTransport` interface can be backed by WebSocket, WebRTC, or
 The transport is SSR-safe (degrades to a no-op when no `BroadcastChannel` is available) and accepts an
 injectable `BroadcastChannel` factory for testing.
 
+A tab that closes or reloads can come back with the same `clientId`. An element deleted on a client
+while it is stopped comes back when it starts again. A deletion can also come back if every client
+that knew about it has reloaded.
+
 ## Install
 
 ```bash
@@ -48,6 +52,9 @@ referenced by an `https:` URL.
 elementEnvelope: true, elementHierarchy: 1 }` when a transport starts. The hierarchy marker is
 required. There is no protocol-2 fallback or wire translation.
 
+Each start sends a new `session` value next to the capabilities. Other clients answer each client and
+session once, so a restarted client with the same `clientId` is answered again.
+
 All durable outbound operations are held until matching capabilities complete negotiation, and again
 from the moment the transport reports a close until the hub admits the client on the next connection.
 Element ops are held per element, newest state only. Other ops, except `clear` and
@@ -69,8 +76,9 @@ boundary adds required hierarchy capabilities. Every element carries its `index`
 `SyncClient` applies an incoming upsert or remove only when it is newer than the local element or
 tombstone (`isNewerVersion`: higher version; on a tie, the editor that sorts later). This holds both
 through a hub and peer to peer over `BroadcastChannel`. Removes carry a version and editor, clears
-and snapshots carry tombstones, so a late upsert or a reconnecting peer no longer resurrects a
-deleted element. Hub corrections (`from: 'hub'`) still apply as sent.
+and snapshots carry tombstones, so a late upsert does not bring a deleted element back, and with a
+relay neither does a reconnecting client. Without one, see the limits under
+[BroadcastChannel](#zero-infra-proof-broadcastchannel). Hub corrections (`from: 'hub'`) still apply as sent.
 
 Protocol 1 and 2 peers cannot share a room with protocol-3 clients; upgrade every client and hub
 together. When a hub or peer advertises a missing or old hierarchy capability, `SyncClient` stops

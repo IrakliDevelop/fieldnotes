@@ -50,18 +50,19 @@ Set `clientAddress` only behind a proxy you control that overwrites the header, 
 
 All of these are per connection unless the table says otherwise. The [sync-server README](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/sync-server/README.md#resource-limits) lists every default.
 
-| Option                                          | Default                                                   | Over the limit                                            |
-| ----------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------- |
-| `maxMessageBytes`                               | 1 MiB                                                     | closes with 1009                                          |
-| `messagesPerSecond`, `messageBurst`             | 120, 240                                                  | closes with 4408                                          |
-| `bytesPerSecond`, `byteBurst`                   | 4 MiB, 8 MiB                                              | closes with 4408                                          |
-| `opsPerSecond`, `opBurst`                       | 2000, 4000 element ops                                    | closes with 4408                                          |
-| `snapshotsPerSecond`, `snapshotBurst`           | 2, 30 snapshot requests and clears                        | closes with 4408                                          |
-| `maxPendingAuthMessages`, `maxPendingAuthBytes` | 100, 2 MiB held while `authenticate` runs                 | closes with 4408                                          |
-| `maxConnectionsPerIp`                           | 64 per address                                            | the new socket closes with 4429                           |
-| `maxConnectionsPerRoom`                         | 256 per room, sockets waiting for `authenticate` included | the new socket closes with 4429                           |
-| `maxBufferedBytes`                              | 16 MiB of unsent data                                     | closes with 1013 `slow consumer`                          |
-| `maxElementsPerRoom`                            | off                                                       | the create is refused and the sender's board is corrected |
+| Option                                          | Default                                                   | Over the limit                                               |
+| ----------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
+| `maxMessageBytes`                               | 1 MiB                                                     | closes with 1009                                             |
+| `messagesPerSecond`, `messageBurst`             | 120, 240                                                  | closes with 4408                                             |
+| `bytesPerSecond`, `byteBurst`                   | 4 MiB, 8 MiB                                              | closes with 4408                                             |
+| `opsPerSecond`, `opBurst`                       | 2000, 4000 element and layer ops                          | closes with 4408                                             |
+| `snapshotsPerSecond`, `snapshotBurst`           | 2, 30 snapshot requests and clears                        | closes with 4408                                             |
+| `maxPendingAuthMessages`, `maxPendingAuthBytes` | 100, 2 MiB held while `authenticate` runs                 | closes with 4408                                             |
+| `maxConnectionsPerIp`                           | 64 per address                                            | the new socket closes with 4429                              |
+| `maxConnectionsPerRoom`                         | 256 per room, sockets waiting for `authenticate` included | the new socket closes with 4429                              |
+| `maxBufferedBytes`                              | 16 MiB of unsent data                                     | closes with 1013 `slow consumer`                             |
+| `maxElementsPerRoom`                            | off                                                       | the create is refused and the sender's board is corrected    |
+| `maxLayersPerRoom`                              | 1000, removed layers included                             | the new layer is refused and the sender's board is corrected |
 
 `maxBufferedBytes` closes a connection whose unsent data is over the limit when the relay next sends to it. It checks the data already waiting, so one frame of any size still goes out. A snapshot of 10,000 elements measured 3,792,596 bytes (about 3.6 MiB) in the [backpressure test](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/sync-server/src/backpressure.e2e.test.ts). The relay ends the socket right after the close frame, so the client usually sees code 1006, and `WebSocketTransport` reconnects. With [`framePolicy`](https://github.com/IrakliDevelop/fieldnotes/blob/master/packages/sync-server/README.md#per-frame-policy) (which `authority` needs), the frame budget bounds each connection instead: 64 frames or 4 MiB per connection and 256 frames or 16 MiB per room.
 
