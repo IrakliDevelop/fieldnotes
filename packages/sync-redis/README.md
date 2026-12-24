@@ -121,8 +121,9 @@ Every element or layer write, every room snapshot (each join) and every fog writ
 `ttlSeconds` is deleted, so pick a value well above the longest pause between sessions. The client
 needs `expire(key, seconds)`; node-redis v4 has it.
 
-`tombstoneRetentionMs` also applies to removed layers. The room's layers hash also holds a layer
-store id, so it exists for a room without layers once someone has joined.
+Removed layers expire after `tombstoneRetentionMs` too. The room's layers hash holds one more field,
+the layer store id, whose value is not JSON; a script that reads the hash directly should skip it.
+Because of that field the hash exists for a room without layers once someone has joined.
 
 ## Single vs. multiple relay instances
 

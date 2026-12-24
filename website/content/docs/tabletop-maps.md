@@ -26,7 +26,7 @@ npm install @fieldnotes/core @fieldnotes/vtt
 
 ::code{example="tabletop-maps" region="grid"}
 
-`createGridPlugin()` keeps one grid on the board, and `getService(GridControllerKey)` returns its controller. `add` replaces any grid already there, `update` changes its type or cell size, and `remove` takes it away, each as one undo step. While a grid is on the board, the measure and template tools snap to it.
+`createGridPlugin()` keeps one grid on the board, and `getService(GridControllerKey)` returns its controller. `add` replaces any grid already there, `update` changes its type or cell size, and `remove` takes it away, each as one undo step. With `viewport.setSnapToGrid(true)`, the measure and template tools snap to it.
 
 ## Paint the fog
 

@@ -280,7 +280,7 @@ createSyncServer({
 
 ## Grid
 
-Grid snapping, constraint services, and distance metrics supporting square, hex, and custom grids.
+Square and hex grids, with snapping and distances in cells.
 
 ```typescript
 import { Viewport } from '@fieldnotes/core';

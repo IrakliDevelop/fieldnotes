@@ -123,7 +123,7 @@ The optional layer members:
   older writes atomically to be safe with several relays.
 - `tombstoneRetentionMs`: expose it when the backend expires layer removals, or wraps one that does.
   Without it, a returning client can bring a removed layer back.
-- `layerStoreId(room)`: return a random id that changes when the room's layer records are lost, for
+- `layerStoreId(room)`: return a random id of 1 to 128 characters that changes when the room's layer records are lost, for
   example after a restart of an in-memory store. A client that was away for a long time keeps its
   layers when the id changed. Every member sees the id. A wrapper should forward it.
 - `countLayerRecords(room)` serves [`maxLayersPerRoom`](#layer-quota). Without it the hub reads all
@@ -435,7 +435,7 @@ createSyncServer({ port: 8080, authenticate, healthPath: '/healthz' });
 ## Resource limits
 
 The reference server bounds work and memory per connection by default. Oversized WebSocket messages
-close with code `1009`; message-rate, byte-rate, element-op, snapshot and pending-auth queue
+close with code `1009`; message-rate, byte-rate, element and layer op, snapshot and pending-auth queue
 violations close with code `4408`; a socket over the per-address or per-room connection cap closes with `4429`; a
 connection that falls more than `maxBufferedBytes` behind closes with `1013`.
 Messages with excessive JSON nesting, and presence payloads over `maxPresenceBytes`, are dropped.
@@ -528,6 +528,7 @@ the sender gets a correction that removes it, and the server emits a `layer-quot
 existing layers still pass. Because removals count, a member who may create layers can use up the
 limit by creating and removing them, and new layers are then refused until those removals expire. Use
 `authorizeLayer` to decide who may create layers. Across several instances the limit is approximate.
+The value must be a positive safe integer or `Infinity`, which turns the limit off.
 
 ### Per-frame policy
 
@@ -1059,5 +1060,5 @@ pnpm --filter @fieldnotes/sync-server pack --pack-destination <directory>
 
 The `prepack` script rebuilds core, sync, then the server. Inspect each current archive's runtime
 files and type declarations. With owner approval, publish the coordinated releases in dependency
-order: core 0.100.0, sync 0.30.0, sync-server 0.30.0, then sync-redis 0.15.0. Packing verifies an
+order: core, sync, sync-server, then sync-redis. Packing verifies an
 archive locally; it does not publish or establish registry availability.

@@ -25,7 +25,7 @@ The library panel in `@fieldnotes/ui` shows [library items](/docs/creating-eleme
 - `seed` is the list used while the key has never been written. Once `set` runs, the stored list wins, including an empty one.
 - `registry` is passed to [`parseLibrary`](/docs/creating-elements/#library-files) when the list is read, so extension elements survive a reload. Pass `viewport.elementRegistry`.
 
-A stored list from a newer version is never overwritten: the library starts empty and changes stay in memory. A damaged list, or one with items `parseLibrary` drops, is copied to `<key>:unreadable` before the first save. When that key already holds a different text, nothing is saved until your app removes it. Pass `onError(error, reason)` to tell the user; the reasons are `newer-version`, `unreadable`, `read-failed` and `write-failed`. Images with a `blob:` source are not kept across a reload.
+A stored list from a newer version is never overwritten: the library starts empty and changes stay in memory. A damaged list, or one with items `parseLibrary` drops, is copied to `<key>:unreadable` before the first save. When that key already holds a different text, nothing is saved until your app removes it. Pass `onError(error, reason)` to tell the user; the reasons are `newer-version`, `unreadable`, `read-failed` and `write-failed`. It is called once per reason until the next successful save. The first read can call it before `createLocalLibrary` returns, so do not use the returned library inside it. Images with a `blob:` source are not kept across a reload.
 
 Changes from other tabs are merged by item id, so read the list a subscriber gets after `set` and do not reuse the one you passed.
 

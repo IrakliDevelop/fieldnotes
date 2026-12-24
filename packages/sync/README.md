@@ -15,7 +15,8 @@ other. The same `SyncTransport` interface can be backed by WebSocket, WebRTC, or
 The transport is SSR-safe (degrades to a no-op when no `BroadcastChannel` is available) and accepts an
 injectable `BroadcastChannel` factory for testing.
 
-A tab that closes or reloads can come back with the same `clientId`. An element deleted on a client
+From 0.35.0, a tab that closes or reloads can come back with the same `clientId`. Every open tab needs
+that version: next to an older one, a restarted client does not sync. An element deleted on a client
 while it is stopped comes back when it starts again. A deletion can also come back if every client
 that knew about it has reloaded.
 
@@ -25,7 +26,7 @@ that knew about it has reloaded.
 pnpm add @fieldnotes/sync @fieldnotes/core
 ```
 
-Requires `@fieldnotes/core` `>=0.100.0` (peer dependency).
+Requires `@fieldnotes/core` `>=0.116.0 <1.0.0` (peer dependency).
 
 Domain operations are installed through `ClientSyncPlugin`. A plugin may register codec-validated
 extension kinds and versioned snapshot state. For fog, install `createFogClientPlugin()` from

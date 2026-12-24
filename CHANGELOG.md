@@ -148,7 +148,8 @@ Without a relay, an element deleted on a client while it is stopped comes back w
   `room`, `count`) for each refused layer.
 - Optional `tombstoneRetentionMs` and `countLayerRecords(room)` on `HubBackend`. A custom backend that
   expires layer removals, or wraps one that does, must expose `tombstoneRetentionMs`; otherwise a
-  returning client can bring a removed layer back.
+  returning client can bring a removed layer back. Without `countLayerRecords` the hub reads all layer
+  records for each new layer.
 - Optional `layerStoreId(room)` on `HubBackend`: a random id that changes when the room's layer
   records are lost. The relay sends it to every member on the `snapshot` op. `MemoryHubBackend`
   provides it. A custom backend that expires layer removals should provide it too, and a wrapper
@@ -200,7 +201,8 @@ all its layers, so a layer removed during that one absence can come back.
 - A layer change that arrived late from another relay could replace a newer one. Now the newer
   change stays.
 - A record in Redis that the relay could not read blocked clearing the room and any write to that
-  element. The same happened to a valid element whose text contained half of an emoji.
+  element. The same happened to a valid element whose text contained half of an emoji. Now
+  the room clears and writes to that element go through.
 
 Upgrade all relays that share a Redis together, `sync-server` and `sync-redis` both. An older relay
 can still overwrite a newer layer. Rooms already in Redis stay readable. Layer removals stored by
@@ -223,6 +225,9 @@ older versions start their 7 days when a client next joins the room, so a room t
 **Breaking**
 
 - The `@fieldnotes/core` peer floor rises to `>=0.117.0 <1.0.0`.
+- **Without a `filterOp`, every member receives the outline of each hide**, including a hide over fog
+  that was already hidden, which was not sent before. Fix: pass a `filterOp` (with `filterSnapshot`)
+  if players must not learn it.
 - Fog edits are undo steps on every viewport that uses `createFogPlugin`. Fix for a board that should
   start with an empty history: edit the fog before you create the viewport, or call
   `viewport.history.clear()` after the setup.
@@ -237,10 +242,11 @@ older versions start their 7 days when a client next joins the room, so a room t
 - `FogManager.applyTilesDirect` and `FogManager.restoreHistoryState` are gone. Fix: use
   `applyPatchDirect({ tiles })`, and `loadState(state)` with a new `definition.generation`.
 - `FogSyncControllerOptions.sessionSnapshot`, the type `FogSyncSessionSnapshot`,
-  `FogSyncController.isEnabled` and `FogSyncController.snapshotSession` are gone. Fix: keep one
+  `FogSyncController.isEnabled` and `FogSyncController.snapshotSession` (`@fieldnotes/vtt/sync`) are
+  gone. Fix: keep one
   `createFogClientPlugin` for as long as the client id lives. It remembers edits made while
   disconnected.
-- `FogLedger.getTile` and `FogLedger.applyMetaAuthoritative` are gone. Fix: read tiles from
+- `FogLedger.getTile` and `FogLedger.applyMetaAuthoritative` (`@fieldnotes/vtt/server`) are gone. Fix: read tiles from
   `snapshot()`.
 
 **Added**
@@ -255,18 +261,20 @@ older versions start their 7 days when a client next joins the room, so a room t
 - `MovementTrackerHost` takes an optional `layerManager`. `Viewport` already has it; a custom host
   passes it so that `startPlacement` refuses elements on a locked layer.
 - `FogBackendService` may have a `read(room)` method that answers `'unreadable'` when the relay cannot
-  tell from the stored fog what is hidden.
+  tell from the stored fog what is hidden. The type is in `@fieldnotes/vtt/redis`. A backend without
+  `read` works as before, so it does not get the two damaged-fog fixes.
 
 **Changed**
 
 - The relay calls `authorize` for a `vtt:fog-conceal` message with a `fog-patch` that hides the named
-  cells, and `filterOp` with the same patch. A viewer receives the message only if `filterOp` returns
-  the patch unchanged. Without a `filterOp`, every member receives the outline of each hide,
-  including a hide over fog that was already hidden, which was not sent before.
+  cells and a `current` that shows them revealed. A member who may not hide fog cannot send it. The
+  relay also calls `filterOp` with such a patch, and a viewer receives the message only if `filterOp`
+  returns it unchanged.
 - Setting up fog on a board that has none is not an undo step, so one Ctrl+Z too many does not show
   players the map. After `disable()` and a new `initialize()`, undo does not bring the old fog back.
 - After a reconnect in a room where another game master has changed the fog, undo and redo of your
-  earlier fog edits can hide cells but no longer show them.
+  earlier fog edits can hide cells but no longer show them, and undo of an earlier fog reset does
+  nothing.
 - `FogManager.setBounds` with the current bounds does nothing. Loading a board whose fog generation
   was used before can give the fog a new generation id.
 - `GridControllerDeps.toolContext` and `defaultGridSize` were never read. They are optional and
@@ -280,9 +288,12 @@ older versions start their 7 days when a client next joins the room, so a room t
   an error, so a restart, or a relay that joined later, had none. Relays that use `import` were not
   affected.
 - Loading a saved board during a session changed the fog for the game master only. Players now get
-  the loaded fog, also when the board was loaded while disconnected.
+  the loaded fog, also when the board was loaded while disconnected. A board loaded before the first
+  connection replaces the room's fog only if it holds a different fog generation; with the same
+  generation the room's fog wins, as before.
 - Ctrl+Z after a fog edit undid the edit before it and left the fog alone. Each fog gesture is now one
-  undo step. Undo and redo skip cells that someone else changed since.
+  undo step. Undo and redo skip cells that someone else changed since, and an undo of a fog reset
+  does nothing once someone else has changed the fog.
 - A grid, area template or movement path with a tiny cell size or a huge radius froze the board, and
   a fog definition with a tiny cell size could freeze the relay. Grids are now drawn with at most
   10,000 lines per axis or 1,000,000 hexes, and not at all past that. A movement path tints cells up
@@ -295,9 +306,9 @@ older versions start their 7 days when a client next joins the room, so a room t
 
 Known limits: a reveal made at the same moment as another game master's hide, or a redo pressed while
 disconnected, can still show the cells. A hide made offline does not cover cells that someone revealed
-meanwhile. Fog edited offline, undo included, replaces whole tiles (128 by 128 cells) on reconnect.
+meanwhile, and a hide message lost with a dying connection is not sent again. Fog edited offline, undo included, replaces whole tiles (128 by 128 cells) on reconnect.
 Rooms that use the fog authority extension do not carry the conceal message, so there the redo behaves
-as before.
+as before. Exporting a whole board that holds a template of an absurd size is still refused.
 
 Upgrade every relay that shares a Redis, then the game masters' clients. Players on a relay that still
 runs the old version can receive hidden elements. A host that wraps the Redis `FogBackendService` in an

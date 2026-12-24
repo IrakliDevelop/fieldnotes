@@ -77,42 +77,47 @@ describe('parseRoadmap', () => {
     expect(shortcuts).toBeGreaterThanOrEqual(0);
     expect(camera).toBeLessThan(frames);
     expect(frames).toBeLessThan(shortcuts);
-    expect(roadmap.built.at(-1)).toBe(
+    expect(roadmap.built.slice(-3)).toEqual([
+      'Undo in shared boards applies a whole step or nothing, and boards saved on a missing layer open again',
+      'Saved libraries survive a newer version, damaged data and two open tabs',
+      "Fog edits can be undone, loading a board updates everyone's fog, teleported tokens and frames take their arrows and contents along, and dragging a frame counts movement for the tokens inside",
+    ]);
+    expect(roadmap.built.at(-4)).toBe(
       'A library panel in @fieldnotes/ui: drag or tap saved items onto the board, add the selection as an item, and import Field Notes and Excalidraw libraries',
     );
-    expect(roadmap.built.at(-2)).toBe(
+    expect(roadmap.built.at(-5)).toBe(
       'Translations: strings tables for the board and the editor interface that switch language while the board is open, and a board and editor interface that lay out right to left',
     );
-    expect(roadmap.built.at(-3)).toBe(
+    expect(roadmap.built.at(-6)).toBe(
       'Keyboard navigation of the board, announcements for screen readers, reduced motion, focus rings and image alt text',
     );
-    expect(roadmap.built.at(-4)).toBe(
+    expect(roadmap.built.at(-7)).toBe(
       'Lasso selection, flipping the selection, setting the selection from code in every binding, a plain wheel that pans (Ctrl or ⌘ and the wheel zooms), and boards that stay sharp when the pixel density changes',
     );
-    expect(roadmap.built.at(-5)).toBe(
+    expect(roadmap.built.at(-8)).toBe(
       'A ready-made editor interface in @fieldnotes/ui: toolbar, zoom bar, theme switch, format panel and layers panel, with components for React, Vue, Svelte and Angular',
     );
-    expect(roadmap.built.at(-6)).toBe(
+    expect(roadmap.built.at(-9)).toBe(
       'Sync server limits for connections that stop reading and for elements per room, plus events, a health check, a deployment guide and a Dockerfile',
     );
-    expect(roadmap.built.at(-7)).toBe(
+    expect(roadmap.built.at(-10)).toBe(
       'A render loop that skips the pass over every element when nothing was added, removed or reordered, and hides off-screen sticky notes, text and HTML elements once instead of every frame',
     );
-    expect(roadmap.built.at(-8)).toBe(
+    expect(roadmap.built.at(-11)).toBe(
       'Light, dark and system board themes with colour tokens, element colours adapted on the dark board, and exports that follow them',
     );
-    expect(roadmap.built.at(-9)).toBe(
+    expect(roadmap.built.at(-12)).toBe(
       'PDF export with one page per frame or one for the board, keeping element links, and SVG export with selectable text and embedded fonts',
     );
-    expect(roadmap.built.at(-10)).toBe(
+    expect(roadmap.built.at(-13)).toBe(
       'PNG and SVG exports that reopen as the board they came from',
     );
-    expect(roadmap.built.at(-11)).toBe(
+    expect(roadmap.built.at(-14)).toBe(
       'Links on elements that open from a badge or with ⌘/Ctrl+click',
     );
     const elbow = roadmap.built.indexOf('Elbow arrows that route around shapes');
     expect(elbow).toBeGreaterThanOrEqual(0);
-    expect(elbow).toBeLessThan(roadmap.built.length - 12);
+    expect(elbow).toBeLessThan(roadmap.built.length - 15);
     expect(roadmap.built).toContain('React bindings: a canvas component and hooks');
     expect(roadmap.built.indexOf('React bindings: a canvas component and hooks')).toBeLessThan(
       roadmap.built.indexOf(
@@ -120,10 +125,7 @@ describe('parseRoadmap', () => {
       ),
     );
     expect(roadmap.built).toHaveLength(new Set(roadmap.built).size);
-    expect(roadmap.next).toEqual([
-      "I'm fixing bugs that lose work: edits made while offline, undo after you add a layer or someone else changes the board, and saved boards that can't be read back.",
-      'After that, importing Mermaid diagrams.',
-    ]);
+    expect(roadmap.next).toEqual(['Importing Mermaid diagrams.']);
     expect(roadmap.notBuilt).toEqual([
       'Animated effects for tabletop tokens, starting with a teleport effect',
     ]);

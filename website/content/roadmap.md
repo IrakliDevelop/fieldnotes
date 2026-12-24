@@ -50,7 +50,7 @@
 - A library panel in @fieldnotes/ui: drag or tap saved items onto the board, add the selection as an item, and import Field Notes and Excalidraw libraries
 - Undo in shared boards applies a whole step or nothing, and boards saved on a missing layer open again
 - Saved libraries survive a newer version, damaged data and two open tabs
-- Fog edits can be undone, loading a board updates everyone's fog, and teleports and frame drags carry tokens, arrows and movement along
+- Fog edits can be undone, loading a board updates everyone's fog, teleported tokens and frames take their arrows and contents along, and dragging a frame counts movement for the tokens inside
 
 ## Next
 
