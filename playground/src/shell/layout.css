@@ -517,3 +517,78 @@ body {
     transition: none !important;
   }
 }
+
+.mermaid-dialog {
+  width: min(560px, calc(100vw - 2 * var(--gap)));
+  padding: 16px;
+  border: 1px solid var(--island-border);
+  border-radius: var(--radius);
+  background: var(--island);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+
+.mermaid-dialog::backdrop {
+  background: rgb(0 0 0 / 20%);
+}
+
+.mermaid-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mermaid-dialog h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.mermaid-dialog textarea {
+  min-height: 200px;
+  padding: 8px;
+  border: 1px solid var(--island-border);
+  border-radius: 8px;
+  color: var(--ink);
+  font:
+    13px/1.4 ui-monospace,
+    monospace;
+  resize: vertical;
+}
+
+.mermaid-error {
+  margin: 0;
+  color: #b91c1c;
+}
+
+.mermaid-error:empty {
+  display: none;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog-button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--island-border);
+  border-radius: 8px;
+  background: var(--island);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dialog-button[type='submit'] {
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+  color: #ffffff;
+}
+
+.dialog-button:focus-visible,
+.mermaid-dialog textarea:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}

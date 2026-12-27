@@ -23,6 +23,9 @@ import type { CanvasElement, ExtensionElementEnvelope } from './types';
 import { createTestBoxRegistry } from '../test-helpers/test-box-type';
 import { createShape } from './element-factory';
 import { createBoundText } from './bound-text';
+import { getElbowRoute } from './elbow-cache';
+import { HistoryRecorder } from '../history/history-recorder';
+import { HistoryStack } from '../history/history-stack';
 
 describe('getElementCenter', () => {
   it('returns center of a note', () => {
@@ -424,6 +427,61 @@ describe('unbindArrowsFrom', () => {
     if (!updated || updated.type !== 'arrow') throw new Error('expected arrow');
     expect(updated.to.x).toBeCloseTo(25, 1);
     expect(updated.to.y).toBeCloseTo(25, 1);
+  });
+
+  function boundElbowScene(shape: 'diamond' | 'rectangle' | 'ellipse') {
+    const store = new ElementStore();
+    const target = createShape({ shape, position: { x: -20, y: 45 }, size: { w: 120, h: 110 } });
+    const arrow = createArrow({
+      from: { x: 0, y: 0 },
+      to: { x: 40, y: 100 },
+      routing: 'elbow',
+      toBinding: { elementId: target.id },
+      fixedSegments: [{ axis: 'x', value: 0 }],
+    });
+    store.add(target);
+    store.add(arrow);
+    const current = () => {
+      const updated = store.getById(arrow.id);
+      if (!updated || updated.type !== 'arrow') throw new Error('expected arrow');
+      return updated;
+    };
+    return { store, target, current };
+  }
+
+  it.each([
+    ['diamond', 100 - 55 / 3],
+    ['rectangle', 45],
+    ['ellipse', 45],
+  ] as const)('leaves a freed elbow end where it was drawn on a %s', (shape, y) => {
+    const { store, target, current } = boundElbowScene(shape);
+    const drawn = getElbowRoute(store, current())?.points.at(-1);
+    expect(drawn?.y).toBeCloseTo(y, 9);
+    store.remove(target.id);
+
+    unbindArrowsFrom(store, target, undefined, store.elementRegistry);
+
+    expect(current().toBinding).toBeUndefined();
+    expect(current().to.x).toBe(0);
+    expect(current().to.y).toBeCloseTo(y, 9);
+  });
+
+  it('undo after deleting a bound diamond restores the binding and the end', () => {
+    const { store, target, current } = boundElbowScene('diamond');
+    const stack = new HistoryStack();
+    const recorder = new HistoryRecorder(store, stack);
+    store.on('remove', (removed, meta) =>
+      unbindArrowsFrom(store, removed, meta, store.elementRegistry),
+    );
+    recorder.begin();
+    store.remove(target.id);
+    recorder.commit();
+    expect(current().to.y).toBeCloseTo(100 - 55 / 3, 9);
+
+    stack.undo(store);
+
+    expect(current().toBinding).toEqual({ elementId: target.id });
+    expect(current().to).toEqual({ x: 40, y: 100 });
   });
 
   it('releases a bent arrow at its intrinsic curve edge after removal', () => {

@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@fieldnotes/core": "workspace:*",
+    "@fieldnotes/mermaid": "workspace:*",
     "@fieldnotes/sync": "workspace:*",
     "@fieldnotes/ui": "workspace:*",
     "@fieldnotes/vtt": "workspace:*"

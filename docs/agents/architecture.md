@@ -11,6 +11,7 @@
 | `packages/svelte` (`@fieldnotes/svelte`)           | Thin Svelte lifecycle, context, and components over core                                                                           | svelte tests/build; core build when consumed API changes  |
 | `packages/angular` (`@fieldnotes/angular`)         | Thin Angular lifecycle, injection, and components over core                                                                        | angular tests/build; core build when consumed API changes |
 | `packages/ui` (`@fieldnotes/ui`)                   | Framework-free editor chrome (toolbar, zoom bar, theme switch, format panel, layers panel, colour picker, `mountEditor`) over core | ui tests/build; core e2e `ui-editor`                      |
+| `packages/mermaid` (`@fieldnotes/mermaid`)         | Mermaid flowchart and sequence import over core, with its own parser and layout                                                    | mermaid tests/build                                       |
 | `packages/sync` (`@fieldnotes/sync`)               | Transport-neutral client, wire protocol, browser transports                                                                        | sync tests/build; protocol compatibility tests            |
 | `packages/sync-server` (`@fieldnotes/sync-server`) | Authoritative relay, auth, authorization, heartbeat                                                                                | server tests/build; sync tests for shared contracts       |
 | `packages/sync-redis` (`@fieldnotes/sync-redis`)   | Redis persistence and cross-instance fan-out                                                                                       | redis tests/build; integration environment when required  |
@@ -22,8 +23,8 @@
 
 Dependencies flow from wrappers and adapters toward contracts: React, Vue, Svelte, Angular and VTT depend on
 core; ui depends on core only, a binding reaches ui only through its optional `/ui` subpath, and ui
-never depends on vtt or a binding; server depends on sync; Redis depends on sync and implements
-server integration contracts.
+never depends on vtt or a binding; mermaid depends on core only; server depends on sync; Redis
+depends on sync and implements server integration contracts.
 Generic sync packages do not depend on VTT at runtime. VTT supplies domain behavior through its
 `/sync`, `/server`, and `/redis` plugin subpaths; `@fieldnotes/sync` retains structural v3 fog
 codecs only for the negotiated mixed-peer window. Do not introduce reverse dependencies.

@@ -164,7 +164,7 @@ export function unbindArrowsFrom(
       const element = store.getById(id);
       return element ? getArrowEndBounds(element, registry) : null;
     });
-    const removedBounds = getElementBounds(removed, registry);
+    const removedBounds = getArrowEndBounds(removed, registry);
     const route = getElbowRoute(store, arrow, {
       fromBounds: arrow.fromBinding?.elementId === removed.id ? removedBounds : undefined,
       toBounds: arrow.toBinding?.elementId === removed.id ? removedBounds : undefined,

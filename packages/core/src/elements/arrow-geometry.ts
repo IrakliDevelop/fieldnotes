@@ -1,7 +1,7 @@
 import type { Bounds, Point } from '../core/types';
-import { distSqToSegment, rotatePoint } from '../core/geometry';
+import { distSqToSegment } from '../core/geometry';
 import type { ArrowElement } from './types';
-import { getAuthoredElbowRoute } from './elbow-routing';
+import { containsPoint, getAuthoredElbowRoute } from './elbow-routing';
 
 /** Bounds an arrow end clips against; a diamond is clipped at its rotated outline. */
 export type ArrowEndBounds = Bounds & { readonly diamond?: { readonly rotation: number } };
@@ -230,12 +230,12 @@ function getExitT(
   fromStart: boolean,
 ): number {
   const endpoint = fromStart ? from : to;
-  if (!isInsideBounds(endpoint, bounds)) return fromStart ? 0 : 1;
+  if (!containsPoint(bounds, endpoint)) return fromStart ? 0 : 1;
 
   let inside = fromStart ? 0 : 1;
   for (let i = 1; i <= 32; i++) {
     const sample = fromStart ? i / 32 : 1 - i / 32;
-    if (isInsideBounds(bezierPoint(from, control, to, sample), bounds)) {
+    if (containsPoint(bounds, bezierPoint(from, control, to, sample))) {
       inside = sample;
       continue;
     }
@@ -243,28 +243,12 @@ function getExitT(
     let outside = sample;
     for (let j = 0; j < 12; j++) {
       const mid = (inside + outside) / 2;
-      if (isInsideBounds(bezierPoint(from, control, to, mid), bounds)) inside = mid;
+      if (containsPoint(bounds, bezierPoint(from, control, to, mid))) inside = mid;
       else outside = mid;
     }
     return fromStart ? outside : outside;
   }
   return fromStart ? 1 : 0;
-}
-
-function isInsideBounds(point: Point, bounds: ArrowEndBounds): boolean {
-  if (bounds.diamond) {
-    const halfW = bounds.w / 2;
-    const halfH = bounds.h / 2;
-    const center = { x: bounds.x + halfW, y: bounds.y + halfH };
-    const local = rotatePoint(point, center, -bounds.diamond.rotation);
-    return Math.abs(local.x - center.x) / halfW + Math.abs(local.y - center.y) / halfH <= 1;
-  }
-  return (
-    point.x >= bounds.x &&
-    point.x <= bounds.x + bounds.w &&
-    point.y >= bounds.y &&
-    point.y <= bounds.y + bounds.h
-  );
 }
 
 export function getArrowBounds(from: Point, to: Point, bend: number): Bounds {

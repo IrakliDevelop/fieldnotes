@@ -919,6 +919,30 @@ describe('elbow route cache', () => {
     expect(route()?.points.at(-1)).toEqual({ x: 100, y: -10 });
   });
 
+  it('ends a route on the outline of a bound diamond, not on its box', () => {
+    const store = new ElementStore();
+    const diamond = createShape({
+      position: { x: -20, y: 45 },
+      size: { w: 120, h: 110 },
+      shape: 'diamond',
+    });
+    store.add(diamond);
+    const arrow = createArrow({
+      from: { x: 0, y: 0 },
+      to: { x: 40, y: 100 },
+      routing: 'elbow',
+      toBinding: { elementId: diamond.id },
+      fixedSegments: [{ axis: 'x', value: 0 }],
+    });
+    store.add(arrow);
+    const current = store.getById(arrow.id);
+    if (!current || current.type !== 'arrow') throw new Error('expected arrow');
+
+    const end = getElbowRoute(store, current)?.points.at(-1);
+    expect(end?.x).toBe(0);
+    expect(end?.y).toBeCloseTo(100 - 55 / 3, 9);
+  });
+
   it.each([
     ['the source', ['source']],
     ['the target', ['target']],

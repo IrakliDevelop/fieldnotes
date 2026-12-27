@@ -1,5 +1,6 @@
 import type { Bounds } from '../core/types';
-import { boundsIntersect, getElementBounds, getElementVisualBounds } from './element-bounds';
+import type { ArrowEndBounds } from './arrow-geometry';
+import { boundsIntersect, getArrowEndBounds, getElementVisualBounds } from './element-bounds';
 import { buildAuthoredElbowPath, getElbowRouteBounds, routeElbowArrow } from './elbow-routing';
 import type { ElementStore } from './element-store';
 import type { ArrowElement, CanvasElement } from './types';
@@ -29,8 +30,8 @@ const caches = new WeakMap<ElementStore, StoreCache>();
 const visibleLayers = new WeakMap<ElementStore, (id: string) => boolean>();
 
 interface RouteBoundsOverride {
-  fromBounds?: Bounds | null;
-  toBounds?: Bounds | null;
+  fromBounds?: ArrowEndBounds | null;
+  toBounds?: ArrowEndBounds | null;
 }
 
 /** Installs the viewport's local layer visibility projection. */
@@ -145,10 +146,10 @@ export function getElbowRoute(
   return route;
 }
 
-function getBounds(store: ElementStore, id: string): Bounds | null {
+function getBounds(store: ElementStore, id: string): ArrowEndBounds | null {
   const element = store.getById(id);
   return element && store.getEffectiveClip(id) !== undefined
-    ? getElementBounds(element, store.elementRegistry)
+    ? getArrowEndBounds(element, store.elementRegistry)
     : null;
 }
 

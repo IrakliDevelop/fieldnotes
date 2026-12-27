@@ -136,15 +136,8 @@ export function createArrow(input: ArrowInput): ArrowElement {
   if (input.routing !== undefined && input.routing !== 'bezier' && input.routing !== 'elbow') {
     throw new TypeError('Invalid arrow routing');
   }
-  const fixedSegments = input.fixedSegments;
-  if (fixedSegments !== undefined) {
-    if (!Array.isArray(fixedSegments) || fixedSegments.length > MAX_ARROW_FIXED_SEGMENTS) {
-      throw new TypeError('Invalid arrow fixed segments');
-    }
-    for (const segment of fixedSegments) {
-      if (!isArrowFixedSegment(segment)) throw new TypeError('Invalid arrow fixed segments');
-    }
-  }
+  if (input.fixedSegments !== undefined && !isArrowFixedSegments(input.fixedSegments))
+    throw new TypeError('Invalid arrow fixed segments');
   const bend = input.bend ?? 0;
   const result: ArrowElement = {
     id: createId('arrow'),
@@ -168,6 +161,16 @@ export function createArrow(input: ArrowInput): ArrowElement {
   if (input.routing !== undefined) result.routing = input.routing;
   if (input.fixedSegments !== undefined) result.fixedSegments = input.fixedSegments;
   return addParent(result, input.parentId);
+}
+
+/** Whether a value is at most `MAX_ARROW_FIXED_SEGMENTS` `{ axis, value }` entries. */
+export function isArrowFixedSegments(value: unknown): value is readonly ArrowFixedSegment[] {
+  // Array.from reads holes as undefined, which no entry may be.
+  return (
+    Array.isArray(value) &&
+    value.length <= MAX_ARROW_FIXED_SEGMENTS &&
+    Array.from(value).every(isArrowFixedSegment)
+  );
 }
 
 function isArrowFixedSegment(value: unknown): value is ArrowFixedSegment {

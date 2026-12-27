@@ -10,6 +10,7 @@
   "entryPoints": [
     "packages/core",
     "packages/ui",
+    "packages/mermaid",
     "packages/react",
     "packages/vue",
     "packages/angular",

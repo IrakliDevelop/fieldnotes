@@ -18,6 +18,7 @@ import { connectRoom, leaveRoom, readRoom } from './room';
 import type { Room, Scene, SceneId, SceneInstance } from './scene';
 import { renderCollaborate } from './shell/collaborate';
 import { addMenuItems } from './shell/menu';
+import { openMermaidDialog } from './shell/mermaid-dialog';
 import { createShell } from './shell/shell';
 import type { Mounted } from './shell/shell';
 import { embeds } from './scenes/embeds';
@@ -263,6 +264,18 @@ function attach(instance: SceneInstance, sceneId: SceneId): Attached {
           run: () => input.click(),
           // Replacing layers wholesale emits no per-layer events, so peers would never see it.
           hidden: () => room !== null,
+        },
+        {
+          id: 'import-mermaid',
+          label: 'Import Mermaid',
+          icon: 'insert',
+          // Element adds are synced, so guests in a room can import too.
+          run: () =>
+            openMermaidDialog(
+              viewport,
+              shell.toast,
+              document.querySelector<HTMLElement>('#chrome button[aria-label="Menu"]'),
+            ),
         },
         {
           id: 'save-board',
