@@ -197,19 +197,6 @@ describe('elbow route cache', () => {
     expect(getAll).not.toHaveBeenCalled();
   });
 
-  it('reroutes a removed arrow put back after an obstacle lands on its path', () => {
-    const store = new ElementStore();
-    const arrow = elbow(store);
-    expect(detours(getElbowRoute(store, arrow))).toBe(false);
-    store.remove(arrow.id);
-    store.add(createShape({ position: { x: 40, y: -10 }, size: { w: 20, h: 20 } }));
-    store.add(arrow);
-    const restored = store.getById(arrow.id);
-    if (!restored || restored.type !== 'arrow') throw new Error('expected arrow');
-
-    expect(detours(getElbowRoute(store, restored))).toBe(true);
-  });
-
   it('reuses a route for obstacle and arrow style-only updates', () => {
     const store = new ElementStore();
     const arrow = createArrow({

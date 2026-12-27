@@ -4,5 +4,5 @@ Packages: core patch
 
 ## Changed
 
-- Adding many elements to a board is faster, and so is the first drawing of many elbow arrows.
-  Routes are unchanged.
+- Adding many elements to a board is faster, and so is routing many elbow arrows, for example when
+  a large diagram first appears. Routes are unchanged.
