@@ -16,6 +16,9 @@ Entries are added when a pull request merges, newest first. A version is publish
 
 **Changed**
 
+- Adding many elements to a board is faster, and so is routing many elbow arrows, for example when a
+  large diagram first appears. The speed-up changes no routes.
+
 These change how saved boards are drawn. The saved format is the same.
 
 - An elbow arrow bound to a diamond ends on the diamond's outline. It ended on the box around it.
@@ -25,8 +28,6 @@ These change how saved boards are drawn. The saved format is the same.
   handle until the shape moves. It stays in the saved data.
 - In a room, a client with an older core draws these arrows the old way. The shared data is the same
   for both.
-- Adding many elements to a board is faster, and so is routing many elbow arrows, for example when a
-  large diagram first appears. The speed-up changes no routes.
 
 **Fixed**
 
@@ -39,11 +40,13 @@ These change how saved boards are drawn. The saved format is the same.
 
 **Known limits**
 
-- Elbow arrows still end on the box around an ellipse or a rotated rectangle.
+- Elbow arrows still end on the box around an ellipse, and on a rotated rectangle as if it were not
+  rotated.
 
-### `@fieldnotes/mermaid` 0.1.0 — Mermaid flowcharts and sequence diagrams
+### Mermaid 0.1.0 — flowcharts and sequence diagrams
 
-First release. It needs `@fieldnotes/core` `>=0.118.0 <1.0.0` and has no runtime dependencies.
+First release of `@fieldnotes/mermaid`. It needs `@fieldnotes/core` `>=0.118.0 <1.0.0` and has no
+runtime dependencies.
 
 **Added**
 
@@ -56,8 +59,8 @@ First release. It needs `@fieldnotes/core` `>=0.118.0 <1.0.0` and has no runtime
 
 **Known limits**
 
-- In flowcharts, outer links of a large fan cross the inner ones. A diagram of 40 or more nodes with a
-  label on most links can have labels off their lines.
+- In flowcharts, when many links leave one node, the outer links can cross the inner ones. A
+  diagram of 40 or more nodes with a label on most links can have labels off their lines.
 
 ### Core 0.117.0 — undo in shared boards
 

@@ -59,7 +59,7 @@ Text is plain by default: it is escaped, and each line break becomes a new line.
 ::code{example="creating-elements" region="flowchart"}
 
 - `label` on a rectangle, ellipse, diamond or arrow becomes its bound text. It is a string, or `{ text, html, fontSize, color }`; the font size defaults to 16 on shapes and 14 on arrows, and the colour to `#1a1a1a`. A shape grows taller to fit its label, as it does when you type. An empty label adds no text, and a label on a line is an error.
-- An arrow end is a point, or `{ id }` to attach it to that skeleton. Notes, text, images and shapes take arrows. An attached end starts at the centre of the element after any growth for its label, and curved and straight arrows are drawn to the element's edge. An elbow arrow has no bend, so `bend` is ignored with `routing: 'elbow'`.
+- An arrow end is a point, or `{ id }` to attach it to that skeleton. Notes, text, images and shapes take arrows. An attached end starts at the centre of the element after any growth for its label, and arrows are drawn to the element's edge. An elbow arrow has no bend, so `bend` is ignored with `routing: 'elbow'`.
 - `fixedSegments` holds segments of an elbow arrow in place. It lists up to 16 `{ axis, value }` entries: `axis: 'x'` pins a vertical segment at that x, `axis: 'y'` a horizontal one at that y. Other routings ignore it.
 - `children` lists the frame's members by `id`. With neither `width` nor `height`, the frame fits around its children with 24px padding and a 24px title bar, and its `x` and `y` are ignored; with no children it is 80 × 48 at `x`, `y`. A frame with both is at least 80 × 48. A frame cannot be a child, and a skeleton can be in only one frame.
 

@@ -153,8 +153,8 @@ viewport.addShape({
 `shape: 'diamond'` draws a diamond whose corners are the midpoints of its box's sides. The shape
 tool draws one with `new ShapeTool({ shape: 'diamond' })` or `setOptions({ shape: 'diamond' })`.
 Its bound text sits in the middle half of the box, and the diamond grows so that box is the text's
-height plus 8px. Clicks hit its whole box, as for an ellipse. Arrows attached
-to it end on its outline, also when it is rotated.
+height plus 8px. Clicks hit its whole box, as for an ellipse. Arrows attached to it end on its
+outline, also when it is rotated.
 
 ## Creating elements
 
