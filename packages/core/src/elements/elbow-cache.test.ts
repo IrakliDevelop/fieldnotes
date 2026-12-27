@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createArrow, createShape, createStroke, createText } from './element-factory';
 import { getElbowRoute, setElbowVisibleLayers, takeAffectedElbowLayers } from './elbow-cache';
 import { ElementStore } from './element-store';
@@ -185,6 +185,16 @@ describe('elbow route cache', () => {
     expect(takeAffectedElbowLayers(store)).toEqual([]);
     expect(history.undoCount).toBe(0);
     expect(store.getById(draft.id)).toBeUndefined();
+  });
+
+  it('does not list the scene when an element is added', () => {
+    const store = new ElementStore();
+    getElbowRoute(store, elbow(store));
+    const getAll = vi.spyOn(store, 'getAll');
+
+    store.add(createShape({ position: { x: 5_000, y: 5_000 }, size: { w: 20, h: 20 } }));
+
+    expect(getAll).not.toHaveBeenCalled();
   });
 
   it('reuses a route for obstacle and arrow style-only updates', () => {

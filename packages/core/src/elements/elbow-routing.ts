@@ -413,8 +413,7 @@ function findPath(
   const queue = new MinHeap();
   const start: State = { x: startX, y: startY, direction: 4, cost: 0, score: manhattan(from, to) };
   queue.push(start);
-  const costs = new Map<string, number>();
-  costs.set(stateKey(start), 0);
+  const costs = new Float64Array(xs.length * ys.length * 4).fill(Infinity);
   const directions = [
     [1, 0],
     [0, 1],
@@ -435,24 +434,22 @@ function findPath(
       const yValue = ys[y];
       if (xValue === undefined || yValue === undefined) continue;
       const nextPoint = { x: xValue, y: yValue };
-      if (crossesObstacle(point, nextPoint, obstacles)) continue;
       const cost =
         state.cost +
         manhattan(point, nextPoint) +
         (state.direction === 4 || state.direction === direction ? 0 : 20);
-      const next: State = {
+      const key = (y * xs.length + x) * 4 + direction;
+      // The obstacle scan is the slow check, so it runs last.
+      if ((costs[key] ?? 0) <= cost || crossesObstacle(point, nextPoint, obstacles)) continue;
+      costs[key] = cost;
+      queue.push({
         x,
         y,
         direction,
         cost,
         score: cost + manhattan(nextPoint, to),
         previous: state,
-      };
-      const key = stateKey(next);
-      const previousCost = costs.get(key);
-      if (previousCost !== undefined && previousCost <= cost) continue;
-      costs.set(key, cost);
-      queue.push(next);
+      });
     }
   }
   return null;
@@ -484,10 +481,6 @@ function reconstruct(state: State, xs: readonly number[], ys: readonly number[])
     if (x !== undefined && y !== undefined) points.push({ x, y });
   }
   return points.reverse();
-}
-
-function stateKey(state: State): string {
-  return `${state.x}:${state.y}:${state.direction}`;
 }
 
 function manhattan(a: Point, b: Point): number {

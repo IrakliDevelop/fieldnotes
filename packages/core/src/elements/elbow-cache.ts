@@ -6,6 +6,7 @@ import type { ElementStore } from './element-store';
 import type { ArrowElement, CanvasElement } from './types';
 
 interface CacheEntry {
+  readonly arrow: ArrowElement;
   readonly route: ReturnType<typeof routeElbowArrow>;
   readonly region: Bounds;
   dirty: boolean;
@@ -13,7 +14,7 @@ interface CacheEntry {
 }
 
 interface StoreCache {
-  readonly entries: WeakMap<ArrowElement, CacheEntry>;
+  readonly entries: Map<string, CacheEntry>;
   readonly affectedLayers: Set<string>;
   geometryGeneration: number;
 }
@@ -46,7 +47,7 @@ export function setElbowVisibleLayers(
 function cacheFor(store: ElementStore): StoreCache {
   let cache = caches.get(store);
   if (!cache) {
-    cache = { entries: new WeakMap(), affectedLayers: new Set(), geometryGeneration: 0 };
+    cache = { entries: new Map(), affectedLayers: new Set(), geometryGeneration: 0 };
     caches.set(store, cache);
   }
   return cache;
@@ -67,9 +68,10 @@ export function transferElbowRoute(
   current: ArrowElement,
 ): boolean {
   if (!sameRouteGeometry(previous, current)) return false;
-  const entry = caches.get(store)?.entries.get(previous);
-  if (!entry) return false;
-  cacheFor(store).entries.set(current, entry);
+  const entries = caches.get(store)?.entries;
+  const entry = entries?.get(previous.id);
+  if (!entries || entry?.arrow !== previous) return false;
+  entries.set(current.id, { ...entry, arrow: current });
   return true;
 }
 
@@ -104,8 +106,8 @@ export function getElbowRoute(
   store.getAll();
   const cache = cacheFor(store);
   const isStoreOwned = store.getById(arrow.id) === arrow;
-  const cached = isStoreOwned ? cache.entries.get(arrow) : undefined;
-  if (!override && cached && !cached.dirty) {
+  const cached = cache.entries.get(arrow.id);
+  if (!override && cached?.arrow === arrow && isStoreOwned && !cached.dirty) {
     if (cached.checkedGeneration !== cache.geometryGeneration)
       cached.checkedGeneration = cache.geometryGeneration;
     return cached.route;
@@ -137,7 +139,8 @@ export function getElbowRoute(
     obstacles.map((obstacle) => obstacle.bounds),
   );
   if (!override && isStoreOwned)
-    cache.entries.set(arrow, {
+    cache.entries.set(arrow.id, {
+      arrow,
       route,
       region,
       dirty: false,
@@ -264,38 +267,30 @@ export function invalidateElbowRoutes(store: ElementStore, change: ElbowRouteCha
   const cache = caches.get(store);
   if (!cache) return;
   cache.geometryGeneration += 1;
-  for (const arrow of store.getElementsByType('arrow')) {
-    if (arrow.routing !== 'elbow') continue;
-    const entry = cache.entries.get(arrow);
-    const changedArrow =
-      (change.previous?.type === 'arrow' && change.previous.id === arrow.id) ||
-      (change.current?.type === 'arrow' && change.current.id === arrow.id);
-    const boundTarget =
-      (change.previous !== undefined &&
-        (arrow.fromBinding?.elementId === change.previous.id ||
-          arrow.toBinding?.elementId === change.previous.id)) ||
-      (change.current !== undefined &&
-        (arrow.fromBinding?.elementId === change.current.id ||
-          arrow.toBinding?.elementId === change.current.id));
-    const obstacleChanged =
-      isOrdinaryObstacle(change.previous) || isOrdinaryObstacle(change.current);
-    const intersects =
-      (change.previousBounds !== undefined &&
-        entry !== undefined &&
-        change.previousBounds !== null &&
-        boundsIntersect(entry.region, change.previousBounds)) ||
-      (change.currentBounds !== undefined &&
-        entry !== undefined &&
-        change.currentBounds !== null &&
-        boundsIntersect(entry.region, change.currentBounds));
+  const { previous, current, previousBounds, currentBounds } = change;
+  if (current?.type === 'arrow' && current.routing === 'elbow')
+    cache.affectedLayers.add(current.layerId);
+  const changedIds = [previous?.id, current?.id];
+  const obstacleChanged = isOrdinaryObstacle(previous) || isOrdinaryObstacle(current);
+  // Listing the store's arrows would rebuild the scene on every add.
+  for (const [id, entry] of cache.entries) {
+    const { arrow, region } = entry;
+    if (store.getById(id) !== arrow) {
+      cache.entries.delete(id);
+      continue;
+    }
     if (
-      entry &&
-      (change.projectionChanged || changedArrow || boundTarget || (obstacleChanged && intersects))
+      change.projectionChanged ||
+      changedIds.includes(id) ||
+      (arrow.fromBinding && changedIds.includes(arrow.fromBinding.elementId)) ||
+      (arrow.toBinding && changedIds.includes(arrow.toBinding.elementId)) ||
+      (obstacleChanged &&
+        ((previousBounds && boundsIntersect(region, previousBounds)) ||
+          (currentBounds && boundsIntersect(region, currentBounds))))
     ) {
       entry.dirty = true;
       cache.affectedLayers.add(arrow.layerId);
     }
-    if (!entry && changedArrow) cache.affectedLayers.add(arrow.layerId);
   }
 }
 
