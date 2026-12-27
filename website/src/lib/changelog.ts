@@ -32,6 +32,7 @@ const DISPLAY_NAMES = new Map<PublicPackage, string>([
   ['@fieldnotes/sync-server', 'Sync server'],
   ['@fieldnotes/sync-redis', 'Sync Redis'],
   ['@fieldnotes/vtt', 'VTT'],
+  ['@fieldnotes/mermaid', 'Mermaid'],
 ]);
 
 const NPM_NAMES = new Map<string, PublicPackage>([

@@ -232,7 +232,7 @@ describe('parseChangelog on the current CHANGELOG.md', () => {
 
     expect(current.slice(0, 2)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.118.0' },
-      { package: 'Mermaid', npmName: undefined, version: '0.1.0' },
+      { npmName: '@fieldnotes/mermaid', version: '0.1.0' },
     ]);
     expect(current.slice(2, 12)).toMatchObject([
       { npmName: '@fieldnotes/core', version: '0.117.0' },
@@ -508,6 +508,7 @@ describe('displayName', () => {
     ['@fieldnotes/sync-server', '@fieldnotes/sync-server', 'Sync server'],
     ['@fieldnotes/sync-redis', '@fieldnotes/sync-redis', 'Sync Redis'],
     ['@fieldnotes/vtt', '@fieldnotes/vtt', 'VTT'],
+    ['Mermaid', '@fieldnotes/mermaid', 'Mermaid'],
     ['Vue', '@fieldnotes/vue', 'Vue'],
     ['Angular', '@fieldnotes/angular', 'Angular'],
     ['@fieldnotes/other', undefined, '@fieldnotes/other'],

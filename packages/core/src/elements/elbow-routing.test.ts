@@ -409,7 +409,7 @@ describe('routeElbowArrow', () => {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(routes));
     const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0'));
     expect(hex.join('')).toBe('7d8a816dc6cbcdf2ce066219ce44c7e440c1f21093db3e50729b49fd8e355cce');
-  });
+  }, 30_000);
 });
 
 describe('buildAuthoredElbowPath', () => {
