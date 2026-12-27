@@ -14,6 +14,7 @@ export const PUBLIC_PACKAGES = [
   '@fieldnotes/sync-server',
   '@fieldnotes/sync-redis',
   '@fieldnotes/vtt',
+  '@fieldnotes/mermaid',
 ] as const;
 
 /** One of {@link PUBLIC_PACKAGES}. */

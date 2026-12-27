@@ -101,8 +101,9 @@ test.describe('landing without JavaScript', () => {
       '@fieldnotes/sync-server',
       '@fieldnotes/sync-redis',
       '@fieldnotes/vtt',
+      '@fieldnotes/mermaid',
     ]);
-    await expect(packages.locator('td:last-child')).toHaveText(Array(10).fill(/^\d+\.\d+\.\d+/));
+    await expect(packages.locator('td:last-child')).toHaveText(Array(11).fill(/^\d+\.\d+\.\d+/));
 
     // Below 820px the headline is not on the board, so nothing claims it can be dragged.
     const frame = page.locator('[data-hero-frame]');

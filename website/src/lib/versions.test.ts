@@ -38,6 +38,7 @@ describe('getInstallableVersions', () => {
       '@fieldnotes/sync-server',
       '@fieldnotes/sync-redis',
       '@fieldnotes/vtt',
+      '@fieldnotes/mermaid',
     ]);
   });
 
