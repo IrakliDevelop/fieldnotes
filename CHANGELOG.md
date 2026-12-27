@@ -8,6 +8,57 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions refer t
 
 Entries are added when a pull request merges, newest first. A version is published once npm lists it.
 
+### Core 0.118.0 — elbow arrows that end on their shapes
+
+**Added**
+
+- `ArrowSkeleton` takes `fixedSegments`, used with `routing: 'elbow'`.
+
+**Changed**
+
+These change how saved boards are drawn. The saved format is the same.
+
+- An elbow arrow bound to a diamond ends on the diamond's outline. It ended on the box around it.
+  Labels sit half way along the arrow, so labels on such arrows move a little, on the board and in
+  exports.
+- A fixed segment that lies wholly inside a shape the arrow is bound to is no longer drawn and has no
+  handle until the shape moves. It stays in the saved data.
+- In a room, a client with an older core draws these arrows the old way. The shared data is the same
+  for both.
+- Adding many elements to a board is faster, and so is routing many elbow arrows, for example when a
+  large diagram first appears. The speed-up changes no routes.
+
+**Fixed**
+
+- An elbow arrow that turned inside a shape it is bound to was drawn with its end, and its arrowhead,
+  inside that shape. It now ends on the shape's edge.
+- Dragging a segment of an elbow arrow could make the arrow jump when an earlier fixed segment was
+  hidden inside its shape.
+- Deleting a diamond leaves the freed end of its elbow arrows on the diamond's outline, where it was
+  drawn.
+
+**Known limits**
+
+- Elbow arrows still end on the box around an ellipse or a rotated rectangle.
+
+### `@fieldnotes/mermaid` 0.1.0 — Mermaid flowcharts and sequence diagrams
+
+First release. It needs `@fieldnotes/core` `>=0.118.0 <1.0.0` and has no runtime dependencies.
+
+**Added**
+
+- `importMermaid(viewport, text, options)` turns a Mermaid flowchart or sequence diagram into editable
+  shapes, frames, notes and arrows, as one undo step. `parseMermaid(text, options)` returns the
+  skeletons without a board.
+- A diagram with syntax the importer does not know, or past its limits, throws `MermaidError` with the
+  line and column, and nothing is inserted. What is left out, such as styling, and what is drawn
+  differently, such as a stadium drawn as a rectangle, is returned in `ignored` and `approximated`.
+
+**Known limits**
+
+- In flowcharts, outer links of a large fan cross the inner ones. A diagram of 40 or more nodes with a
+  label on most links can have labels off their lines.
+
 ### Core 0.117.0 — undo in shared boards
 
 **Breaking**

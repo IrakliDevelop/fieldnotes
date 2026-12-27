@@ -153,10 +153,8 @@ viewport.addShape({
 `shape: 'diamond'` draws a diamond whose corners are the midpoints of its box's sides. The shape
 tool draws one with `new ShapeTool({ shape: 'diamond' })` or `setOptions({ shape: 'diamond' })`.
 Its bound text sits in the middle half of the box, and the diamond grows so that box is the text's
-height plus 8px. Clicks hit its whole box, as for an ellipse. Curved and straight arrows attached
-to it end on its outline, also when it is rotated. Elbow arrows meet a corner; on a rotated
-diamond they land where they would on a rotated rectangle, at the middle of a side of the
-unrotated box.
+height plus 8px. Clicks hit its whole box, as for an ellipse. Arrows attached
+to it end on its outline, also when it is rotated.
 
 ## Creating elements
 
@@ -212,7 +210,7 @@ needs `DOMParser`, and a canvas or `setTextMeasurer` for exact text sizes. Skele
 - A `label` on a rectangle, ellipse, diamond or arrow becomes bound text, and the shape grows to
   fit it. An empty label adds nothing; a label on a line is an error.
 - An arrow end `{ id }` attaches to that note, text, image or shape and starts at its centre.
-  Elbow arrows ignore `bend`.
+  Elbow arrows ignore `bend` and take up to 16 `fixedSegments`.
 - A frame with neither `width` nor `height` fits its `children` with 24px padding.
 - A bad skeleton throws `Skeleton <index>: <reason>` before anything is built, such as
   `duplicate id "a"`, `unknown id "b"` or `an arrow cannot bind to a frame`.

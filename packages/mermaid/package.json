@@ -1,6 +1,6 @@
 {
   "name": "@fieldnotes/mermaid",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Import Mermaid flowcharts and sequence diagrams into a Field Notes board",
   "type": "module",
   "sideEffects": false,
