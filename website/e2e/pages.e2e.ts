@@ -26,7 +26,9 @@ const BUILT = [
   'PDF export with one page per frame or one for the board, keeping element links, and SVG export with selectable text and embedded fonts',
 ];
 
-const NEXT = ['Importing Mermaid diagrams.'];
+const NEXT = [
+  "I'm fixing what a bug audit in December left: joining large rooms over slow connections, keyboard control inside a shadow root, and smaller bugs in tools, exports and panels.",
+];
 
 const BUILT_FRAMES = 'Frames that group and clip elements';
 

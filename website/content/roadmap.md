@@ -51,10 +51,11 @@
 - Undo in shared boards applies a whole step or nothing, and boards saved on a missing layer open again
 - Saved libraries survive a newer version, damaged data and two open tabs
 - Fog edits can be undone, loading a board updates everyone's fog, teleported tokens and frames take their arrows and contents along, and dragging a frame counts movement for the tokens inside
+- Import of Mermaid flowcharts and sequence diagrams as editable shapes and arrows
 
 ## Next
 
-- Importing Mermaid diagrams.
+- I'm fixing what a bug audit in December left: joining large rooms over slow connections, keyboard control inside a shadow root, and smaller bugs in tools, exports and panels.
 
 ## Not built yet
 

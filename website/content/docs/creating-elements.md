@@ -47,7 +47,7 @@ Every skeleton has `x` and `y` (arrows use `from` and `to` instead) and can have
 | `note`   | `text`, `html`, `width` and `height` (200 × 100), `backgroundColor` (`#ffeb3b`), `textColor` (`#000000`), `fontSize` (18)                                                                                      |
 | `text`   | `text`, `html`, `fontSize` (16), `color` (`#1a1a1a`), `textAlign` (`left`), `width`. Without `width` the text sizes to its longest line and does not wrap; with it the text wraps at that width                |
 | `shape`  | `shape` (`rectangle`, `ellipse`, `diamond` or `line`; default `rectangle`), `width` and `height` (100 × 100), `strokeColor` (`#000000`), `strokeWidth` (2), `fillColor` (`none`), `flip` (lines only), `label` |
-| `arrow`  | `from`, `to`, `label`, `bend` (0), `routing` (`bezier` or `elbow`), `color` (`#000000`), `width` (2), `strokeStyle`                                                                                            |
+| `arrow`  | `from`, `to`, `label`, `bend` (0), `routing` (`bezier` or `elbow`), `color` (`#000000`), `width` (2), `strokeStyle`, `fixedSegments` (elbow arrows only)                                                       |
 | `frame`  | `title` (the strings table's frame name, else `Frame`), `color` (`#64748b`), `children`, `width` and `height`                                                                                                  |
 | `image`  | `src`, `width` and `height` (300 × 200), `alt`                                                                                                                                                                 |
 | `stroke` | `points` relative to `x` and `y`, each with an optional `pressure` from 0 to 1 (0.5), `color` (`#000000`), `width` (2), `opacity` (1)                                                                          |
@@ -59,7 +59,8 @@ Text is plain by default: it is escaped, and each line break becomes a new line.
 ::code{example="creating-elements" region="flowchart"}
 
 - `label` on a rectangle, ellipse, diamond or arrow becomes its bound text. It is a string, or `{ text, html, fontSize, color }`; the font size defaults to 16 on shapes and 14 on arrows, and the colour to `#1a1a1a`. A shape grows taller to fit its label, as it does when you type. An empty label adds no text, and a label on a line is an error.
-- An arrow end is a point, or `{ id }` to attach it to that skeleton. Notes, text, images and shapes take arrows. An attached end starts at the centre of the element after any growth for its label, and curved and straight arrows are drawn to the element's edge. An elbow arrow has no bend, so `bend` is ignored with `routing: 'elbow'`.
+- An arrow end is a point, or `{ id }` to attach it to that skeleton. Notes, text, images and shapes take arrows. An attached end starts at the centre of the element after any growth for its label, and arrows are drawn to the element's edge. An elbow arrow has no bend, so `bend` is ignored with `routing: 'elbow'`.
+- `fixedSegments` holds segments of an elbow arrow in place. It lists up to 16 `{ axis, value }` entries: `axis: 'x'` pins a vertical segment at that x, `axis: 'y'` a horizontal one at that y. Other routings ignore it.
 - `children` lists the frame's members by `id`. With neither `width` nor `height`, the frame fits around its children with 24px padding and a 24px title bar, and its `x` and `y` are ignored; with no children it is 80 × 48 at `x`, `y`. A frame with both is at least 80 × 48. A frame cannot be a child, and a skeleton can be in only one frame.
 
 The built elements come in this order: frames, then the other elements in the order given, each container followed by its label, then arrows, each followed by its label.
@@ -168,6 +169,5 @@ A font size or stroke width above 1,000 takes the default, and so does a colour 
 
 - Its text sits in the middle half of the box. It grows for its text so that box is the text's height plus 8px, and edits like a rectangle's.
 - A click hits anywhere in its box, as for an ellipse.
-- Curved and straight arrows attached to a diamond end on its outline, also when it is rotated.
-- Elbow arrows meet a corner. On a rotated diamond the elbow arrow lands where it would on a rotated rectangle: at the middle of a side of the unrotated box.
+- Arrows attached to a diamond end on its outline, also when it is rotated.
 - [Accessibility](/docs/accessibility/#how-an-element-is-described) lists how the board describes it.
