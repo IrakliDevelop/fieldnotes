@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Bounds, Point } from '../core/types';
+import type { ArrowFixedSegment } from './types';
 import { buildAuthoredElbowPath, routeElbowArrow } from './elbow-routing';
 
 describe('routeElbowArrow', () => {
@@ -363,6 +364,51 @@ describe('routeElbowArrow', () => {
     expect(routeElbowArrow({ from: { x: -3, y: 4 }, to: { x: -3, y: 4 } }, null, null, [])).toEqual(
       { points: [{ x: -3, y: 4 }], segments: [] },
     );
+  });
+
+  it('keeps every route over generated layouts', async () => {
+    let seed = 1;
+    const int = (n: number): number => {
+      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+      return seed % n;
+    };
+    let routes = '';
+    let detoured = 0;
+    for (let layout = 0; layout < 2_000; layout += 1) {
+      const step = layout % 2 === 0 ? 20 : 1;
+      const coord = (range: number): number => int(range / step) * step;
+      const box = (): Bounds => ({
+        x: coord(800),
+        y: coord(600),
+        w: 20 + coord(100) * 2,
+        h: 20 + coord(60) * 2,
+      });
+      const center = (bounds: Bounds): Point => ({
+        x: bounds.x + bounds.w / 2,
+        y: bounds.y + bounds.h / 2,
+      });
+      const fromBounds = int(6) === 0 ? null : box();
+      const toBounds = int(6) === 0 ? null : box();
+      const from = fromBounds ? center(fromBounds) : { x: coord(800), y: coord(600) };
+      const to = toBounds ? center(toBounds) : { x: coord(800), y: coord(600) };
+      const fixedSegments: ArrowFixedSegment[] = [];
+      if (int(5) === 0)
+        for (let index = int(2); index >= 0; index -= 1)
+          fixedSegments.push(
+            int(2) === 0 ? { axis: 'x', value: coord(800) } : { axis: 'y', value: coord(600) },
+          );
+      const obstacles = Array.from({ length: int(33) }, box);
+      const arrow = { from, to, width: 1 + int(4), fixedSegments };
+      const route = JSON.stringify(routeElbowArrow(arrow, fromBounds, toBounds, obstacles));
+      if (route !== JSON.stringify(routeElbowArrow(arrow, fromBounds, toBounds, []))) detoured += 1;
+      routes += route;
+    }
+
+    expect(detoured).toBeGreaterThanOrEqual(300);
+    // Digest of the routes from the search before it was sped up.
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(routes));
+    const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0'));
+    expect(hex.join('')).toBe('7d8a816dc6cbcdf2ce066219ce44c7e440c1f21093db3e50729b49fd8e355cce');
   });
 });
 

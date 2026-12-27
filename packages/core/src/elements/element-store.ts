@@ -969,10 +969,11 @@ export class ElementStore {
 
   queryRect(rect: Bounds): CanvasElement[] {
     const ids = this.spatialIndex.query(rect);
+    const hierarchy = this.getHierarchy();
     const elements: CanvasElement[] = [];
     for (const id of ids) {
       const el = this.elements.get(id);
-      if (!el || this.getHierarchy().rank(id) === undefined) continue;
+      if (!el || hierarchy.rank(id) === undefined) continue;
       const clip = this.getEffectiveClip(id);
       if (clip === undefined) continue;
       if (clip) {
@@ -986,9 +987,7 @@ export class ElementStore {
       }
       elements.push(el);
     }
-    return elements.sort(
-      (a, b) => (this.getHierarchy().rank(a.id) ?? 0) - (this.getHierarchy().rank(b.id) ?? 0),
-    );
+    return elements.sort((a, b) => (hierarchy.rank(a.id) ?? 0) - (hierarchy.rank(b.id) ?? 0));
   }
 
   queryPoint(point: Point): CanvasElement[] {

@@ -8,6 +8,12 @@ import type { RenderLoopDeps } from './canvas/render-loop';
 import { createStroke, createNote, createArrow, createShape } from './elements/element-factory';
 import { getElementBounds, boundsIntersect } from './elements/element-bounds';
 import type { Bounds } from './core/types';
+import {
+  getElbowRoute,
+  setElbowVisibleLayers,
+  takeAffectedElbowLayers,
+} from './elements/elbow-cache';
+import type { CanvasElement } from './elements/types';
 
 function randomPoint(range: number) {
   return { x: Math.random() * range - range / 2, y: Math.random() * range - range / 2 };
@@ -316,4 +322,58 @@ test('note creation', async ({ bench }) => {
       store.add(createNote({ position: randomPoint(5000), size: { w: 200, h: 100 }, text }));
     }
   }).run();
+});
+
+/** n/2 boxes on a grid, with n elbow arrows linking boxes up to three columns and rows apart. */
+function elbowBoard(count: number): CanvasElement[] {
+  const nodes = count / 2;
+  const columns = Math.ceil(Math.sqrt(nodes));
+  const at = (i: number) => ({ x: (i % columns) * 200, y: Math.floor(i / columns) * 140 });
+  const shapes = Array.from({ length: nodes }, (_, i) =>
+    createShape({ position: at(i), size: { w: 120, h: 60 }, shape: 'rectangle' }),
+  );
+  const center = (i: number) => ({ x: at(i).x + 60, y: at(i).y + 30 });
+  const arrows = Array.from({ length: count }, (_, i) => {
+    const from = i % nodes;
+    const column = from % columns;
+    const row = Math.floor(from / columns);
+    const dc = 1 + (i % 3);
+    const dr = Math.floor(i / 3) % 4;
+    const toColumn = column + dc < columns ? column + dc : column - dc;
+    const toRow = (row + dr) * columns + toColumn < nodes ? row + dr : row - dr;
+    const to = toRow * columns + toColumn;
+    return createArrow({
+      from: center(from),
+      to: center(to),
+      routing: 'elbow',
+      fromBinding: { elementId: shapes[from]?.id ?? '' },
+      toBinding: { elementId: shapes[to]?.id ?? '' },
+    });
+  });
+  return [...shapes, ...arrows];
+}
+
+test('elbow arrows', async ({ bench }) => {
+  const boards = [500, 1_000].map((count) => {
+    const elements = elbowBoard(count);
+    const store = new ElementStore();
+    for (const element of elements) store.add(element);
+    return { count, elements, store, arrows: store.getElementsByType('arrow') };
+  });
+
+  await bench.compare(
+    ...boards.flatMap(({ count, elements, store, arrows }) => [
+      bench(`create ${count}`, () => {
+        const created = new ElementStore();
+        setElbowVisibleLayers(created, () => true);
+        // A viewport's first frame creates the route cache, which every later add then updates.
+        takeAffectedElbowLayers(created);
+        for (const element of elements) created.add(element);
+      }),
+      bench(`first routes ${count}`, () => {
+        setElbowVisibleLayers(store, () => true);
+        for (const arrow of arrows) getElbowRoute(store, arrow);
+      }),
+    ]),
+  );
 });
